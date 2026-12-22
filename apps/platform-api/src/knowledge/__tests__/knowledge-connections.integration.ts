@@ -5,6 +5,7 @@
  * - Owners and Admins only, 404 for another organisation, the switch, and every route's answer against its schema.
  * - Each kind with each credential; what is refused, with its field and reason, and that nothing is stored then; a place
  *   that is closed is stored and said; one name, 20 connections, 20 tries and 60 checks an hour.
+ * - What a credential may do besides reading: named, stored only once the person accepts it, and told from then on.
  * - The credential: encrypted under its row's own label, replaced only by one that reads the same, told when it ends.
  * - Pausing and resuming with sources and an open run; removing with the copies and without them, by its job.
  * - What a connector uses (`openConnection`, `noteConnection`).
@@ -17,7 +18,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_LIMITS, KnowledgeConnectionList, KnowledgeConnectionResult, type KnowledgeConnection } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, KnowledgeConnectionList, KnowledgeConnectionResult, type KnowledgeConnection } from '@nexgile/platform-client'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
@@ -112,7 +113,7 @@ beforeAll(async () => {
     [own, ownToken],
   ] as const) {
     const reader = wiki.person('Reader', 'reader@fabrikam.test', { username: 'reader' })
-    wiki.token(token, { account: reader, ...(wiki === cloud ? { scopes: ['read:space:confluence', 'read:page:confluence'] } : {}) })
+    wiki.token(token, { account: reader, ...(wiki === cloud ? { scopes: [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud] } : {}) })
     wiki.space('SHOP', 'Shop handbook').addPage({ title: 'Orders', body: '<p>x</p>' })
     wiki.space('TEAM', 'Team notes', { readers: [{ person: wiki.person('Other', 'other@fabrikam.test') }] })
   }
@@ -252,30 +253,30 @@ describe('making a connection', () => {
     const ends = new Date(w.clock.now + 90 * 86_400_000).toISOString()
     const mine = await connection(sharepoint({ name: '  Company handbook ', tenant: 'Fabrikam.OnMicrosoft.test', clientId: clientId.toUpperCase(), credentialExpiresAt: ends, places: [`${SITE}/SitePages/Home.aspx`, CLOSED_SITE] }))
     expect(mine).toMatchObject({
-      kind: 'sharepoint', name: 'Company handbook', state: 'ok', tenant: TENANT, clientId, address: null, credential: 'secret', credentialExpiresAt: ends, lastErrorCode: null, sourceCount: 0, fileCount: 0, createdBy: P.owner.userId,
-      places: [{ ref: SITE, name: 'Handbook', access: 'read' }, { ref: CLOSED_SITE, name: null, access: 'none' }],
+      kind: 'sharepoint', name: 'Company handbook', state: 'ok', tenant: TENANT, clientId, address: null, credential: 'secret', credentialExpiresAt: ends, lastErrorCode: null, sourceCount: 0, fileCount: 0, createdBy: P.owner.userId, missingRights: [], excessRights: [],
+      places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }, { ref: CLOSED_SITE, name: null, access: 'none', writable: false }],
     })
     expect(mine.lastCheckedAt).toBe(new Date(w.clock.now).toISOString())
     expect(await get(mine.id)).toEqual(mine)
     expect((await call(P.admin, 'GET', base())).body.connections).toEqual([mine])
     expect(new Set(server.seen.map((r) => r.userAgent))).toEqual(new Set([`ISV|Nexgile|Specs/${deps.version}`]))
-    expect((await audits('connection_created', mine.id)).map((r) => [r.outcome, r.details])).toEqual([['success', { kind: 'sharepoint', sign_in: 'secret', expires_at: ends, places: 2, closed: 1 }]])
+    expect((await audits('connection_created', mine.id)).map((r) => [r.outcome, r.details])).toEqual([['success', { kind: 'sharepoint', sign_in: 'secret', expires_at: ends, places: 2, closed: 1, excess_rights: [], writable: 0 }]])
   })
 
   test('Confluence Cloud and Data Center with a token', async () => {
     const one = await connection(cloudBody({ address: 'fabrikam.atlassian.net/wiki/spaces/SHOP/overview', places: ['https://fabrikam.atlassian.net/wiki/spaces/SHOP', 'TEAM'] }), P.admin)
-    expect(one).toMatchObject({ kind: 'confluence_cloud', state: 'ok', address: 'https://fabrikam.atlassian.net/wiki', tenant: null, clientId: null, credential: 'token', credentialExpiresAt: null, createdBy: P.admin.userId, places: [{ ref: 'SHOP', name: 'Shop handbook', access: 'read' }, { ref: 'TEAM', name: null, access: 'none' }] })
+    expect(one).toMatchObject({ kind: 'confluence_cloud', state: 'ok', address: 'https://fabrikam.atlassian.net/wiki', tenant: null, clientId: null, credential: 'token', credentialExpiresAt: null, createdBy: P.admin.userId, places: [{ ref: 'SHOP', name: 'Shop handbook', access: 'read', writable: false }, { ref: 'TEAM', name: null, access: 'none', writable: false }] })
     const withEmail = await connection(cloudBody({ credential: { token: cloudToken, email: 'reader@fabrikam.test' } }))
     expect(withEmail.state).toBe('ok')
     const two = await connection(ownBody({ places: ['shop'] }))
-    expect(two).toMatchObject({ kind: 'confluence_datacenter', address: 'https://confluence.fabrikam.test', state: 'ok', places: [{ ref: 'SHOP', name: 'Shop handbook', access: 'read' }] })
+    expect(two).toMatchObject({ kind: 'confluence_datacenter', address: 'https://confluence.fabrikam.test', state: 'ok', places: [{ ref: 'SHOP', name: 'Shop handbook', access: 'read', writable: false }] })
     // no answer has the site's internal ids or the account
     expect(JSON.stringify([one, withEmail, two])).not.toMatch(/cloudId|reader@fabrikam|"id":"\d+"/)
   })
 
   test('without a place yet, and with only closed ones: stored, and the second says so', async () => {
     expect(await connection(sharepoint({ places: [] }))).toMatchObject({ state: 'ok', places: [], lastErrorCode: null })
-    expect(await connection(sharepoint({ places: [CLOSED_SITE] }))).toMatchObject({ state: 'failing', lastErrorCode: 'places_closed', places: [{ ref: CLOSED_SITE, name: null, access: 'none' }] })
+    expect(await connection(sharepoint({ places: [CLOSED_SITE] }))).toMatchObject({ state: 'failing', lastErrorCode: 'places_closed', places: [{ ref: CLOSED_SITE, name: null, access: 'none', writable: false }] })
   })
 
   test('what the document system refuses: 400 with the field and the reason, one audit row without a name, nothing stored', async () => {
@@ -398,6 +399,9 @@ describe('making a connection', () => {
   })
 
   test('20 tries and 60 checks an hour for the organisation, whoever makes them', async () => {
+    // from the start of an hour: 60 checks take five minutes here, and a new hour counts the old one only in part
+    const hour = 3_600_000
+    w.clock.now = Math.ceil(w.clock.now / hour) * hour
     const mine = await connection()
     const wrong = made('wrong')
     const answers: number[] = []
@@ -469,13 +473,13 @@ describe('checking and changing', () => {
     site.grant(clientId, 'read')
     w.clock.now += 60_000
     const after = (await call(P.admin, 'POST', `${base()}/${mine.id}/check`)).body.connection as KnowledgeConnection
-    expect(after.places).toEqual([{ ref: SITE, name: 'Handbook', access: 'read' }, { ref, name: 'Late', access: 'read' }])
+    expect(after.places).toEqual([{ ref: SITE, name: 'Handbook', access: 'read', writable: false }, { ref, name: 'Late', access: 'read', writable: false }])
     expect(after.lastCheckedAt).toBe(new Date(w.clock.now).toISOString())
     server.fail({ host: 'login.microsoftonline.com', times: 1 }, { kind: 'status', status: 503 })
     // the places keep what was known of them
     expect((await call(P.owner, 'POST', `${base()}/${mine.id}/check`)).body.connection).toMatchObject({ state: 'failing', lastErrorCode: 'unreachable', places: after.places })
     expect((await call(P.owner, 'POST', `${base()}/${mine.id}/check`)).body.connection).toMatchObject({ state: 'ok', lastErrorCode: null })
-    expect((await audits('connection_checked', mine.id)).map((r) => r.details)).toEqual(['ok', 'unreachable', 'ok'].map((result) => ({ kind: 'sharepoint', result, places: 2, closed: 0 })))
+    expect((await audits('connection_checked', mine.id)).map((r) => r.details)).toEqual(['ok', 'unreachable', 'ok'].map((result) => ({ kind: 'sharepoint', result, places: 2, closed: 0, ...(result === 'ok' ? { excess_rights: [], writable: 0 } : {}) })))
   })
 
   test('an end date that has passed: expired, without a call', async () => {
@@ -497,7 +501,7 @@ describe('checking and changing', () => {
     expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [SITE.toUpperCase().replace('HTTPS', 'https')] })).body.connection.places).toEqual(mine.places)
     expect(server.requests).toBe(0)
     const more = await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [CLOSED_SITE, SITE] })
-    expect(more.body.connection.places).toEqual([{ ref: CLOSED_SITE, name: null, access: 'none' }, { ref: SITE, name: 'Handbook', access: 'read' }])
+    expect(more.body.connection.places).toEqual([{ ref: CLOSED_SITE, name: null, access: 'none', writable: false }, { ref: SITE, name: 'Handbook', access: 'read', writable: false }])
     expect(more.body.connection.state).toBe('ok')
     expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [CLOSED_SITE] })).body.connection).toMatchObject({ state: 'failing', lastErrorCode: 'places_closed' })
     expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [] })).body.connection).toMatchObject({ state: 'ok', places: [] })
@@ -520,7 +524,7 @@ describe('checking and changing', () => {
     await Bun.sleep(150)
     await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [SITE, CLOSED_SITE] })
     await slow
-    expect((await get(mine.id)).places).toEqual([{ ref: SITE, name: 'Handbook', access: 'read' }, { ref: CLOSED_SITE, name: null, access: 'none' }])
+    expect((await get(mine.id)).places).toEqual([{ ref: SITE, name: 'Handbook', access: 'read', writable: false }, { ref: CLOSED_SITE, name: null, access: 'none', writable: false }])
   })
 
   test('a connection that is removed while its check runs answers 404 and stays removed', async () => {
@@ -531,6 +535,96 @@ describe('checking and changing', () => {
     expect((await call(P.admin, 'DELETE', `${base()}/${mine.id}?copies=keep`)).status).toBe(204)
     expect((await slow).status).toBe(404)
     expect(await stored()).toBe(0)
+  })
+})
+
+describe('more than reading', () => {
+  const PEOPLE = 'https://fabrikam.sharepoint.com/sites/people'
+  const wide = () => {
+    const app = { clientId: crypto.randomUUID(), credential: { secret: made('wide') } }
+    graph.app({ clientId: app.clientId, secret: app.credential.secret, permissions: ['Sites.Selected', 'Sites.ReadWrite.All'] })
+    return app
+  }
+  const asked = (rights: string[], places: string[]) => ({ code: 'conflict', details: { reason: 'excess_rights', rights, places } })
+
+  test('is named and nothing is stored until the person accepts it; then it says so until a check finds that it is over', async () => {
+    const app = wide()
+    const body = sharepoint({ ...app, places: [SITE, PEOPLE] })
+    const first = await call(P.admin, 'POST', base(), body, { 'Idempotency-Key': crypto.randomUUID() })
+    expect(first.status).toBe(409)
+    expect(first.body.error).toMatchObject(asked(['Sites.ReadWrite.All'], ['Handbook', 'People']))
+    // an explicit no is no yes
+    expect((await call(P.admin, 'POST', base(), { ...body, acceptExcessRights: false })).status).toBe(409)
+    expect(await stored()).toBe(0)
+    const mine = await connection({ ...body, acceptExcessRights: true }, P.admin)
+    expect(mine).toMatchObject({ state: 'ok', missingRights: [], excessRights: ['Sites.ReadWrite.All'], places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: true }, { ref: PEOPLE, name: 'People', access: 'read', writable: true }] })
+    expect((await audits('connection_created', mine.id)).map((r) => [r.details.excess_rights, r.details.writable])).toEqual([[['Sites.ReadWrite.All'], 2]])
+    // a check does not ask again; when the administrator has taken it away, the warning goes
+    expect((await call(P.owner, 'POST', `${base()}/${mine.id}/check`)).body.connection).toEqual(mine)
+    graph.app({ clientId: app.clientId, secret: app.credential.secret, permissions: ['Sites.Selected'] })
+    graph.site('/sites/handbook', 'Handbook').grant(app.clientId, 'read')
+    expect((await call(P.owner, 'POST', `${base()}/${mine.id}/check`)).body.connection).toMatchObject({ state: 'ok', excessRights: [], places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }, { ref: PEOPLE, name: 'People', access: 'none', writable: false }] })
+    // and a check that fails keeps what is known of the rights
+    server.fail({ host: 'login.microsoftonline.com', times: 1 }, { kind: 'status', status: 503 })
+    expect((await call(P.owner, 'POST', `${base()}/${mine.id}/check`)).body.connection).toMatchObject({ state: 'failing', excessRights: [], missingRights: [] })
+  })
+
+  test('a role that writes on one site, and an account of Confluence that may write in a space, are named by the place', async () => {
+    const id = crypto.randomUUID()
+    const value = made('role')
+    graph.app({ clientId: id, secret: value, permissions: ['Sites.Selected'] })
+    graph.site('/sites/handbook', 'Handbook').grant(id, 'write')
+    const site = await call(P.owner, 'POST', base(), sharepoint({ clientId: id, credential: { secret: value } }))
+    expect([site.status, site.body.error]).toMatchObject([409, asked([], ['Handbook'])])
+    const token = made('writer')
+    own.token(token, { account: own.person('Writer', 'writer@fabrikam.test', { editor: true }) })
+    const space = await call(P.owner, 'POST', base(), ownBody({ credential: { token } }))
+    expect([space.status, space.body.error]).toMatchObject([409, asked([], ['Shop handbook'])])
+    const scope = made('scope')
+    cloud.token(scope, { account: cloud.person('Scope', 'scope@fabrikam.test'), scopes: [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud, 'write:page:confluence'] })
+    const wiki = await call(P.owner, 'POST', base(), cloudBody({ credential: { token: scope } }))
+    expect([wiki.status, wiki.body.error]).toMatchObject([409, asked(['write:page:confluence'], [])])
+    expect(await stored()).toBe(0)
+    expect((await connection(ownBody({ credential: { token }, acceptExcessRights: true }))).places).toEqual([{ ref: 'SHOP', name: 'Shop handbook', access: 'read', writable: true }])
+  })
+
+  test('a new credential that could write asks too, and changes nothing before the yes', async () => {
+    const mine = await connection()
+    const app = wide()
+    const url = `${base()}/${mine.id}/credential`
+    const no = await call(P.owner, 'PUT', url, { credential: app.credential, clientId: app.clientId })
+    expect([no.status, no.body.error]).toMatchObject([409, asked(['Sites.ReadWrite.All'], ['Handbook'])])
+    expect(await get(mine.id)).toEqual(mine)
+    expect((await call(P.owner, 'PUT', url, { credential: app.credential, clientId: app.clientId, acceptExcessRights: true })).body.connection).toMatchObject({ clientId: app.clientId, excessRights: ['Sites.ReadWrite.All'], places: [{ writable: true }] })
+    expect((await audits('connection_credential_changed', mine.id)).map((r) => [r.details.excess_rights, r.details.writable])).toEqual([[['Sites.ReadWrite.All'], 1]])
+    // back to one that only reads: nothing to accept, and the warning goes
+    expect((await call(P.owner, 'PUT', url, { credential: { secret }, clientId })).body.connection).toMatchObject({ excessRights: [], places: [{ writable: false }] })
+  })
+
+  test('what is missing is named: a token without a scope is refused, an app without its permission is stored and says so', async () => {
+    const token = made('no-labels')
+    cloud.token(token, { account: cloud.person('Short', 'short@fabrikam.test'), scopes: KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud.filter((r) => !/label|attachment/.test(r)) })
+    const refused = await call(P.owner, 'POST', base(), cloudBody({ credential: { token } }))
+    expect(reasonOf(refused)).toEqual([400, 'credential', 'rights_missing'])
+    expect(refused.body.error.details[0].rights).toEqual(['read:label:confluence', 'read:attachment:confluence'])
+    const fine = await connection(cloudBody())
+    expect((await call(P.owner, 'PUT', `${base()}/${fine.id}/credential`, { credential: { token } })).body.error.details[0].rights).toEqual(['read:label:confluence', 'read:attachment:confluence'])
+    expect(await get(fine.id)).toEqual(fine)
+
+    const id = crypto.randomUUID()
+    const value = made('bare')
+    graph.app({ clientId: id, secret: value, permissions: [] })
+    const bare = await connection(sharepoint({ clientId: id, credential: { secret: value } }))
+    expect(bare).toMatchObject({ state: 'failing', lastErrorCode: 'rights_missing', missingRights: ['Sites.Selected'], excessRights: [], places: [{ ref: SITE, access: 'none' }] })
+    graph.app({ clientId: id, secret: value, permissions: ['Sites.Selected'] })
+    graph.site('/sites/handbook', 'Handbook').grant(id, 'read')
+    expect((await call(P.owner, 'POST', `${base()}/${bare.id}/check`)).body.connection).toMatchObject({ state: 'ok', missingRights: [], places: [{ access: 'read' }] })
+  })
+
+  test('a connection that was stored before the check looked at the rights is shown without a warning', async () => {
+    const mine = await connection()
+    await w.t.admin`update knowledge_connections set config = (config - 'missingRights' - 'excessRights') || jsonb_build_object('places', jsonb_build_array(jsonb_build_object('ref', ${SITE}::text, 'id', null, 'name', 'Handbook', 'access', 'read'))) where id = ${mine.id}`
+    expect(await get(mine.id)).toEqual(mine)
   })
 })
 
@@ -571,7 +665,7 @@ describe('the credential', () => {
     graph.site('/sites/handbook', 'Handbook').grant(poor, 'read')
     expect((await call(P.admin, 'PUT', url, { credential: { secret: poorSecret }, clientId: poor })).body.connection).toMatchObject({ id: mine.id, clientId: poor, state: 'ok', places: mine.places })
     expect((await read(mine.id))!.credential).toEqual({ secret: poorSecret })
-    expect((await audits('connection_credential_changed', mine.id)).map((r) => r.details)).toEqual([{ kind: 'sharepoint', sign_in: 'secret', expires_at: null }])
+    expect((await audits('connection_credential_changed', mine.id)).map((r) => r.details)).toEqual([{ kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 }])
     expect((await audits('connection_refused', mine.id)).map((r) => r.details)).toEqual(['credential_refused', 'places_closed'].map((reason) => ({ kind: 'sharepoint', reason, operation: 'credential' })))
   })
 
@@ -619,13 +713,13 @@ describe('pausing', () => {
     expect([check.status, check.body.error.details.reason]).toEqual([409, 'connection_paused'])
     await expect(openConnection(deps, A, mine.id, AbortSignal.timeout(1000))).rejects.toBeInstanceOf(ConnectionProblem)
     // places can be chosen meanwhile; they are looked at when it is resumed
-    expect((await call(P.owner, 'PATCH', `${base()}/${mine.id}`, { places: [SITE, CLOSED_SITE] })).body.connection).toMatchObject({ state: 'paused', places: [{ access: 'read' }, { access: 'unknown' }] })
+    expect((await call(P.owner, 'PATCH', `${base()}/${mine.id}`, { places: [SITE, CLOSED_SITE] })).body.connection).toMatchObject({ state: 'paused', places: [{ access: 'read', writable: false }, { access: 'unknown' }] })
     expect((await call(P.owner, 'POST', `${base()}/${mine.id}/pause`)).body.connection.state).toBe('paused')
     expect(server.requests).toBe(0)
     // a new secret can come while it is paused, and does not start it
     expect((await call(P.owner, 'PUT', `${base()}/${mine.id}/credential`, { credential: { secret } })).body.connection.state).toBe('paused')
     const resumed = await call(P.admin, 'POST', `${base()}/${mine.id}/resume`)
-    expect(resumed.body.connection).toMatchObject({ state: 'ok', places: [{ access: 'read' }, { access: 'none' }] })
+    expect(resumed.body.connection).toMatchObject({ state: 'ok', places: [{ access: 'read', writable: false }, { access: 'none', writable: false }] })
     const row = await sourceRow(s.id)
     expect(row!.state).toBe('active')
     expect(row!.next_sync_at!.getTime()).toBe(w.clock.now)
@@ -650,13 +744,17 @@ describe('removing', () => {
   test('without the copies: the credential is gone, the files stay readable, the source says it is not connected', async () => {
     const mine = await connection()
     const s = await sourceOf(mine.id, 3)
+    const files = async () => ((await call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge?limit=100`)).body.items as Array<{ id: string; source: { connectionName: string | null; disconnected: boolean } | null }>).filter((f) => s.files.includes(f.id))
+    expect((await files()).map((f) => [f.source?.connectionName, f.source?.disconnected])).toEqual(s.files.map(() => [mine.name, false]))
     await w.t.db.withOrg(A, (tx) => startSync(tx, s.id, { now: new Date(w.clock.now) }))
     expect((await call(P.owner, 'DELETE', `${base()}/${mine.id}?copies=keep`)).status).toBe(204)
     expect(await stored()).toBe(0)
     expect((await call(P.owner, 'GET', `${base()}/${mine.id}`)).status).toBe(404)
     expect(await sourceRow(s.id)).toEqual({ state: 'disconnected', connection_id: null, change_marker: null, next_sync_at: null })
     expect(await w.t.admin`select 1 from knowledge_sync_runs where source_id = ${s.id} and finished_at is null`).toHaveLength(0)
-    for (const file of s.files) expect((await call(P.viewer, 'GET', `/api/v1/orgs/${A}/knowledge/${file}`)).status).toBe(200)
+    // each file is still read, and says that its connection is gone: in its own answer and in the project's list
+    for (const file of s.files) expect((await call(P.viewer, 'GET', `/api/v1/orgs/${A}/knowledge/${file}`)).body.file.source).toMatchObject({ connectionName: null, disconnected: true, state: 'current' })
+    expect((await files()).map((f) => [f.source?.connectionName, f.source?.disconnected])).toEqual(s.files.map(() => [null, true]))
     const list = await call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`)
     expect(list.body.sources[0]).toMatchObject({ id: s.id, state: 'disconnected', connectionName: null, fileCount: 3 })
     expect(await removalJobs(s.id)).toEqual([])

@@ -7,6 +7,10 @@
  *   that is none answers 400 `validation_failed` with the field, a sentence and the `reason`, and one audit row
  *   (`specs.knowledge.connection_refused`) with the reason only. A place that cannot be read yet is no refusal: the
  *   administrator often opens the sites after the app exists. The connection is stored and says which place is closed.
+ * - **A credential that could do more than read is stored only when the person said yes** (`acceptExcessRights`), after a
+ *   409 `conflict` with `reason: 'excess_rights'`, the rights and the places by name. The connection then says so until a
+ *   check finds that it is over. A token of Confluence that lacks a scope is refused with the names of what is missing: its
+ *   scopes never change. An app's permission can be added later, so that connection is stored and names it.
  * - **A new credential replaces the old one only when it reads what the old one read.** The tenant and the address never
  *   change, so a credential of another tenant cannot take a connection over.
  * - **A check** stores what it found, unless the credential was changed while it ran. A place that was added meanwhile
@@ -39,7 +43,7 @@ import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../fi
 import { recordSource } from '../sources.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
-import { confluenceAddressOf, ConnectionProblem, credentialKindOf, placesOf, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { confluenceAddressOf, ConnectionProblem, credentialKindOf, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -59,11 +63,6 @@ import {
   storeState,
   type ConnectionRow,
 } from './store.ts'
-
-/** The states of a connection's sources (`knowledge_sources.state`) besides `active`: none of them is synced. */
-export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
-export const SOURCE_DISCONNECTED = 'disconnected'
-export const SOURCE_BEING_REMOVED = 'removing'
 
 /** A check that takes longer is given up: the person waits for it. */
 const CHECK_TIMEOUT_MS = 25_000
@@ -149,7 +148,20 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): str
 }
 
 export const refusal = (kind: KnowledgeConnectionKind, problem: ConnectionProblem, path = fieldOf(kind, problem)): ApiError =>
-  new ApiError('validation_failed', 'The connection could not be made.', { details: [{ path, message: problem.message, reason: problem.code }] })
+  new ApiError('validation_failed', 'The connection could not be made.', { details: [{ path, message: problem.message, reason: problem.code, ...(problem.rights.length > 0 ? { rights: problem.rights } : {}) }] })
+
+/** What the credential may do besides reading, unless the person accepted it: nothing is stored, and the answer names it. */
+function requireAccepted(found: Pick<CheckResult, 'excessRights' | 'places'>, accepted: boolean | undefined): void {
+  const places = found.places.filter((p) => p.writable).map((p) => p.name ?? p.ref)
+  if (accepted || (found.excessRights.length === 0 && places.length === 0)) return
+  throw new ApiError('conflict', 'This credential could do more than read. Use one that only reads, or accept what it could do.', { details: { reason: 'excess_rights', rights: found.excessRights, places } })
+}
+
+/** The scopes of a token cannot be changed: one that lacks some is refused, so that another is made while the person is there. */
+function requireScopes(kind: KnowledgeConnectionKind, found: CheckResult): void {
+  if (kind === 'sharepoint' || found.missingRights.length === 0) return
+  throw new ConnectionProblem('rights_missing', `The token lacks a right that is needed: ${found.missingRights.join(', ')}.`, undefined, found.missingRights)
+}
 
 /** Runs `work`; what the document system or the input refuses is told, audited, and stored nowhere. */
 async function orRefused<T>(deps: ConnectionDeps, caller: ConnectionCaller, about: { kind: KnowledgeConnectionKind; operation: 'create' | 'places' | 'credential'; connectionId?: string }, work: () => Promise<T>): Promise<T> {
@@ -231,16 +243,18 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
     }
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, body.kind, config, credential)
-    return { config: { ...config, places: found.places }, expiresAt, problem: found.problem }
+    requireScopes(body.kind, found)
+    return { config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
   })
+  requireAccepted(made.found, body.acceptExcessRights)
   const id = Bun.randomUUIDv7()
   const row = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       await lockKnowledge(tx)
       await requireRoom(tx, body.name, ctx)
-      await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, ...made, credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
-      await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: body.kind, sign_in: made.config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...placeCounts(made.config.places) }, tx)
+      await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, config: made.config, expiresAt: made.expiresAt, problem: made.problem, credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
+      await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: body.kind, sign_in: made.config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...placeCounts(made.config.places), ...excessCounts(made.found) }, tx)
       return requireConnection(tx, id)
     },
     { name: 'knowledge.connections.create' },
@@ -249,6 +263,9 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   return connectionJson(row, deps.now())
 }
 
+const rightsOf = ({ missingRights, excessRights }: Pick<CheckResult, 'missingRights' | 'excessRights'>) => ({ missingRights, excessRights })
+/** What the credential could do besides reading, for the audit log: the permissions' own names, and how many places it could write to. */
+const excessCounts = (found: Pick<CheckResult, 'excessRights' | 'places'>) => ({ excess_rights: found.excessRights, writable: found.places.filter((p) => p.writable).length })
 const placeCounts = (places: readonly StoredPlace[]) => ({ places: places.length, closed: places.filter((p) => p.access === 'none').length })
 
 /** The connection with its credential, read in one transaction, to call with outside of it. */
@@ -266,17 +283,20 @@ async function loaded(deps: ConnectionDeps, orgId: string, id: string): Promise<
 }
 
 /** Stores what a check found, unless the credential it was made with is not the stored one any more. */
-async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, mark: string, found: { config: ConnectionConfig; places: StoredPlace[] | null; problem: KnowledgeConnectionProblem | null }): Promise<ConnectionRow> {
+async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, mark: string, found: Look): Promise<ConnectionRow> {
   const row = await requireConnection(tx, id, { lock: true })
   if (!(await isSameCredential(tx, id, mark))) return row
   const places = found.places ? mergePlaces(row.config.places, found.places) : row.config.places
-  await storeCheck(tx, id, { config: { ...row.config, places, ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
-  await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places) }, tx)
+  await storeCheck(tx, id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
+  await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places), ...(found.places ? excessCounts({ ...found, places }) : {}) }, tx)
   return requireConnection(tx, id)
 }
 
+/** `places` is null when the check did not get to them: what is known of them and of the rights then stays. */
+type Look = { config: ConnectionConfig } & (CheckResult | { places: null; problem: KnowledgeConnectionProblem })
+
 /** What a check of the stored connection finds; a problem of the connection is a finding here, not a refusal. */
-async function look(deps: ConnectionDeps, row: ConnectionRow, credential: ConnectionCredential): Promise<{ config: ConnectionConfig; places: StoredPlace[] | null; problem: KnowledgeConnectionProblem | null }> {
+async function look(deps: ConnectionDeps, row: ConnectionRow, credential: ConnectionCredential): Promise<Look> {
   const config = structuredClone(row.config)
   try {
     if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) return { config, places: null, problem: 'credential_expired' }
@@ -333,22 +353,24 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const expiresAt = endOf(body.credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, row.kind, config, body.credential)
+    requireScopes(row.kind, found)
     const read = new Set(found.places.filter((p) => p.access === 'read').map((p) => p.ref.toLowerCase()))
     const lost = row.config.places.filter((p) => p.access === 'read' && !read.has(p.ref.toLowerCase()))
     if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
     return { expiresAt, ...found }
   })
+  requireAccepted(made, body.acceptExcessRights)
   const after = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const now = await requireConnection(tx, id, { lock: true })
       await storeCredential(tx, deps.encryptForOrg, id, body.credential, made.expiresAt)
       await storeCheck(tx, id, {
-        config: { ...now.config, credential: config.credential, ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), places: mergePlaces(now.config.places, made.places) },
+        config: { ...now.config, credential: config.credential, ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), ...rightsOf(made), places: mergePlaces(now.config.places, made.places) },
         problem: made.problem,
         at: new Date(deps.now()),
       })
-      await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null }, tx)
+      await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...excessCounts(made) }, tx)
       return requireConnection(tx, id)
     },
     { name: 'knowledge.connections.credential' },

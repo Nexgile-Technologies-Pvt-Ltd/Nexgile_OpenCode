@@ -343,7 +343,11 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **`credential_expired`, `credential_refused`, `certificate_unknown`**: the customer's administrator makes a new
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
-  guides for the administrator say each step.
+  guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
+  [Confluence](../specs/connect-confluence.md). The app shows them without an account at `/guides/connect-sharepoint` and
+  `/guides/connect-confluence`. The connection's card names what is missing and which place is closed.
+- **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
+  Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.

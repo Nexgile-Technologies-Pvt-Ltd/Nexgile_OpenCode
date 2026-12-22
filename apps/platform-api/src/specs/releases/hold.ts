@@ -2,8 +2,9 @@
  * Keeping what a frozen release holds when its document is deleted for good (SCP-4 step 4; `specs.purge` in ../jobs.ts).
  *
  * A deleted spec or project document is purged after 30 days, and its versions with it. A version a release holds must
- * stay, so before the purge deletes such a document, its held versions, the images and files their text shows and the
- * sources of the requirements in them (TRC-1) move to a kept document: a row without text, without a spec, deleted from the start (so no list, count, search or editor
+ * stay, so before the purge deletes such a document, its held versions, the images and files their text shows, the
+ * sources of the requirements in them (TRC-1) and what was taken over as the document's history (JSY-5) move to a kept
+ * document: a row without text, without a spec, deleted from the start (so no list, count, search or editor
  * ever finds it), named `frozen-<its own id>`. Everything else of the purged document goes as it always did: its other
  * versions, comments, suggestions, editing rows, approvals and its name.
  *
@@ -53,6 +54,9 @@ export async function keepHeldVersions(tx: OrgTx, due: { specs: readonly string[
       where a.org_id = ${tx.orgId} and a.document_id = ${d.id} and a.target_type = 'document'
         and exists (select 1 from spec_document_versions v where v.org_id = a.org_id and v.document_id = ${kept}
                       and strpos(v.markdown, '/api/v1/orgs/' || a.org_id::text || '/attachments/' || a.id::text) > 0)`
+    // the history from before Nexgile (JSY-5), which the release's export names
+    await tx.named('specs.purge.keep_past_versions')`
+      update spec_past_versions set document_id = ${kept} where org_id = ${tx.orgId} and document_id = ${d.id} and state = 'taken_over'`
     // the sources a held version lists, and those the releases that hold it recorded in their moment
     await tx.named('specs.purge.keep_sources')`
       update requirement_sources r set document_id = ${kept}

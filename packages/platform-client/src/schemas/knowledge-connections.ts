@@ -14,7 +14,8 @@
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
  * refused stores nothing and answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `reason` a
- * word of `KNOWLEDGE_CONNECTION_PROBLEMS`.
+ * word of `KNOWLEDGE_CONNECTION_PROBLEMS` (`rights` names what is missing). A credential that could do more than read is
+ * stored only with `acceptExcessRights` (409 `conflict`, `reason: 'excess_rights'`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -29,6 +30,24 @@ export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number
  */
 export const KNOWLEDGE_CONNECTION_STATES = ['ok', 'failing', 'expired', 'paused'] as const
 export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[number]
+
+/**
+ * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
+ * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-confluence.md`) name. A call that needs
+ * another right adds it here, and the tests then ask for its sentence in the form and its row in the guide.
+ *
+ * SharePoint: application permissions of Microsoft Graph. Confluence Cloud: scopes of the service account's token. A
+ * token of Confluence Data Center has no scopes: it may do what its account may.
+ */
+export const KNOWLEDGE_CONNECTION_RIGHTS = {
+  sharepoint: ['Sites.Selected'],
+  confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:hierarchical-content:confluence', 'read:label:confluence', 'read:attachment:confluence'],
+  confluence_datacenter: [],
+} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
+export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
+/** What the app or the account gets on each chosen place: a site's role, or a space's permission. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', confluence_cloud: 'View', confluence_datacenter: 'View' } as const satisfies Record<KnowledgeConnectionKind, string>
+export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
 
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
@@ -95,13 +114,19 @@ export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
 
 /** When the credential ends, where a person has to say it; a certificate says it itself. */
 const ExpiresAt = Timestamp.nullable().optional()
+/**
+ * The person read what is too much and wants it all the same. Without it, a credential that could do more than read is
+ * not stored: 409 `conflict` with `details: { reason: 'excess_rights', rights, places }`, the rights and the places it
+ * could write to by name.
+ */
+const AcceptExcess = z.boolean().optional()
 
 export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('sharepoint'), name: ConnectionName, tenant: Tenant, clientId: ClientId, credential: SharePointCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('sharepoint'), name: ConnectionName, tenant: Tenant, clientId: ClientId, credential: SharePointCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** `https://<site>.atlassian.net`. */
-  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Confluence; a path is kept. */
-  z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
@@ -116,6 +141,7 @@ export const KnowledgeConnectionCredentialBody = z.strictObject({
   credential: z.union([SharePointCredential, ConfluenceCloudCredential]),
   clientId: ClientId.optional(),
   credentialExpiresAt: ExpiresAt,
+  acceptExcessRights: AcceptExcess,
 })
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
@@ -126,8 +152,13 @@ export const KnowledgeConnectionPlace = z.strictObject({
   name: z.string().max(255).nullable(),
   /** Whether the last check could read it; `unknown` before the first. */
   access: z.enum(['read', 'none', 'unknown']),
+  /** The last check found that the app or the account could also write there. */
+  writable: z.boolean(),
 })
 export type KnowledgeConnectionPlace = z.infer<typeof KnowledgeConnectionPlace>
+
+/** A right as the document system names it. */
+const RightNames = z.array(z.string().max(100)).max(50)
 
 const Word = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/).max(60)
 
@@ -145,6 +176,9 @@ export const KnowledgeConnection = z.strictObject({
   credential: z.enum(['secret', 'certificate', 'token']),
   credentialExpiresAt: Timestamp.nullable(),
   places: z.array(KnowledgeConnectionPlace).max(KNOWLEDGE_CONNECTION_LIMITS.places),
+  /** What the last check found of `KNOWLEDGE_CONNECTION_RIGHTS` missing, and what the credential may do besides them. */
+  missingRights: RightNames,
+  excessRights: RightNames,
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),

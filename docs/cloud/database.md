@@ -821,6 +821,11 @@ The base tables:
   (`entry_id`, the product's name of it or a UUID for one of the organisation's own), with whether it is hidden, its
   words (`content`, null for the product's) and a revision that counts the changes. Everything goes with the
   organisation; the people are set to null once they are deleted. Expand only.
+- `0191_spec_past_versions.sql` (JSY-5, [../specs/past-versions.md](../specs/past-versions.md)) adds `spec_past_versions` on
+  the tenant convention: the versions and approvals a document had before Nexgile, as records beside
+  `spec_document_versions` and `spec_phase_approvals`: `state` (`proposed`, `taken_over`), `origin`, the version, days and
+  names as the original has them, the proof (a knowledge file's version with its name and SHA-256, or an address) and who took
+  it over. It goes with its document, project and organisation; the job, the file and the people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

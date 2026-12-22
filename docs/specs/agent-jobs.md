@@ -293,6 +293,11 @@ name the items and themes it was given; anything else in its answer is dropped a
   `view_knowledge_image`; without that tool the job ends `turn_failed` instead of guessing. Its answer only proposes. It
   counts toward the limits below as every job does. A file of the organisation is described in the agent workspace of the
   organisation's own knowledge.
+- **Read this file** (JSY-5, kind `read_past_versions`) is asked for in a document's History tab, by the project's Admins
+  and Owners ([past-versions.md](past-versions.md#from-a-file-read-by-the-agent)). The prompt has the text of one
+  knowledge file as data; of a long file the parts with tables, dates and the words of a sign-off. The agent has no tools
+  and no files. Its answer only proposes entries of the document's earlier history, and only what stands in the file is
+  kept of it.
 - **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
   has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
   `list_document_comments`, `search_knowledge`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`

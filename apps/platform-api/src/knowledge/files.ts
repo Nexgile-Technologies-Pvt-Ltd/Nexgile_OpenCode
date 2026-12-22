@@ -28,7 +28,9 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
+import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
@@ -100,6 +102,9 @@ export interface FileRow {
   sourceId: string | null
   sourceName: string | null
   sourceKind: string | null
+  /** SRC-2: the connection the source reads through, and whether that was removed. */
+  connectionName: string | null
+  disconnected: boolean | null
   externalId: string | null
   sourceUrl: string | null
   sourceState: 'current' | 'withdrawn' | null
@@ -134,6 +139,8 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     externalId: r.externalId,
     url: r.sourceUrl,
     state: r.sourceState ?? 'current',
+    connectionName: r.connectionName,
+    disconnected: r.disconnected === true,
     version: r.sourceVersion,
     modifiedAt: r.sourceModifiedAt ? iso(r.sourceModifiedAt) : null,
   }
@@ -180,7 +187,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
@@ -188,6 +195,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
 }
@@ -519,7 +527,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
@@ -527,6 +535,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
       and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})
       and (${folder}::text is null or (${folder}::text = 'none' and f.folder_id is null) or f.folder_id::text = ${folder}::text)
@@ -711,6 +720,10 @@ export async function updateFile(
  */
 export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
+  // JSY-5: what a person took over from this file as a document's history rests on it
+  const entries = await provenBy(tx, fileId)
+  if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
+  await forgetProposalsOf(tx, fileId)
   await tx.named('knowledge.files.delete')`
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`

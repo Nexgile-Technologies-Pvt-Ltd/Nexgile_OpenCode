@@ -111,6 +111,13 @@ export const SuggestionSourceRef = z.strictObject({
   prRepository: z.string().max(200).optional(),
   prNumber: z.string().max(20).optional(),
   headSha: z.string().max(64).optional(),
+  /**
+   * SGN-3.3: brought back from a Word file by the person: the name and the time the file gives (the name is a text, and
+   * says nothing about an account; empty when the file has none), and what says the same item again in a later copy.
+   */
+  wordAuthor: z.string().max(200).optional(),
+  wordAt: Timestamp.optional(),
+  wordKey: z.string().max(64).optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 

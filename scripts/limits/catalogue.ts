@@ -66,10 +66,12 @@ import {
   WORK_ITEM_QUERY_LIMITS,
   REHEARSAL_LIMITS,
   PROJECT_HOME_LIMITS,
+  PAST_VERSION_LIMITS,
   RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
   DOCUMENT_FILE_LIMITS,
   WORD_TEMPLATE_LIMITS,
+  RETURNED_FILE_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_QUALITY_LIMITS,
   SPEC_TERM_LIMITS,
@@ -240,6 +242,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.imports.*', 'SPC-13'],
   ['specs.documentFiles.*', 'SGN-3'],
   ['specs.wordTemplate.*', 'SGN-3'],
+  ['specs.returnedFiles.*', 'SGN-3'],
   ['specs.repoStatus.*', 'SPC-13'],
   ['specs.document.checks', 'SPC-08'],
   ['specs.traceability.*', 'SPC-08'],
@@ -299,6 +302,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
+  ['specs.pastVersions.*', 'JSY-5'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.features.*', 'DOC-1'],
@@ -798,6 +802,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
+      { what: 'Entries of the history from before Nexgile, waiting ones too', key: 'document', limit: num(PAST_VERSION_LIMITS.perDocument), window: '—', over: reached('past_versions_per_document'), owner: 'JSY-5' },
+      { what: 'Entries taken over or removed at once', key: 'request', limit: num(PAST_VERSION_LIMITS.perRequest), window: '—', over: '400 `validation_failed`', owner: 'JSY-5' },
+      { what: 'A table of the history of many documents', key: 'file', limit: `${bytes(PAST_VERSION_LIMITS.tableBytes)}, ${num(PAST_VERSION_LIMITS.tableRows)} rows`, window: '—', over: '422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`)', owner: 'JSY-5' },
       { what: 'Terms', key: 'project', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_project'), owner: 'DSI-4' },
       { what: 'Terms of the organisation, used in every project', key: 'organisation', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_org'), owner: 'DSI-4' },
       { what: 'Other words, words not to use, and phrases that are fine, each', key: 'term', limit: num(SPEC_TERM_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'DSI-4' },
@@ -1062,7 +1069,7 @@ function documentFileRows(): Limit[] {
   const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
-  const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
+  const minutes = (operation: 'make' | 'template' | 'returned') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
   return [
     row('Word files and PDFs waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
     row('Word files and PDFs asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
@@ -1073,6 +1080,10 @@ function documentFileRows(): Limit[] {
     row('A finished Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
     row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
     row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
+    row('A Word file that comes back with comments', 'file', `${bytes(RETURNED_FILE_LIMITS.bytes)}, ${num(RETURNED_FILE_LIMITS.items)} comments and tracked changes`, '—', '413 `payload_too_large` or 422 `word_file_refused` (`details.reason`: `too_many`)'),
+    row('Reading a Word file that comes back', 'file', `${minutes('returned')} and ${num(MAKER_LIMITS.returned.maxRssMb)} MB of memory (about 20 MB of the file's text and markup), in a process of its own, one at a time; waits at most 30 s`, '—', '422 `word_file_refused` (`details.reason`: `too_large`), or 503 `unavailable` after the wait'),
+    row('A comment or tracked change of a Word file', 'item', `${num(RETURNED_FILE_LIMITS.textChars)} characters, and ${num(RETURNED_FILE_LIMITS.wordsChars)} of the words it is on`, '—', 'the rest is left out, with …'),
+    row('Comments and tracked changes added from a Word file', 'request', num(RETURNED_FILE_LIMITS.addedAtOnce), '—', '400 `validation_failed` (the web app sends several requests)'),
   ]
 }
 

@@ -2029,6 +2029,20 @@
                                       "withdrawn"
                                     ]
                                   },
+                                  "connectionName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "disconnected": {
+                                    "type": "boolean"
+                                  },
                                   "version": {
                                     "anyOf": [
                                       {
@@ -2060,6 +2074,8 @@
                                   "externalId",
                                   "url",
                                   "state",
+                                  "connectionName",
+                                  "disconnected",
                                   "version",
                                   "modifiedAt"
                                 ],
@@ -2611,6 +2627,20 @@
                                       "withdrawn"
                                     ]
                                   },
+                                  "connectionName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "disconnected": {
+                                    "type": "boolean"
+                                  },
                                   "version": {
                                     "anyOf": [
                                       {
@@ -2642,6 +2672,8 @@
                                   "externalId",
                                   "url",
                                   "state",
+                                  "connectionName",
+                                  "disconnected",
                                   "version",
                                   "modifiedAt"
                                 ],
@@ -6012,6 +6044,20 @@
                                     "withdrawn"
                                   ]
                                 },
+                                "connectionName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "disconnected": {
+                                  "type": "boolean"
+                                },
                                 "version": {
                                   "anyOf": [
                                     {
@@ -6043,6 +6089,8 @@
                                 "externalId",
                                 "url",
                                 "state",
+                                "connectionName",
+                                "disconnected",
                                 "version",
                                 "modifiedAt"
                               ],
@@ -6767,6 +6815,20 @@
                                     "withdrawn"
                                   ]
                                 },
+                                "connectionName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "disconnected": {
+                                  "type": "boolean"
+                                },
                                 "version": {
                                   "anyOf": [
                                     {
@@ -6798,6 +6860,8 @@
                                 "externalId",
                                 "url",
                                 "state",
+                                "connectionName",
+                                "disconnected",
                                 "version",
                                 "modifiedAt"
                               ],
@@ -7545,6 +7609,20 @@
                                     "withdrawn"
                                   ]
                                 },
+                                "connectionName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "disconnected": {
+                                  "type": "boolean"
+                                },
                                 "version": {
                                   "anyOf": [
                                     {
@@ -7576,6 +7654,8 @@
                                 "externalId",
                                 "url",
                                 "state",
+                                "connectionName",
+                                "disconnected",
                                 "version",
                                 "modifiedAt"
                               ],
@@ -8303,6 +8383,20 @@
                                     "withdrawn"
                                   ]
                                 },
+                                "connectionName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "disconnected": {
+                                  "type": "boolean"
+                                },
                                 "version": {
                                   "anyOf": [
                                     {
@@ -8334,6 +8428,8 @@
                                 "externalId",
                                 "url",
                                 "state",
+                                "connectionName",
+                                "disconnected",
                                 "version",
                                 "modifiedAt"
                               ],
@@ -11328,6 +11424,20 @@
                                       "withdrawn"
                                     ]
                                   },
+                                  "connectionName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "disconnected": {
+                                    "type": "boolean"
+                                  },
                                   "version": {
                                     "anyOf": [
                                       {
@@ -11359,6 +11469,8 @@
                                   "externalId",
                                   "url",
                                   "state",
+                                  "connectionName",
+                                  "disconnected",
                                   "version",
                                   "modifiedAt"
                                 ],
@@ -11920,6 +12032,20 @@
                                       "withdrawn"
                                     ]
                                   },
+                                  "connectionName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "disconnected": {
+                                    "type": "boolean"
+                                  },
                                   "version": {
                                     "anyOf": [
                                       {
@@ -11951,6 +12077,8 @@
                                   "externalId",
                                   "url",
                                   "state",
+                                  "connectionName",
+                                  "disconnected",
                                   "version",
                                   "modifiedAt"
                                 ],
@@ -13784,6 +13912,20 @@
                                     "withdrawn"
                                   ]
                                 },
+                                "connectionName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "disconnected": {
+                                  "type": "boolean"
+                                },
                                 "version": {
                                   "anyOf": [
                                     {
@@ -13815,6 +13957,8 @@
                                 "externalId",
                                 "url",
                                 "state",
+                                "connectionName",
+                                "disconnected",
                                 "version",
                                 "modifiedAt"
                               ],

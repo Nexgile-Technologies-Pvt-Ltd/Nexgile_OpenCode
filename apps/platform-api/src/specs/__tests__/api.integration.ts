@@ -891,6 +891,16 @@ const MATRIX: Record<string, RouteCase> = {
   // the organisation's template: an upload that is no Word file is refused, after the caller's role was checked
   'specs.documentFiles.createForDocument': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/files`, { format: 'docx' }) },
   'specs.documentFiles.create': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/document-files`, { format: 'docx', of: { specId: s.specId } }) },
+  // SGN-3.3: no Word file, and an item: src/specs/doc-files/__tests__/returned.integration.ts has the rest
+  'specs.returnedFiles.read': { action: 'document.comment', ok: 422, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/returned-file`, undefined, { 'content-type': DOCX_CONTENT_TYPE }) },
+  'specs.returnedFiles.add': {
+    action: 'document.comment',
+    ok: 200,
+    call: (s, who) =>
+      api(who, 'POST', `${org()}/documents/${s.requirementsId}/returned-items`, {
+        items: [{ key: '1'.repeat(32), kind: 'comment', author: 'Ben Miller', at: null, text: 'From Word', words: '', answers: [], paragraph: null, anchor: null, threadId: null, as: 'comment' }],
+      }),
+  },
   'specs.wordTemplate.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/word-template`) },
   'specs.wordTemplate.put': { action: 'org.manage', ok: 422, call: (_s, who) => api(who, 'PUT', `${org()}/word-template?name=a.docx`, undefined, { 'content-type': DOCX_CONTENT_TYPE }) },
   'specs.wordTemplate.delete': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/word-template`) },
@@ -1242,7 +1252,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RELEASES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1265,6 +1275,10 @@ describe('the permission matrix over HTTP', () => {
             id !== 'specs.documentFiles.download' &&
             // DSI-6: the decision about a file's personal data, with its own (src/knowledge/__tests__/personal-data.integration.ts)
             !id.startsWith('specs.knowledge.personalData.') &&
+            // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)
+            !id.startsWith('specs.knowledge.pictures.') &&
+            // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
+            !id.startsWith('specs.knowledgeConnections.') &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
@@ -1276,6 +1290,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_QUALITY_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&
+            // JSY-5: the history from before Nexgile, with its own (src/specs/past-versions/__tests__/past-versions.integration.ts)
+            !(id in SPECS_PAST_VERSION_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-8: a theme's business case takes the feedback.* actions, with its own (src/feedback/__tests__/theme-cases.integration.ts)

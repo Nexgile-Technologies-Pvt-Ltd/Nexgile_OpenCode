@@ -2504,6 +2504,54 @@ stopped halfway, a job that always fails ending `dead`; compare over HTTP; resto
 restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
 time, a room another instance holds, and the restore time).
 
+## History from before Nexgile
+
+`src/specs/past-versions/` (JSY-5, #1094): the versions and approvals a document had in another system, as records with
+their proof ([docs/specs/past-versions.md](../../docs/specs/past-versions.md)). An entry is a `spec_past_versions` row
+(migration `0191_spec_past_versions.sql`), never a `spec_document_versions` row and never a `spec_phase_approvals` row:
+nothing that restores, compares or approves can find one. Forced row-level security with the usual `org_isolation`,
+`platform_roles` and `backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-past-versions.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/past-versions` | `specs.pastVersions.list` (the entries; for who may confirm them also what is `proposed`, and `manage`) | `specs.document.read` |
+| `POST /documents/:documentId/past-versions` | `specs.pastVersions.add` (201, `Idempotency-Key`; written by hand, with a file or a link) | `specs.version.restore` |
+| `POST …/past-versions/read` | `specs.pastVersions.read` (the agent job `read_past_versions`) | `specs.version.restore` |
+| `POST …/past-versions/from-source` | `specs.pastVersions.fromSource` (the versions the file's connected source lists) | `specs.version.restore` |
+| `POST …/past-versions/confirm` | `specs.pastVersions.confirm` (1 to 200 proposed entries, corrected or not; `withoutNames`; all or none) | `specs.version.restore` |
+| `DELETE /documents/:documentId/past-versions` | `specs.pastVersions.remove` (by ids, taken over or proposed) | `specs.version.restore` |
+| `POST /spec-projects/:projectId/past-versions/table` | `specs.pastVersions.table` (reads a CSV file; with `confirm`, the sum the person saw, takes it over) | `specs.version.restore` on the project |
+
+- **Refusals.** 422 `past_version_refused` with `details.problem`: `day_missing`, `day_too_new` (after the UTC day of
+  `spec_documents.created_at`, in `details.madeOn`), `nothing_said`, `already`, `decided` (confirmed or discarded
+  meanwhile), `secret`, `file_not_usable`, `no_versions_there`, `not_at_source`, `source_refused`, `table_unreadable`,
+  `table_changed`. 409 `job_running`, 422 `limit_reached` (`past_versions_per_document`: 500), 403 `feature_disabled` for
+  every change but removing while `specs.past_versions` is off. A knowledge note, another project's file and another
+  organisation's document are 404.
+- **The proof.** The current version of a knowledge file the person can read (`proofFile`): its name and SHA-256 are
+  copied to the entry. `knowledge/proofs.ts` keeps `deleteFile` from deleting it (409 `file_is_proof`) and
+  `pruneVersions` from dropping that version; proposals nobody confirmed go with their file.
+- **The agent.** `read-kind.ts` registers `read_past_versions`: the prompt and the parts of a long file are
+  `@nexgile/shared/specs/past-approvals`, and `checkedPastVersions` drops every name, version, meaning and day of the
+  answer that does not stand in the file.
+- **Connected sources.** A connector with `listsVersions` gives its readers `versions()`
+  (`knowledge/connectors/connector.ts`); `knowledge/connectors/versions.ts` reads the lists of Microsoft Graph
+  (`driveItem` versions) and Confluence Cloud (REST v2). The source is asked between two transactions, never inside one.
+- **What reads the entries.** `takenOverUntil(tx, documentIds, until)`: a release's export (`releases/export.ts`), and
+  the auditor's export once it is there (SCP-7). When a document that a release holds is purged, its entries move to the
+  kept document (`releases/hold.ts`).
+- **Activity and audit.** `specs.past_version.taken_over` (origin, how many, whether names were left out) and
+  `specs.past_version.removed`, through `recordSpecsEvent`; the project event `document.past_versions_changed`. Never a
+  name, a day or a quote; logs hold ids only.
+
+Tests: `src/specs/past-versions/__tests__/past-versions.integration.ts` (order, rights, confirming, sources, the table, no
+effect on phases, the proof, the switch), `__tests__/table.test.ts` (the CSV file),
+`packages/shared/src/specs/__tests__/past-approvals.test.ts` (reading a signature table, also with an empty line),
+`src/knowledge/__tests__/source-versions.test.ts` and `apps/web/e2e/specs/specs-past-versions.e2e.ts`.
+
 ## Releases
 
 `src/specs/releases/` freezes a whole project as one version (SCP-4, [docs/specs/releases.md](../../docs/specs/releases.md)),
@@ -2723,6 +2771,8 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 | `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
+| `POST /documents/:documentId/returned-file` (the bytes of a Word file that came back) | `specs.returnedFiles.read` (what is in it, where it is now; nothing is written) | `specs.document.comment`, also through a share |
+| `POST /documents/:documentId/returned-items` `{ items }` | `specs.returnedFiles.add` (what the person chose, at most 50) | the same |
 | `GET /word-template` | `specs.wordTemplate.get` | `org.read` |
 | `PUT /word-template?name=` (the file's bytes), `DELETE /word-template` | `specs.wordTemplate.put`, `.delete` | `org.update` |
 
@@ -2751,6 +2801,15 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 - **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
   file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
   back find their paragraphs.
+- **A file that comes back** (SGN-3.3) has its own kill switch, `specs.returned_files`, and no table: nothing of the file
+  is kept. The same maker process reads it (`word-returned.ts`: comments, answers, tracked changes and the text of each
+  paragraph as it was sent), one at a time per process. `returned-places.ts` pairs the file's paragraphs with those of the
+  document now, by bookmark and by text, and finds the words of each item: `found`, `unsure` or `gone`. `returned.ts` leaves
+  out what is in the document already and answers the list; the page sends back what the person ticked, and each item is
+  written with the rules of any other comment or suggestion of that person (rights, secret and personal-data checks,
+  limits, activity, notifications; no mention is read from a file). The author's name and time from the file are text in
+  `source_ref` (`wordAuthor`, `wordAt`), and `wordKey` there tells the same item of the same file again. The author's
+  tracked change on whole blocks becomes a block suggestion, and a change no suggestion can hold becomes a comment.
 - `word-template.ts` reads an uploaded template in the same child process and keeps a cleaned copy: styles, lists, the
   last section's page, the header and footer. `template.ts` stores it (object class `word_template`).
 - `specs.document_files.sweep` deletes rows after seven days; `storage.sweep` deletes the files.
@@ -3339,7 +3398,20 @@ anyone else gets 404, signed out 401.
     with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses.
   - *Rules* (`service.ts`): a connection and a new credential are tried before they are stored (`check.ts`: sign in, then
     one item of each place); a refusal answers 400 `validation_failed` with `details[0].path`, `message` and `reason`. A
-    new credential must read what the old one read. Pausing ends the open syncs of its sources (`connection_paused`).
+    new credential must read what the old one read.
+  - *What is missing and what is too much* (`check.ts`): `KNOWLEDGE_CONNECTION_RIGHTS` (`packages/platform-client`,
+    `schemas/knowledge-connections.ts`) is the one list of what we ask an administrator for. Microsoft's token names the
+    app's permissions (`session.granted()`); Atlassian's does not, so each scope gets one small call. A write that must
+    fail finds a role or an account that could do more: an upload that is asked for and cancelled, a page without a title.
+    An app or token that could write is stored only with `acceptExcessRights`; without it 409 `conflict` with
+    `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
+    `places[].writable`. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
+  - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
+    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`
+    or `connect-confluence.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
+    `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
+  - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
@@ -3351,7 +3423,7 @@ anyone else gets 404, signed out 401.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
-    `__tests__/knowledge-connections.integration.ts`.
+    `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
   `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:

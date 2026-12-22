@@ -6,7 +6,7 @@
  * key next to the page. A page whose title says more than its route (a settings page, an account tab, the not-found
  * page shown for a missing organisation) calls `useShellTitle` itself, and a page's own title wins over the route's.
  * The workspace page keeps WEB-05's `<workspace> · <organisation>`, to which WEB-02 adds its unread `(N) `, and the
- * legal pages keep OPS-14's: their routes have no key here.
+ * legal pages and the guides keep the title of their text: their routes have no key here.
  *
  * Each new title also goes to the route announcer (`RouteAnnouncer.tsx`), so a screen reader that does not read a
  * focus move still names the new page. The first title of a page load is not announced: the screen reader reads the
@@ -46,6 +46,8 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   legal: null,
   // The page's own: confirm or unsubscribe (SubprocessorListPage)
   subprocessorList: null,
+  // The guide's own title (GuidePage)
+  guide: null,
   // Development only
   devRunner: null,
   devRunnerCreation: null,

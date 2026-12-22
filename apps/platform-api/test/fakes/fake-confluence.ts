@@ -460,7 +460,8 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     }
     if (kind === 'pages') {
       if (request.method === 'POST' && !id) return !may('write') ? outOfScope() : mayWrite ? createPage(request, who) : missing(request)
-      if (!may('page')) return outOfScope()
+      // the gateway looks at the scope of the address before Confluence looks for the page
+      if (!may(sub === 'direct-children' || sub === 'descendants' ? 'tree' : sub === 'attachments' ? 'attachment' : 'page')) return outOfScope()
       if (!id) {
         const ids = list('id')
         const inSpaces = list('space-id')
@@ -486,11 +487,9 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
         return { status: 200, body: { ...body, ...(q.get('include-labels') === 'true' ? { labels: labelList } : {}), _links: { ...body._links, base: address } } }
       }
       if (sub === 'children' || sub === 'direct-children') {
-        if (sub === 'direct-children' && !may('tree')) return outOfScope()
         return listV2(request, visible(who, ['current'], page.children), (p) => ({ id: p.id, status: p.status, title: last(p).title, ...(sub === 'children' ? {} : { type: 'page' }), spaceId: p.space.id, childPosition: page.children.indexOf(p) }))
       }
       if (sub === 'descendants') {
-        if (!may('tree')) return outOfScope()
         const deepest = countOf(q.get('depth'), 2, 10)
         const below: Array<{ id: string; page: Page; depth: number }> = []
         const walk = (p: Page, depth: number) => {
@@ -508,7 +507,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
         return { status: 200, body: { results: above.map((p) => ({ id: p.id, type: 'page' })), _links: { base: address } } }
       }
       if (sub === 'labels') return may('label') || may('page') ? listV2(request, [...page.labels].sort(byNumber), labelV2) : outOfScope()
-      if (sub === 'attachments') return may('attachment') ? listV2(request, page.attachments.filter((a) => (!q.has('filename') || a.title === q.get('filename')) && (!q.has('mediaType') || a.mediaType === q.get('mediaType'))).sort(byNumber), (a) => attachmentV2(page, a), 50) : outOfScope()
+      if (sub === 'attachments') return listV2(request, page.attachments.filter((a) => (!q.has('filename') || a.title === q.get('filename')) && (!q.has('mediaType') || a.mediaType === q.get('mediaType'))).sort(byNumber), (a) => attachmentV2(page, a), 50)
       if (sub === 'versions') return listV2(request, page.versions.map((v) => ({ id: String(v.number), v })), ({ v }) => ({ ...versionV2(v), page: { id: page.id, title: v.title, body: format === 'storage' ? { storage: { representation: 'storage', value: v.body } } : {} } }))
       if (sub === 'restriction-state') return { status: 200, body: { state: page.readers ? 'VIEW_RESTRICTED' : 'OPEN' } }
       if (sub === 'permissions') {
@@ -527,8 +526,9 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       const inSpaces = list('space-id')
       return listV2(request, visible(who, ['current', 'archived']).filter((p) => p.labels.some((l) => l.id === id) && (inSpaces.length === 0 || inSpaces.includes(p.space.id))), (p) => pageV2(p, format))
     }
-    if (kind === 'attachments' && id) {
+    if (kind === 'attachments') {
       if (!may('attachment')) return outOfScope()
+      if (!id) return listV2(request, visible(who, ['current', 'archived']).flatMap((page) => page.attachments.map((a) => ({ id: a.id, page, a }))).sort(byNumber), ({ page, a }) => attachmentV2(page, a), 50)
       const page = [...pages.values()].find((p) => p.attachments.some((a) => a.id === id))
       if (!page || !seesPage(page, who)) return missing(request)
       return { status: 200, body: attachmentV2(page, page.attachments.find((a) => a.id === id)!) }

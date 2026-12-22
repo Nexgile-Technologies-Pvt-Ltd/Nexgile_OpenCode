@@ -765,6 +765,16 @@ export const FLAGS = [
     enforcedIn: 'specs/contracts/routes.ts (the list says that nothing can be changed), specs/agent-jobs and mcp/tools (propose_contract)',
   },
   {
+    key: 'specs.returned_files',
+    description:
+      "Comments and tracked changes of a Word file that came back (SGN-3.3): while off, nobody uploads such a file or adds what is in it (403 feature_disabled). The comments and suggestions that were added stay and work like any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.returnedFiles.read', 'specs.returnedFiles.add'] },
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
@@ -795,6 +805,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.quality.create', 'specs.quality.put', 'specs.quality.reset'] },
     enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
+  },
+  {
+    key: 'specs.past_versions',
+    description:
+      "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.pastVersions.add', 'specs.pastVersions.read', 'specs.pastVersions.fromSource', 'specs.pastVersions.confirm', 'specs.pastVersions.table'] },
+    enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
   },
   {
     key: 'specs.integration_sheets',

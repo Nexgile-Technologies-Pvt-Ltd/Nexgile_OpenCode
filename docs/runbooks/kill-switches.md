@@ -645,6 +645,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
   organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
 
+### specs.returned_files
+
+- **When**: bringing comments back from a Word file (SGN-3.3) misbehaves: they land on the wrong words or twice, or reading the files
+  takes the service's memory or time.
+- **What people see**: **From a Word file** in the Comments panel answers "This feature is turned off for now." **Keeps
+  working**: the comments and suggestions that were added, and making Word files (`specs.document_files`).
+- **Command and back on**: `kill specs.returned_files` (or `set specs.returned_files --deny-org <slug>` for one
+  organisation), then `set specs.returned_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
@@ -1078,6 +1087,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   ordinary design document.
 - **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
   shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
+
+### specs.past_versions
+
+- **When**: taking over the history a document had before Nexgile (JSY-5) misbehaves: wrong or foreign entries are taken
+  over, reading files costs too much, or a list of versions loads a customer's SharePoint or Confluence.
+- **What people see**: the buttons to take history over are gone in a document's History tab and on the project's History
+  page; a request answers 403 `feature_disabled`, and a job that waits to read a file ends `feature_disabled`.
+  **Keeps working**: entries taken over stay readable in the History tab and in a release's download, an Admin can still
+  remove them, and a file that proves one still cannot be deleted. Nothing is deleted.
+- **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
+  checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
 
 ### specs.terms
 

@@ -68,6 +68,8 @@ describe('who a suggestion is from', () => {
   test('a person by name; the spec agent; an automation, MCP client or API token by its name, or in general words', () => {
     expect(suggestionAuthorLabel(record('a'), t)).toBe('Ben')
     expect(suggestionAuthorLabel(record('a', { authorName: null }), t)).toBe('someone')
+    // SGN-3.3: a tracked change of a Word file
+    expect(suggestionAuthorLabel(record('a', { sourceRef: { wordAuthor: 'Bob' } }), t)).toBe('Ben, from Bob in Word')
     expect(suggestionAuthorLabel(record('a', { source: 'agent' }), t)).toBe('the spec agent')
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Nightly' } }), t)).toBe('automation Nightly')
     // SAG-06: a drift check names its pull request

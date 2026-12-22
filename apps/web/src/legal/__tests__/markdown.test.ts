@@ -96,4 +96,23 @@ describe('markdownProblems', () => {
       'line 9: HTML',
     ])
   })
+  test('a text that may have code blocks: what is in one is left alone, one that does not end is named', () => {
+    const text = ['Before', '```', '# not a heading', '<b>not HTML</b> [x](y)', '', '- not a list', '```', '## After', '```', 'GET /a'].join('\n')
+    expect(markdownProblems(text, { code: true })).toEqual(['a code block that does not end'])
+    expect(markdownProblems(`${text}\n\`\`\``, { code: true })).toEqual([])
+    // the legal texts may have none
+    expect(markdownProblems(text).filter((problem) => problem.endsWith('a code block'))).toHaveLength(3)
+    // an indented fence is not read as one
+    expect(markdownProblems('  ```', { code: true })).toEqual(['line 1: a code block'])
+  })
+})
+
+describe('code blocks', () => {
+  test('keep their lines and spaces as they are, between the paragraphs around them', () => {
+    expect(parseMarkdown('Run this:\n```\nPOST /a\n\n  { "b": **1** }\n```\nThen wait.')).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'Run this:' }] },
+      { type: 'pre', text: 'POST /a\n\n  { "b": **1** }' },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Then wait.' }] },
+    ])
+  })
 })

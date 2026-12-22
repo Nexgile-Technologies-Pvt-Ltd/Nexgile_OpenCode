@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
+import type { SpecComment } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentMarkdown, parseCommentInline, parseCommentMarkdown } from '../markdown'
 import { commentAuthor, commentBadge } from '../model'
@@ -84,6 +85,13 @@ describe('comment bodies are safe Markdown', () => {
 })
 
 describe('who wrote it', () => {
+  test('a comment from a Word file also has the day it was written there', () => {
+    const view = (sourceRef: SpecComment['sourceRef'], deletedAt: string | null = null) => render(createElement(ThreadView, props({ thread: thread({ comments: [comment({ sourceRef, deletedAt })] }) })))
+    expect(textOf(view({ wordAuthor: 'Ben', wordAt: '2026-12-12T23:30:00.000Z' }))).toContain('written Dec 12, 2026')
+    expect(view({ wordAuthor: 'Ben' })).not.toContain('data-comment-word-at')
+    expect(view({ wordAuthor: 'Ben', wordAt: '2026-12-12T23:30:00.000Z' }, '2026-12-22T10:00:00.000Z')).not.toContain('data-comment-word-at')
+  })
+
   test('a person, a deleted account, and programs acting for someone, with their badge', () => {
     expect(commentAuthor(comment(), t)).toBe('Ana Silva')
     expect(commentAuthor(comment({ authorUserId: null, authorName: null }), t)).toBe('Deleted user')
@@ -98,6 +106,10 @@ describe('who wrote it', () => {
     expect(commentAuthor(comment({ source: 'automation', sourceRef: { automationName: 'Nightly' }, authorUserId: null, authorName: null }), t)).toBe('Automation "Nightly" (runs as Deleted user)')
     expect(commentAuthor(comment({ source: 'automation', sourceRef: { automationName: '夜間 <b>チェック</b> 🚀' } }), t)).toBe('Automation "夜間 <b>チェック</b> 🚀" (runs as Ana Silva)')
     expect(commentAuthor(comment({ source: 'agent' }), t)).toBe("Ana Silva's agent")
+    // SGN-3.3: the person who brought it back, and the name in the file as text
+    expect(commentAuthor(comment({ sourceRef: { wordAuthor: 'Ben <b>Miller</b>', wordAt: '2026-12-12T23:30:00.000Z' } }), t)).toBe('Ana Silva, from Ben <b>Miller</b> in Word')
+    expect(commentAuthor(comment({ sourceRef: { wordAuthor: '' } }), t)).toBe('Ana Silva, from a Word file')
+    expect(commentAuthor(comment({ authorUserId: null, authorName: null, sourceRef: { wordAuthor: 'Ben' } }), t)).toBe('Deleted user, from Ben in Word')
     expect(commentBadge(comment())).toBeNull()
     expect(['agent', 'automation', 'mcp', 'api'].map((source) => t(commentBadge(comment({ source: source as never }))!))).toEqual(['Agent', 'Automation', 'MCP', 'API'])
   })

@@ -189,6 +189,12 @@ describe('the registry', () => {
       'specs.terms.update': 'specs.terms',
       'specs.terms.delete': 'specs.terms',
       'specs.terms.meanings': 'specs.terms',
+      // JSY-5: every change but removing; the entries stay readable
+      'specs.pastVersions.add': 'specs.past_versions',
+      'specs.pastVersions.read': 'specs.past_versions',
+      'specs.pastVersions.fromSource': 'specs.past_versions',
+      'specs.pastVersions.confirm': 'specs.past_versions',
+      'specs.pastVersions.table': 'specs.past_versions',
       'specs.standards.settings': 'specs.company_standards',
       'specs.standards.add': 'specs.company_standards',
       'specs.standards.update': 'specs.company_standards',
@@ -215,6 +221,8 @@ describe('the registry', () => {
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      'specs.returnedFiles.read': 'specs.returned_files',
+      'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
       'specs.knowledge.pictures.describe': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.confirm': 'specs.knowledge_drawings',

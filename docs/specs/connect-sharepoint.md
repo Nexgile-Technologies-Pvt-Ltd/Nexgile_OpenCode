@@ -1,0 +1,135 @@
+# Connect SharePoint to Nexgile Specs
+
+This page is for the person who runs your Microsoft 365. A colleague asked you to let Nexgile Specs read files on some of
+your SharePoint sites. You make one app in your own tenant, give it the right to read the sites you choose, and send
+your colleague four things. It takes about 15 minutes. You do not need an account at Nexgile.
+
+The app belongs to you. You choose its sites, you can see each of its sign-ins, and you can switch it off at any time.
+
+## What the app may do
+
+| Permission | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `Sites.Selected` | Microsoft Entra, as an application permission of Microsoft Graph | It lets the app ask Microsoft for a site. On its own it opens no site at all. |
+| `read` | On each site you choose, as the app's role there | It lets the app read the names and the contents of the files on this site. It cannot change, add or delete anything. |
+
+Nexgile asks for nothing else. Please do not add `Sites.Read.All`, `Files.Read.All` or anything with `Write` or
+`FullControl` in its name: each of them opens every site or lets the app change files. When the app has more than it
+needs, Nexgile shows a warning that names what is too much.
+
+## Before you start
+
+- To make the app and to agree to its permission you need an administrator role in Microsoft Entra that may grant
+  consent for application permissions, such as Privileged Role Administrator or Global Administrator.
+- To give the app its role on a site you need to be a SharePoint Administrator and a member of that site.
+- Ask your colleague for the addresses of the sites, such as `https://contoso.sharepoint.com/sites/handbook`.
+
+## Step 1: make the app
+
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) and go to **Entra ID**, **App registrations**,
+   **New registration**.
+2. Give it a name that says what it is for, such as `Nexgile Specs`.
+3. Under **Supported account types**, choose the one for a single tenant, yours. Leave the redirect address empty.
+4. Select **Register**. On the page **Overview**, copy the **Application (client) ID** and the **Directory (tenant) ID**.
+
+## Step 2: add the permission
+
+1. In the app, open **API permissions**, then **Add a permission**, **Microsoft Graph**, **Application permissions**.
+2. Search for `Sites.Selected`, tick it and select **Add permissions**.
+3. A new app often has `User.Read` already. Nexgile does not use it, so you can remove it.
+4. Select **Grant admin consent**. The status of `Sites.Selected` turns to granted.
+
+## Step 3: make a certificate or a secret
+
+The app proves who it is with one of these. A certificate is safer, because its private key is never sent to Microsoft.
+
+- **A certificate:** open **Certificates & secrets**, **Certificates**, and upload the public part (`.cer` or `.pem`). It
+  must have an RSA key. Your colleague gets the certificate and its private key, both as text that starts with
+  `-----BEGIN`, and the key without a password.
+- **A secret:** open **Certificates & secrets**, **Client secrets**, **New client secret**. Copy the **Value**, not the
+  **Secret ID**. Microsoft shows the value once.
+
+Note the day it ends. Nexgile shows this day to your colleague, and the connection stops on it.
+
+## Step 4: let the app read the sites
+
+Do this once for each site. Use the way you know best. Both do the same.
+
+**With PnP PowerShell.** Microsoft wants PnP PowerShell to sign in with an app of your own too, which is the first id
+below ([how to sign in](https://pnp.github.io/powershell/articles/connecting.html)). The second is the app of step 1.
+
+```
+Connect-PnPOnline -Url https://contoso.sharepoint.com/sites/handbook -Interactive -ClientId YOUR-PNP-APP-ID
+Grant-PnPEntraIDAppSitePermission -AppId APPLICATION-ID-OF-STEP-1 -DisplayName "Nexgile Specs" -Permissions Read
+```
+
+**With Microsoft Graph**, for example in [Graph Explorer](https://developer.microsoft.com/graph/graph-explorer), signed
+in with the right `Sites.FullControl.All`. The first request answers the site's `id`, which the second one needs.
+
+```
+GET https://graph.microsoft.com/v1.0/sites/contoso.sharepoint.com:/sites/handbook
+
+POST https://graph.microsoft.com/v1.0/sites/SITE-ID/permissions
+Content-Type: application/json
+
+{
+  "roles": ["read"],
+  "grantedToIdentities": [
+    { "application": { "id": "APPLICATION-ID-OF-STEP-1", "displayName": "Nexgile Specs" } }
+  ]
+}
+```
+
+Microsoft describes both steps in
+[Overview of selected permissions](https://learn.microsoft.com/en-us/graph/permissions-selected-overview).
+
+## Step 5: send your colleague four things
+
+1. The **Directory (tenant) ID**.
+2. The **Application (client) ID**.
+3. The certificate with its private key, or the secret, and the day it ends. Send it the way your company sends passwords,
+   not in an email or a chat.
+4. The addresses of the sites you opened.
+
+Your colleague enters them in Nexgile under **Settings, Connections**. Nexgile tries them at once and says what does not
+work, for example that it has no access to one of the sites.
+
+## What the check does
+
+When a connection is made, and each time somebody presses **Check now**, Nexgile
+
+- signs in as the app,
+- reads the name of each chosen site and one entry of its library,
+- asks to start an upload to the site, to find out whether the app could write. Microsoft refuses this when the app may
+  only read. If Microsoft allows it, Nexgile cancels the upload at once and sends no file. You may see this request in
+  your logs.
+
+## What Nexgile keeps, and for how long
+
+- **The certificate and key, or the secret.** Encrypted with a key of your organisation. The app never shows it again,
+  also not to your colleague; the service uses it only to sign in. It is deleted when the connection is removed.
+- **The tenant, the app's id, and the names and addresses of the chosen sites**, until the connection is removed.
+- **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions and the text
+  in them, until somebody deletes them or removes the connection with its copies.
+- Backups hold what was deleted for 35 days more.
+
+**Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
+Nexgile when they were copied to its shared knowledge. Who may open a file in SharePoint is not taken over. So choose
+only sites whose files all of these people may read.
+
+## How to stop it
+
+Any one of these is enough, and none of them needs Nexgile:
+
+- **One site:** take the app's role on it away, with `Revoke-PnPEntraIDAppSitePermission` or with
+  `DELETE https://graph.microsoft.com/v1.0/sites/SITE-ID/permissions/PERMISSION-ID`.
+- **All sites:** delete the secret or the certificate from the app, or delete the app. A sign-in that Microsoft gave out
+  before that can still work for about an hour.
+
+In Nexgile, an Owner or Admin can pause the connection or remove it. When they remove it, Nexgile asks whether the copies
+stay or are deleted too.
+
+## For your firewall and your logs
+
+- Nexgile calls `login.microsoftonline.com`, `graph.microsoft.com` and the host of your sites, always over HTTPS.
+- Its requests carry a `User-Agent` that starts with `ISV|Nexgile|Specs/`.

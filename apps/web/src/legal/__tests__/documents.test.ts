@@ -85,7 +85,7 @@ describe("the repository's texts", () => {
     for (const [document, data] of Object.entries(pages)) {
       const ids = new Set(data.blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : [])))
       const links = data.blocks.flatMap((block) => {
-        const parts = block.type === 'list' ? block.items.flat() : block.type === 'table' ? [...block.head.flat(), ...block.rows.flat(2)] : block.content
+        const parts = block.type === 'list' ? block.items.flat() : block.type === 'table' ? [...block.head.flat(), ...block.rows.flat(2)] : block.type === 'pre' ? [] : block.content
         return parts.flatMap((part) => (part.type === 'link' ? [part.href] : []))
       })
       for (const href of links) {

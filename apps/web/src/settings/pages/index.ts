@@ -35,6 +35,8 @@ registerOrgSettingsPage({ id: 'sso', titleKey: 'web.sso.title', order: 65, actio
 registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 // SAG-02: the organisation's own knowledge files; every member reads them, owners and admins change them
 registerOrgSettingsPage({ id: 'knowledge', titleKey: 'specs.knowledge.org.title', order: 200, load: () => import('../../specs/knowledge/OrgKnowledgePage') })
+// SRC-2: the document systems that knowledge is read through
+registerOrgSettingsPage({ id: 'connections', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', minRole: 'admin', load: () => import('./ConnectionsPage') })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
 registerOrgSettingsPage({ id: 'automations', titleKey: 'specs.automations.org.title', order: 210, load: () => import('../../specs/automations/OrgAutomationsPage') })
 

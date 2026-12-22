@@ -137,6 +137,21 @@ export const WORD_FIXTURES: Record<string, () => Uint8Array> = {
       body: [heading('Refund policy'), p('Refunds within 14 days.'), section('<w:headerReference w:type="default" r:id="header1"/><w:footerReference w:type="default" r:id="footer1"/>')].join(''),
       parts: { header1: p('DRAFT, superseded by policy 12'), footer1: p(run('Internal | Page ') + field('PAGE', '1') + run(' of ') + field('NUMPAGES', '1')) },
     }),
+  // JSY-5: three signatures, with a line nobody filled in between them, and a day that can be read in two ways
+  'signatures.docx': () =>
+    wordFile({
+      body: [
+        heading('Refund rules'),
+        p('Version 2.0, valid from 1 April 2023.'),
+        table([
+          ['Role', 'Name', 'Date', 'Signature'],
+          ['Released for production', 'K. Weber', '12 March 2023', 'signed'],
+          ['Product owner', 'Amélie O’Brien-Şahin', '14.03.2023', 'signed'],
+          ['', '', '', ''],
+          ['Works council', 'J. Moreau', '03/04/2023', 'signed'],
+        ]),
+      ].join(''),
+    }),
 }
 
 if (import.meta.main) for (const [name, make] of Object.entries(WORD_FIXTURES)) writeFileSync(join(import.meta.dir, 'fixtures', name), make())

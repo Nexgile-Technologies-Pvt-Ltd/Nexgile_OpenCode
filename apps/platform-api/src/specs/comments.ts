@@ -76,12 +76,15 @@ import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsReso
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { sourceRefOf, type WordWritten } from './source-ref.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a comment change: a person, or a program acting for one, with what to show on its badge. */
 export interface CommentActor extends SpecsChangeActor {
   /** The agent run, MCP client or API token behind a non-person source (shown on the badge). */
   sourceDetails?: SuggestionSourceRef
+  /** SGN-3.3: who wrote it in the Word file the caller brings it back from. */
+  word?: WordWritten
 }
 
 /** A comment can be edited by its author this long after it was written. */
@@ -372,17 +375,6 @@ export async function checkCommentRate(env: CommentsEnv, actor: CommentActor): P
   throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
 }
 
-/** The badge details of a source, as stored (empty for a person). */
-function sourceRefOf(actor: CommentActor): SuggestionSourceRef | null {
-  if (actor.source === 'person') return null
-  const out: Record<string, string | true> = {}
-  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) {
-    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
-    else if (v === true) out[k] = true // AUTO-3's `testRun`
-  }
-  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
-}
-
 interface DocumentInfo {
   id: string
   projectId: string
@@ -550,6 +542,11 @@ async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnch
   return same?.id ?? null
 }
 
+/** Until the transaction ends, nobody else begins a thread in the document. */
+export async function lockThreadsOf(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+}
+
 /**
  * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
  * `checkCommentRate`): the organisation's rules for personal data (DSI-6), the limit of the document, the mentions, the
@@ -568,7 +565,7 @@ export async function insertThread(
   if (!doc) throw new ApiError('not_found')
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
-  await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+  await lockThreadsOf(tx, documentId)
   if (input.unlessSame) {
     const same = await sameOpenThread(tx, documentId, anchor, input.unlessSame.block, body)
     if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
@@ -691,44 +688,48 @@ async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActo
   return true
 }
 
+/**
+ * `replyToThread`'s writes in the caller's transaction, on a checked body (`checkBody`, `checkCommentRate`): the
+ * organisation's rules for personal data (DSI-6), the limit of the thread, the mentions, the comment, its event and its
+ * notifications.
+ */
+export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, input: { body: string; mentions: readonly string[]; reopen?: boolean | undefined }): Promise<ThreadView> {
+  const ids = { thread_id: threadId }
+  const { mentions } = input
+  const t = await lockThread(tx, threadId)
+  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
+  if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
+  if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
+    throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
+  }
+  await checkMentions(env, tx, t.documentId, mentions, ids)
+  const before = await participants(tx, threadId)
+  const now = new Date(env.now())
+  const commentId = Bun.randomUUIDv7()
+  await tx.named('specs.comments.insert')`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+    values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+  await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+  if (input.reopen) await setStatus(env, tx, actor, t, 'open')
+  await notify(env, tx, actor, t, [
+    { type: 'specs.comment.mentioned', to: mentions },
+    { type: 'specs.comment.replied', to: before },
+  ])
+  return threadView(tx, actor.userId, threadId)
+}
+
 /** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
 export async function replyToThread(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, input: { body: string; reopen?: boolean | undefined }): Promise<ThreadView> {
-  const ids = { thread_id: threadId }
-  const written = input.body.trim()
-  const mentions = checkBody(env, written, ids)
+  const body = input.body.trim()
+  const mentions = checkBody(env, body, { thread_id: threadId })
   await checkCommentRate(env, actor)
-  const view = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      const t = await lockThread(tx, threadId)
-      const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
-      if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
-      const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
-      if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
-        throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
-      }
-      await checkMentions(env, tx, t.documentId, mentions, ids)
-      const before = await participants(tx, threadId)
-      const now = new Date(env.now())
-      const commentId = Bun.randomUUIDv7()
-      await tx.named('specs.comments.insert')`
-        insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-        values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
-      await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
-      await recordSpecsEvent(tx, env.events, {
-        ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
-        ...eventActor(actor),
-        meta: actor.meta,
-      })
-      if (input.reopen) await setStatus(env, tx, actor, t, 'open')
-      await notify(env, tx, actor, t, [
-        { type: 'specs.comment.mentioned', to: mentions },
-        { type: 'specs.comment.replied', to: before },
-      ])
-      return threadView(tx, actor.userId, threadId)
-    },
-    { userId: actor.userId, name: 'specs.comments.reply' },
-  )
+  const view = await env.db.withOrg(orgId, (tx) => insertReply(env, tx, actor, threadId, { body, mentions, reopen: input.reopen }), { userId: actor.userId, name: 'specs.comments.reply' })
   env.metrics.created.inc({ source: actor.source })
   return view
 }

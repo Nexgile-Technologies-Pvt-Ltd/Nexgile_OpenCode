@@ -4,12 +4,14 @@
  * programs among them (SPC-04's words); "Named only" keeps those with a name. Choosing a version shows it in place of
  * the editor (`VersionPreview`); Compare shows it against the current text (the newest one against the version before
  * it). Editors, Admins and Owners name versions; Admins and Owners restore a spec to a point in time. The list is read
- * again on the project's events for this document.
+ * again on the project's events for this document. Below the versions stands what the document was before Nexgile
+ * (JSY-5, ../past-versions).
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
+import { PastVersions } from '../past-versions/PastVersions'
 import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
 import { comparePairFor, historyGroups, historyRights } from './history-model'
@@ -139,6 +141,8 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
           {snapshot.loadingMore ? t('specs.versions.panel.loading') : t('specs.versions.panel.more')}
         </SecondaryButton>
       )}
+      {/* JSY-5: what the document was before Nexgile; a knowledge note is a file of the project, not one of its documents */}
+      {ctx.kind !== 'knowledge' && <PastVersions ctx={ctx} client={deps.client} />}
       <div className="flex flex-col gap-1 border-t border-border pt-2 text-label-sm">
         {rights.restore && ctx.specId && (
           <button type="button" className="text-left underline underline-offset-2" onClick={() => setDialog({ kind: 'specRestore' })} data-spec-restore-open="">

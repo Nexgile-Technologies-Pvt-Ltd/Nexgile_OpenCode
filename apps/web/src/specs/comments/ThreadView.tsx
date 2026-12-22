@@ -15,6 +15,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDate } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { CommentMarkdown } from './markdown'
@@ -82,6 +83,11 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
           </span>
         )}
         <When at={comment.createdAt} now={props.now} />
+        {comment.sourceRef.wordAt && !deleted && (
+          <span className="text-label-sm text-foreground/70" data-comment-word-at="">
+            {t('specs.comments.thread.writtenOn', { date: formatDate(comment.sourceRef.wordAt, { timeZone: 'UTC' }) })}
+          </span>
+        )}
         {comment.editedAt && !deleted && <span className="text-label-sm text-foreground/60">{t('specs.comments.thread.edited')}</span>}
       </div>
       {deleted ? (

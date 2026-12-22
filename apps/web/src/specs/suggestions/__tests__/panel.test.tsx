@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -194,6 +194,10 @@ describe('filters and bulk decisions', () => {
   test('authors by name and the sources present, in badge order', () => {
     expect(options).toEqual({ authors: [{ id: ANN, name: 'Ann Owner' }, { id: BEN, name: 'Ben Editor' }], sources: ['person', 'agent', 'automation', 'mcp', 'api'] })
     expect(filterOptions([record(1, { authorUserId: null, authorName: null, source: 'api' })], t)).toEqual({ authors: [], sources: ['api'] })
+    // SGN-3.3: the filter is by person; the name in a Word file is said of the suggestion alone
+    const brought = record(1, { source: 'person', sourceRef: { wordAuthor: 'Bob' } })
+    expect(filterOptions([brought], t).authors.map((a) => a.name)).toEqual([brought.authorName!])
+    expect(authorOf(brought, t)).toBe(`${brought.authorName}, from Bob in Word`)
   })
 
   test('"Accept all from" the spec agent sends source agent; an author sends authorUserId; no filter decides every pending one (AC8)', () => {
