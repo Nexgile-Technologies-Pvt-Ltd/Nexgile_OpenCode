@@ -16,7 +16,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
-export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write'] as const
+export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read', 'specs:read', 'specs:write', 'feedback:write', 'skills:read', 'skills:write', 'knowledge:read', 'knowledge:write'] as const
 export type ApiTokenScope = (typeof API_TOKEN_SCOPE_NAMES)[number]
 
 export interface ApiTokenScopeInfo {
@@ -43,6 +43,9 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // SAG-03: the Skills Library (publishing is for Editors and above; every member reads and installs for themselves)
   { scope: 'skills:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.skillsRead', minRole: 'viewer' },
   { scope: 'skills:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.skillsWrite', minRole: 'editor' },
+  // SRC-1: knowledge files (the spec project's role decides, as for `specs:*`; the organisation's own files: owners and admins write)
+  { scope: 'knowledge:read', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeRead', minRole: 'viewer' },
+  { scope: 'knowledge:write', area: 'specs', descriptionKey: 'web.apiTokens.scopes.knowledgeWrite', minRole: 'viewer' },
 ]
 
 export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES)

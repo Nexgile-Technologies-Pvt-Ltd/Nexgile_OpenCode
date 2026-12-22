@@ -168,6 +168,8 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'stale_revision', details: { revision: 9 } })).toEqual({ key: 'specs.approvals.errors.staleRevision', revision: 9 })
     expect(approvalProblem({ status: 409, code: 'pending_suggestions', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.pendingSuggestions', values: { count: 2 } })
     expect(approvalProblem({ status: 409, code: 'not_current_phase', details: { currentPhase: 'design' } })).toEqual({ key: 'specs.approvals.errors.notCurrentPhase', values: { file: 'design.md' } })
+    expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: ['Legal', 'Security'], step: 'Business' } })).toEqual({ key: 'specs.approvals.errors.stepNotOpen', values: { waitingFor: 'Legal, Security' } })
+    expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: [] } })).toEqual({ key: 'specs.approvals.errors.stepNotOpenAny' })
     expect(approvalProblem({ status: 409, code: 'phase_approved' }).key).toBe('specs.approvals.errors.phaseApproved')
     expect(approvalProblem({ status: 403, code: 'forbidden' })).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })

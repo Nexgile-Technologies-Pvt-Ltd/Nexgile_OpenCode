@@ -52,7 +52,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
-import { policyOf, roleMayApprove } from './approvals.ts'
+import { policyOf, roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { actorOf, projectResource, READS } from './http.ts'
@@ -89,6 +89,7 @@ interface ApprovalRow {
   requestedAt: Date
   requestedByName: string | null
   approvalPolicy: unknown
+  approvalSteps: unknown
   workflow: unknown
 }
 
@@ -98,7 +99,7 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
     select * from (
       select distinct on (r.spec_id, r.phase)
         r.id as "requestId", r.spec_id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", r.phase, d.id as "documentId",
-        r.created_at as "requestedAt", left(u.display_name, 200) as "requestedByName", s.approval_policy as "approvalPolicy", s.workflow
+        r.created_at as "requestedAt", left(u.display_name, 200) as "requestedByName", s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps", s.workflow
       from spec_review_requests r
       join specs s on s.org_id = r.org_id and s.id = r.spec_id and s.deleted_at is null
       join spec_documents d on d.org_id = r.org_id and d.spec_id = r.spec_id and d.kind = r.phase and d.deleted_at is null
@@ -112,7 +113,7 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
     order by "requestedAt" desc, "requestId" desc`
   const open = rows.filter((r) => {
     const workflow = parseWorkflowState(r.workflow)
-    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprove(policyOf(r.approvalPolicy), userId, role)
+    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprovePhase(policyOf(r.approvalPolicy, r.approvalSteps), r.phase, userId, role)
   })
   return {
     count: open.length,

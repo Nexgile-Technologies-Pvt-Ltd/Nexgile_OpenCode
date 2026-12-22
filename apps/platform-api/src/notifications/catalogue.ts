@@ -70,6 +70,8 @@ export const SpecsDocumentPayload = z.strictObject({
   documentKind: z.string().regex(/^[a-z_]{1,40}$/),
   documentId: Id,
 })
+/** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
+export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60) })
 /** A work item (SPC-10): its project and key, and who acted (null when not known). */
 export const SpecsWorkItemPayload = z.strictObject({
   projectId: Id,
@@ -353,6 +355,39 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SPC-07',
     payload: SpecsDocumentPayload.extend({ actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  // SGN-1: approval steps. The payload names the phase's document and the step (its name, which the people who set the
+  // policy wrote for these people). `step_opened`: the steps before the recipient's are done; `step_reminder`: it is
+  // still their turn after the days the policy says; `sent_back`: a step sent back a phase the recipient owns the spec
+  // of, approved or asked review of (the reason is a comment, never here); `approval_outdated`: the text changed after
+  // the recipient approved it (once for each approval). To people who may still read the document.
+  'specs.phase.step_opened': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.step_reminder': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.sent_back': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.approval_outdated': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },

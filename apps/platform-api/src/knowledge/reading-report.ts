@@ -17,13 +17,14 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). */
-export const KNOWLEDGE_CONVERTER_VERSION = 2
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). */
+export const KNOWLEDGE_CONVERTER_VERSION = 4
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-/** Headings the converter writes itself, so a deck of pictures counts as one without text. */
-const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## slide\d+ - rId\d+$/gm }
+/** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text. */
+const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## slide\d+ - rId\d+$/gm, [XLSX]: /^(## .*|This sheet is empty\.)$/gm }
 
 /** Letters and digits of the file's own text, of any script. */
 export function contentCharacters(markdown: string, contentType: string): number {
@@ -85,6 +86,9 @@ export function parseConverterVersion(value: unknown): number | null {
 const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
   struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',
+  open_changes: 'This file has tracked changes that nobody accepted or rejected yet: the old words are marked [deleted: …], the new ones [inserted: …]. Neither is decided: say so, and ask which one holds.',
+  comments: "Reviewers' comments stand after their paragraph as [Comment 1: …]. They are remarks about the text, not rules of it.",
+  cells_left_out: 'This workbook is larger than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
 }

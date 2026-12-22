@@ -33,7 +33,13 @@ import {
   IDLE_STOP_MINUTES_MIN,
   KNOWLEDGE_FOLDER_MAX_DEPTH,
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
+  KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
   KNOWLEDGE_FOLDERS_PER_PLACE,
+  KNOWLEDGE_SEEN_MAX_IDS,
+  KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
+  KNOWLEDGE_SOURCE_URL_MAX_CHARS,
+  KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
+  KNOWLEDGE_SOURCES_PER_PLACE,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
@@ -78,6 +84,7 @@ import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/mo
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
@@ -207,6 +214,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
+  ['specs.knowledge.completeUpload', 'SRC-1'],
+  ['specs.knowledge.org.sources.*', 'SRC-1'],
+  ['specs.knowledge.project.sources.*', 'SRC-1'],
+  ['specs.knowledge.sources.*', 'SRC-1'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.skills.*', 'SSK-1'],
@@ -348,7 +359,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     for (const rule of r.rules) {
       limits.push({
         what,
-        key: KEY_NAMES[rule.key],
+        key: rule.callers === 'session' ? `${KEY_NAMES[rule.key]}, signed in (not a token)` : KEY_NAMES[rule.key],
         limit: num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
@@ -777,6 +788,15 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-07',
       },
       { what: 'People named in an approval policy (`approvers`)', key: 'spec', limit: num(APPROVAL_LIMITS.approvers), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      {
+        what: 'Approval steps, and the characters of a step\'s name',
+        key: 'phase of a spec',
+        limit: `${num(APPROVAL_LIMITS.steps)} steps, ${num(APPROVAL_LIMITS.stepNameChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`; a step with fewer people than approvals: 422 `not_enough_approvers`',
+        owner: 'SGN-1',
+      },
+      { what: 'Days between two reminders of an open approval step', key: 'spec', limit: `1 to ${num(APPROVAL_LIMITS.reminderDaysMax)}`, window: '—', over: '400 `validation_failed`', owner: 'SGN-1' },
       { what: 'Approval note', key: 'approval', limit: `${num(APPROVAL_LIMITS.noteChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
@@ -968,6 +988,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Knowledge folders (KB-2)', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_FOLDERS_PER_PLACE), window: '—', over: reachedAt('knowledge_folders'), owner: 'KB-2' },
     { what: 'Levels of knowledge folders, the top one included', key: 'folder', limit: num(KNOWLEDGE_FOLDER_MAX_DEPTH), window: '—', over: '409 `tree_invalid` (`details.reason`: `too_deep`)', owner: 'KB-2' },
     { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },
+    { what: 'Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count)', key: 'source', limit: num(SOURCE_FILES_PER_HOUR), window: '1 hour from the first', over: '429 `rate_limited` with `Retry-After`; nothing of the request is changed', owner: 'SRC-1' },
+    { what: 'Sources of knowledge files', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_SOURCES_PER_PLACE), window: '—', over: reachedAt('knowledge_sources'), owner: 'SRC-1' },
+    { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
+    { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]
 }
 

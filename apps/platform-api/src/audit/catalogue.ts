@@ -138,6 +138,9 @@ const CommentDetails = CommentThreadDetails.extend({
 /** SPC-07: a spec's phases and the approvals a phase needs. */
 const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
 const ApprovalsRequired = z.number().int().min(1).max(5)
+/** SGN-1: the approvals of all steps of a phase, and the id of one step (never its name). */
+const ApprovalsInAll = z.number().int().min(1).max(50)
+const ApprovalStepKey = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /**
  * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
  * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
@@ -1529,9 +1532,20 @@ export const AUDIT_ACTIONS = {
   // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
   'specs.phase.approval_added': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsRequired, contracts: Count.optional(), breaking_changes: Count.optional(), reasons: Count.optional() }),
+    details: z.strictObject({
+      specId: Uuid,
+      phase: SpecPhase,
+      approvalId: Uuid,
+      versionId: Uuid,
+      count: Count,
+      required: ApprovalsInAll,
+      stepId: ApprovalStepKey.optional(),
+      contracts: Count.optional(),
+      breaking_changes: Count.optional(),
+      reasons: Count.optional(),
+    }),
     description:
-      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals. For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
+      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps. For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {
@@ -1542,8 +1556,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.phase.approval_withdrawn': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed']), count: Count, required: ApprovalsRequired }),
-    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, or because the approver may no longer approve.',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed', 'policy_changed', 'sent_back', 'text_changed']), count: Count, required: ApprovalsInAll }),
+    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, because the approver may no longer approve, or because it fits no open step of a changed policy.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', reason: 'approver_removed', count: 0, required: 2 },
   },
   'specs.phase.reopened': {
@@ -1551,6 +1565,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
     description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
+  },
+  'specs.phase.sent_back': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, sendBackId: Uuid, stepId: ApprovalStepKey, threadId: Uuid, withdrawn: Count }),
+    description: 'An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', sendBackId: '01a2273d-97a2-7000-9e62-918f72541c9a', stepId: 'security', threadId: '01a2273d-97a2-7000-9e62-918f72541c9b', withdrawn: 1 },
   },
   'specs.phase.review_requested': {
     targetType: 'approval',
@@ -1562,13 +1582,14 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons'])).min(1).max(6),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
       withdrawn: Count,
+      steps: z.number().int().min(1).max(10).optional(),
     }),
-    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
+    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
   // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
@@ -2459,6 +2480,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),
     description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
+  'specs.knowledge.source_created': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code }),
+    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files. Its name is not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api' },
+  },
+  'specs.knowledge.source_renamed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-1: a source of knowledge files was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_checked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: Count, returned: Count }),
+    description: 'SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', withdrawn: 2, returned: 0 },
+  },
+  'specs.knowledge.source_deleted': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
+    description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
   },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',

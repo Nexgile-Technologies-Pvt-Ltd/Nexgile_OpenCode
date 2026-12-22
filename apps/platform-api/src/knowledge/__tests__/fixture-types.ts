@@ -1,7 +1,7 @@
 /**
  * The converter fixtures (fixtures/) with their content type, what their Markdown must and must not hold, and the notes
  * of their reading report (DRD-1; none unless named), one of each unless a number follows. word-*.docx are written by
- * word-file.ts.
+ * word-file.ts, excel-*.xlsx by excel-file.ts.
  */
 export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number]> }> = [
   { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit'] },
@@ -16,12 +16,46 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     expect: ['~~Refunds within 14 days~~ (removed) Refunds within 30 days', 'Underlined words and words struck no more still hold.'],
     notes: [['struck_text', 2]],
   },
+  {
+    file: 'word-changes.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['We answer within [deleted: 2 days][inserted: 5 days].'],
+    not: ['Example'],
+    notes: [['open_changes', 2]],
+  },
+  {
+    file: 'word-comments.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['We answer within 2 days.\n\n[Comment 1: Operations says 5 days, not 2] [Reply to comment 1: Agreed, change it]\n\nBy email only.\n\n[Comment 2: And by phone?] (resolved)\n\nEverything'],
+    not: ['Example', 'Sample'],
+    notes: [['comments', 2]],
+  },
+  {
+    file: 'word-header.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['Page header: DRAFT, superseded by policy 12\n\nPage footer: Internal\n\n# Refund policy\n\nRefunds within 14 days.'],
+  },
   { file: 'rate-limits.pdf', type: 'application/pdf', expect: ['Rate limits', '600 requests a minute', 'Burst allowance'] },
   { file: 'handbook-80-pages.pdf', type: 'application/pdf', expect: ['Session handbook scope'] },
   // two pages that are pictures of text, as a scanner makes them
   { file: 'scan-2-pages.pdf', type: 'application/pdf', expect: [], not: ['agreement'], notes: ['no_text'] },
   // one line on the first of ten pages, a frame on the others
   { file: 'one-line-10-pages.pdf', type: 'application/pdf', expect: ['signed pages follow as pictures'], notes: ['little_text'] },
+  {
+    file: 'excel-blanks.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['| Row | Country | Limit | Days | Rate |\n| --- | --- | --- | --- | --- |\n| 2 | France |  | 14 | 0.1 |', '| 4 | Spain | 700 |  | 0.2 |'],
+  },
+  {
+    file: 'excel-empty-sheet.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['## Draft\n\nThis sheet is empty.\n\n## Fees', '| 2 | Oslo | 4711 |'],
+  },
+  {
+    file: 'excel-two-tables.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
+  },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
   { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },

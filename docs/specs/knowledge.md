@@ -212,7 +212,31 @@ the project's `Decision log` note.
 - **Struck-through text** is read as `~~Refunds within 14 days~~ (removed)`, whether the line comes from the text itself
   or from its style, and the file says how many such passages it has
   ([below](#what-a-file-says-about-itself)). A coding agent or a draft sees that the rule no longer holds.
+- **Open tracked changes** keep both texts: `We answer within [deleted: 2 days][inserted: 5 days].` Moved text is in both
+  places, `[moved away from here: …]` and `[moved here: …]`. The file says how many changes nobody accepted or rejected
+  yet: what somebody changed in one go is one, and new formatting is none. The agent is told that neither text is
+  decided.
+- **Comments** follow the paragraph they are about, numbered through the file, with their replies in order:
+  `[Comment 3: Operations says 5 days, not 2] [Reply to comment 3: Agreed] (resolved)`. The names of the people who wrote
+  them are left out.
+- **Page headers, footers and watermarks** stand once at the top: `Page header: DRAFT, superseded by policy 12`. One that
+  Word does not show is left out, and so are page numbers.
 - Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
+
+## How an Excel file is read
+
+- **Each value stays under its own heading.** A sheet is a section with its name, and its cells are tables. A blank cell
+  stays blank, and nothing beside it moves. The first column, **Row**, has the number of the sheet's row, so that a
+  person can find the value in Excel. A search hit shows the headings with the row it found.
+- **The headings** are the first row with at least two filled cells; what stands above it is read as text. A heading
+  merged over several columns stands over each of them, with the heading below it: `2026 / Q1`. A column without a heading
+  has its letter: `(column C)`.
+- **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
+  its headings.
+- **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read. Charts and
+  pictures are not read.
+- **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
+  ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
 ## What a file says about itself
 
@@ -226,6 +250,9 @@ to a chat with the agent, show the same words.
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
 | This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
+| This file has comments (3). | A Word file has that many comments; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

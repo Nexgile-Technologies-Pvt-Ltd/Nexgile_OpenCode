@@ -6,7 +6,7 @@
  */
 import type { SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, detailStrings } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
@@ -202,6 +202,7 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   already_approved: 'specs.approvals.errors.alreadyApproved',
   phase_not_approved: 'specs.approvals.errors.phaseNotApproved',
   approvals_missing: 'specs.approvals.errors.approvalsMissing',
+  step_not_open: 'specs.approvals.errors.stepNotOpenAny',
   not_enough_approvers: 'specs.approvals.errors.notEnoughApprovers',
   phase_approved: 'specs.approvals.errors.phaseApproved',
 }
@@ -222,6 +223,9 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     if (current && Object.hasOwn(SPEC_DOC_FILE_NAMES, current)) problem.values = { file: SPEC_DOC_FILE_NAMES[current as SpecPhase] }
     const revision = detailNumber(error, 'revision')
     if (code === 'stale_revision' && revision !== undefined) problem.revision = revision
+    // SGN-1: the steps the phase waits for, by the names their policy gives them
+    const waitingFor = code === 'step_not_open' ? detailStrings(error, 'waitingFor') : []
+    if (waitingFor.length > 0) return { key: 'specs.approvals.errors.stepNotOpen', values: { waitingFor: waitingFor.join(', ') } }
     return problem
   }
   return specsProblem(error)

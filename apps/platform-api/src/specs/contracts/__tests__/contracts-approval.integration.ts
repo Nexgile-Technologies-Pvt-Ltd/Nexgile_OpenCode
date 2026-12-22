@@ -172,6 +172,38 @@ describe('approving the Design phase', () => {
     await policy(specId, { blockOnOpenComments: false })
     ok(await approve(specId))
   })
+
+  test('with approval steps (SGN-1), a contract that changed, came or went asks the earlier step again', async () => {
+    const { specId } = await aDesignFirstSpec('Steps')
+    const api = await add(specId, 'orders.yaml', ordersApi())
+    const step = (id: string, order: number, approverRoles: string[]) => ({ id, name: id === 'editors' ? 'Editors' : 'Owners', order, approverRoles, approvers: [], required: 1 })
+    await policy(specId, { steps: [step('editors', 1, ['editor']), step('owners', 2, ['owner'])] })
+    const editors = async () => {
+      const design = await designOf(specId)
+      return { count: design.steps!.find((s) => s.id === 'editors')!.count, outdated: design.approvals.map((a) => a.outdated === true) }
+    }
+    const first = SpecPhaseApprovalResult.parse(ok(await approve(specId, { who: x.editor })))
+    expect({ approved: first.approved, step: first.approval!.step!.id, contracts: first.approval!.contracts!.length }).toEqual({ approved: false, step: 'editors', contracts: 1 })
+    expect(await editors()).toEqual({ count: 1, outdated: [false] })
+
+    // changed: the owners' step waits for the editors again; back at the same text it counts again
+    await replace(api.id, smaller())
+    expect(await editors()).toEqual({ count: 0, outdated: [true] })
+    expect(code(await approve(specId))).toBe('409 step_not_open')
+    await replace(api.id, ordersApi())
+    expect(await editors()).toEqual({ count: 1, outdated: [false] })
+    // one came, and went
+    const other = await add(specId, 'other.yaml', ordersApi())
+    expect(await editors()).toEqual({ count: 0, outdated: [true] })
+    ok(await x.call(x.owner, 'DELETE', `/contracts/${other.id}`), 204)
+    expect(await editors()).toEqual({ count: 1, outdated: [false] })
+    // the one approved went
+    ok(await x.call(x.owner, 'DELETE', `/contracts/${api.id}`), 204)
+    expect(await editors()).toEqual({ count: 0, outdated: [true] })
+
+    ok(await approve(specId, { who: x.editor }))
+    expect(SpecPhaseApprovalResult.parse(ok(await approve(specId))).approved).toBe(true)
+  })
 })
 
 describe('a reason for each breaking change', () => {

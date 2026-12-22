@@ -316,6 +316,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.imports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.get` (GET /api/v1/orgs/:orgId/spec-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.knowledge.completeUpload` (POST /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.document` (POST /api/v1/orgs/:orgId/knowledge/:fileId/document) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -332,15 +333,25 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.org.folders.create` (POST /api/v1/orgs/:orgId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.folders.list` (GET /api/v1/orgs/:orgId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.list` (GET /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
-| `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.sources.create` (POST /api/v1/orgs/:orgId/knowledge-sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.org.sources.list` (GET /api/v1/orgs/:orgId/knowledge-sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
-| `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.sources.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.project.sources.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.sources.deleteFile` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.sources.seen` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.sources.update` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -356,6 +367,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.phases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.reopen` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/reopen) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.requestReview` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/review-requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
+| `specs.phases.sendBack` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.update` (PATCH /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.withdrawApproval` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approvals/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.projectDocs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
@@ -696,6 +708,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.feedback.submit` | request | 256 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
+| A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
@@ -910,6 +923,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
 | A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |
+| Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count) | source | 600 | 1 hour from the first | 429 `rate_limited` with `Retry-After`; nothing of the request is changed | SRC-1 |
+| Sources of knowledge files | project (and the organisation's own files) | 50 | — | 422 `limit_reached` (`details.limit`: `knowledge_sources`) | SRC-1 |
+| Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
+| A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A feedback item's metadata (flat: text, numbers and true or false) | item | 4 KiB | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
 | A public form sender's name and email | item | 100 and 254 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
@@ -967,6 +984,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | People asked in one review request | review request | 20 | — | 400 `validation_failed` | SPC-07 |
 | Approvals a phase needs (`required`) | spec | 1 to 5 | — | 400 `validation_failed`; more than the people who may approve: 422 `not_enough_approvers` | SPC-07 |
 | People named in an approval policy (`approvers`) | spec | 50 | — | 400 `validation_failed` | SPC-07 |
+| Approval steps, and the characters of a step's name | phase of a spec | 10 steps, 60 characters | — | 400 `validation_failed`; a step with fewer people than approvals: 422 `not_enough_approvers` | SGN-1 |
+| Days between two reminders of an open approval step | spec | 1 to 30 | — | 400 `validation_failed` | SGN-1 |
 | Approval note | approval | 2,000 characters | — | 400 `validation_failed` | SPC-07 |
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
 | Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |

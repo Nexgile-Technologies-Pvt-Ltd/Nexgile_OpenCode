@@ -60,6 +60,8 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
   sourceRef?: string
   chainDepth?: number
   data: AuditDetailsOf<V>
+  /** The audit row's actor when it is not `auditActorOf`'s: the token of a change made with an API token (SRC-1). */
+  auditActor?: { type: AuditActorType; id: string | null }
   meta?: SpecsRequestMeta
 }
 
@@ -133,7 +135,7 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
     {
       action: event.verb,
       orgId: tx.orgId,
-      actor: auditActorOf(event.source, actorUserId),
+      actor: event.auditActor ?? auditActorOf(event.source, actorUserId),
       target: { type: event.objectType, id: event.objectId },
       outcome: 'success',
       details: event.data,

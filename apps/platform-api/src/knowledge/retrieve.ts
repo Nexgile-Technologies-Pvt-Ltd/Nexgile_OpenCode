@@ -24,7 +24,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { KnowledgeHit } from '@nexgile/platform-client'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { Histogram } from '../observability/metrics.ts'
-import { knowledgeReadScopes } from './authz.ts'
+import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
 import { fileFolderPaths } from './folders.ts'
 import { readingReportsOf } from './report-store.ts'
@@ -34,8 +34,8 @@ export type { KnowledgeHit }
 export interface KnowledgeSearchInput {
   /** The project searched from: its files and the organisation's. Without it, the organisation's files only. */
   projectId?: string
-  /** Whose permissions apply (the person who asked). */
-  viewerId: string
+  /** Whose permissions apply (the person who asked; SRC-1: or a service token's own role). */
+  viewerId: string | KnowledgeCaller
   query: string
   /** Hits, 1 to 20 (default 8). */
   limit?: number

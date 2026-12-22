@@ -197,6 +197,16 @@ describe('upload, ready hook and ingest', () => {
     expect(await createIngestHandler(deps())({ fileId: xlsx.fileId, version: 1 }, jobCtx())).toBe('ready')
     expect((await search('4711'))[0]).toMatchObject({ file_id: xlsx.fileId, heading_path: ['Pricing'] })
   }, 60_000)
+
+  test('DRD-3: a country of a workbook is found in its row, a blank cell between its values, under the headings', async () => {
+    const xlsx = await upload('rates.xlsx', fixture('excel-blanks.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(await createIngestHandler(deps())({ fileId: xlsx.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hit = (await search('France')).find((h) => h.file_id === xlsx.fileId)!
+    expect(hit.heading_path).toEqual(['Rates'])
+    expect(hit.text).toContain('| Row | Country | Limit | Days | Rate |')
+    expect(hit.text).toContain('France')
+    expect(hit.text).toContain('|  | 14 | 0.1 |')
+  }, 60_000)
 })
 
 describe('versions', () => {

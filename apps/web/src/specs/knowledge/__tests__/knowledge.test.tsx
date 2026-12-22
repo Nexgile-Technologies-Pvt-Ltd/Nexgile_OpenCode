@@ -48,6 +48,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     updatedAt: '2026-12-03T11:00:00.000Z',
     documentId: null,
     folderId: null,
+    source: null,
     readingReport: [],
     ...overrides,
   }
@@ -339,6 +340,13 @@ describe('the parts of the page', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'struck_text', count: 3, places: [] }]
     expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
     expect(textOf(render(<ReadingNoteList id="notes" name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
+  })
+
+  test('DRD-2: open changes and comments say how many there are and what to do', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'open_changes', count: 2, places: [] }, { code: 'comments', count: 1, places: [] }]
+    expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has open changes (2). And 1 more note.')
+    const list = textOf(render(<ReadingNoteList id="notes" name="rules.docx" report={report} />))
+    for (const text of ['This file has open changes (2).', 'Settle the changes in Word', 'This file has comments (1).', "without its author's name"]) expect(list).toContain(text)
   })
 
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {

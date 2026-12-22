@@ -103,7 +103,8 @@ export function policyProblems(routes: readonly RouteLimits[], counted: readonly
     for (const bound of BOUNDS) {
       if (!bound.applies(route) || exempt(route.id, bound.kind)) continue
       const rules: Rule[] = [
-        ...route.rules.map((r) => ({ ...r, fromRoute: true })),
+        // a rule for some callers only does not bound the others
+        ...route.rules.filter((r) => !r.callers).map((r) => ({ ...r, fromRoute: true })),
         ...counted.filter((c) => c.route === route.id && bound.actions.includes(c.action)).map((c) => ({ key: c.key, limit: c.limit, windowSeconds: c.windowSeconds, fromRoute: false })),
       ]
       if (!rules.some((r) => keeps(r, bound))) {

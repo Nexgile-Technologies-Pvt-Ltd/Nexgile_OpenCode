@@ -5,13 +5,15 @@
  * no place for (charts, images, merged cells, fonts and fills, conditional formats, comments) is
  * dropped and named in `dropped`, so the person is told.
  *
- * Reads the workbook's XML parts directly (OOXML is regular enough for that), so it runs in the
- * app and on the server alike. Pure.
+ * Reads the workbook's XML parts directly (`xlsx-parts.ts`), so it runs in the app and on the server alike. Pure.
  */
 
 import { strFromU8, unzipSync } from 'fflate'
 import { cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './refs.ts'
-import type { SheetCell, SheetContent, SheetFormat, SheetTab } from './sheet.ts'
+import type { SheetCell, SheetContent, SheetTab } from './sheet.ts'
+import { cellFormats, sharedStrings, sheetFormatOf, storedCells, xmlAttribute as attr } from './xlsx-parts.ts'
+
+export { sheetFormatOf }
 
 export interface XlsxImport {
   content: SheetContent
@@ -29,50 +31,6 @@ export class XlsxImportError extends Error {
 const MAX_SHEETS = 50
 /** Column width in Excel characters to pixels, as `sheetToXlsxSpec` divides by 7 */
 const PX_PER_CHAR = 7
-
-function unescapeXml(text: string): string {
-  return text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&amp;/g, '&')
-}
-
-function attr(tag: string, name: string): string | undefined {
-  const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag)
-  return m ? unescapeXml(m[1]!) : undefined
-}
-
-/** The text of an `<si>` or `<is>`: every `<t>`, runs included, phonetic runs left out. */
-function richText(xml: string): string {
-  const withoutPhonetic = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')
-  let text = ''
-  for (const m of withoutPhonetic.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t(?:\s[^>]*)?\/>/g)) text += unescapeXml(m[1] ?? '')
-  return text
-}
-
-const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47])
-
-/** A number format as one of the sheet's formats. */
-export function sheetFormatOf(numFmtId: number, formatCode: string | undefined): SheetFormat {
-  if (numFmtId === 49 || formatCode === '@') return 'text'
-  if (numFmtId === 9 || numFmtId === 10) return 'percent'
-  if (BUILTIN_DATE_FORMATS.has(numFmtId)) return 'date'
-  if (numFmtId >= 5 && numFmtId <= 8) return 'currency'
-  if (numFmtId >= 1 && numFmtId <= 4) return 'number'
-  if (numFmtId >= 37 && numFmtId <= 44) return 'number'
-  if (!formatCode) return 'general'
-  // Literal text and bracketed parts ([Red], [$-409]) say nothing about the kind of number.
-  const code = formatCode.replace(/"[^"]*"|\\./g, '').replace(/\[[^\]]*\]/g, '')
-  if (/%/.test(code)) return 'percent'
-  if (/[$€£¥₹]/.test(formatCode)) return 'currency'
-  if (/[dy]|m{3,}|h:|:s/i.test(code) && !/0/.test(code)) return 'date'
-  if (/[0#]/.test(code)) return 'number'
-  return 'general'
-}
 
 interface WorkbookSheet {
   name: string
@@ -99,21 +57,6 @@ function workbookSheets(files: Record<string, Uint8Array>): WorkbookSheet[] {
   return sheets
 }
 
-function styleFormats(files: Record<string, Uint8Array>): SheetFormat[] {
-  const styles = files['xl/styles.xml'] ? strFromU8(files['xl/styles.xml']) : ''
-  const codes = new Map<number, string>()
-  for (const m of styles.matchAll(/<numFmt\b[^>]*>/g)) {
-    const id = Number(attr(m[0], 'numFmtId'))
-    const code = attr(m[0], 'formatCode')
-    if (Number.isFinite(id) && code !== undefined) codes.set(id, code)
-  }
-  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1] ?? ''
-  return [...xfs.matchAll(/<xf\b[^>]*>/g)].map((m) => {
-    const id = Number(attr(m[0], 'numFmtId') ?? 0)
-    return sheetFormatOf(id, codes.get(id))
-  })
-}
-
 /** Reads `bytes` (an .xlsx file) as sheet content. Throws `XlsxImportError` for a file that is not one. */
 export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
   let files: Record<string, Uint8Array>
@@ -122,10 +65,8 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
   } catch {
     throw new XlsxImportError('The file is not an Excel workbook (it is not a zip package).')
   }
-  const shared = files['xl/sharedStrings.xml']
-    ? [...strFromU8(files['xl/sharedStrings.xml']).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g)].map((m) => richText(m[1] ?? ''))
-    : []
-  const formats = styleFormats(files)
+  const shared = files['xl/sharedStrings.xml'] ? sharedStrings(strFromU8(files['xl/sharedStrings.xml'])) : []
+  const formats = files['xl/styles.xml'] ? cellFormats(strFromU8(files['xl/styles.xml'])).map(({ id, code }) => sheetFormatOf(id, code)) : []
   const dropped = new Set<string>()
   const list = workbookSheets(files)
   if (list.length === 0) throw new XlsxImportError('The workbook has no sheets.')
@@ -146,30 +87,22 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
 
     const cells: Record<string, SheetCell> = {}
     let sharedFormulas = false
-    for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const tag = `<c${m[1]}>`
-      const body = m[2] ?? ''
-      const ref = attr(tag, 'r')
+    for (const { ref, type, style, value, formula } of storedCells(xml)) {
       const at = ref ? parseCellKey(ref) : undefined
       if (!at) continue
       if (at.row >= SHEET_MAX_ROWS || at.col >= SHEET_MAX_COLS) {
         dropped.add('cells past the sheet size limit')
         continue
       }
-      const type = attr(tag, 't') ?? 'n'
-      const style = Number(attr(tag, 's') ?? 0)
       const fmt = formats[style] ?? 'general'
-      const formulaTag = /<f\b([^>]*)(?:\/>|>([\s\S]*?)<\/f>)/.exec(body)
-      const value = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1]
       const cell: SheetCell = {}
-      if (formulaTag && formulaTag[2]) cell.f = unescapeXml(formulaTag[2])
-      else if (formulaTag && /\st="shared"/.test(formulaTag[1]!)) sharedFormulas = true
+      if (formula?.text) cell.f = formula.text
+      else if (formula?.shared) sharedFormulas = true
       if (cell.f === undefined) {
         if (type === 's' && value !== undefined) cell.v = shared[Number(value)] ?? ''
-        else if (type === 'inlineStr') cell.v = richText(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '')
-        else if (type === 'str' && value !== undefined) cell.v = unescapeXml(value)
+        else if ((type === 'inlineStr' || type === 'str') && value !== undefined) cell.v = value
         else if (type === 'b' && value !== undefined) cell.v = value === '1'
-        else if (type === 'e') cell.v = value ? unescapeXml(value) : ''
+        else if (type === 'e') cell.v = value ?? ''
         else if (value !== undefined && value !== '' && Number.isFinite(Number(value))) cell.v = Number(value)
       }
       if (fmt !== 'general') cell.fmt = fmt

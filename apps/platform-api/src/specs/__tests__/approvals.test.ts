@@ -11,6 +11,7 @@ import {
   DEFAULT_APPROVAL_POLICY,
   ERROR_CODES,
   ReopenPhaseBody,
+  SendBackPhaseBody,
   RequestReviewBody,
   ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -20,7 +21,7 @@ import {
 import { approvePhase, createWorkflowState, currentPhase, reopenPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
-import { APPROVAL_CALLS, policyOf, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayReopen, sourceMayApprove } from '../approvals.ts'
+import { APPROVAL_CALLS, basePolicyOf, patchedPolicy, policyOf, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove, stepRulesOf, withoutPerson } from '../approvals.ts'
 
 const ME = '01a2273d-97a2-7000-9e62-0000000000a1'
 const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
@@ -60,6 +61,91 @@ describe('the policy', () => {
       expect({ bad, ok: UpdateApprovalPolicyBody.safeParse(bad).success }).toEqual({ bad, ok: false })
     }
     expect(ApprovalPolicy.safeParse({ ...DEFAULT_APPROVAL_POLICY, approvers: [ME, ME] }).success).toBe(false)
+  })
+})
+
+const legal = { id: 'legal', name: 'Legal', order: 1, approverRoles: [] as Array<'owner' | 'admin' | 'editor'>, approvers: [ME], required: 1 }
+const security = { id: 'security', name: 'Security', order: 2, approverRoles: ['admin' as const], approvers: [OTHER], required: 2 }
+
+describe('the steps of a policy (SGN-1)', () => {
+  test('a policy stored before steps reads as it did, without a new field', () => {
+    expect(policyOf(DEFAULT_APPROVAL_POLICY, null)).toEqual(DEFAULT_APPROVAL_POLICY)
+    expect(Object.keys(policyOf(DEFAULT_APPROVAL_POLICY, null)).sort()).toEqual(Object.keys(DEFAULT_APPROVAL_POLICY).sort())
+    expect(stepRulesOf(DEFAULT_APPROVAL_POLICY)).toBeNull()
+  })
+
+  test('steps are stored beside the policy; an old reader gets their people and total, never fewer approvals than it can say', () => {
+    const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal, security], remindAfterDays: 3 })
+    expect(policy).toMatchObject({ approverRoles: ['admin'], approvers: [ME, OTHER], required: 3, steps: [legal, security], remindAfterDays: 3 })
+    const base = basePolicyOf(policy)
+    expect(base).toEqual({ approverRoles: ['admin'], approvers: [ME, OTHER], required: 3, blockOnOpenComments: false, blockOnPendingSuggestions: true })
+    expect(policyOf(base)).toEqual(base)
+    expect(policyOf(base, stepRulesOf(policy))).toEqual(policy)
+    // more than an old reader's five: the most it knows
+    expect(patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [{ ...legal, required: 5 }, { ...security, required: 5 }] }).required).toBe(APPROVAL_LIMITS.requiredMax)
+  })
+
+  test('stored steps that do not parse leave the policy with its totals (never a wider one)', () => {
+    const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal, security] })
+    for (const broken of ['x', [], { steps: 'none' }, { steps: [{ ...legal, required: 0 }] }]) expect(policyOf(basePolicyOf(policy), broken)).toEqual(basePolicyOf(policy))
+  })
+
+  test('null takes the steps, the rules by phase and the reminder away; the values that say nothing are not kept', () => {
+    const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal], phases: { design: { approverRoles: ['owner'], approvers: [], required: 1 } }, remindAfterDays: 2, allowSamePerson: true, earlierApprovals: 'keep' })
+    const back = patchedPolicy(policy, { steps: null, phases: null, remindAfterDays: null, allowSamePerson: false, earlierApprovals: 'again_if_changed', approverRoles: ['owner', 'admin'], approvers: [], required: 1 })
+    expect(back).toEqual(DEFAULT_APPROVAL_POLICY)
+    expect(() => patchedPolicy(policy, { required: 2 })).toThrow('This policy goes by steps')
+    expect(patchedPolicy(policy, { blockOnOpenComments: true })).toEqual({ ...policy, blockOnOpenComments: true })
+  })
+
+  test('the body: 1 to 10 steps with a name of 1 to 60 characters, their own ids and names, 1 to 5 approvals each', () => {
+    const ok = (body: unknown) => UpdateApprovalPolicyBody.safeParse(body).success
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...legal, id: `s${i}`, name: `Step ${i}`, order: i + 1 }))
+    expect(ok({ steps: many(10) })).toBe(true)
+    expect(ok({ steps: [{ ...legal, name: 'Rechtsabteilung \u2696\ufe0f \u6cd5\u52a1' }] })).toBe(true)
+    expect(ok({ steps: null })).toBe(true)
+    for (const bad of [
+      { steps: [] },
+      { steps: many(11) },
+      { steps: [{ ...legal, name: '  ' }] },
+      { steps: [{ ...legal, name: 'x'.repeat(61) }] },
+      { steps: [{ ...legal, id: 'Not An Id' }] },
+      { steps: [{ ...legal, id: 'default' }] },
+      { steps: [legal, { ...security, id: 'legal' }] },
+      { steps: [legal, { ...security, name: 'legal' }] },
+      { steps: [{ ...legal, order: 0 }] },
+      { steps: [{ ...legal, required: 6 }] },
+      { steps: [{ ...legal, approverRoles: ['viewer'] }] },
+      { steps: [{ ...legal, extra: 1 }] },
+      { phases: { product: { approverRoles: ['owner'], approvers: [], required: 1 } } },
+      { remindAfterDays: 0 },
+      { remindAfterDays: APPROVAL_LIMITS.reminderDaysMax + 1 },
+      { earlierApprovals: 'forget' },
+    ]) {
+      expect({ bad, ok: ok(bad) }).toEqual({ bad, ok: false })
+    }
+    expect(SendBackPhaseBody.safeParse({ reason: 'The retention period is missing' }).success).toBe(true)
+    for (const reason of ['', '   ', 'x'.repeat(APPROVAL_LIMITS.noteChars + 1)]) expect(SendBackPhaseBody.safeParse({ reason }).success).toBe(false)
+  })
+
+  test('who may approve a phase: the people of any of its steps, by the rule of that phase', () => {
+    const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal, security], phases: { design: { approverRoles: ['owner'], approvers: [], required: 1 } } })
+    expect(roleMayApprovePhase(policy, 'requirements', ME, 'editor')).toBe(true)
+    expect(roleMayApprovePhase(policy, 'requirements', ME, 'viewer')).toBe(false)
+    expect(roleMayApprovePhase(policy, 'requirements', 'x', 'admin')).toBe(true)
+    expect(roleMayApprovePhase(policy, 'requirements', 'x', 'owner')).toBe(false)
+    expect(roleMayApprovePhase(policy, 'design', ME, 'editor')).toBe(false)
+    expect(roleMayApprovePhase(policy, 'design', 'x', 'owner')).toBe(true)
+    expect(roleMayReopen(policy, ME, 'editor', 'requirements')).toBe(true)
+    expect(roleMayReopen(policy, ME, 'editor', 'design')).toBe(false)
+  })
+
+  test('a person who left is taken out of every step and phase', () => {
+    const rules = { steps: [legal, security], phases: { design: { approverRoles: [], approvers: [ME, OTHER], required: 1, steps: [legal] } } }
+    const without = withoutPerson(rules, ME)
+    expect(JSON.stringify(without)).not.toContain(ME)
+    expect(without).toMatchObject({ steps: [{ id: 'legal', approvers: [] }, { id: 'security', approvers: [OTHER] }], phases: { design: { approvers: [OTHER], steps: [{ approvers: [] }] } } })
+    expect(withoutPerson('broken', ME)).toBeNull()
   })
 })
 
@@ -135,7 +221,7 @@ describe('the gate', () => {
 })
 
 describe('the routes, bodies and limits', () => {
-  test('seven organisation routes of a session; a review request answers 201 and takes an Idempotency-Key', () => {
+  test('eight organisation routes of a session; a review request answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_APPROVAL_ROUTES)).toEqual([
       'specs.approvals.get',
       'specs.approvals.updatePolicy',
@@ -143,6 +229,7 @@ describe('the routes, bodies and limits', () => {
       'specs.phases.withdrawApproval',
       'specs.phases.finish',
       'specs.phases.reopen',
+      'specs.phases.sendBack',
       'specs.phases.requestReview',
     ])
     for (const r of Object.values(SPECS_APPROVAL_ROUTES)) {
@@ -176,8 +263,8 @@ describe('the routes, bodies and limits', () => {
   })
 
   test('the error codes, their statuses and their messages in en.json', async () => {
-    const codes = ['not_current_phase', 'stale_revision', 'pending_suggestions', 'open_comments', 'already_approved', 'phase_not_approved', 'approvals_missing', 'not_enough_approvers'] as const
-    expect(codes.map((c) => ERROR_CODES[c].status)).toEqual([409, 409, 409, 409, 409, 409, 409, 422])
+    const codes = ['not_current_phase', 'stale_revision', 'pending_suggestions', 'open_comments', 'already_approved', 'phase_not_approved', 'approvals_missing', 'step_not_open', 'not_enough_approvers'] as const
+    expect(codes.map((c) => ERROR_CODES[c].status)).toEqual([409, 409, 409, 409, 409, 409, 409, 409, 422])
     const en = (await Bun.file(new URL('../../../../../packages/shared/src/i18n/locales/en.json', import.meta.url)).json()) as Record<string, string>
     for (const c of codes) expect(en[ERROR_CODES[c].i18nKey as string]).toBeTruthy()
   })

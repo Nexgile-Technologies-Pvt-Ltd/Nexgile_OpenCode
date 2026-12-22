@@ -21,6 +21,8 @@
  *   previews too. Axe with every preview open.
  * - DRD-1: a scanned PDF becomes Ready with "No text was found", in words, for a Viewer too; its details open and close
  *   with the keyboard; a PDF with text says nothing. Axe with the details open, at 320 px too.
+ * - DRD-2: Word files with open changes, comments and struck-through text say so with their number; search shows both
+ *   texts of a change, marked, and a page header.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -421,4 +423,30 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
   await expect(row(viewer, 'scan-2-pages.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
   await expect(viewer.locator('[data-knowledge-choose]')).toHaveCount(0)
+})
+
+test('DRD-2: Word files say that they have open changes, comments or struck-through text; search shows both texts of a change with their marks', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Word demo', key: 'WD' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['word-changes.docx', 'word-comments.docx', 'word-struck.docx', 'word-header.docx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const note = (name: string) => row(page, name).locator('[data-knowledge-reading-note]')
+  await expect(note('word-changes.docx')).toContainText('This file has open changes (2).')
+  await expect(note('word-comments.docx')).toContainText('This file has comments (2).')
+  await expect(note('word-struck.docx')).toContainText('This file has struck-through text')
+  await expect(note('word-header.docx')).toHaveCount(0)
+  await row(page, 'word-changes.docx').locator('[data-knowledge-reading-toggle]').click()
+  await expect(row(page, 'word-changes.docx').locator('[data-knowledge-reading-item="open_changes"]')).toContainText('Settle the changes in Word')
+  await expectNoSeriousViolations(page)
+
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await search(page, 'answer within')
+  await expect(hit('word-changes.docx')).toContainText('[deleted: 2 days][inserted: 5 days]')
+  await expect(hit('word-comments.docx')).toContainText('[Comment 1: Operations says 5 days, not 2]')
+  await search(page, 'superseded')
+  await expect(hit('word-header.docx')).toContainText('Page header: DRAFT, superseded by policy 12')
 })

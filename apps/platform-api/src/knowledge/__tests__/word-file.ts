@@ -30,6 +30,25 @@ export const cell = (content: string, properties = '') => `<w:tc>${properties &&
 export const row = (cells: string[], properties = '') => `<w:tr>${properties && `<w:trPr>${properties}</w:trPr>`}${cells.map((c) => (c.startsWith('<w:tc>') ? c : cell(c))).join('')}</w:tr>`
 export const table = (rows: Array<string[] | string>) => `<w:tbl>${rows.map((r) => (typeof r === 'string' ? r : row(r))).join('')}</w:tbl>`
 
+/** An open tracked change of `w:ins`, `w:del`, `w:moveFrom` or `w:moveTo` around text or runs. */
+export const change = (kind: 'ins' | 'del' | 'moveFrom' | 'moveTo', content: string, author = 'Ada Example') => {
+  const runs = content.startsWith('<') ? content : run(content)
+  return `<w:${kind} w:id="${content.length}" w:author="${author}" w:date="2026-01-02T03:04:05Z">${kind === 'del' ? runs.replaceAll('<w:t ', '<w:delText ').replaceAll('</w:t>', '</w:delText>') : runs}</w:${kind}>`
+}
+/** The mark in the text that a comment belongs to. */
+export const commentHere = (id: number) => `<w:r><w:commentReference w:id="${id}"/></w:r>`
+/** One comment of `comments.xml`; its last paragraph has the id `P<id>`. */
+export const comment = (id: number, text: string, author = 'Ada Example') =>
+  `<w:comment w:id="${id}" w:author="${author}" w:initials="AE" w:date="2026-01-02T03:04:05Z">${text
+    .split('\n')
+    .map((line, i, all) => p(line).replace('<w:p>', `<w:p w14:paraId="${i === all.length - 1 ? 'P' : `X${i}_`}${id}">`))
+    .join('')}</w:comment>`
+/** What `commentsExtended.xml` says about a comment: what it answers, and whether it is resolved. */
+export const commentState = (id: number, state: { answers?: number; resolved?: boolean }) => `<w15:commentEx w15:paraId="P${id}"${state.answers === undefined ? '' : ` w15:paraIdParent="P${state.answers}"`} w15:done="${state.resolved ? 1 : 0}"/>`
+/** A field that Word works out, such as the page number, with the result it had. */
+export const field = (code: string, result: string) => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(result)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+export const section = (content: string) => `<w:sectPr>${content}</w:sectPr>`
+
 const STYLES = `${[1, 2, 3].map((n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/></w:style>`).join('')}
   <w:style w:type="paragraph" w:styleId="Withdrawn"><w:name w:val="Withdrawn"/><w:rPr><w:strike/></w:rPr></w:style>
   <w:style w:type="character" w:styleId="Gone"><w:name w:val="Gone"/><w:rPr><w:dstrike/></w:rPr></w:style>
@@ -46,7 +65,7 @@ export interface WordParts {
 /** What each part's root element is called, and the kind of its relationship. */
 const partKind = (name: string) => {
   const kind = name.replace(/\d+$/, '')
-  const root = { styles: 'w:styles', footnotes: 'w:footnotes', endnotes: 'w:endnotes', comments: 'w:comments', commentsExtended: 'w15:commentsEx', header: 'w:hdr', footer: 'w:ftr', settings: 'w:settings' }[kind]!
+  const root = { styles: 'w:styles', footnotes: 'w:footnotes', endnotes: 'w:endnotes', comments: 'w:comments', commentsExtended: 'w15:commentsEx', header: 'w:hdr', footer: 'w:ftr', settings: 'w:settings', numbering: 'w:numbering' }[kind]!
   return { kind, root }
 }
 
@@ -100,6 +119,23 @@ export const WORD_FIXTURES: Record<string, () => Uint8Array> = {
         p(run('Underlined words', '<w:u w:val="single"/>') + run(' and ') + run('words struck no more', '<w:strike w:val="0"/>') + run(' still hold.')),
         p('Vouchers are valid for one year.', '<w:pStyle w:val="Withdrawn"/>'),
       ].join(''),
+    }),
+  'word-changes.docx': () =>
+    wordFile({
+      body: [heading('Answer times'), p(run('We answer within ') + change('del', '2 days') + change('ins', '5 days') + run('.')), p('Everything else stays.')].join(''),
+    }),
+  'word-comments.docx': () =>
+    wordFile({
+      body: [heading('Answer times'), p(run('We answer within 2 days.') + commentHere(0) + commentHere(1)), p(run('By email only.') + commentHere(2)), p('Everything else stays.')].join(''),
+      parts: {
+        comments: comment(0, 'Operations says 5 days, not 2', 'Ada Example') + comment(1, 'Agreed, change it', 'Ben Sample') + comment(2, 'And by phone?', 'Ben Sample'),
+        commentsExtended: commentState(0, {}) + commentState(1, { answers: 0 }) + commentState(2, { resolved: true }),
+      },
+    }),
+  'word-header.docx': () =>
+    wordFile({
+      body: [heading('Refund policy'), p('Refunds within 14 days.'), section('<w:headerReference w:type="default" r:id="header1"/><w:footerReference w:type="default" r:id="footer1"/>')].join(''),
+      parts: { header1: p('DRAFT, superseded by policy 12'), footer1: p(run('Internal | Page ') + field('PAGE', '1') + run(' of ') + field('NUMPAGES', '1')) },
     }),
 }
 

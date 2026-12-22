@@ -1754,8 +1754,9 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions? }` | `specs.approvals.updatePolicy` | owners and admins (a person) |
-| `POST /phases/:phase/approve` `{ revision, note? }` | `specs.phases.approve` | the policy's approvers |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
+| `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
 | `POST /phases/:phase/finish` | `specs.phases.finish` | the policy's approvers, when `required` was lowered |
 | `POST /phases/:phase/reopen` `{ reason }` | `specs.phases.reopen` | owners, admins and the policy's approvers |
@@ -1790,9 +1791,34 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
   approvers must be members of the organisation (422 `not_org_member`).
 - **Review requests** ask approvers to review the current phase: one a phase every 10 minutes (429 with `Retry-After`),
   1 to 20 people who may approve (400 otherwise). They close when the phase is approved or reopened.
-- **Notifications** (PLT-12, ids only): `specs.review.requested` to the people asked, `specs.phase.approved` to the
+- **Steps** (SGN-1; migrations `0154` and `0155`; the pure rules are `@nexgile/spec-model/approval-steps`). A policy may
+  have `steps` (1 to 10: `id`, `name`, `order`, roles, people and `required`) and a rule of its own for a phase
+  (`phases`), kept in `specs.approval_steps`. A policy without them is one step (`default`) and answers exactly as
+  before: every field about steps is absent. `approval_policy` then holds the steps' people and total (at most 5), which
+  is what an older reader gets.
+  - A phase is approved when every step has its approvals. Steps with the same `order` are open side by side; the next
+    ones when all of them are done. An approval counts in one step (`spec_phase_approvals.step_id`) and a person in one
+    step of a phase, unless `allowSamePerson`. Someone of several open steps is counted where the others can still fill
+    the rest, or in `stepId`.
+  - 409 `step_not_open` for a person whose step is not open, with the sentence and `details.waitingFor` (the names of
+    the open steps); 403 for someone of no step. The refusals of a phase with steps come in this order: the turn, the
+    revision, suggestions and comments. `GET` answers `steps` (state, count, people, `mine`, `mayApprove`), `progress`
+    (the totals) and `maySendBack`; for owners and admins `shortSteps`, the steps nobody can fulfil any more.
+  - An approval of an earlier text (its version's `markdown_sha256` is not the document's) is `outdated` and does not
+    count until given again; `earlierApprovals: 'keep'` lets it count. Its approver is told once.
+  - **Send back** keeps the phase open and writes the reason as a comment on the whole document; with
+    `earlierApprovals: 'withdraw'` the open approvals go at once (`sent_back`), else they stand until the text changes.
+  - A changed policy keeps every open approval that fits a step (`refitApprovals`); the others are withdrawn
+    (`policy_changed`) and answered as `dropped`. 422 `not_enough_approvers` names the step.
+  - `specs.approvals.remind` (the worker, every 6 hours) tells the people of an open step again after each
+    `remindAfterDays` days since it opened: since the last approval of the step before, or the review request.
+  - The kill switch `specs.approval_steps` refuses new steps (403 `feature_disabled`) and stops the reminders; steps that
+    are set go on counting.
+- **Notifications** (PLT-12, ids only): `specs.phase.step_opened` to the people of a step when it opens (once),
+  `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
+  review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the
   spec's creator and the people who asked for review, `specs.phase.reopened` to the approvers of the phases reopened.
-- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested` and
+- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|sent_back|review_requested` and
   `specs.approval_policy.changed` with ids, phases and counts, never a note or a reason; the project event stream
   carries them as `approval.changed`. SPC-10 subscribes to `specs.phase.approved`.
 
@@ -1800,7 +1826,8 @@ Metrics `specs_phase_approvals_total{result}`, `specs_phase_reopens_total{cause}
 `specs.approval.refused` (code and ids) and `specs.approval.locked`. 30 approve, withdraw, finish and reopen calls a
 minute per person. Tests: `src/specs/__tests__/approvals.test.ts` and `approvals.integration.ts` (PostgreSQL and live
 co-editing sockets: locks seen within 2 s, two approvers at once 100 times, approving while two people type 50 times,
-the 512 KB timing).
+the 512 KB timing), and `approval-steps.integration.ts` (steps: order, side by side, a changed text, send back, a changed
+policy, people who leave, two approvals at once in the last step 100 times, reminders, the kill switch).
 
 ## Work items
 
@@ -2667,9 +2694,18 @@ anyone else gets 404, signed out 401.
   `processing` and looks again in 10 minutes.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
-  as `~~text~~ (removed)`, counted in the note `struck_text`. Marks are characters no file can hold (`convert/marks.ts`)
+  as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
+  (`convert/docx-changes.ts`, `open_changes`); comments after their paragraph, without names (`convert/docx-comments.ts`,
+  `comments`); page headers, footers and watermarks once at the top (`convert/docx-pages.ts`). Marks are characters no file can hold (`convert/marks.ts`)
   until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
   (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
+- **Excel files** (`convert/xlsx.ts`, DRD-3) are read with the functions the sheet artifact's import uses
+  (`packages/shared/src/artifact-types/sheet/xlsx-parts.ts`), not with the `xlsx` package. `convert/xlsx-sheets.ts` unpacks
+  each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
+  a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
+  The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `__tests__/excel-file.ts` writes the made-up
+  files of the tests.
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and
@@ -2751,6 +2787,35 @@ anyone else gets 404, signed out 401.
   recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
   for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
   and `updateFolder` once a person confirms).
+- **Sources** (SRC-1, `sources.ts`, migrations `0152_knowledge_sources.sql` and `0153_knowledge_sources_index.sql`). A
+  script pushes documents with an API token ([knowledge-sources.md](../../docs/specs/knowledge-sources.md)).
+  `knowledge_sources` holds a place's sources (`kind` `api`: pushed by a script; another kind is a connection's, and
+  every change of it here answers 409 `source_managed`), at most 50 a place, one name each in any case.
+  `knowledge_files` keeps `source_id`, `external_id` (the original's id, unique in its source), `source_url` (`https`
+  only) and `source_state` (`current`, `withdrawn`); `knowledge_versions` keeps `source_version` and
+  `source_modified_at`. Deleting a file or its source clears the file's.
+  - *Tokens*: every knowledge route but the preview, a note's document and the links takes a token with
+    `knowledge:read` (reads, search, download) or `knowledge:write` (changes, and the lists a push needs). A service
+    token has its own role and no person's project roles (`KnowledgeCaller` in `authz.ts`). Audit rows and activity
+    events of a token's change name the token (`changeActor`, `changeAuditActor` in `files.ts`).
+  - *Push* (`pushFiles`): the upload routes with `source: { sourceId, externalId, url?, version?, modifiedAt? }` on every
+    file. The file is found by its id at the source: a new name renames it, `folderPath` files it (missing folders are
+    made; the parts past the fifth level become one name), other bytes add a version. The bytes it has answer
+    `unchanged: true` and no upload; an upload that never came gets a new address for the same version
+    (`ObjectsService.renewUpload`). A name another file has is numbered (`policy (2).pdf`). What did not change is not
+    written: a second run leaves no row. The answer's `files` follow the request; `uploads` only those to send, each
+    completed with `POST /knowledge/:fileId/versions/:version/complete` (`specs.knowledge.completeUpload`).
+  - *Full run*: `POST /knowledge-sources/:sourceId/seen` `{ externalIds }` (at most 10,000) marks the source's files that
+    are not named `withdrawn` and the named ones `current`; nothing is deleted. `DELETE
+    /knowledge-sources/:sourceId/files?externalId=` deletes one.
+  - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
+    `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
+  - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
+    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+  - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
+    Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
+    `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
+    file changed), `source_deleted`. Tests: `__tests__/knowledge-sources.integration.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
