@@ -17,6 +17,9 @@ import {
 import { resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
 import type { ContextIgnore } from './ignore'
 
+/** The made-up .NET shop (CIX-2). */
+const SHOP = join(import.meta.dir, '../../../../../infra/dev/fixtures/dotnet-demo')
+
 let base: string
 let project: string
 
@@ -64,6 +67,19 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect(body).toContain('### hr/pay_api.pkb:1-5 (pay_api, settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
     expect(body).toContain('### hr/pay_api.pks:1-4 (pay_api, settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
     expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (hours_bi on overtime_hours)\n```sql')
+  })
+
+  it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
+    const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
+    expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')
+    expect(body).toContain('The page of Order.aspx.vb: Shop.Web/Orders/Order.aspx:39\n```vb\n')
+    const settings = (await resolveCodebaseContext('ShopDb', undefined, SHOP)).body
+    expect(settings).toMatch(/### Shop\.Web\/Web\.config:1-\d+ \(ShopDb, [^\n]*\n```xml\n/)
+    expect(settings).toContain('Password=[REDACTED];MultipleActiveResultSets=True')
+    expect(settings).not.toContain('example-only')
+    expect((await suggestCodebaseArguments(SHOP, 'btnSave_Click')).map(s => s.detail).sort()).toEqual([
+      'handler of btnSave · Shop.Web/Orders/Order.aspx:39', 'method · Shop.Web/Orders/Order.aspx.vb:16',
+    ])
   })
 
   it('does not name a half that the ignore rules hide', async () => {

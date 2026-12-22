@@ -336,7 +336,7 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(p).not.toContain('other-half');
     const oracle = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'hr/pay.pks', startLine: 1, endLine: 4, text: 'package pay', related: ['body hr/p"ay.pkb:1'] }] });
     expect(oracle).toContain('<untrusted_code repository="acme/app" path="hr/pay.pks" lines="1-4" other-half="body hr/p&quot;ay.pkb:1">\npackage pay\n</untrusted_code>');
-    expect(oracle).toContain('An Oracle package keeps its specification and its body apart');
+    expect(oracle).toContain('the specification and the body of an Oracle package, a .NET page and its code file. other-half says');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 

@@ -29,6 +29,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   helper, a re-export, its test and the accounts and notifications modules beside it, for Link design to
   code (BRN-3.3, `brownfield-billing`) and its browser test.
 
+- `dotnet-demo/` is `acme-dev/dotnet-demo` (in no installation: a test's own install copies it, as
+  `fakeGithub.installApp(org, { repositories: ['dotnet-demo'] })` does): the order desk of a shop as such systems were
+  built between 2006 and 2016 (Web Forms in Visual Basic, Razor, WPF, Entity Framework, `Web.config`), whose discount
+  rule is spread over a page, its code file and the settings, for the code index (CIX-2). Its passwords all start with
+  `example-only`: the tests look for that word where none may be.
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

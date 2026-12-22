@@ -136,6 +136,98 @@ export function redactSensitiveValues<T>(value: T): T {
   return walk(value, 0) as T;
 }
 
+/** What stands for a masked value: its line breaks stay, so whatever follows it stays on its own line. */
+const maskKeepingLines = (value: string): string => REDACTED_VALUE + (value.match(/\r?\n/g)?.join('') ?? '');
+
+// ── settings, markup and connection strings (CIX-2) ─────────────────────────
+
+/** A double quote inside an XML attribute. */
+const QUOTE_ENTITY = '&(?:quot|#0{0,4}34|#x0{0,4}22);';
+/** What holds a credential, as the last word of a name: `DbPassword`, `client-secret`, `x:ApiKey`. */
+const CREDENTIAL_WORD =
+  'password|passwd|pwd|secret|token|api[-_ ]?key|access[-_ ]?key|account[-_ ]?key|secret[-_ ]?key|private[-_ ]?key|encryption[-_ ]?key|validationkey|decryptionkey';
+/**
+ * One credential of a connection string: its key, then a value in quotes (a doubled quote stands for one) or up to the
+ * next `;`. A quote inside a value that has none at its start belongs to it, unless it ends the string.
+ */
+const CONNECTION_CREDENTIAL_RE = new RegExp(
+  String.raw`((?:${CREDENTIAL_WORD}|sharedaccesssignature)\s{0,20}=\s{0,20})`
+  + String.raw`(?:${QUOTE_ENTITY}(?:(?!${QUOTE_ENTITY})[^]|${QUOTE_ENTITY}${QUOTE_ENTITY})*(?:${QUOTE_ENTITY}|$)|"(?:[^"]|"")*(?:"|$)|'(?:[^']|'')*(?:'|$)`
+  + String.raw`|(?:(?!${QUOTE_ENTITY}\s*(?:;|$))(?:&#?\w{1,8};|[^;]))+)`,
+  'gi',
+);
+
+/** A connection string with its passwords and keys masked; server, database and user stay. */
+const maskConnectionString = (value: string): string => value.replace(CONNECTION_CREDENTIAL_RE, (all, key: string) => key + maskKeepingLines(all.slice(key.length)));
+
+/** Settings named for a credential: `SmtpPassword`, `Password.Prod`, `ApiKey2`. */
+const CREDENTIAL_NAME_RE = new RegExp(
+  String.raw`(?:${CREDENTIAL_WORD})(?:[\s._:-]?(?:\d{1,4}|prod(?:uction)?|live|staging|uat|qa|test|dev(?:elopment)?|local|default|primary|secondary|old|new))?$`,
+  'i',
+);
+/** A name that speaks of one elsewhere (`PasswordMinLength`, `SecretForFtp`), and the values that are then a rule, not a secret. */
+const CREDENTIAL_IN_NAME_RE = /password|passwd|pwd|secret/i;
+const PLAIN_VALUE_RE = /^(?:[\d.,:\s-]{1,20}|[a-z]+)$/i;
+/** `StripeKey`, but not `SortKey`: only with a value that nobody would type. */
+const KEY_NAME_RE = /key$/i;
+const RANDOM_VALUE_RE = /^(?=.*\d)(?=.*[a-z])\S{16,}$/i;
+
+/** The value of a setting called `name`, masked when it is or holds a credential. */
+function maskSetting(name: string, value: string): string {
+  if (value.trim() === '') return value;
+  if (/connection[\s._-]?strings?$/i.test(name)) return maskConnectionString(value);
+  if (CREDENTIAL_NAME_RE.test(name) || (CREDENTIAL_IN_NAME_RE.test(name) && !PLAIN_VALUE_RE.test(value)) || (KEY_NAME_RE.test(name) && RANDOM_VALUE_RE.test(value))) return maskKeepingLines(value);
+  return value;
+}
+
+const ATTRIBUTE = String.raw`\s{1,200}[\w:.-]{1,80}\s{0,20}=\s{0,20}(?:"[^"]{0,4000}"|'[^']{0,4000}')`;
+/** An element with a value beside its name: `<add key="…" value="…"/>`, in either order, on one line or several. */
+const SETTING_TAG_RE = new RegExp(String.raw`<[a-z][\w:.-]{0,60}(?:${ATTRIBUTE}){2,40}\s{0,200}/?>`, 'gi');
+const NAME_ATTRIBUTE_RE = /\s(?:key|name)\s{0,20}=\s{0,20}(?:"([^"]*)"|'([^']*)')/i;
+const VALUE_ATTRIBUTE_RE = /(\svalue\s{0,20}=\s{0,20})("[^"]*"|'[^']*')/i;
+/** An element that keeps its value in another below it: `<setting name="…"><value>…</value>`. */
+const SETTING_ELEMENT_RE = new RegExp(String.raw`(<setting(?:${ATTRIBUTE}){1,20}\s{0,200}>\s{0,200}<value(?:${ATTRIBUTE}){0,4}\s{0,20}>)([^<]{1,8000})`, 'gi');
+/** `<ClearTextPassword>…</ClearTextPassword>`. */
+const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0,60}?(?:${CREDENTIAL_WORD})\s{0,20}>)([^<]{1,8000})(?=<)`, 'gi');
+/** `password="…"` with everything between the quotes, also after `As String` of Visual Basic. */
+const CREDENTIAL_ATTRIBUTE_RE = new RegExp(String.raw`((?:${CREDENTIAL_WORD})(?:\w{0,20}\s{1,20}as\s{1,20}string)?\s{0,20}=\s{0,20})("(?=\S)[^"\r\n]{1,4000}"|'(?=\S)[^'\r\n]{1,4000}')`, 'gi');
+const CONNECTION_ATTRIBUTE_RE = /(connectionstring\s{0,20}=\s{0,20})("[^"]{1,4000}"|'[^']{1,4000}')/gi;
+/** A credential of a connection string wherever it stands: after a `;` or as the first thing between quotes or tags. */
+const LOOSE_CREDENTIAL_RE = new RegExp(
+  String.raw`((?:[;"'>]|${QUOTE_ENTITY})\s{0,20}(?:password|pwd|passwd|accountkey|sharedaccesskey|sharedaccesssignature)\s{0,20}=\s{0,20}'?)`
+  + String.raw`(?:${QUOTE_ENTITY}(?:(?!${QUOTE_ENTITY})[^<\r\n])+(?:${QUOTE_ENTITY})?|(?<=')[^'\r\n]+(?=')|(?:(?!${QUOTE_ENTITY})&#?\w{1,8};|[^\s;"'<>&]|[^\S\r\n]+(?=[^\s;"'<>&=]+\s{0,20}[;"'<]))+)`,
+  'gi',
+);
+/** The signature of a link to a file in cloud storage. */
+const SIGNATURE_RE = /([?&;]sig=)[^\s"'&<>]+/gi;
+
+const inQuotes = (quoted: string, mask: (value: string) => string): string => quoted[0] + mask(quoted.slice(1, -1)) + quoted[0];
+
+/**
+ * Masks the credentials of settings files, pages and connection strings, and nothing else: connection strings keep
+ * server, database and user, a setting keeps its name. Lines stay where they are, so a whole file can go through it
+ * before it is cut into passages: an attribute's name and its value can be on two lines.
+ */
+export function redactSecretsInMarkup(text: string): string {
+  if (!text.includes('=') && !text.includes('<')) return text;
+  return text
+    .replace(CONNECTION_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskConnectionString))
+    .replace(SETTING_TAG_RE, (tag) => {
+      const named = NAME_ATTRIBUTE_RE.exec(tag);
+      const name = named?.[1] ?? named?.[2];
+      return name === undefined ? tag : tag.replace(VALUE_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, (value) => maskSetting(name, value)));
+    })
+    .replace(SETTING_ELEMENT_RE, (all, head: string, value: string) => {
+      const named = NAME_ATTRIBUTE_RE.exec(head);
+      const name = named?.[1] ?? named?.[2];
+      return name === undefined ? all : head + maskSetting(name, value);
+    })
+    .replace(CREDENTIAL_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
+    .replace(CREDENTIAL_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
+    .replace(LOOSE_CREDENTIAL_RE, `$1${REDACTED_VALUE}`)
+    .replace(SIGNATURE_RE, `$1${REDACTED_VALUE}`);
+}
+
 /**
  * Value patterns that look like credentials inside free text (log lines,
  * stderr of MCP servers). Each match keeps its prefix (the key name or
@@ -163,7 +255,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
  * (unlike the key-name helpers above) because log lines have no keys.
  */
 export function redactSecretsInText(text: string): string {
-  let out = text;
+  let out = redactSecretsInMarkup(text);
   for (const [pattern, replacement] of TEXT_SECRET_PATTERNS) {
     out = out.replace(pattern, replacement);
   }
