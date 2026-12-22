@@ -12,6 +12,7 @@ import { navigateShell } from '../../shell/router'
 import { designComponentPath, projectOfPath } from '../paths'
 import { blockNamesOf } from './DesignBlockView'
 import { LinkPickerHost } from './CodeLinkPicker'
+import { usersByName } from './integration-model'
 import { linkStatusKey } from './LinkStatusDecorations'
 import { useDocumentLinks } from './links-store'
 import { mentionChipsKey, type MentionChipsMeta } from './MentionChips'
@@ -40,7 +41,7 @@ export function DesignDocsHost({ orgId, projectId, documentId, editor }: { orgId
   }, [editor, mentions, orgSlug, projectKey])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    blockNamesOf(editor.view).setRemote(namesOutside(registry, documentId))
+    blockNamesOf(editor.view).setRemote(namesOutside(registry, documentId), usersByName(registry))
   }, [documentId, editor, registry])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return

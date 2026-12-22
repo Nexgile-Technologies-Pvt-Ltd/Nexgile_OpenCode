@@ -1,5 +1,5 @@
 /**
- * DOC-3's design blocks: a ```component and a ```model block read into their fields, each mistake named by code with
+ * DOC-3's design blocks: a ```component, a ```model and DSI-3's ```integration block read into their fields, each mistake named by code with
  * its line, limits, aliases refused, the fences of a document found (not inside other fences or front matter), and the
  * Decision scope's template and what the decision log reads of it; a category's document starts with its text.
  */
@@ -10,6 +10,8 @@ import {
   designBlockKindOf,
   designBlockNameKey,
   designBlocksOfMarkdown,
+  INTEGRATION_QUESTIONS,
+  integrationMissing,
   parseDesignBlock,
 } from '../design-blocks.ts';
 import { decisionFieldsOf, designFrontMatterOf, designTemplateSections, newDesignDocMarkdown } from '../project-docs.ts';
@@ -161,6 +163,120 @@ describe('the blocks of a document', () => {
     expect(designBlockKindOf('COMPONENT')).toBe('component');
     expect(designBlockKindOf('components')).toBeNull();
     expect(designBlockKindOf(null)).toBeNull();
+  });
+});
+
+describe('an integration block (DSI-3)', () => {
+  const FULL = [
+    'name: Cardway',
+    'purpose: Takes the card payments.',
+    'owner: Payments team',
+    'contact: Partner support, in office hours',
+    'contract: https://docs.cardway.test/v2',
+    'sign_in: An API key for each environment',
+    'test_system: https://sandbox.cardway.test',
+    'test_data: The test cards of its documentation',
+    'limits:',
+    '  - 100 calls a minute',
+    'personal_data: [The name on the card, "The buyer\'s address"]',
+    'when_slow: The buyer waits at most 10 seconds.',
+    'when_wrong: The order is not placed.',
+    'when_down: We try again for an hour.',
+    'costs: 1.2% of each payment',
+    'contract_end: 2027-12-31',
+    'found:',
+    '  - date: 2026-11-02',
+    '    note: A refund shows after two minutes.',
+    '  - date: 2026-12-20',
+    '    note: Calls over the limit answer 503, not 429.',
+  ].join('\n');
+  const errorsOf = (source: string, options?: Parameters<typeof parseDesignBlock>[2]) => {
+    const r = parseDesignBlock('integration', source, options);
+    return r.ok ? [] : r.errors.map((e) => [e.code, e.field ?? null, e.index ?? null, e.line]);
+  };
+
+  test('reads every key; what was found out comes newest first; nothing is missing', () => {
+    const r = parseDesignBlock('integration', FULL);
+    expect(r).toEqual({
+      ok: true,
+      block: {
+        kind: 'integration',
+        name: 'Cardway',
+        purpose: 'Takes the card payments.',
+        owner: 'Payments team',
+        contact: 'Partner support, in office hours',
+        contract: 'https://docs.cardway.test/v2',
+        signIn: 'An API key for each environment',
+        testSystem: 'https://sandbox.cardway.test',
+        testData: 'The test cards of its documentation',
+        limits: ['100 calls a minute'],
+        personalData: ['The name on the card', "The buyer's address"],
+        whenSlow: 'The buyer waits at most 10 seconds.',
+        whenWrong: 'The order is not placed.',
+        whenDown: 'We try again for an hour.',
+        costs: '1.2% of each payment',
+        contractEnd: '2027-12-31',
+        found: [
+          { date: '2026-12-20', note: 'Calls over the limit answer 503, not 429.' },
+          { date: '2026-11-02', note: 'A refund shows after two minutes.' },
+        ],
+      },
+    });
+    expect(r.ok && r.block.kind === 'integration' && integrationMissing(r.block)).toEqual([]);
+  });
+
+  test('only a name is required: every other key is a question that waits, in one order', () => {
+    const r = parseDesignBlock('integration', 'name: Postlane\nwhen_down:\nlimits: []\nowner: 運用チーム 📮');
+    expect(r.ok && r.block.kind === 'integration' && integrationMissing(r.block)).toEqual(INTEGRATION_QUESTIONS.filter((q) => q !== 'owner'));
+    // each question is a key of the block
+    for (const key of INTEGRATION_QUESTIONS) {
+      const one = parseDesignBlock('integration', `name: Postlane\n${key}: something`);
+      expect([key, one.ok && one.block.kind === 'integration' && integrationMissing(one.block).includes(key)]).toEqual([key, false]);
+    }
+  });
+
+  test('a key that is not known is an error with its line, also inside found, and so is a key of a component', () => {
+    expect(errorsOf('name: Cardway\nlimit: 100 a minute\nresponsibility: Payments\nfound:\n  - date: 2026-12-20\n    note: x\n    by: Ana')).toEqual([
+      ['unknownField', 'limit', null, 2],
+      ['unknownField', 'responsibility', null, 3],
+      ['unknownField', 'by', 1, 7],
+    ]);
+  });
+
+  test('what was found out needs a note and a real day', () => {
+    expect(errorsOf(['name: Cardway', 'found:', '  - note: no day', '  - date: 2026-02-30', '    note: x', '  - date: yesterday', '    note: x', '  - only text', '  - date: 2026-12-20'].join('\n'))).toEqual([
+      ['findingIncomplete', 'date', 1, 3],
+      ['findingDate', null, 2, 4],
+      ['findingDate', null, 3, 6],
+      ['findingNotMapping', null, 4, 8],
+      ['findingIncomplete', 'note', 5, 9],
+    ]);
+    expect(errorsOf('name: Cardway\nfound: slow on Mondays')).toEqual([['notList', 'found', null, 2]]);
+  });
+
+  test("the contact is a role: a person's address or number is refused; a sign-in is one short line", () => {
+    for (const contact of ['ana@cardway.test', 'Ana, +49 30 1234 5678', '(030) 123-456-789']) expect(errorsOf(`name: Cardway\ncontact: "${contact}"`)).toEqual([['contactPrivate', 'contact', null, 2]]);
+    for (const contact of ['Partner support', 'Key account manager, team 42', 'Support desk, 9 to 17']) expect(errorsOf(`name: Cardway\ncontact: "${contact}"`)).toEqual([]);
+    expect(errorsOf(`name: Cardway\nsign_in: ${'k'.repeat(DESIGN_BLOCK_LIMITS.signInChars)}`)).toEqual([]);
+    expect(errorsOf(`name: Cardway\nsign_in: ${'k'.repeat(DESIGN_BLOCK_LIMITS.signInChars + 1)}`)).toEqual([['tooLong', 'sign_in', null, 2]]);
+  });
+
+  test("the caller's credential check: a sheet with one is not read, and the error never holds the value", () => {
+    const value = 'made-up-key-0001';
+    const secrets = (text: string) => (text.includes(value) ? [{ line: 2, label: 'an API key' }] : []);
+    const r = parseDesignBlock('integration', `name: Cardway\nsign_in: ${value}`, { secrets });
+    expect(r).toEqual({ ok: false, kind: 'integration', name: 'Cardway', errors: [{ code: 'secret', line: 2, message: 'an API key' }] });
+    expect(errorsOf('name: Cardway\nsign_in: An API key', { secrets })).toEqual([]);
+    // the other blocks speak of no sign-in: unchanged
+    expect(parseDesignBlock('component', `name: Ledger\nowner: ${value}`, { secrets }).ok).toBe(true);
+  });
+
+  test('its fence is found among the others', () => {
+    expect(designBlockKindOf('Integration title="x"')).toBe('integration');
+    expect(designBlocksOfMarkdown(`# D\n\n\`\`\`integration\n${FULL}\n\`\`\`\n\n\`\`\`component\nname: Checkout\ndepends_on: [Cardway]\n\`\`\`\n`).map((f) => [f.kind, f.index, f.line])).toEqual([
+      ['integration', 0, 3],
+      ['component', 1, 27],
+    ]);
   });
 });
 

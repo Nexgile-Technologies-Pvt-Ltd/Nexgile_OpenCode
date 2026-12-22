@@ -128,7 +128,7 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
         })
       case N.specCodeBlock:
-        // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component and ```model show as cards;
+        // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component, ```model and ```integration show as cards;
         // other fences keep the schema's own `pre` (null)
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createCodeBlockView(node, t, view),

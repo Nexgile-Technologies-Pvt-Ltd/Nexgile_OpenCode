@@ -5,13 +5,13 @@
  * defined twice with it, and `#` opens its picker only while it holds a name. A failed read keeps what was shown.
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import type { DesignComponentEntry } from '@nexgile/platform-client'
+import type { DesignComponentEntry, DesignComponentList } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 
-const views = new Map<string, readonly DesignComponentEntry[]>()
+const views = new Map<string, DesignComponentList>()
 const listeners = new Set<() => void>()
 const inFlight = new Map<string, Promise<void>>()
 
@@ -26,7 +26,7 @@ export function loadRegistry(client: Pick<SpecsClient, 'call'>, orgId: string, p
   const read = (async () => {
     try {
       const list = await client.call('specs.designDocs.components', { params: { orgId, projectId } })
-      views.set(projectId, list.items)
+      views.set(projectId, list)
       emit()
     } catch {
       // the cards keep what they showed; the next event reads again
@@ -39,7 +39,12 @@ export function loadRegistry(client: Pick<SpecsClient, 'call'>, orgId: string, p
 }
 
 export function registryOf(projectId: string): readonly DesignComponentEntry[] | null {
-  return views.get(projectId) ?? null
+  return views.get(projectId)?.items ?? null
+}
+
+/** DSI-3: whether the project's registry answers the sheets of outside systems (`specs.integration_sheets`); false until it is read. */
+export function listsIntegrations(projectId: string): boolean {
+  return views.get(projectId)?.integrations ?? false
 }
 
 /** Tests: forget every project. */

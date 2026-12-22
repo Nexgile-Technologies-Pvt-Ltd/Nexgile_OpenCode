@@ -1,10 +1,12 @@
 /**
- * DOC-3: every ```component and ```model fence of every document in the editor shows as a card above its source. The
+ * DOC-3: every ```component, ```model and ```integration fence of every document in the editor shows as a card above its source. The
  * card says what the block says (`parseDesignBlock` of `@nexgile/spec-model/design-blocks`: a component's
- * responsibility, interfaces, dependencies and owner; a model's fields), read again 150 ms after the last keystroke;
+ * responsibility, interfaces, dependencies and owner; a model's fields; what the sheet of an outside system answers, and
+ * the questions it leaves open, DSI-3), read again 150 ms after the last keystroke;
  * a block that does not read shows its errors under the card, each with its line in the block. A name another block
  * of the project also defines (in any case: one of this document's, or one of the registry's other documents) shows a
- * warning on the card; the name links to the component's page.
+ * warning on the card; the name links to the component's page. What a component depends on links to its page once the
+ * project defines it, and a card says which components use it, as the registry last knew.
  *
  * The source stays the node's own text (the editor's `contentDOM`) and is always shown and editable: the card only
  * reads it, so the stored fence is what was typed, byte for byte (SPC-15), as Mermaid's preview does. The card is
@@ -15,8 +17,10 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
-import { DESIGN_BLOCK_LIMITS, designBlockKindOf, designBlockNameKey, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse } from '@nexgile/spec-model/design-blocks'
+import { DESIGN_BLOCK_LIMITS, designBlockKindOf, designBlockNameKey, integrationMissing, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse, type IntegrationQuestion } from '@nexgile/spec-model/design-blocks'
 import { formatNumber } from '../../format'
+import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
+import { INTEGRATION_QUESTION_KEYS, integrationRows } from './integration-model'
 import { BLOCK_ERROR_KEYS, BLOCK_KIND_KEYS } from './links-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -28,12 +32,14 @@ export const DESIGN_BLOCK_PARSE_MS = 150
 export class BlockNames {
   readonly views = new Set<DesignBlockView>()
   private remote: ReadonlyMap<string, number> = new Map()
+  private users: ReadonlyMap<string, readonly string[]> = new Map()
   private pathOfName: ((name: string) => string | null) | null = null
   private navigate: ((path: string) => void) | null = null
 
-  /** The registry's names of the project's other documents (keys, with how many blocks define each). */
-  setRemote(keys: ReadonlyMap<string, number>): void {
+  /** The registry's names of the project's other documents (keys, with how many blocks define each), and who uses each name. */
+  setRemote(keys: ReadonlyMap<string, number>, users: ReadonlyMap<string, readonly string[]> = new Map()): void {
     this.remote = keys
+    this.users = users
     this.refresh()
   }
 
@@ -66,6 +72,11 @@ export class BlockNames {
     return here + (this.remote.get(key) ?? 0)
   }
 
+  /** The components that depend on the name, as the registry last knew. */
+  usersOf(key: string): readonly string[] {
+    return this.users.get(key) ?? []
+  }
+
   refresh(): void {
     for (const v of this.views) v.showNames()
   }
@@ -86,18 +97,18 @@ export function blockNamesOf(view: EditorView): BlockNames {
 export const isDesignBlockFence = (node: ProseMirrorNode): boolean => designBlockKindOf(String(node.attrs.info ?? '')) !== null
 
 /**
- * The sentence of one error (an i18n key with its values): a model field's place first when it is about one field, and
- * its line first when it has one.
+ * The sentence of one error (an i18n key with its values): the place of a model's field, or of a thing an integration's
+ * sheet says was found out, first when it is about one, and its line first when it has one.
  */
-export function blockErrorText(error: DesignBlockError, t: Translate): string {
+export function blockErrorText(error: DesignBlockError & { kind?: DesignBlockKind }, t: Translate): string {
   const max =
     error.code === 'tooLarge' ? DESIGN_BLOCK_LIMITS.sourceChars
-    : error.code === 'tooLong' ? DESIGN_BLOCK_LIMITS.textChars
+    : error.code === 'tooLong' ? (error.field === 'sign_in' ? DESIGN_BLOCK_LIMITS.signInChars : DESIGN_BLOCK_LIMITS.textChars)
     : error.code === 'tooMany' ? (error.field === 'fields' ? DESIGN_BLOCK_LIMITS.fields : DESIGN_BLOCK_LIMITS.listItems)
     : DESIGN_BLOCK_LIMITS.nameChars
   const values = { field: error.field ?? '', message: (error.message ?? '').slice(0, 300), max: formatNumber(max) }
   let text = t(BLOCK_ERROR_KEYS[error.code], values)
-  if (error.index) text = t('specs.designDocs.blocks.inField', { index: error.index, text })
+  if (error.index) text = t(error.kind === 'integration' ? 'specs.designDocs.blocks.inEntry' : 'specs.designDocs.blocks.inField', { index: error.index, text })
   return error.line ? t('specs.designDocs.blocks.atLine', { line: error.line, text }) : text
 }
 
@@ -112,7 +123,10 @@ export class DesignBlockView implements NodeView {
   private readonly title: HTMLElement
   private readonly warning: HTMLElement
   private readonly body: HTMLElement
+  private readonly usedBy: HTMLElement
   private readonly errors: HTMLElement
+  /** The rows of what the component depends on (their names become links once a block defines them). */
+  private dependencies: HTMLElement[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
   private readText: string | null = null
 
@@ -143,11 +157,14 @@ export class DesignBlockView implements NodeView {
     this.warning.hidden = true
     this.body = document.createElement('div')
     this.body.className = 'spec-design-block-body'
+    this.usedBy = document.createElement('p')
+    this.usedBy.className = 'spec-design-block-used-by'
+    this.usedBy.setAttribute('data-design-block-used-by', '')
     this.errors = document.createElement('ul')
     this.errors.className = 'spec-design-block-errors'
     this.errors.setAttribute('aria-live', 'polite')
     this.errors.setAttribute('data-design-block-errors', '')
-    this.card.append(header, this.warning, this.body, this.errors)
+    this.card.append(header, this.warning, this.body, this.usedBy, this.errors)
     const pre = document.createElement('pre')
     pre.setAttribute('data-type', 'spec-code')
     pre.setAttribute('data-info', String(node.attrs.info ?? ''))
@@ -178,7 +195,8 @@ export class DesignBlockView implements NodeView {
     const text = this.node.textContent
     if (text === this.readText) return
     this.readText = text
-    const parsed = parseDesignBlock(this.kind, text)
+    // the service reads no sheet that holds what looks like a key: the card says so at once
+    const parsed = parseDesignBlock(this.kind, text, { secrets: credentialsInText })
     const name = parsed.ok ? parsed.block.name : parsed.name
     this.name = name && name.length > 0 ? name : null
     this.key = parsed.ok ? designBlockNameKey(parsed.block.name) : null
@@ -189,24 +207,37 @@ export class DesignBlockView implements NodeView {
     this.names.refresh()
   }
 
-  /** The name (a link to its page when it reads and the page is known) and the warning of a name defined twice. */
+  /** A name as a link to its page, or as text where the page is not known. */
+  private nameLink(name: string, attribute: string): HTMLElement | Text {
+    const path = this.names.pathOf(name)
+    if (!path) return document.createTextNode(name)
+    const a = document.createElement('a')
+    a.href = path
+    a.textContent = name
+    a.setAttribute(attribute, '')
+    a.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      this.names.go(path)
+    })
+    return a
+  }
+
+  /**
+   * What the names of the project say of this card: its own name (a link to its page when it reads and the page is
+   * known), the warning of a name defined twice, what it depends on (a link where a block defines it) and who uses it.
+   */
   showNames(): void {
-    const path = this.key && this.name ? this.names.pathOf(this.name) : null
-    const shown = this.name ?? this.t('specs.designDocs.blocks.noName')
-    if (path) {
-      const a = document.createElement('a')
-      a.href = path
-      a.textContent = shown
-      a.setAttribute('data-design-block-link', '')
-      a.addEventListener('click', event => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        this.names.go(path)
-      })
-      this.title.replaceChildren(a)
-    } else {
-      this.title.textContent = shown
+    this.title.replaceChildren(this.key && this.name ? this.nameLink(this.name, 'data-design-block-link') : document.createTextNode(this.name ?? this.t('specs.designDocs.blocks.noName')))
+    for (const li of this.dependencies) {
+      const name = li.dataset.designBlockDependsOn!
+      li.replaceChildren(this.names.count(designBlockNameKey(name)) > 0 ? this.nameLink(name, 'data-design-block-dependency') : document.createTextNode(name))
     }
+    const users = this.key === null ? [] : this.names.usersOf(this.key)
+    this.usedBy.hidden = users.length === 0
+    this.usedBy.replaceChildren(
+      ...(users.length === 0 ? [] : [document.createTextNode(`${this.t('specs.designDocs.blocks.usedBy')}: `), ...users.flatMap((name, i) => [...(i > 0 ? [document.createTextNode(', ')] : []), this.nameLink(name, 'data-design-block-user')])]),
+    )
     const duplicate = this.key !== null && this.names.count(this.key) > 1
     this.warning.hidden = !duplicate
     this.warning.textContent = duplicate ? this.t('specs.designDocs.blocks.duplicate', { name: this.name ?? '' }) : ''
@@ -215,10 +246,11 @@ export class DesignBlockView implements NodeView {
   }
 
   private drawBody(parsed: DesignBlockParse): void {
+    this.dependencies = []
     if (!parsed.ok) return this.body.replaceChildren()
     const block = parsed.block
     const rows: HTMLElement[] = []
-    const item = (labelKey: string, value: string | string[]) => {
+    const item = (labelKey: string, value: string | string[], href: string | null = null) => {
       if (Array.isArray(value) ? value.length === 0 : !value) return
       const dt = document.createElement('dt')
       dt.textContent = this.t(labelKey)
@@ -231,17 +263,33 @@ export class DesignBlockView implements NodeView {
           ul.append(li)
         }
         dd.append(ul)
+      } else if (href) {
+        const a = document.createElement('a')
+        a.href = href
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        a.textContent = value
+        dd.append(a)
       } else dd.textContent = value
       rows.push(dt, dd)
+      return dd
     }
     if (block.kind === 'component') {
       item('specs.designDocs.blocks.responsibility', block.responsibility ?? '')
       item('specs.designDocs.blocks.interfaces', block.interfaces)
-      item('specs.designDocs.blocks.dependsOn', block.dependsOn)
+      const dependsOn = item('specs.designDocs.blocks.dependsOn', block.dependsOn)
+      this.dependencies = [...(dependsOn?.querySelectorAll('li') ?? [])]
+      this.dependencies.forEach((li, i) => (li.dataset.designBlockDependsOn = block.dependsOn[i]!))
       item('specs.designDocs.blocks.owner', block.owner ?? '')
       const dl = document.createElement('dl')
       dl.append(...rows)
       return this.body.replaceChildren(...(rows.length ? [dl] : []))
+    }
+    if (block.kind === 'integration') {
+      for (const row of integrationRows(block, this.t)) item(row.labelKey, row.value, row.href)
+      const dl = document.createElement('dl')
+      dl.append(...rows)
+      return this.body.replaceChildren(...(rows.length ? [dl] : []), ...this.openQuestions(integrationMissing(block)))
     }
     if (block.fields.length === 0) return this.body.replaceChildren()
     const table = document.createElement('table')
@@ -268,12 +316,33 @@ export class DesignBlockView implements NodeView {
     this.body.replaceChildren(table)
   }
 
+  /** What the sheet of an outside system does not answer yet: each question, after the key that answers it. */
+  private openQuestions(missing: readonly IntegrationQuestion[]): HTMLElement[] {
+    if (missing.length === 0) return []
+    const heading = document.createElement('p')
+    heading.className = 'spec-design-block-open'
+    heading.textContent = this.t('specs.designDocs.integration.open')
+    const list = document.createElement('ul')
+    list.className = 'spec-design-block-questions'
+    list.append(
+      ...missing.map(key => {
+        const li = document.createElement('li')
+        const code = document.createElement('code')
+        code.textContent = key
+        li.append(code, ` ${this.t(INTEGRATION_QUESTION_KEYS[key])}`)
+        li.setAttribute('data-design-block-question', key)
+        return li
+      }),
+    )
+    return [heading, list]
+  }
+
   private drawErrors(parsed: DesignBlockParse): void {
     if (parsed.ok) return this.errors.replaceChildren()
     this.errors.replaceChildren(
       ...parsed.errors.slice(0, 20).map(e => {
         const li = document.createElement('li')
-        li.textContent = blockErrorText(e, this.t)
+        li.textContent = blockErrorText({ ...e, kind: this.kind }, this.t)
         li.setAttribute('data-design-block-error', e.code)
         return li
       }),

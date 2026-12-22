@@ -939,7 +939,7 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
-| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice, with the components that use it (`usedBy`) and, DSI-3, the questions a sheet leaves open (`missing`); `integrations` says whether the sheets of outside systems are answered) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-components/:name` | `specs.designDocs.component` (DOC-3: the blocks that define a name, in any case, with what they say; none for a name no live document defines) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-categories` | `specs.designCategories.list` (DOC-3: the project's categories with their document counts) | `specs.document.read` |
 | `POST /spec-projects/:projectId/design-categories` `{ name, startingText? }` | `specs.designCategories.create` (201, `Idempotency-Key`) | `specs.project.manage` |
@@ -965,6 +965,11 @@ all under `/api/v1/orgs/:orgId`):
   a warning: both blocks are listed, marked `duplicate`. `#Name` in a document is a mention of kind `component`
   (`…/design/components/<Name>`) stored with the name's lower-case key, so the component's page lists the documents
   that mention it in any case; its chip says the defining document's title and the block's kind.
+- **Integrations** (DSI-3): an ```integration block, the sheet of an outside system, is a third kind of the registry. A
+  sheet with what looks like a credential is left out as a malformed block is (`findSecretsInContent`; the document's
+  checks name the line, `SPEC_SECRET`). `missing` lists the questions of `INTEGRATION_QUESTIONS` it does not answer, and
+  `usedBy` of every entry the components whose `depends_on` names it, in any case (at most 20). While
+  `specs.integration_sheets` is off, the sheets stay stored, neither route answers one, and `integrations` is false.
 - **Decision log** (DOC-3): the list route returns each decision's `status` (the first line under `## Status`) and
   `date` (a `YYYY-MM-DD` under `## Date`), decisions last, oldest date first (the day it was made when it has none).
 - **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at

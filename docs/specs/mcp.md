@@ -583,7 +583,8 @@ the documents store after each revision: those that **link** to it (its "Linked 
 file's path, [design documents](design-documents.md)), those that **mention** one of the components or data models it
 defines with `#` (DOC-3's registry and DOC-4's mentions), and those whose components **depend on** one of its
 components (a ```component block's `depends_on`, names compared without case). The answer has the `document`
-(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component` or `model`) and the
+(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component`, `model` or, since DSI-3, `integration`, the
+sheet of an outside system) and the
 `documents` that depend on it, project documents first, then by spec: each with `id`, `kind`, `title`, `spec`, `url`,
 its `links` to the document (`href` as written, and `lines` for a line anchor), the names it `mentions`, and
 `dependsOn` (`component` of the dependant depends on `on` of the document), at most 20 of each; `truncated` says more

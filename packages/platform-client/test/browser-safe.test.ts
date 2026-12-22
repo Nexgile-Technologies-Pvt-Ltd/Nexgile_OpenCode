@@ -467,6 +467,12 @@
  * and their five routes), which the Rules and Rule changes tabs read, add 4,094 bytes minified and 857 gzip (449,197
  * and 104,609 on Linux before them, with SGN-1.2; 453,291 and 105,466 with them), past 440 KB by 2,731 bytes. The
  * budget is now 443 KB minified and 103 KB gzip.
+ *
+ * DSI-3 (2026-12-22): the sheets of outside systems in a project's component registry (the 14 questions of an
+ * `integration` block, what its entry leaves open and who uses it, and the kill switch's key), which the Design page
+ * and the cards of the spec editor read, add 839 bytes minified and 235 gzip (453,291 and 105,466 on Linux before them,
+ * with IMP-3; 454,130 and 105,701 with them), past 443 KB by 498 bytes and past 103 KB gzip by 229. The budget is now
+ * 444 KB minified and 104 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -482,7 +488,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 443 * 1024, gzipBytes: 103 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 444 * 1024, gzipBytes: 104 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -24,6 +24,29 @@
  *     note: Tax included.
  * ```
  *
+ * DSI-3 adds the ```integration fence: one sheet for a system of somebody else that ours calls or is called by (a
+ * payment provider, a partner's interface), often without documentation of its own. Its keys are fixed, so that what
+ * nobody has asked yet shows as a question (`integrationMissing`) instead of being found out in production:
+ *
+ * ```integration
+ * name: Cardway
+ * purpose: Takes the card payments.
+ * owner: Payments team
+ * contact: Partner support
+ * contract: https://docs.cardway.test/v2
+ * sign_in: An API key for each environment
+ * limits:
+ *   - 100 calls a minute
+ * when_down: The order waits and we try again for an hour.
+ * found:
+ *   - date: 2026-12-20
+ *     note: A refund shows after two minutes.
+ * ```
+ *
+ * A component of ours names it in `depends_on` like any other. The sheet says the kind of sign-in, never a key: a block
+ * that holds something like a credential is not read where the caller can check for one (`options.secrets`), and the
+ * contact is a role, not a person's address or number.
+ *
  * `parseDesignBlock` reads one block and says what is wrong with it, by code (the editor shows the error under the
  * card, as it does a Mermaid error) with the line of the block it is on. The fence's text is never changed: a block
  * with an error is stored exactly as typed. `designBlocksOfMarkdown` finds the blocks of a document (outside other
@@ -35,7 +58,7 @@
  */
 import { isAlias, isMap, isScalar, isSeq, LineCounter, parseDocument, type Node as YamlNode, type Pair } from 'yaml';
 
-export const DESIGN_BLOCK_KINDS = ['component', 'model'] as const;
+export const DESIGN_BLOCK_KINDS = ['component', 'model', 'integration'] as const;
 export type DesignBlockKind = (typeof DESIGN_BLOCK_KINDS)[number];
 
 export const DESIGN_BLOCK_LIMITS = {
@@ -45,10 +68,12 @@ export const DESIGN_BLOCK_LIMITS = {
   nameChars: 64,
   /** Characters of one text value (responsibility, owner, an interface, a field's type or note). */
   textChars: 2_000,
-  /** Entries of one list (interfaces, depends on). */
+  /** Entries of one list (interfaces, depends on, limits, personal data, what was found out). */
   listItems: 100,
   /** Fields of one model. */
   fields: 200,
+  /** Characters of an integration's `sign_in`: the kind of sign-in, one short line. */
+  signInChars: 200,
   /** Blocks of one document the registry indexes (the rest are still shown and checked in the editor). */
   blocksPerDocument: 200,
 } as const;
@@ -85,7 +110,81 @@ export interface ModelBlock {
   fields: ModelField[];
 }
 
-export type DesignBlock = ComponentBlock | ModelBlock;
+/** Something the team found out by trying the outside system, and when: such a fact grows old. */
+export interface IntegrationFinding {
+  /** The day, `YYYY-MM-DD`. */
+  date: string;
+  note: string;
+}
+
+/** DSI-3: the sheet of an outside system. */
+export interface IntegrationBlock {
+  kind: 'integration';
+  name: string;
+  /** What we use it for. */
+  purpose: string | null;
+  /** Who looks after it on our side. */
+  owner: string | null;
+  /** Whom to ask on their side: a role. */
+  contact: string | null;
+  /** Its contract or description: an address, or where it is kept. */
+  contract: string | null;
+  /** The kind of sign-in, never a secret. */
+  signIn: string | null;
+  testSystem: string | null;
+  testData: string | null;
+  limits: string[];
+  /** What we send of personal data. */
+  personalData: string[];
+  whenSlow: string | null;
+  whenWrong: string | null;
+  whenDown: string | null;
+  costs: string | null;
+  contractEnd: string | null;
+  found: IntegrationFinding[];
+}
+
+export type DesignBlock = ComponentBlock | ModelBlock | IntegrationBlock;
+
+/** The keys of an integration every sheet should answer, in the order they are asked (`found` comes with time). */
+export const INTEGRATION_QUESTIONS = [
+  'purpose',
+  'owner',
+  'contact',
+  'contract',
+  'sign_in',
+  'test_system',
+  'test_data',
+  'limits',
+  'personal_data',
+  'when_slow',
+  'when_wrong',
+  'when_down',
+  'costs',
+  'contract_end',
+] as const;
+export type IntegrationQuestion = (typeof INTEGRATION_QUESTIONS)[number];
+
+/** The questions an integration's sheet does not answer yet, in their order. */
+export function integrationMissing(block: Omit<IntegrationBlock, 'kind' | 'name'>): IntegrationQuestion[] {
+  const answers: Record<IntegrationQuestion, string | null | readonly string[]> = {
+    purpose: block.purpose,
+    owner: block.owner,
+    contact: block.contact,
+    contract: block.contract,
+    sign_in: block.signIn,
+    test_system: block.testSystem,
+    test_data: block.testData,
+    limits: block.limits,
+    personal_data: block.personalData,
+    when_slow: block.whenSlow,
+    when_wrong: block.whenWrong,
+    when_down: block.whenDown,
+    costs: block.costs,
+    contract_end: block.contractEnd,
+  };
+  return INTEGRATION_QUESTIONS.filter((key) => !answers[key]?.length);
+}
 
 export const DESIGN_BLOCK_ERROR_CODES = [
   /** The block is not YAML (`message`: the parser's words). */
@@ -118,6 +217,16 @@ export const DESIGN_BLOCK_ERROR_CODES = [
   'alias',
   /** A block over `DESIGN_BLOCK_LIMITS.sourceChars`: not read. */
   'tooLarge',
+  /** An entry of an integration's `found` that is not a mapping of `date` and `note` (`index`). */
+  'findingNotMapping',
+  /** An entry of `found` without `date` or `note` (`field`, `index`). */
+  'findingIncomplete',
+  /** A `date` of `found` that is not a day written `YYYY-MM-DD` (`index`). */
+  'findingDate',
+  /** An integration's `contact` with an e-mail address or a telephone number: it names a role. */
+  'contactPrivate',
+  /** An integration with something that looks like a credential (`message`: what it looks like, never the value). */
+  'secret',
 ] as const;
 export type DesignBlockErrorCode = (typeof DESIGN_BLOCK_ERROR_CODES)[number];
 
@@ -126,9 +235,9 @@ export interface DesignBlockError {
   /** The line of the block's text it is on, from 1; null when it is about the whole block. */
   line: number | null;
   field?: string;
-  /** A model field's place, from 1. */
+  /** The place of a model's field or of an entry of `found`, from 1. */
   index?: number;
-  /** The YAML parser's words (`yaml` only). */
+  /** The YAML parser's words (`yaml`), or what the text looks like (`secret`). */
   message?: string;
 }
 
@@ -140,14 +249,40 @@ export type DesignBlockParse =
 /** The block kind a fence's info string names (its first word, any case), or null for any other fence. */
 export function designBlockKindOf(info: string | null | undefined): DesignBlockKind | null {
   const word = String(info ?? '').trim().split(/\s+/)[0]?.toLowerCase();
-  return word === 'component' || word === 'model' ? word : null;
+  return DESIGN_BLOCK_KINDS.find((kind) => kind === word) ?? null;
 }
 
 const KEYS: Record<DesignBlockKind, readonly string[]> = {
   component: ['name', 'responsibility', 'interfaces', 'depends_on', 'owner'],
   model: ['name', 'fields'],
+  integration: ['name', ...INTEGRATION_QUESTIONS, 'found'],
 };
 const FIELD_KEYS = ['name', 'type', 'note'] as const;
+const FINDING_KEYS = ['date', 'note'] as const;
+
+/** An e-mail address, or a telephone number (nine digits or more, with the signs people write between them). */
+const PRIVATE_CONTACT = /[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d(?:[ ()/.-]{0,2}\d){8,}/u;
+
+/** A real day written `YYYY-MM-DD`. */
+function isDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const at = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(value);
+}
+
+/** What looks like a credential in a text, as `findSecretsInContent` of `@nexgile/shared` finds it. */
+export interface DesignBlockSecretHit {
+  line?: number | null;
+  label: string;
+}
+
+export interface ParseDesignBlockOptions {
+  /**
+   * The caller's credential check (it lives in `@nexgile/shared`, which this package may not import). Used for an
+   * integration, whose sheet speaks of signing in: one that holds a credential is not read.
+   */
+  secrets?: (text: string) => readonly DesignBlockSecretHit[];
+}
 
 /** The value of a scalar as text: a string as written, a number or boolean as YAML wrote it; null for null or a non-scalar. */
 function scalarText(node: unknown): string | null {
@@ -158,7 +293,7 @@ function scalarText(node: unknown): string | null {
 }
 
 /** Reads one block's text (see the file comment). */
-export function parseDesignBlock(kind: DesignBlockKind, source: string): DesignBlockParse {
+export function parseDesignBlock(kind: DesignBlockKind, source: string, options: ParseDesignBlockOptions = {}): DesignBlockParse {
   if (source.length > DESIGN_BLOCK_LIMITS.sourceChars) return { ok: false, kind, name: null, errors: [{ code: 'tooLarge', line: null }] };
   if (source.trim() === '') return { ok: false, kind, name: null, errors: [{ code: 'empty', line: null }] };
   const lines = new LineCounter();
@@ -191,7 +326,7 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string): DesignB
     pairs.set(key, pair);
   }
 
-  const text = (field: string, required = false): string | null => {
+  const text = (field: string, required = false, max: number = DESIGN_BLOCK_LIMITS.textChars): string | null => {
     const pair = pairs.get(field);
     if (!pair || !noAlias(pair.value)) {
       if (required && !pair) errors.push({ code: field === 'name' ? 'nameMissing' : 'notText', line: null, field });
@@ -207,7 +342,7 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string): DesignB
       return null;
     }
     const trimmed = value.trim();
-    if (trimmed.length > DESIGN_BLOCK_LIMITS.textChars) {
+    if (trimmed.length > max) {
       errors.push({ code: 'tooLong', line: lineOf(pair.value as YamlNode), field });
       return null;
     }
@@ -260,6 +395,29 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string): DesignB
     const dependsOn = list('depends_on');
     const owner = text('owner');
     block = { kind, name: name ?? '', responsibility, interfaces, dependsOn, owner };
+  } else if (kind === 'integration') {
+    const contact = text('contact');
+    if (contact !== null && PRIVATE_CONTACT.test(contact)) errors.push({ code: 'contactPrivate', line: lineOf(pairs.get('contact')?.value as YamlNode), field: 'contact' });
+    block = {
+      kind,
+      name: name ?? '',
+      purpose: text('purpose'),
+      owner: text('owner'),
+      contact,
+      contract: text('contract'),
+      signIn: text('sign_in', false, DESIGN_BLOCK_LIMITS.signInChars),
+      testSystem: text('test_system'),
+      testData: text('test_data'),
+      limits: list('limits'),
+      personalData: list('personal_data'),
+      whenSlow: text('when_slow'),
+      whenWrong: text('when_wrong'),
+      whenDown: text('when_down'),
+      costs: text('costs'),
+      contractEnd: text('contract_end'),
+      found: findings(pairs.get('found'), errors, lineOf, noAlias),
+    };
+    for (const hit of options.secrets?.(source) ?? []) errors.push({ code: 'secret', line: hit.line ?? null, message: hit.label });
   } else {
     block = { kind, name: name ?? '', fields: modelFields(pairs.get('fields'), errors, lineOf, noAlias) };
   }
@@ -267,29 +425,52 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string): DesignB
   return { ok: true, block };
 }
 
-function modelFields(pair: Pair | undefined, errors: DesignBlockError[], lineOf: (node: YamlNode | null | undefined) => number | null, noAlias: (node: unknown) => boolean): ModelField[] {
-  if (!pair || !noAlias(pair.value) || (isScalar(pair.value) && pair.value.value === null)) return [];
+type LineOf = (node: YamlNode | null | undefined) => number | null;
+
+interface Entry<K extends string> {
+  /** Its place, from 1. */
+  index: number;
+  line: number | null;
+  values: Partial<Record<K, string>>;
+  lines: Partial<Record<K, number | null>>;
+}
+
+/**
+ * The entries of a list of mappings (a model's `fields`, an integration's `found`): each entry's texts by key, its line
+ * and its place, one after the other, so that what the caller finds wrong with an entry comes before the next one. An
+ * entry that is not a mapping, a key it does not have and a value that is not text are errors.
+ */
+function* entries<K extends string>(
+  field: string,
+  keys: readonly K[],
+  max: number,
+  notMapping: DesignBlockErrorCode,
+  pair: Pair | undefined,
+  errors: DesignBlockError[],
+  lineOf: LineOf,
+  noAlias: (node: unknown) => boolean,
+): Generator<Entry<K>> {
+  if (!pair || !noAlias(pair.value) || (isScalar(pair.value) && pair.value.value === null)) return;
   if (!isSeq(pair.value)) {
-    errors.push({ code: 'notList', line: lineOf(pair.value as YamlNode), field: 'fields' });
-    return [];
+    errors.push({ code: 'notList', line: lineOf(pair.value as YamlNode), field });
+    return;
   }
-  if (pair.value.items.length > DESIGN_BLOCK_LIMITS.fields) {
-    errors.push({ code: 'tooMany', line: lineOf(pair.value as YamlNode), field: 'fields' });
-    return [];
+  if (pair.value.items.length > max) {
+    errors.push({ code: 'tooMany', line: lineOf(pair.value as YamlNode), field });
+    return;
   }
-  const out: ModelField[] = [];
-  const seen = new Set<string>();
-  pair.value.items.forEach((item, i) => {
+  for (const [i, item] of pair.value.items.entries()) {
     const index = i + 1;
-    if (!noAlias(item)) return;
+    if (!noAlias(item)) continue;
     if (!isMap(item)) {
-      errors.push({ code: 'fieldNotMapping', line: lineOf(item as YamlNode), index });
-      return;
+      errors.push({ code: notMapping, line: lineOf(item as YamlNode), index });
+      continue;
     }
-    const values: Partial<Record<(typeof FIELD_KEYS)[number], string>> = {};
+    const values: Partial<Record<K, string>> = {};
+    const lines: Partial<Record<K, number | null>> = {};
     for (const p of item.items) {
       const key = scalarText(p.key);
-      if (key === null || !(FIELD_KEYS as readonly string[]).includes(key)) {
+      if (key === null || !(keys as readonly string[]).includes(key)) {
         errors.push({ code: 'unknownField', line: lineOf(p.key as YamlNode), field: (key ?? '?').slice(0, 64), index });
         continue;
       }
@@ -304,20 +485,50 @@ function modelFields(pair: Pair | undefined, errors: DesignBlockError[], lineOf:
         errors.push({ code: 'tooLong', line: lineOf(p.value as YamlNode), field: key, index });
         continue;
       }
-      if (value.trim()) values[key as (typeof FIELD_KEYS)[number]] = value.trim();
+      if (!value.trim()) continue;
+      values[key as K] = value.trim();
+      lines[key as K] = lineOf(p.value as YamlNode);
     }
-    const line = lineOf(item as YamlNode);
-    if (!values.name) return void errors.push({ code: 'fieldIncomplete', line, field: 'name', index });
+    yield { index, line: lineOf(item as YamlNode), values, lines };
+  }
+}
+
+function modelFields(pair: Pair | undefined, errors: DesignBlockError[], lineOf: LineOf, noAlias: (node: unknown) => boolean): ModelField[] {
+  const out: ModelField[] = [];
+  const seen = new Set<string>();
+  for (const { index, line, values } of entries('fields', FIELD_KEYS, DESIGN_BLOCK_LIMITS.fields, 'fieldNotMapping', pair, errors, lineOf, noAlias)) {
+    if (!values.name) {
+      errors.push({ code: 'fieldIncomplete', line, field: 'name', index });
+      continue;
+    }
     const key = values.name.toLowerCase();
-    if (seen.has(key)) return void errors.push({ code: 'fieldTwice', line, index });
+    if (seen.has(key)) {
+      errors.push({ code: 'fieldTwice', line, index });
+      continue;
+    }
     seen.add(key);
-    if (!values.type) return void errors.push({ code: 'fieldIncomplete', line, field: 'type', index });
+    if (!values.type) {
+      errors.push({ code: 'fieldIncomplete', line, field: 'type', index });
+      continue;
+    }
     out.push({ name: values.name, type: values.type, note: values.note ?? null });
-  });
+  }
   return out;
 }
 
-/** A ```component or ```model fence of a document. */
+/** What was found out by trying, newest first: a later try counts more. */
+function findings(pair: Pair | undefined, errors: DesignBlockError[], lineOf: LineOf, noAlias: (node: unknown) => boolean): IntegrationFinding[] {
+  const out: IntegrationFinding[] = [];
+  for (const { index, line, values, lines } of entries('found', FINDING_KEYS, DESIGN_BLOCK_LIMITS.listItems, 'findingNotMapping', pair, errors, lineOf, noAlias)) {
+    const missing = FINDING_KEYS.find((key) => !values[key]);
+    if (missing) errors.push({ code: 'findingIncomplete', line, field: missing, index });
+    else if (!isDay(values.date!)) errors.push({ code: 'findingDate', line: lines.date ?? line, index });
+    else out.push({ date: values.date!, note: values.note! });
+  }
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** A ```component, ```model or ```integration fence of a document. */
 export interface DesignBlockFence {
   kind: DesignBlockKind;
   /** The fence's text, between its fences. */
@@ -329,7 +540,7 @@ export interface DesignBlockFence {
 }
 
 /**
- * The ```component and ```model fences of a Markdown document, in order: CommonMark fences (three or more backticks
+ * The ```component, ```model and ```integration fences of a Markdown document, in order: CommonMark fences (three or more backticks
  * or tildes, indented at most three spaces, closed by a fence of the same character at least as long), outside front
  * matter. A fence never closed runs to the end, as CommonMark reads it.
  */

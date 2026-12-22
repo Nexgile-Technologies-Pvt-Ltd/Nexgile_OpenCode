@@ -667,6 +667,16 @@ export const FLAGS = [
     enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
   },
   {
+    key: 'specs.integration_sheets',
+    description:
+      "The sheets of outside systems (DSI-3, a design document's ```integration block): while off, the project's registry answers none, so the Design page has no Outside systems list, a sheet has no page and a component does not show one it depends on. The blocks stay in their documents, and in the registry for when it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/design-docs/registry.ts (listComponents and componentDefinitions)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',

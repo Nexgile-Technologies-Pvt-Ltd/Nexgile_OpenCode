@@ -735,6 +735,9 @@ The base tables:
   (`src/specs/rule-change-rows.ts`). Where a spec stands (planned, in work, finished, canceled) is in no column: it is
   worked out when it is read. `spec_documents.rules_revision` is the revision a feature's rules were read at. Rows go
   with their document and spec. Expand only.
+- `0166_spec_integration_blocks.sql` (DSI-3) lets `spec_design_components.kind` be `integration`, the sheet of an outside
+  system, beside `component` and `model`: the check is added `not valid` and then validated, and no row is changed. Expand
+  only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

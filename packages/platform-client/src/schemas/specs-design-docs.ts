@@ -504,15 +504,39 @@ export const DESIGN_REGISTRY_LIMITS = {
   definitions: 50,
   /** Design categories of a project. */
   categoriesPerProject: 50,
+  /** Components named under "Used by" of one block. */
+  usedBy: 20,
 } as const
 
-export const DESIGN_BLOCK_KINDS = ['component', 'model'] as const
+export const DESIGN_BLOCK_KINDS = ['component', 'model', 'integration'] as const
 export const DesignBlockKindSchema = z.enum(DESIGN_BLOCK_KINDS)
 export type DesignBlockKindName = z.infer<typeof DesignBlockKindSchema>
 
-/** A component's or model's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
+/** A block's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
 export const DESIGN_BLOCK_NAME_PATTERN = /^\p{L}[\p{L}\p{N}_.-]{0,63}$/u
 export const DesignBlockName = z.string().regex(DESIGN_BLOCK_NAME_PATTERN)
+
+/**
+ * DSI-3: what the sheet of an outside system should answer, by its keys (`@nexgile/spec-model/design-blocks`
+ * `INTEGRATION_QUESTIONS`; a test keeps them equal).
+ */
+export const INTEGRATION_QUESTIONS = [
+  'purpose',
+  'owner',
+  'contact',
+  'contract',
+  'sign_in',
+  'test_system',
+  'test_data',
+  'limits',
+  'personal_data',
+  'when_slow',
+  'when_wrong',
+  'when_down',
+  'costs',
+  'contract_end',
+] as const
+export type IntegrationQuestion = (typeof INTEGRATION_QUESTIONS)[number]
 
 /** A block of the registry: its name and kind, and the document and place that define it. */
 export const DesignComponentEntry = z.strictObject({
@@ -530,11 +554,17 @@ export const DesignComponentEntry = z.strictObject({
   line: z.number().int().min(1),
   /** Another block of the project has the same name (in any case): a warning on both. */
   duplicate: z.boolean(),
+  /** DSI-3: the components whose `depends_on` names it, by name (the first {@link DESIGN_REGISTRY_LIMITS}.usedBy). */
+  usedBy: z.array(DesignBlockName).max(DESIGN_REGISTRY_LIMITS.usedBy),
+  /** DSI-3: what an integration's sheet does not answer yet; empty for the other kinds. */
+  missing: z.array(z.enum(INTEGRATION_QUESTIONS)).max(INTEGRATION_QUESTIONS.length),
 })
 export type DesignComponentEntry = z.infer<typeof DesignComponentEntry>
 
 export const DesignComponentList = z.strictObject({
   items: z.array(DesignComponentEntry).max(DESIGN_REGISTRY_LIMITS.entries),
+  /** DSI-3: whether the sheets of outside systems are listed (`specs.integration_sheets`; off: none is in `items`). */
+  integrations: z.boolean(),
 })
 export type DesignComponentList = z.infer<typeof DesignComponentList>
 
@@ -544,6 +574,25 @@ const BlockText = z.string().max(2000)
 export const DesignBlockDetails = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('component'), responsibility: BlockText.nullable(), interfaces: z.array(BlockText).max(100), dependsOn: z.array(BlockText).max(100), owner: BlockText.nullable() }),
   z.strictObject({ kind: z.literal('model'), fields: z.array(z.strictObject({ name: BlockText, type: BlockText, note: BlockText.nullable() })).max(200) }),
+  // DSI-3
+  z.strictObject({
+    kind: z.literal('integration'),
+    purpose: BlockText.nullable(),
+    owner: BlockText.nullable(),
+    contact: BlockText.nullable(),
+    contract: BlockText.nullable(),
+    signIn: BlockText.nullable(),
+    testSystem: BlockText.nullable(),
+    testData: BlockText.nullable(),
+    limits: z.array(BlockText).max(100),
+    personalData: z.array(BlockText).max(100),
+    whenSlow: BlockText.nullable(),
+    whenWrong: BlockText.nullable(),
+    whenDown: BlockText.nullable(),
+    costs: BlockText.nullable(),
+    contractEnd: BlockText.nullable(),
+    found: z.array(z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), note: BlockText })).max(100),
+  }),
 ])
 export type DesignBlockDetails = z.infer<typeof DesignBlockDetails>
 

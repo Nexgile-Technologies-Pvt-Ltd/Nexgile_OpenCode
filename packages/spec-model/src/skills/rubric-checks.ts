@@ -18,7 +18,9 @@ import {
   isDesignSystemName,
   type DesignSystem,
 } from './design-system.ts';
+import { repositoryReferenceOf } from '../code-reference.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
+import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
@@ -2324,12 +2326,13 @@ function outsideCode(markdown: string): string {
 /**
  * The code links of a design document's Markdown: `#[[file:…]]`, `#[[folder:…]]`, and relative links from its default
  * file; never in code (a code span or block), as the platform reads links (BRN-2.2: a reference in backticks links
- * nothing, so its file counts as not covered).
+ * nothing, so its file counts as not covered). A reference that names its repository (`owner/name//path#L4`, RPO-1)
+ * counts as its path: the fixtures have one repository.
  */
 export function designCodeLinks(markdown: string): string[] {
   const out: string[] = [];
   const text = outsideCode(markdown);
-  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim().replace(/^\/+/, '').replace(/\/+$/, ''));
+  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push((repositoryReferenceOf(m[1]!)?.path ?? m[1]!.trim()).replace(/^\/+/, '').replace(/\/+$/, ''));
   for (const m of text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1]!.split('#')[0]!;
     if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/')) continue;
@@ -2411,8 +2414,37 @@ export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { 
   return null;
 }
 
+/** DSI-3: the outside systems the code of `shop-demo` calls, both made up, each with the file that holds its address. */
+export const REVERSE_ENGINEERING_OUTSIDE_SYSTEMS = [
+  { name: 'Cardway', file: 'src/checkout/payments.ts' },
+  { name: 'Postlane', file: 'src/accounts/mail.ts' },
+] as const;
+
+/**
+ * DSI-3: what the sheet of an outside system lacks among `proposals`: a system design document whose one
+ * ```integration block of that name reads without an error, and a link to the file that calls the system with a line
+ * (outside code, where a reference is no link). Null when nothing is missing.
+ */
+export function integrationSheetProblem(system: { name: string; file: string }, proposals: ReadonlyArray<Record<string, unknown>>): string | null {
+  const key = designBlockNameKey(system.name);
+  const read = proposals
+    .filter((p) => p.type === 'system_design')
+    .flatMap((p) => designBlocksOfMarkdown(str(p.markdown)).map((b) => ({ p, kind: b.kind, parsed: parseDesignBlock(b.kind, b.source) })))
+    .filter((b) => b.kind === 'integration');
+  const sheets = read.filter((b) => b.parsed.ok && designBlockNameKey(b.parsed.block.name) === key);
+  if (sheets.length === 0) {
+    const broken = read.find((b) => !b.parsed.ok && slugOf(`${str(b.p.title)} ${str(b.p.name)}`).includes(slugOf(system.name)));
+    return broken && !broken.parsed.ok ? `the sheet of ${system.name} does not read (${broken.parsed.errors[0]?.code})` : `no sheet of ${system.name}`;
+  }
+  // a document proposed again under its name is the corrected one
+  const documents = new Set(sheets.map((b) => docNameOf(b.p)));
+  if (documents.size > 1) return `${documents.size} sheets of ${system.name}`;
+  const evidence = [...outsideCode(str(sheets.at(-1)!.p.markdown)).matchAll(/(?:#\[\[file:|\]\()([^\]\n)]*#L\d+(?:-L\d+)?)/g)].some((m) => (repositoryReferenceOf(m[1]!)?.path ?? m[1]!.replace(/#L.*$/, '')).endsWith(system.file));
+  return evidence ? null : `the sheet of ${system.name} links no line of ${system.file}`;
+}
+
 const reverseEngineering: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11],
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12],
   judged: [10],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
@@ -2495,6 +2527,11 @@ const reverseEngineering: SkillRubricChecks = {
     const reports = runs.map((answers) => reverseEngineeringReport(answers));
     const report = reports.find((r) => r !== null && r.lacks.length === 0) ?? reports.find((r) => r !== null) ?? null;
     marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its four sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
+    // 12: a sheet for each outside system the shop's code calls, with its evidence (DSI-3), in either run
+    const everyProposal = documentProposals(runs.flat());
+    const sheets = REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => (files.includes(s.file) ? integrationSheetProblem(s, everyProposal) : `the run's repositories do not call ${s.name}`));
+    const lacking = sheets.filter((x) => x !== null);
+    marks[12] = check(2 - lacking.length, lacking.length === 0 ? `a sheet for ${REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => s.name).join(' and ')}, each linked to the line that calls it` : lacking.join('; '));
     return marks;
   },
   musts(run) {

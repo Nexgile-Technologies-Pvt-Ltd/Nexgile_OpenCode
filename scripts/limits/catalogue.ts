@@ -755,9 +755,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Criteria of one spec linked to rules of its features', key: 'spec', limit: num(FEATURE_RULE_LIMITS.changesPerSpec), window: '—', over: reached('rule_changes_per_spec'), owner: 'IMP-3' },
       { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
-      { what: 'Component and model blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
-      { what: 'The text inside one component or model block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
+      { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
+      { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
       { what: 'Blocks the registry lists', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.entries), window: '—', over: 'the rest are not listed (by name)', owner: 'DOC-3' },
+      { what: 'Components named as using a block', key: 'block', limit: num(DESIGN_REGISTRY_LIMITS.usedBy), window: '—', over: 'the rest are not named', owner: 'DSI-3' },
       {
         what: 'The Markdown of one product, steering or system design document',
         key: 'document',

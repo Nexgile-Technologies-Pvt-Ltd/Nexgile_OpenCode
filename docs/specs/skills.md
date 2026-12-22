@@ -628,10 +628,12 @@ The agent:
 
 1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
    the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
-   project's other designs touching the same terms, and the design writing rules;
+   project's other designs touching the same terms, the [sheets](design-documents.md#integrations) of the outside systems
+   it calls (DSI-3, version 2), and the design writing rules;
 2. looks for the same four kinds of finding, for a design: **Ambiguity** (a part or term no document defines, a vague
    word where a number or a limit belongs, such as "too many requests"), **Gap** (a criterion no part meets, a call
-   that can fail with nothing said about what then happens, a part with no interface, an open question), **Conflict**
+   that can fail with nothing said about what then happens, an outside system with nothing said, in the design or in its
+   sheet, about what happens when it is slow, wrong or down, a part with no interface, an open question), **Conflict**
    (the design does something a requirement of its spec, or another document, rules out, such as a form for signed-in
    shoppers only when the criterion lets anyone ask) and **Duplicate** (two parts doing the same job, so both would be
    built and run). Choices any builder makes the same way, how the tests are set up, what the design says the product
@@ -1170,7 +1172,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
    cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
 4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
-   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code;
+   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet
+   (scope Service, an [`integration` block](design-documents.md#integrations)) for each outside system the code calls,
+   with a link to the line that calls it (DSI-3, version 7);
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
@@ -1184,7 +1188,7 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
   `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
-  in a code span or block). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code

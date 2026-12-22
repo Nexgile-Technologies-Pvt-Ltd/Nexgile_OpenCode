@@ -2390,7 +2390,7 @@ const GetDocumentChangesOutput = z.strictObject({
 const ListBacklinksOutput = z.strictObject({
   document: DocumentOut,
   /** The components and data models the document defines (DOC-3's ```component and ```model blocks). */
-  components: z.array(z.strictObject({ name: z.string().max(64), kind: z.enum(['component', 'model']) })).max(200),
+  components: z.array(z.strictObject({ name: z.string().max(64), kind: z.enum(['component', 'model', 'integration']) })).max(200),
   /** The documents that depend on it, project documents first: each with what ties it to the document. */
   documents: z
     .array(

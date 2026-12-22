@@ -151,6 +151,14 @@ document or approves anything.
   the later one. The links are read as the created document's would be, against the repository's tree as the Code
   coverage panel reads it (once a head commit); nothing is said when that cannot be told (no repository, repository
   sync off, GitHub not answering, or the agent may not read the repository for you).
+- **A sheet for each outside system** (DSI-3, skill version 7): the systems of other companies that the area's code
+  calls, such as a payment provider or a mail service, seen in an address, a client package of the build file or the name
+  of a setting. Each is a system design document of scope Service, "<System> integration", with one
+  [`integration` block](design-documents.md#integrations) that holds only what the code answers: the kind of sign-in and
+  the setting's name (never a key), the personal data the calls send, and what the code does when the system is slow,
+  answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
+  a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
+  project already has a sheet of is not proposed again.
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,

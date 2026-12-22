@@ -34,7 +34,7 @@ export function statusKey(kind: MentionTargetKind, status: string | null): strin
     case 'knowledge':
       return ['uploading', 'processing', 'ready', 'refused', 'failed'].includes(status) ? `specs.knowledge.status.${status}` : null
     case 'component':
-      return status === 'component' || status === 'model' ? BLOCK_KIND_KEYS[status] : null
+      return status === 'component' || status === 'model' || status === 'integration' ? BLOCK_KIND_KEYS[status] : null
     case 'document':
       return null
   }

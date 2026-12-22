@@ -885,6 +885,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
   short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
 
+### specs.integration_sheets
+
+- **When**: the sheets of outside systems (DSI-3) misbehave: the Design page or a component's page does not load because
+  of them, their list is slow or loads the database, or a sheet shows text it should not.
+- **What people see**: the Design page has no **Integrations** list, and the page of a sheet says that no document defines
+  the name. **Keeps working**: the `integration` blocks and their cards in the documents, components and data models with
+  their list and pages, links to a sheet that documents hold, exports and imports. No sheet is deleted: the service keeps
+  storing them, so the list is complete once it is back. The skills still speak of sheets: a sheet the agent proposes is an
+  ordinary design document.
+- **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
+  shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
+
 ### specs.terms
 
 - **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the
