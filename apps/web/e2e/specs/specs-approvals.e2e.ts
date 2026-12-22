@@ -111,12 +111,13 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   expect((await approvalsOf(team, target)).phases[0]!.approvals).toEqual([])
   await approveButton.click()
   // someone who read to the end of the document finds the bar again, with what comes next
+  const size = owner.viewportSize()!
+  await owner.setViewportSize({ ...size, height: 420 })
   await editorContent(owner).locator('li, p').last().evaluate((end) => end.scrollIntoView({ block: 'end' }))
   await expect(step(owner, 'requirements')).not.toBeInViewport()
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()
   const approvedAt = Date.now()
-  await expect(step(owner, 'design')).toBeInViewport()
   await expect(step(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
   await expect(step(owner, 'design')).toHaveAttribute('data-state', 'current')
   const today = new Date().toLocaleDateString('en', { dateStyle: 'medium' })
@@ -125,6 +126,8 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   // E7: the Editor's page within 2 s: read-only, Suggesting only, the banner names the owner
   await expect(editor.locator('[data-approved-banner]')).toBeVisible({ timeout: 2_000 })
   expect(Date.now() - approvedAt, 'the lock reached the Editor within 2 s').toBeLessThanOrEqual(2_000)
+  await expect(step(owner, 'design')).toBeInViewport()
+  await owner.setViewportSize(size)
   await expect(editor.locator('[data-approved-banner]')).toHaveText(en('specs.editor.approvedByBanner', { names: ownerName, date: today }))
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   expect(await modes(editor)).not.toContain('editing')
