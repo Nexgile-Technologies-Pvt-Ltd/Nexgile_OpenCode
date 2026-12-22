@@ -218,6 +218,12 @@ it is planned in is Done too (a canceled or deleted item no longer counts), with
 retest. A Declined bug is never changed. Canceling or deleting an item, or unlinking it, can resolve its bugs the same
 way. The item itself is not changed by any of this: its status, history and notifications are its own.
 
+## Urgent fixes
+
+**Urgent fix** on an item, or beside the views of the Work items tab, records a fix that goes live before its spec, and
+who writes the spec until when. It gives the item the label `urgent` and the priority Urgent, or makes a bug with both:
+see [urgent-fixes.md](urgent-fixes.md).
+
 ## From a security finding
 
 Someone on a [security finding's](security-findings.md) list who may create work items can make one from it. The item

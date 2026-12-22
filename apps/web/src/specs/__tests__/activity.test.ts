@@ -49,6 +49,20 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
   })
 
+  test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
+    const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
+    expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([
+      'Alice recorded an urgent fix',
+      'Alice changed an urgent fix',
+      'Alice started to write the spec of an urgent fix',
+      'Alice closed an urgent fix',
+      'Alice opened an urgent fix again',
+      'Alice changed the settings of urgent fixes',
+      'Alice exported the urgent fixes of a quarter',
+    ])
+    expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
+  })
+
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')

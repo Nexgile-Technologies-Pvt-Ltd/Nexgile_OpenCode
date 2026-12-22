@@ -56,6 +56,8 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
+import UrgentFixesPage from './urgent/UrgentFixesPage'
+import UrgentFixPage from './urgent/UrgentFixPage'
 import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
@@ -170,6 +172,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
     case 'releaseCompare':
       return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'urgentFixes':
+      return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
+    case 'urgentFix':
+      return <UrgentFixPage key={`${route.key}/urgent-fixes/${route.fixId}`} projectKey={route.key} fixId={route.fixId} />
     case 'feedback':
       return <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':

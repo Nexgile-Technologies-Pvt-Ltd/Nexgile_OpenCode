@@ -1264,6 +1264,48 @@ export const AUDIT_ACTIONS = {
     description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
   },
+  'specs.urgent_fix.recorded': {
+    targetType: 'urgent_fix',
+    details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),
+    description: 'An urgent fix was recorded (IMP-5), by a person or by the label of a pull request: the work item made for it, who owes the spec and until when. Never the text.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c91', origin: 'person', owner_id: '01a2273d-97a2-7000-9e62-918f72541c92', due_on: '2026-12-25', has_pull_request: true },
+  },
+  'specs.urgent_fix.updated': {
+    targetType: 'urgent_fix',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['text', 'owner', 'due_on', 'pull_request'])).min(1).max(4) }),
+    description: 'An open urgent fix was changed (IMP-5): the fields, never their values.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['owner', 'due_on'] },
+  },
+  'specs.urgent_fix.draft_started': {
+    targetType: 'urgent_fix',
+    details: z.strictObject({ project_id: Uuid, job_id: Uuid }),
+    description: 'The agent started to write from the difference of the merged pull request what an urgent fix changed (IMP-5): after the merge, or because a person asked again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', job_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.urgent_fix.closed': {
+    targetType: 'urgent_fix',
+    details: z.strictObject({ project_id: Uuid, as: z.enum(['done', 'withdrawn']), test: z.enum(['case', 'file', 'none']).optional(), overdue: z.boolean() }),
+    description: 'The spec of an urgent fix was written, or it was no urgent fix (IMP-5): whether a test case or a test file was named or a person said why there is none, and whether its date had passed. Never the reason or the note.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', as: 'done', test: 'case', overdue: false },
+  },
+  'specs.urgent_fix.reopened': {
+    targetType: 'urgent_fix',
+    details: z.strictObject({ project_id: Uuid, from: z.enum(['done', 'withdrawn']) }),
+    description: 'A closed urgent fix was opened again (IMP-5): it owes its spec as before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from: 'done' },
+  },
+  'specs.urgent_fix.exported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ quarter: z.string().max(7).regex(/^20\d{2}-Q[1-4]$/), rows: z.number().int().min(0) }),
+    description: 'The urgent fixes of a quarter were exported as CSV (IMP-5): the quarter and the number of rows, never their content.',
+    sample: { quarter: '2026-Q4', rows: 7 },
+  },
+  'specs.urgent_fix.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['label', 'working_days', 'block_at'])).min(1).max(3), working_days: z.number().int().min(1), block_at: z.number().int().min(1).nullable() }),
+    description: "A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['block_at'], working_days: 3, block_at: 5 },
+  },
   'specs.spec.deleted': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid }),

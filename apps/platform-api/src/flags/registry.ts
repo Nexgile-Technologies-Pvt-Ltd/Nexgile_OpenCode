@@ -609,6 +609,29 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.urgent_fixes',
+    description:
+      "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.urgentFixes.list',
+        'specs.urgentFixes.create',
+        'specs.urgentFixes.export',
+        'specs.urgentFixes.settings',
+        'specs.urgentFixes.get',
+        'specs.urgentFixes.update',
+        'specs.urgentFixes.draft',
+        'specs.urgentFixes.close',
+        'specs.urgentFixes.reopen',
+      ],
+    },
+    enforcedIn: 'also specs/urgent-fixes/ (the webhook, the draft and the reminders), specs/project-home.ts and drift/pull-request-job.ts, per organisation',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',

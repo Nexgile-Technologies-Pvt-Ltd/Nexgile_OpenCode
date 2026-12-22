@@ -746,6 +746,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
   or finish of its feature, not at once. Per organisation with a rule.
 
+### specs.urgent_fixes
+
+- **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
+  much, or reminders go to the wrong people or too often.
+- **What people see**: **Urgent fix** and the pages of urgent fixes are gone, and their routes (`.../urgent-fixes`)
+  answer 403 `feature_disabled`. A label on a pull request means nothing, and its drift check compares it as any other.
+  No draft is started, one that is being written is thrown away, and no reminder goes out. **Keeps working**: the bugs
+  that were made, suggestions already on a feature, drift checks; every urgent fix is kept with its date.
+- **Command and back on**: `kill specs.urgent_fixes`, then `set specs.urgent_fixes --enabled true`. Reminders whose day
+  came meanwhile go out at the next hour. A pull request that was labelled while it was off is recorded at its next
+  webhook (another label, a push, the merge). Per organisation with a rule. Guide:
+  [../specs/urgent-fixes.md](../specs/urgent-fixes.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

@@ -108,6 +108,15 @@ export const SpecsTestBugPayload = z.strictObject({
   bugKey: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/),
   actorName: Display.nullable(),
 })
+/** IMP-5: an urgent fix whose spec is owed: ids, the key of its work item and the date; never its text. */
+export const SpecsUrgentFixPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  fixId: Id,
+  /** The bug made for it; null once it is deleted. */
+  itemKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/).nullable(),
+  dueOn: z.iso.date(),
+})
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
   projectId: Id,
@@ -551,6 +560,45 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsDocumentFilePayload,
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.document.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-5: the recipient owes the spec of an urgent fix (somebody else said so, or their pull request's label did); its
+  // draft is there to decide; it is due today. To the person who owes it.
+  'specs.urgent_fix.assigned': {
+    category: 'specs',
+    owner: 'IMP-5',
+    payload: SpecsUrgentFixPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.urgent_fix.draft_ready': {
+    category: 'specs',
+    owner: 'IMP-5',
+    payload: SpecsUrgentFixPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.urgent_fix.due': {
+    category: 'specs',
+    owner: 'IMP-5',
+    payload: SpecsUrgentFixPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-5: two working days after the date, and once a week while a project has overdue ones (counts only): to the
+  // project's Owners and Admins.
+  'specs.urgent_fix.overdue': {
+    category: 'specs',
+    owner: 'IMP-5',
+    payload: SpecsUrgentFixPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.urgent_fix.weekly': {
+    category: 'specs',
+    owner: 'IMP-5',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), overdue: z.number().int().min(1), open: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

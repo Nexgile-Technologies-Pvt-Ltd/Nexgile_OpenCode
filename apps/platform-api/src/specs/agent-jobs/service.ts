@@ -161,6 +161,8 @@ export interface CreateAgentJobInput {
   driftCheckId?: string
   /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described (never taken from a request body). */
   knowledgeFileId?: string
+  /** IMP-5's `urgent_fix`: the urgent fix the agent writes down (never taken from a request body). */
+  urgentFixId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */

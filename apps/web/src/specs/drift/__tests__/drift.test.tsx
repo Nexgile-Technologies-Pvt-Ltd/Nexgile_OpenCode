@@ -63,7 +63,7 @@ describe('the words of a check', () => {
     expect(words('could_not_run:no_verdict')).toBe('The drift check could not run (no_verdict).')
     expect(words('something_new')).toBe('The drift check could not run (something_new).')
     expect(reasonWords(null)).toBeNull()
-    for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x']) {
+    for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x', 'urgent_fix', 'urgent_blocked']) {
       expect(words(reason)).not.toBe(reasonWords(reason)!.key)
     }
   })

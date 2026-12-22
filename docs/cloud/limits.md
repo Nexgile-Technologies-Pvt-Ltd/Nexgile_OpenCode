@@ -599,6 +599,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.update` (PATCH /api/v1/orgs/:orgId/themes/:themeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.draft` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/draft) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.get` (GET /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.reopen` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.update` (PATCH /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.versions.compare` (GET /api/v1/orgs/:orgId/documents/:documentId/compare) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.download` (GET /api/v1/orgs/:orgId/document-versions/:versionId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
@@ -962,6 +971,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
+| Open urgent fixes, where the project stops new ones | project | the project's own number, 1 to 100; off by default | — | 422 `limit_reached` (`details.limit`: `open_urgent_fixes`) | IMP-5 |
+| Urgent fixes in one export | quarter of a project | 5,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) | IMP-5 |
 | Folders counted or left out by choice | repository of a project | 100 | — | 422 `limit_reached` (`details.limit`: `code_folders`) | CIX-5 |
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |

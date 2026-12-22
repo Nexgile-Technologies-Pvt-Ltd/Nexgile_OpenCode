@@ -115,6 +115,8 @@ checks" list in the project's settings shows the count ("3 changed files no docu
 | every linked item matches, no spec update proposed, nothing unexpected | **Success** |
 | anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
+| the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |
+| it has the label for urgent fixes, and the project already owes too many specs | **Neutral** by default; **Failure** when the project chose it |
 
 **Success is advice, not an approval.** It comes from a model that read text anyone opening the pull request can
 write. Do not make **Nexgile drift check** a required status check in GitHub's branch protection, and do not merge

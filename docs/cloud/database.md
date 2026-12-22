@@ -777,6 +777,11 @@ The base tables:
   number, place, whether it can be shown) and the table `knowledge_picture_descriptions` on the tenant convention: at most
   one description of a picture in a file, `proposed` by an agent job or `confirmed` by a person. Rows go with the
   organisation and the file; `job_id` and `decided_by` are set to null. Expand only.
+- `0179_urgent_fixes.sql` (IMP-5, [../specs/urgent-fixes.md](../specs/urgent-fixes.md)) adds `urgent_fixes` on the tenant
+  convention: one row for each fix that went live before its spec, with who owes the spec until when, its pull request
+  (once per project, repository and number), the bug made for it, the agent's draft and how the debt was closed. The
+  project's label, working days and limit are `spec_projects.settings.urgentFixes`. Rows go with their project; a deleted
+  person, work item, repository, agent job or test case leaves the row without it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

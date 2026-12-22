@@ -226,6 +226,7 @@ describe('bun run db:migrate', () => {
       'test_executions',
       'test_runs',
       'theme_proposals',
+      'urgent_fixes',
       'usage_daily',
       'usage_events',
       'user_git_identities',

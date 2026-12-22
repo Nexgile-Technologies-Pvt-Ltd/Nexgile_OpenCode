@@ -141,6 +141,8 @@ export interface FakeGitLabMergeRequest {
   sourceProjectId?: number
   state: 'opened' | 'closed' | 'locked' | 'merged'
   draft: boolean
+  /** IMP-5: its labels, by name. */
+  labels: string[]
   author: string
   /** The head when the project has no repository (else its source branch's head). */
   sha: string
@@ -198,7 +200,7 @@ export interface FakeGitLab {
   /** RUN-19: one merge request (throws when there is none). */
   mergeRequest(projectId: number, iid: number): FakeGitLabMergeRequest
   /** RUN-19: opens a merge request as a person would (not through the API). */
-  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number }): FakeGitLabMergeRequest
+  openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[] }): FakeGitLabMergeRequest
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
   approve(projectId: number, iid: number, username: string): void
@@ -683,6 +685,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       work_in_progress: mr.draft,
       source_branch: mr.sourceBranch,
       target_branch: mr.targetBranch,
+      labels: mr.labels,
       author: user(mr.author, /_bot_/.test(mr.author)),
       sha: head,
       merge_commit_sha: mr.mergeCommitSha,
@@ -742,6 +745,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       targetBranch: o.target,
       state: 'opened',
       draft: o.draft,
+      labels: [],
       author: o.author,
       sha: branchHead(p, o.source) ?? 'e'.repeat(40),
       pipeline: null,
@@ -893,7 +897,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     for (let i = 0; i + 1 < parts.length; i += 2) {
       const status = parts[i]!
       const path = parts[i + 1]!
-      out.push({ old_path: path, new_path: path, new_file: status === 'A', renamed_file: false, deleted_file: status === 'D', diff: '' })
+      // GitLab's `diff` starts at the first hunk (IMP-5 reads it)
+      const text = git(['diff', '--no-color', '--no-ext-diff', `${base}...${head}`, '--', path], { cwd: repoDir(p) }).stdout
+      const hunk = text.indexOf('\n@@')
+      out.push({ old_path: path, new_path: path, new_file: status === 'A', renamed_file: false, deleted_file: status === 'D', diff: hunk < 0 ? '' : text.slice(hunk + 1) })
     }
     return out
   }
@@ -1099,6 +1106,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p) throw new Error(`fake GitLab: no project ${projectId}`)
       const mr = open(p, { source: o.source, target: o.target ?? p.defaultBranch ?? 'main', title: o.title, description: o.description ?? '', draft: o.draft ?? false, author: o.author ?? 'a-person' })
       if (o.sourceProjectId !== undefined) mr.sourceProjectId = o.sourceProjectId
+      mr.labels = [...(o.labels ?? [])]
       return mr
     },
     setPipeline(projectId, iid, status) {

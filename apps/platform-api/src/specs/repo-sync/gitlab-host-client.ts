@@ -453,17 +453,18 @@ export class GitLabHostClient implements GitHostClient {
 
   /**
    * The files a merge request changes (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or later, pages of 100), at most
-   * `max`; `truncated` when it changes more.
+   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large); `truncated` when it
+   * changes more.
    */
-  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean }>; truncated: boolean }> {
-    const files: Array<{ path: string; removed: boolean }> = []
+  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; patch: string | null }>; truncated: boolean }> {
+    const files: Array<{ path: string; removed: boolean; patch: string | null }> = []
     for (let page = 1; files.length < max; page++) {
-      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
+      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
       const entries = Array.isArray(list) ? list : []
       for (const d of entries) {
         const removed = d.deleted_file === true
         const path = removed ? d.old_path : d.new_path
-        if (typeof path === 'string' && path) files.push({ path, removed })
+        if (typeof path === 'string' && path) files.push({ path, removed, patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
       }
       if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
     }
@@ -569,6 +570,10 @@ export interface GitLabDriftMergeRequest {
   sha: string
   /** The source branch is in another project (a fork). */
   fork: boolean
+  /** IMP-5: its labels, who opened it, and when it was merged. */
+  labels: string[]
+  author: { id: string; login: string } | null
+  mergedAt: Date | null
 }
 
 /** A note of a merge request, the fields the drift check reads. */
@@ -586,6 +591,8 @@ export function driftMergeRequestOf(mr: Record<string, unknown>): GitLabDriftMer
   if (typeof mr.iid !== 'number' || !state || !sha || typeof mr.source_branch !== 'string' || typeof mr.target_branch !== 'string') return null
   const source = mr.source_project_id
   const target = mr.target_project_id
+  const author = mr.author as { id?: unknown; username?: unknown } | null | undefined
+  const mergedAt = typeof mr.merged_at === 'string' ? new Date(mr.merged_at) : null
   return {
     iid: mr.iid,
     state,
@@ -597,6 +604,9 @@ export function driftMergeRequestOf(mr: Record<string, unknown>): GitLabDriftMer
     targetBranch: mr.target_branch,
     sha,
     fork: typeof source === 'number' && typeof target === 'number' && source !== target,
+    labels: Array.isArray(mr.labels) ? mr.labels.filter((l): l is string => typeof l === 'string') : [],
+    author: typeof author?.id === 'number' && typeof author.username === 'string' ? { id: String(author.id), login: author.username } : null,
+    mergedAt: mergedAt && !Number.isNaN(mergedAt.getTime()) ? mergedAt : null,
   }
 }
 

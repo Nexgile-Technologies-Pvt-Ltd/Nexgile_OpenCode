@@ -72,7 +72,9 @@ describe("the job's view of the pull request", () => {
   })
 
   test('the fields it reads; a missing body is empty', () => {
-    expect(pullRequestDataOf(pr())).toEqual({ number: 5, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true })
+    expect(pullRequestDataOf(pr())).toEqual({ number: 5, state: 'open', draft: false, title: 'NEX-1 Lock', body: '', headRef: 'nex-1', headSha: SHA, baseRef: 'main', fork: false, private: true, labels: [] })
+    // IMP-5: its labels, by name
+    expect(pullRequestDataOf(pr({ labels: [{ id: 1, name: 'urgent-fix' }, { id: 2 }, null] }))).toMatchObject({ labels: ['urgent-fix'] })
   })
 
   test('a fork: another head repository, a fork flag, or a deleted fork (no head repository)', () => {
@@ -242,12 +244,12 @@ describe('SYNC-6: GitLab merge requests', () => {
   })
 
   test("the job's view of the merge request: open (locked too), a draft, a fork, the branches", () => {
-    const mr = { iid: 4, state: 'opened' as const, draft: false, title: 'T', description: 'B', sourceBranch: 'feat', targetBranch: 'main', sha: SHA, fork: false }
-    expect(pullRequestDataOfMergeRequest(mr)).toEqual({ number: 4, state: 'open', draft: false, title: 'T', body: 'B', headRef: 'feat', headSha: SHA, baseRef: 'main', fork: false, private: null })
+    const mr = { iid: 4, state: 'opened' as const, draft: false, title: 'T', description: 'B', sourceBranch: 'feat', targetBranch: 'main', sha: SHA, fork: false, labels: ['urgent-fix'], author: { id: '7', login: 'maya' }, mergedAt: null }
+    expect(pullRequestDataOfMergeRequest(mr)).toEqual({ number: 4, state: 'open', draft: false, title: 'T', body: 'B', headRef: 'feat', headSha: SHA, baseRef: 'main', fork: false, private: null, labels: ['urgent-fix'] })
     expect(pullRequestDataOfMergeRequest({ ...mr, state: 'locked' }).state).toBe('open')
     expect(pullRequestDataOfMergeRequest({ ...mr, state: 'merged' }).state).toBe('merged')
     expect(pullRequestDataOfMergeRequest({ ...mr, state: 'closed', draft: true, fork: true })).toMatchObject({ state: 'closed', draft: true, fork: true })
-    expect(driftMergeRequestOf({ iid: 4, state: 'opened', sha: SHA.toUpperCase(), source_branch: 'feat', target_branch: 'main', source_project_id: 1, target_project_id: 2, work_in_progress: true })).toMatchObject({ sha: SHA, fork: true, draft: true, title: '', description: '' })
+    expect(driftMergeRequestOf({ iid: 4, state: 'opened', sha: SHA.toUpperCase(), source_branch: 'feat', target_branch: 'main', source_project_id: 1, target_project_id: 2, work_in_progress: true })).toMatchObject({ sha: SHA, fork: true, draft: true, title: '', description: '', labels: [], author: null, mergedAt: null })
     expect(driftMergeRequestOf({ iid: 4, state: 'opened', sha: 'nope', source_branch: 'feat', target_branch: 'main' })).toBeNull()
     expect(driftMergeRequestOf({ iid: 4, state: 'gone', sha: SHA, source_branch: 'feat', target_branch: 'main' })).toBeNull()
   })

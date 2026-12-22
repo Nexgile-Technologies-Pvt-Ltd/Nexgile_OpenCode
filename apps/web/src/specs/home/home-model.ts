@@ -12,7 +12,7 @@
 import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatState } from '../agent/chat/store'
-import { automationRunPath, projectSettingsPath, specPath, workItemPath, workItemsPath } from '../paths'
+import { automationRunPath, projectSettingsPath, specPath, urgentFixPath, workItemPath, workItemsPath } from '../paths'
 
 /** Where the home's links lead: the organisation's slug and the project's key. */
 export interface HomePlace {
@@ -57,12 +57,17 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
 /** How many things need the person: the lists' counts together. */
 export function attentionTotal(home: Pick<ProjectHome, 'needsAttention'>): number {
   const n = home.needsAttention
-  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count
+  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count
 }
 
 /** AUTO-3: an automation's call that waits for the person: its run's page, where Approve and Reject are. */
 export function automationCallHref(runId: string, place: HomePlace): string {
   return automationRunPath(place.orgSlug, place.projectKey, runId)
+}
+
+/** IMP-5: an urgent fix whose spec is overdue: its page, where the draft and the closing are. */
+export function urgentFixHref(fixId: string, place: HomePlace): string {
+  return urgentFixPath(place.orgSlug, place.projectKey, fixId)
 }
 
 /** An approval asked of the person: the phase's document of the spec. */

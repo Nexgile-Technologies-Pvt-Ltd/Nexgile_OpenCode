@@ -27,6 +27,7 @@
  *   themes of the project; read again with the item's history when the project's events say something changed.
  * - Agent chats (AGT-6): `ItemSharedChats.tsx`, after "Mentioned in": the chats their owners shared on the item,
  *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
+ * - **Urgent fix** (IMP-5, `urgent/RecordUrgentFix.tsx`): records that the item went live before its spec.
  * - **Made from a security finding** (IMP-10), a link above the fields, only for the people who may see that finding:
  *   the API leaves it out for anyone else.
  */
@@ -55,6 +56,7 @@ import { RunInCloudButton } from './RunInCloudButton'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -768,6 +770,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               {t('specs.workItems.page.startAgentChat')}
             </SecondaryButton>
           )}
+          {/* IMP-5: this item went live before its spec */}
+          {item && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
           {buttonState && (
             <RunInCloudButton
               ref={runButton}

@@ -33,7 +33,7 @@ The Specs product uses these groups:
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8) |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 | SGN epic (#863) | `specs.docFiles.*` (Word files made from documents, SGN-3) |
-| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3) |
+| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3), `specs.urgentFixes.*` (urgent fixes and the specs they owe, IMP-5) |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.
 - **`specs.review` is both a value and a group.** The key `specs.review` ("Review", the desktop spec page's button) stays desktop-owned (`DESKTOP_LEAF_KEYS`); the keys below it (`specs.review.requested`, …) belong to the Specs product. With flat keys, i18next returns each its own value.

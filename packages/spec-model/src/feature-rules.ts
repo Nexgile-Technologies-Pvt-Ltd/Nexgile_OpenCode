@@ -43,6 +43,14 @@ const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/;
 const LEADING_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])(?:\\*\\*|__)?[ \\t]*[:.)\\u2013\\u2014-]?(?:\\*\\*|__)?[ \\t]*`, 'i');
 
+/** The section of rules a heading line opens (`## Requirements`), or null for any other line. */
+export function featureRuleSectionOf(line: string): FeatureRuleSection | null {
+  const h = HEADING.exec(line);
+  if (!h || h[1]!.length > 2) return null;
+  const name = plainRuleText(h[2]!);
+  return SECTION_OF.find(([, re]) => re.test(name))?.[0] ?? null;
+}
+
 /** The words of a Markdown line as they read: links and images as their text, no marks, one line. */
 export function plainRuleText(markdown: string): string {
   return markdown

@@ -34,6 +34,16 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('an urgent fix opens its page; the weekly notice, or a fix without a usable id, the overdue ones (IMP-5)', () => {
+    const fixId = '00000000-0000-4000-8000-00000000ABCD'
+    for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {
+      expect(link(type, { projectKey: 'NEX', fixId })).toBe(`/o/acme-dev/specs/NEX/urgent-fixes/${fixId.toLowerCase()}`)
+    }
+    expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
+    expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
+    expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
+  })
+
   test('missing fields give the next shorter link', () => {
     expect(link('specs.comment.mentioned', { ...FULL, threadId: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
     expect(link('specs.comment.mentioned', { ...FULL, documentKind: undefined })).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle')

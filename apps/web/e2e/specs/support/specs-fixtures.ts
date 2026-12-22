@@ -27,7 +27,7 @@
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
- *   would: `openPullRequest(repo, { title, head, body?, draft? })` (resolves with its number), `markReady`,
+ *   would: `openPullRequest(repo, { title, head, body?, draft?, labels? })` (resolves with its number), `markReady`,
  *   `editPullRequest`, `setChecks`, `reviewPullRequest`, `closePullRequest` and `mergePullRequest(repo, number)`.
  *   `repo` is `owner/name`, such as the `specs-demo` copy `fakeGithub.installApp` made.
  */
@@ -73,7 +73,7 @@ export const specsPaths = {
   home: (orgSlug: string) => `/o/${encodeURIComponent(orgSlug)}/specs`,
   newProject: (orgSlug: string) => `${specsPaths.home(orgSlug)}/new`,
   project: (orgSlug: string, key: string) => `${specsPaths.home(orgSlug)}/${encodeURIComponent(key)}`,
-  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories' | 'pull-requests' | 'drift-checks' | 'approvals') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
+  settings: (orgSlug: string, key: string, tab?: 'general' | 'members' | 'repositories' | 'pull-requests' | 'drift-checks' | 'approvals' | 'urgent-fixes') => `${specsPaths.project(orgSlug, key)}/settings${tab ? `/${tab}` : ''}`,
   spec: (orgSlug: string, key: string, specSlug: string, doc?: string) => `${specsPaths.project(orgSlug, key)}/s/${encodeURIComponent(specSlug)}${doc ? `/${encodeURIComponent(doc)}` : ''}`,
   item: (orgSlug: string, key: string, itemKey: string) => `${specsPaths.project(orgSlug, key)}/items/${encodeURIComponent(itemKey)}`,
 }
@@ -82,7 +82,7 @@ export type SpecsTeamBuilder = (browser: Browser, members: readonly SpecsTeamMem
 
 /** SPC-12 step 9's pull request helpers over the fake GitHub's development routes. */
 export interface SpecsPrHelpers {
-  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
   markReady(repo: string, number: number): Promise<void>
   editPullRequest(repo: string, number: number, change: { title?: string; body?: string }): Promise<void>
   setChecks(repo: string, number: number, conclusion: 'pending' | 'success' | 'failure'): Promise<void>

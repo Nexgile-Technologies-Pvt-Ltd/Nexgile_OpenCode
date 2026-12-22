@@ -92,6 +92,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',
   'specs.document.unshared': 'specs.project.activity.documentUnshared',
+  // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
+  'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
+  'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
+  'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
+  'specs.urgent_fix.closed': 'specs.project.activity.urgentFixClosed',
+  'specs.urgent_fix.reopened': 'specs.project.activity.urgentFixReopened',
+  'specs.urgent_fix.settings_changed': 'specs.project.activity.urgentFixSettingsChanged',
+  'specs.urgent_fix.exported': 'specs.project.activity.urgentFixesExported',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {

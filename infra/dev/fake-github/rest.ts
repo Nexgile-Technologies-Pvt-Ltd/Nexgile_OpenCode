@@ -93,8 +93,8 @@ const FILE_STATUS: Record<string, string> = { A: 'added', D: 'removed', M: 'modi
 
 /**
  * `GET /repos/:owner/:repo/pulls/:n/files` (WEB-05's nightly journey on the fake): the files the pull request changes,
- * from the commit where its head left its base to its head, as GitHub lists them (renames found, no `patch`). A pull
- * request whose head or base is gone lists nothing.
+ * from the commit where its head left its base to its head, as GitHub lists them (renames found, with the `patch` of each
+ * text file: IMP-5 reads it). A pull request whose head or base is gone lists nothing.
  */
 export function pullFilesJson(s: FakeState, p: Pull, b: Bases) {
   const head = s.headSha(p)
@@ -102,7 +102,7 @@ export function pullFilesJson(s: FakeState, p: Pull, b: Bases) {
   if (!head || !base) return []
   const cwd = s.gitDir(p.repo)
   const from = git(['merge-base', base, head], { cwd }).stdout.trim() || base
-  return changedFilesJson(s, p.repo, from, head, b)
+  return changedFilesJson(s, p.repo, from, head, b, { patches: true })
 }
 
 /** The hunks of each text file of `git diff from head` (from its first `@@`), by its path after the change. */
@@ -123,7 +123,7 @@ function patchesOf(cwd: string, from: string, head: string): Map<string, string>
 
 /**
  * The files changed from `from` to `head` of a repository, as GitHub lists them (renames found); with `patches`, the
- * hunks of each text file as GitHub's `patch` (SYNC-1.1's comparisons).
+ * hunks of each text file as GitHub's `patch` (SYNC-1.1's comparisons, IMP-5's pull requests).
  */
 export function changedFilesJson(s: FakeState, fullName: string, from: string, head: string, b: Bases, opts: { patches?: boolean } = {}) {
   const cwd = s.gitDir(fullName)
@@ -187,7 +187,7 @@ export function pullJson(s: FakeState, p: Pull, b: Bases) {
     url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, id: p.id, node_id: p.nodeId, html_url: `${b.web}/${p.repo}/pull/${p.number}`,
     number: p.number, state: p.state, locked: false, title: p.title, body: p.body, user: authorJson(s, p.author, b),
     created_at: p.createdAt, updated_at: p.updatedAt, closed_at: p.closedAt, merged_at: p.mergedAt, merge_commit_sha: p.mergeCommitSha,
-    draft: p.draft, head: refJson(s, p, p.head, s.headSha(p), b), base: refJson(s, p, p.base, s.baseSha(p), b),
+    draft: p.draft, labels: p.labels.map((name) => ({ name })), head: refJson(s, p, p.head, s.headSha(p), b), base: refJson(s, p, p.base, s.baseSha(p), b),
     merged: p.merged, mergeable: p.state === 'open' ? mergeable === 'MERGEABLE' : null,
     mergeable_state: p.state !== 'open' ? 'unknown' : mergeable === 'CONFLICTING' ? 'dirty' : p.draft ? 'draft' : 'clean',
     comments: p.comments.length, review_comments: p.reviewComments.length, auto_merge: p.autoMerge ? { merge_method: p.autoMerge.toLowerCase() } : null,

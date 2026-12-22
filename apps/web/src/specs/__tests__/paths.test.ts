@@ -21,6 +21,12 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/feedback-form', { page: 'settings', key: 'NEX', tab: 'feedback-form' }],
     ['NEX/settings/templates', { page: 'settings', key: 'NEX', tab: 'templates' }],
     ['NEX/settings/terms', { page: 'settings', key: 'NEX', tab: 'terms' }],
+    ['NEX/settings/urgent-fixes', { page: 'settings', key: 'NEX', tab: 'urgent-fixes' }],
+    // IMP-5: the project's urgent fixes, and one by its id
+    ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
+    ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],
+    ['NEX/urgent-fixes/12', { page: 'notFound' }],
+    ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],
     ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],

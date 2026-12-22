@@ -889,6 +889,45 @@ finish, reopening, cancelling, two specs on one rule, a renumbered spec, the cod
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
 `e2e/specs/specs-feature-rules.e2e.ts`.
 
+**Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
+spec, and who owes that spec until when. People read about it in
+[docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/urgent-fixes` `?show=&cursor=&limit=` | `specs.urgentFixes.list` | `specs.project.view` |
+| `POST /spec-projects/:projectId/urgent-fixes` `{ text, pullRequestUrl?, workItemId?, ownerId? }` | `specs.urgentFixes.create` (201) | `specs.workItem.write` |
+| `GET /spec-projects/:projectId/urgent-fixes/export.csv` `?quarter=2026-Q4` | `specs.urgentFixes.export` | `specs.project.view` |
+| `PUT /spec-projects/:projectId/urgent-fixes/settings` `{ label, workingDays, blockAt }` | `specs.urgentFixes.settings` | `specs.project.manage` |
+| `GET /urgent-fixes/:fixId` | `specs.urgentFixes.get` | `specs.project.view` |
+| `PATCH /urgent-fixes/:fixId` `{ version, text?, ownerId?, pullRequestUrl?, dueOn? }` | `specs.urgentFixes.update` | `specs.workItem.write` (`dueOn`: `specs.project.manage`) |
+| `POST /urgent-fixes/:fixId/draft` `{ version }` | `specs.urgentFixes.draft` | `specs.workItem.write` |
+| `POST /urgent-fixes/:fixId/close` `{ as: 'done' \| 'withdrawn', version, … }` | `specs.urgentFixes.close` | `specs.workItem.write` |
+| `POST /urgent-fixes/:fixId/reopen` `{ version }` | `specs.urgentFixes.reopen` | `specs.workItem.write` |
+
+- **Recording.** `service.ts` writes the row and its bug (or marks `workItemId`) in one transaction. A label does the
+  same through the webhooks of both hosts: `src/drift/` calls `label.ts` before it compares a pull request, and
+  `src/drift/urgent.ts` ends that check `neutral` with the date. A pull request is recorded once per project
+  (`urgent_fixes_pull_request_key`).
+- **The pull request.** `specs.urgent_fix.pull_request` reads it from its host after a webhook, a change, or the daily
+  `specs.urgent_fixes.refresh`; once it is merged, `queueDraft` starts the draft.
+- **The draft** is an agent job of the kind `urgent_fix` (`draft.ts`; prompt, reply and edits are pure, in
+  `packages/spec-model/src/urgent-fix.ts`). It runs for the person who owes the spec, writes suggestions on the features
+  that take some, and keeps a report on the row, which outlives the job. A failed one leaves a code: `cost_limit` and
+  `jobs_limit` are the organisation's of a day and start again the next day, `job_cost_limit` is the job's own and does not.
+- **Closing** (`closeUrgentFix`) is refused with 409 `suggestions_open` or `draft_running` while the draft is not
+  decided. `done` names a test case, a test file of the report, or why there is no test.
+- **Reminders** (`reminders.ts`): `specs.urgent_fixes.remind`, hourly from 06:00 UTC, marks a row in the transaction that
+  tells its people, so each goes out once for a date.
+- **Limits, audit, switch.** 5,000 rows an export, and the project's own `blockAt` (422 `limit_reached`,
+  `rows_per_export` and `open_urgent_fixes`); `specs.urgent_fix.recorded|updated|draft_started|closed|reopened|exported|
+  settings_changed` (ids, dates and counts, never its words); kill switch `specs.urgent_fixes`.
+
+Tests: `packages/spec-model/src/__tests__/urgent-fix.test.ts`, `src/specs/__tests__/urgent-fixes.integration.ts` (both
+ways of recording against the fake GitHub and the fake GitLab, the check, the draft from a difference, closing, reminders
+with a moved clock, the export, roles, the switch), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the
+web app's `src/specs/urgent/__tests__/` and `e2e/specs/specs-urgent-fixes.e2e.ts`.
+
 **The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
 answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
 one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's

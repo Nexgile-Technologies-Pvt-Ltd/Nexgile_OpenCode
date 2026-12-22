@@ -374,6 +374,13 @@ audit rows until retention or OPS-07 removes them.
 | `specs.rule_change.proposed` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it. |
 | `specs.rule_change.updated` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `fields` |  | What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values. |
 | `specs.rule_change.deleted` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3). |
+| `specs.urgent_fix.recorded` | `urgent_fix` | `project_id`, `work_item_id`, `origin`, `owner_id`, `due_on`, `has_pull_request` |  | An urgent fix was recorded (IMP-5), by a person or by the label of a pull request: the work item made for it, who owes the spec and until when. Never the text. |
+| `specs.urgent_fix.updated` | `urgent_fix` | `project_id`, `fields` |  | An open urgent fix was changed (IMP-5): the fields, never their values. |
+| `specs.urgent_fix.draft_started` | `urgent_fix` | `project_id`, `job_id` |  | The agent started to write from the difference of the merged pull request what an urgent fix changed (IMP-5): after the merge, or because a person asked again. |
+| `specs.urgent_fix.closed` | `urgent_fix` | `project_id`, `as`, `test`, `overdue` |  | The spec of an urgent fix was written, or it was no urgent fix (IMP-5): whether a test case or a test file was named or a person said why there is none, and whether its date had passed. Never the reason or the note. |
+| `specs.urgent_fix.reopened` | `urgent_fix` | `project_id`, `from` |  | A closed urgent fix was opened again (IMP-5): it owes its spec as before. |
+| `specs.urgent_fix.exported` | `spec_project` | `quarter`, `rows` |  | The urgent fixes of a quarter were exported as CSV (IMP-5): the quarter and the number of rows, never their content. |
+| `specs.urgent_fix.settings_changed` | `spec_project` | `project_id`, `fields`, `working_days`, `block_at` |  | A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |

@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: five lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: seven lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -15,7 +15,9 @@
  *   - `blockedItems`: the person's work items with the status Blocked (SPC-10);
  *   - `automationCalls` (AUTO-3): calls of the project's automations that wait for a person (a Confirm tool, AUTO-1.2)
  *     and have not expired, for the people who may decide them (`mayDecide`): the run's run-as person, and the
- *     project's Admins and Owners. A call leaves the list once it is approved, rejected, expired or closed with its run.
+ *     project's Admins and Owners. A call leaves the list once it is approved, rejected, expired or closed with its run;
+ *   - `urgentFixes` (IMP-5, people with `workItem.write`, while `specs.urgent_fixes` is on): open urgent fixes whose
+ *     spec was owed before today (UTC), the longest overdue first.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -63,6 +65,7 @@ import { specTraceability } from './checks/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
+import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 
 const ITEMS = PROJECT_HOME_LIMITS.items
 
@@ -223,6 +226,21 @@ export async function blockedItemsFor(tx: OrgTx, projectId: string, userId: stri
     limit ${ITEMS}`
   const list = listOf(rows)
   return { count: list.count, items: list.items.map((r) => ({ ...r, updatedAt: iso(r.updatedAt) })) }
+}
+
+/** IMP-5: the open urgent fixes whose spec was owed before `today`, the longest overdue first. */
+export async function urgentFixesFor(tx: OrgTx, projectId: string, today: string): Promise<ProjectHome['needsAttention']['urgentFixes']> {
+  const rows = await tx.named('specs.home.urgent_fixes')<ProjectHome['needsAttention']['urgentFixes']['items'][number] & Counted>`
+    select f.id as "fixId", f.body as text, case when w.id is null then null else sp.key || '-' || w.number::text end as "workItemKey", left(u.display_name, 200) as "ownerName",
+      f.due_on::text as "dueOn", count(*) over ()::int as total
+    from urgent_fixes f
+    join spec_projects sp on sp.org_id = f.org_id and sp.id = f.project_id
+    left join work_items w on w.org_id = f.org_id and w.id = f.work_item_id
+    left join users u on u.id = f.owner_user_id
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.state = 'open' and f.due_on < ${today}::date
+    order by f.due_on, f.recorded_at, f.id
+    limit ${ITEMS}`
+  return listOf(rows)
 }
 
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
@@ -447,6 +465,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
             blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
             automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
+            urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
