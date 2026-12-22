@@ -195,9 +195,10 @@ export async function startSync(tx: OrgTx, sourceId: string, opts: StartOptions)
     returning kind`
   if (!run) return null
   if (run.kind === 'changes') {
-    // What failed last time and may work now is not in the list of what changed since
+    // What failed last time and may work now is not in the list of what changed since. It keeps `again` and its reason
+    // until it is settled or listed: a run that ends before gives it back (`giveBack`)
     const again = await tx.named('knowledge.sync.again')`
-      update knowledge_sync_items set run_id = ${id}, state = 'pending', attempts = 0, error_code = null, again = false
+      update knowledge_sync_items set run_id = ${id}, state = 'pending', attempts = 0
       where org_id = ${tx.orgId} and source_id = ${sourceId} and state in ('failed', 'left_out') and again`
     if ((again.count ?? 0) > 0) await tx.named('knowledge.sync.again_count')`update knowledge_sync_runs set listed = ${again.count} where id = ${id} and org_id = ${tx.orgId}`
   }
@@ -310,6 +311,7 @@ export async function startDueSyncs(deps: Pick<SyncDeps, 'connectors' | 'enabled
           update knowledge_sync_runs set state = 'failed', error_code = 'lost', finished_at = ${now}, page_marker = null, holder = null
           where id = ${run.id} and org_id = ${run.orgId} and finished_at is null and next_step_at < ${lostBefore}`
         if ((rows.count ?? 0) === 0) return false
+        await giveBack(tx, run.id)
         await countFailedRun(tx, deps, run.sourceId, run.id)
         return true
       },
@@ -397,6 +399,15 @@ async function endRun(tx: OrgTx, step: Step, state: EndState, code: SyncErrorCod
   await hold(tx, step)
   await tx.named('knowledge.sync.end')`
     update knowledge_sync_runs set state = ${state}, error_code = ${code}, finished_at = ${now}, page_marker = null, holder = null where id = ${step.runId} and org_id = ${tx.orgId}`
+  await giveBack(tx, step.runId)
+}
+
+/**
+ * The originals that a run took over from an earlier one to try them again, and did not get to: no list of what changed
+ * names them, so they are failed ones again, with the reason they had, for the next run.
+ */
+async function giveBack(tx: OrgTx, runId: string): Promise<void> {
+  await tx.named('knowledge.sync.give_back')`update knowledge_sync_items set state = 'failed' where org_id = ${tx.orgId} and run_id = ${runId} and state = 'pending' and again`
 }
 
 /** One more failed run in a row; the third one tells the organisation's Owners and Admins, and no later one does. */
@@ -940,7 +951,7 @@ async function convertingFiles(tx: OrgTx, sourceId: string): Promise<number> {
 /** What became of an original, in its row and in the run's counts, or nothing when another worker has the run. */
 async function settle(tx: OrgTx, step: Step, externalId: string, state: ItemState, more: { code?: string | null; bytes?: number } = {}): Promise<void> {
   const rows = await tx.named('knowledge.sync.settle')`
-    update knowledge_sync_items set state = ${state}, error_code = ${more.code ?? null}
+    update knowledge_sync_items set state = ${state}, error_code = ${more.code ?? null}, again = false
     where org_id = ${tx.orgId} and source_id = ${step.source.id} and external_id = ${externalId} and run_id = ${step.runId} and state = 'pending'
     returning state`
   if (rows.length === 0) throw new StepLost()
@@ -953,7 +964,7 @@ async function noteFailures(tx: OrgTx, step: Step, failures: ReadonlyMap<string,
   const [row] = await tx.named('knowledge.sync.failures')<{ failed: number }>`
     with given as (select * from jsonb_to_recordset((${{ rows: [...failures].map(([external_id, code]) => ({ external_id, code })) }}::jsonb) -> 'rows') as g (external_id text, code text)),
     noted as (
-      update knowledge_sync_items i set attempts = i.attempts + 1, error_code = g.code, again = i.attempts + 1 >= ${SYNC_ITEM_TRIES},
+      update knowledge_sync_items i set attempts = i.attempts + 1, error_code = g.code, again = i.again or i.attempts + 1 >= ${SYNC_ITEM_TRIES},
         state = case when i.attempts + 1 >= ${SYNC_ITEM_TRIES} then 'failed' else 'pending' end
       from given g
       where i.org_id = ${tx.orgId} and i.source_id = ${step.source.id} and i.external_id = g.external_id and i.run_id = ${step.runId} and i.state = 'pending'

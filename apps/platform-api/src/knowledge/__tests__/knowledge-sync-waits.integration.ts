@@ -497,6 +497,45 @@ describe('what was not copied', () => {
     expect((await list(script.id)).items).toEqual([])
   })
 
+  test('a run that ends before their turn gives them back with their reasons, and a later one copies them', async () => {
+    const { m, id, bad, small } = await broken()
+    const failed = async () => (await list(id)).items.filter((x) => x.state === 'failed').map((x) => [x.externalId, x.reason])
+    const five = [0, 1, 2, 3, 4].map((i) => [`doc-000${i}`, 'unavailable'])
+    expect((await failed()).sort()).toEqual(five)
+    // the right is gone while it lists, or while it copies; the source is paused; the run lost its job
+    const noRight = () => {
+      throw new ConnectorError('unauthorized')
+    }
+    m.onPage = noRight
+    expect((await sync(id, { deps: small })).run).toMatchObject({ state: 'failed', error_code: 'unauthorized', listed: 5 })
+    m.onPage = null
+    expect((await failed()).sort()).toEqual(five)
+    const flaky = m.onRead
+    m.onRead = noRight
+    expect((await sync(id, { deps: small })).run).toMatchObject({ state: 'failed', error_code: 'unauthorized', listed: 5 })
+    m.onRead = flaky
+    expect((await failed()).sort()).toEqual(five)
+    await start(id)
+    await w.t.admin`update knowledge_sources set state = 'paused' where id = ${id}`
+    await drain(id, { deps: small })
+    await w.t.admin`update knowledge_sources set state = 'active' where id = ${id}`
+    expect(await lastRun(id)).toMatchObject({ state: 'stopped' })
+    expect((await failed()).sort()).toEqual(five)
+    await start(id)
+    await w.t.admin`update jobs set status = 'dead' where id = ${(await nextJob(id))!.id}`
+    w.clock.now += SYNC_LOST_AFTER_MS + 1000
+    expect((await startDueSyncs(small, { db: w.t.db, now, log: log.logger })).lost).toBe(1)
+    expect(await lastRun(id)).toMatchObject({ state: 'failed', error_code: 'lost' })
+    expect((await failed()).sort()).toEqual(five)
+
+    // what is left out stays so: nobody asked for it
+    bad.on = false
+    m.forget()
+    expect((await sync(id, { deps: small })).run).toMatchObject({ kind: 'changes', state: 'done', listed: 5, added: 5, failed: 0 })
+    expect(m.reads.length).toBe(5)
+    expect((await list(id)).items.map((x) => x.externalId).sort()).toEqual(['big', 'film'])
+  })
+
   test('the kill switch off: no new try, and the list still shows', async () => {
     const { id } = await broken()
     const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_sync', { enabled: false }]])), logger: w.deps.logger })

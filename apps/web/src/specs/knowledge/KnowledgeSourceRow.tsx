@@ -11,7 +11,7 @@
  */
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeNotCopied } from '@nexgile/platform-client'
+import type { KnowledgeNotCopied, KnowledgeSyncRun } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -146,7 +146,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {t('specs.knowledge.sources.failedStays')}
         </p>
       )}
-      {phase === 'synced' && sync.run && <LastRun did={didWords(sync.run)} locale={locale} />}
+      {phase === 'synced' && sync.run && <LastRun run={sync.run} locale={locale} />}
 
       {sync.withdrawal && <Question {...p} id={id} />}
 
@@ -191,9 +191,11 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   )
 }
 
-/** What the last sync did, or that nothing had changed. */
-function LastRun({ did, locale }: { did: ReturnType<typeof didWords>; locale: string }) {
+/** What the last sync did, or that nothing had changed (not of one that stopped for a question: it had found files gone). */
+function LastRun({ run, locale }: { run: KnowledgeSyncRun; locale: string }) {
   const { t } = useTranslation()
+  const did = didWords(run)
+  if (!did && run.state === 'stopped') return null
   return (
     <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-did="">
       {did ? t('specs.knowledge.sources.did.last', { what: formatList(did.map((d) => t(d.key, { count: d.count, number: formatNumber(d.count, { locale }) })), { locale }) }) : t('specs.knowledge.sources.did.nothing')}

@@ -3190,8 +3190,9 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
-- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` to
-  `0176_knowledge_sync_waits_index.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
+  `0171_knowledge_sync_indexes.sql`, `0178_knowledge_sync_waits.sql` and `0179_knowledge_sync_waits_index.sql`). The
+  engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
     `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
@@ -3213,7 +3214,8 @@ anyone else gets 404, signed out 401.
     source sent (`sent_sha256`).
   - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
     interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
-    new source at once. An original that failed is tried 3 times in a run and again by the next one.
+    new source at once. An original that failed is tried 3 times in a run and again by the next one; a run that ends
+    before its turn gives it back (`giveBack`), because no list of what changed names it.
   - *Waiting*: after `throttled` no request goes to the source before `knowledge_sources.wait_until`: the time it named
     (seconds or a date, at most 7 days), or 30 seconds doubled each time in a row up to an hour. The job ends well and its
     next one has `runAt`, so waiting costs no attempt. Files that were asked for before the answer came are finished. A run
@@ -3249,7 +3251,11 @@ anyone else gets 404, signed out 401.
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
     `__tests__/knowledge-sync.integration.ts`, `__tests__/knowledge-sync-waits.integration.ts`,
-    `__tests__/sync-rules.test.ts`.
+    `__tests__/knowledge-sync-graph.integration.ts` (the made-up Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`.
+  - *Load test*: `TEST_DATABASE_URL=… bun apps/platform-api/test/load/knowledge-sync.ts --files 200000`, a first sync whose
+    worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
+    minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
+    stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and

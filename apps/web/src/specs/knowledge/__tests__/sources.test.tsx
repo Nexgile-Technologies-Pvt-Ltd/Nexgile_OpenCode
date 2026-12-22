@@ -137,6 +137,11 @@ describe("a source's row", () => {
     expect(text).toContain('The last sync: 3 files added and 1 changed.')
     expect(textOf(row(source({ nextAt: at(-1) })))).toContain('Next sync soon')
     expect(textOf(row(source()))).toContain('The last sync found nothing new.')
+    expect(textOf(row(source({ run: run({ counts: { listed: 2, updated: 2 } }) })))).toContain('The last sync: 2 renamed, moved or back again.')
+    // a run that stopped to ask, once the question is answered: it had found files gone
+    const answered = textOf(row(source({ run: run({ state: 'stopped', errorCode: 'mass_withdrawal' }) })))
+    expect(answered).toContain('Synced')
+    expect(answered).not.toContain('The last sync')
   })
 
   test('while it lists it says how many it found; while it copies it shows how far it is', () => {
