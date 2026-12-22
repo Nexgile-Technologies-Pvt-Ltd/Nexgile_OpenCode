@@ -62,6 +62,7 @@ import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { excelFile, formula } from '../../../knowledge/__tests__/excel-file.ts'
 import { change, comment, commentHere, heading, p, run, wordFile } from '../../../knowledge/__tests__/word-file.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -2097,6 +2098,34 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(prompt.replaceAll('~~Refunds within 14 days~~ (removed)', '')).not.toContain('14 days')
     expect(prompt).not.toContain('within 2 days')
     expect(prompt).not.toContain('Ada Example')
+  })
+
+  test('DRD-6: asked how a fee is worked out, the agent gets the formula of the workbook, in the prompt and in the file that its search finds', async () => {
+    const word = `demurrage${Date.now().toString(36)}`
+    const rows = [['Order', 'Order value', `Fee ${word}`], ...[500, 2000, 3000].map((value, i) => [`A-${i}`, value, formula(`IF(B${i + 2}>1000,B${i + 2}*FeeRate,15)`, 15)])]
+    const file = excelFile({ sheets: [{ name: 'Fees', rows }, { name: 'Rates', rows: [['Rule', 'Value'], ['Fee', 0.02]] }], names: { FeeRate: 'Rates!$B$2' } })
+    await uploadFile(projectId, `${word}.xlsx`, file, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    const spec = await newSpec()
+    let [found, read] = ['', '']
+    script = async (req) => {
+      const client = await mcpOf(req.mcp!)
+      try {
+        const answer = await callTool(client, 'search_knowledge', { organisation: orgSlug(), project: 'AGJ', query: `fee ${word}` })
+        const hit = (answer.structuredContent as { hits: Array<{ fileId: string; name: string; headingPath: string[] }> }).hits.find((h) => h.name === `${word}.xlsx` && h.headingPath.includes('Formulas on this sheet'))
+        found = hit?.headingPath.join(' > ') ?? ''
+        read = ((await callTool(client, 'read_knowledge_file', { organisation: orgSlug(), fileId: hit?.fileId })).structuredContent as { text: string }).text
+      } finally {
+        await client.close()
+      }
+      return { reply: DRAFT_REPLY }
+    }
+    const id = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `How is the fee ${word} calculated?` })
+    await dispatchAll()
+    const rule = `C2:C4 (Fee ${word}) = \`IF(B2>1000,B2*FeeRate,15)\`, with B (Order value)`
+    expect(requestOf(id)!.prompt).toContain(rule)
+    expect(found).toBe('Fees > Formulas on this sheet')
+    expect(read).toContain(rule)
+    expect(read).toContain('- FeeRate = `Rates!$B$2`, now 0.02')
   })
 
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {

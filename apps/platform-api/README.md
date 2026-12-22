@@ -2894,6 +2894,11 @@ anyone else gets 404, signed out 401.
   that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/table-text.ts` writes the tables,
   `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
   columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
+  Formulas (DRD-6) are collected by `convert/xlsx-formulas.ts`, where a formula and its copies have one key, so that a
+  shared formula and the same one typed into each cell are one line. `convert/xlsx-rules.ts` writes them after the tables
+  with the headings of their references, then the data validation rules, and the named ranges and tables of
+  `convert/xlsx-workbook.ts` last. At most `MAX_FORMULA_LINES` (2,000) a workbook; `formulas_left_out` names the sheets.
+  Only the file name of another workbook is written, never its folder.
   `__tests__/excel-file.ts` writes the made-up files of the tests.
 - **PowerPoint files** (`convert/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
   `ppt/presentation.xml`, with the number PowerPoint shows. `convert/pptx-text.ts` writes the text as HTML for

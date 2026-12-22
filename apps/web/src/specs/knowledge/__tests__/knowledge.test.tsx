@@ -361,6 +361,11 @@ describe('the parts of the page', () => {
     for (const text of ['This file has more rows than can be read. The rest was left out.', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
   })
 
+  test('DRD-6: a workbook with too many formulas names the sheets where some are missing', () => {
+    const list = textOf(render(<ReadingNoteList id="notes" name="fees.xlsx" report={[{ code: 'formulas_left_out', count: 2, places: ['Sheet "Fees"', 'Named ranges'] }]} />))
+    for (const text of ['This workbook has more formulas than can be read. Some were left out.', 'Their results are read', 'Where: Sheet "Fees", Named ranges.']) expect(list).toContain(text)
+  })
+
   test('DRD-4: a web page says how much hidden text was left out, and which Confluence macros are not in it', () => {
     const report: KnowledgeReadingNote[] = [
       { code: 'hidden_text', count: 2, places: [] },

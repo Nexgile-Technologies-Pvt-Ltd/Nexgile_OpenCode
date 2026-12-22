@@ -17,8 +17,8 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). */
-export const KNOWLEDGE_CONVERTER_VERSION = 9
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). */
+export const KNOWLEDGE_CONVERTER_VERSION = 10
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -95,6 +95,7 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   macros: 'Some parts of this Confluence page are not in its text: each stands as [Confluence macro: …, not included]. Do not guess what they show: say that they are missing, and ask for them when they matter.',
   encoding_guessed: 'This file does not say how its letters are stored; they were read in the most likely way, named here. If names or words look wrong, say so instead of using them.',
   cells_left_out: 'This file has more rows than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
+  formulas_left_out: 'This workbook has more formulas than can be read: some are missing from the sheets named here. A value there may follow a rule that you do not see: say so, and do not present it as fixed.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
 }

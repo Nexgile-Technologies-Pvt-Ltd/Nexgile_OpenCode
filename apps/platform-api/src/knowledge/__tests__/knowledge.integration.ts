@@ -214,6 +214,16 @@ describe('upload, ready hook and ingest', () => {
     expect(paths.map((path) => path.join())).toContain('Hidden sheet: Rates 2025')
   }, 60_000)
 
+  test('DRD-6: a workbook is found by the name of a named range and by its formula, with the headings of what it works with', async () => {
+    const xlsx = await upload('refund-fees.xlsx', fixture('excel-formulas.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(await createIngestHandler(deps())({ fileId: xlsx.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hits = (await search('FeeRate')).filter((h) => h.file_id === xlsx.fileId)
+    expect(hits.map((h) => h.heading_path.join(' > ')).sort()).toEqual(['Named ranges', 'Refunds > Formulas on this sheet'])
+    expect(hits.map((h) => h.text).join('\n')).toContain('- FeeRate = `Rates!$B$2`, now 0.02, with Rates!B2 (Refund fee / Value)')
+    expect(hits.map((h) => h.text).join('\n')).toContain('- C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)`')
+    expect((await search('status open paid')).some((h) => h.file_id === xlsx.fileId)).toBe(true)
+  }, 60_000)
+
   test('DRD-4: a country of an exported Confluence page is found in its row, with its amount and days, and its merged region', async () => {
     const page = await upload('travel.html', fixture('confluence-export.html'), 'text/html')
     expect(await createIngestHandler(deps())({ fileId: page.fileId, version: 1 }, jobCtx())).toBe('ready')

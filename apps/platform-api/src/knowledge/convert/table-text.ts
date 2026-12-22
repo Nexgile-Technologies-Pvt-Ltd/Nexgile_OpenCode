@@ -13,7 +13,8 @@
  *   (resolved)`.
  */
 import { cellKey, columnLetter } from '@nexgile/shared/artifact-types/sheet'
-import type { Cell, Merged, Remark, Row, Sheet } from './xlsx-sheets.ts'
+import type { Cell, Row, Sheet } from './xlsx-sheets.ts'
+import type { Area, Remark } from './xlsx-workbook.ts'
 
 /** Rows that can be the heading together, when headings are merged over several columns. */
 const MAX_HEADING_ROWS = 3
@@ -21,7 +22,7 @@ const MAX_HEADING_ROWS = 3
 export const ENDING_ROOM = 5_000
 
 /** A table's columns, with their headings. */
-interface Heading {
+export interface Heading {
   columns: number[]
   texts: string[]
   /** The rows it was read from. */
@@ -33,7 +34,21 @@ interface Before {
   last: Row
 }
 
-const textAt = (row: Row | undefined, column: number) => row?.cells.find((cell) => cell.column === column)?.text ?? ''
+/** The last item whose number is `at` or less, of items in the order of their numbers. */
+export function lastUpTo<T>(items: readonly T[], at: number, numberOf: (item: T) => number): T | undefined {
+  let [low, high] = [0, items.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (numberOf(items[middle]!) <= at) low = middle + 1
+    else high = middle
+  }
+  return items[low - 1]
+}
+
+export function textAt(row: Row | undefined, column: number): string {
+  const cell = lastUpTo(row?.cells ?? [], column, (c) => c.column)
+  return cell?.column === column ? cell.text : ''
+}
 const inTable = (text: string) => text.replaceAll('|', '\\|')
 /** A line that Markdown would read as a heading, a list or a table stays plain text. */
 const plainLine = (text: string) => text.replace(/^([#>|]|[-*+] )/, '\\$1')
@@ -55,7 +70,7 @@ function blocksOf(rows: Row[]): Row[][] {
 export const columnsOf = (rows: Row[]) => [...new Set(rows.flatMap((row) => row.cells.map((cell) => cell.column)))].sort((a, b) => a - b)
 
 /** What stands over a column in one row: its own cell, or the merged one that covers it. */
-function headingAt(row: Row, column: number, merged: Merged[], rows: Row[]): string {
+function headingAt(row: Row, column: number, merged: Area[], rows: Row[]): string {
   const area = merged.find((m) => m.fromRow <= row.number && row.number <= m.toRow && m.fromColumn <= column && column <= m.toColumn)
   return area ? textAt(rows.find((r) => r.number === area.fromRow), area.fromColumn) : textAt(row, column)
 }
@@ -67,7 +82,7 @@ const isAmount = ({ kind, text }: Cell) => kind === 'number' && !/^(19|20)\d\d$/
  * Whether the row under a heading row belongs to the heading: something in it stands under a heading merged over several
  * columns, nothing under a heading of one column, and it holds words or years.
  */
-function goesOnWithHeading(row: Row | undefined, above: Row, merged: Merged[]): row is Row {
+function goesOnWithHeading(row: Row | undefined, above: Row, merged: Area[]): row is Row {
   if (!row) return false
   const wide = merged.filter((m) => m.fromRow <= above.number && above.number <= m.toRow && m.toColumn > m.fromColumn && textAt(above, m.fromColumn) !== '')
   const isUnderWide = (column: number) => wide.some((m) => m.toRow < row.number && m.fromColumn <= column && column <= m.toColumn)
@@ -90,8 +105,15 @@ function goesOnWithTable(block: Row[], { heading, last }: Before): boolean {
 /** Rows of one cell as lines of text. */
 const linesOf = (rows: Row[]) => rows.map((row) => plainLine(ifHidden(row.cells[0]!.text, row.hidden)))
 
-/** A block of rows: the lines above its table, the table's heading, and its rows. */
-function readBlock(block: Row[], merged: Merged[], before: Before | null): { lines: string[]; heading: Heading | null; rows: Row[] } {
+/** Rows without an empty one between them: the lines above the table, the table's heading, and its rows. */
+export interface Block {
+  all: Row[]
+  lines: string[]
+  heading: Heading | null
+  rows: Row[]
+}
+
+function readBlock(block: Row[], merged: Area[], before: Before | null): Omit<Block, 'all'> {
   if (block.length === 1 && block[0]!.cells.length === 1) return { lines: linesOf(block), heading: null, rows: [] }
   const columns = columnsOf(block)
   if (before && goesOnWithTable(block, before)) return { lines: [], heading: before.heading, rows: block }
@@ -113,6 +135,16 @@ function readBlock(block: Row[], merged: Merged[], before: Before | null): { lin
     return parts.join(' / ') || `(column ${columnLetter(column)})`
   })
   return { lines: linesOf(block.slice(0, first)), heading: { columns: own, texts, rows: headings }, rows: table.slice(headings.length) }
+}
+
+/** The rows of a sheet as its tables and the lines of text above them. */
+export function readBlocks({ rows, merged }: Pick<Sheet, 'rows' | 'merged'>): Block[] {
+  let before: Before | null = null
+  return blocksOf(rows).map((all) => {
+    const block = { all, ...readBlock(all, merged, before) }
+    if (block.heading) before = { heading: block.heading, last: all.at(-1)! }
+    return block
+  })
 }
 
 /** Writes the text of the file until it is full. */
@@ -137,6 +169,17 @@ export class Writer {
     if (!this.#fits(text)) return false
     this.parts.push(text)
     return true
+  }
+
+  /** A heading with a list under it, as far as there is room; whether all of it is written. */
+  list(heading: string, items: string[]): boolean {
+    if (items.length === 0) return true
+    const lines = [`${heading}\n`]
+    if (!this.#fits(lines[0]!)) return false
+    for (const item of items) if (this.#fits(item)) lines.push(`- ${item}`)
+    // a heading without anything under it says nothing
+    if (lines.length > 1) this.parts.push(lines.join('\n'))
+    return !this.full
   }
 
   /** A table, as far as there is room; the first row that is missing, if one is, and null when nothing is. */
@@ -167,23 +210,22 @@ function remarkLine({ row, column, text, replies, resolved }: Remark, heading: H
 }
 
 /** Writes the tables of a sheet, and says at which row it stopped if the text is full. */
-export function writeTables(sheet: Pick<Sheet, 'rows' | 'merged' | 'remarks' | 'isHiddenColumn'>, out: Writer): number | null {
-  let before: Before | null = null
+export function writeTables(sheet: Pick<Sheet, 'remarks' | 'isHiddenColumn'>, blocks: Block[], out: Writer): number | null {
+  let over: Heading | null = null
   let remarks = sheet.remarks
   const writeRemarks = (upTo: number) => {
-    for (const remark of remarks.filter((r) => r.row <= upTo)) out.add(remarkLine(remark, before?.heading ?? null))
+    for (const remark of remarks.filter((r) => r.row <= upTo)) out.add(remarkLine(remark, over))
     remarks = remarks.filter((r) => r.row > upTo)
   }
-  for (const block of blocksOf(sheet.rows)) {
-    writeRemarks(block[0]!.number - 1)
-    const { lines, heading, rows } = readBlock(block, sheet.merged, before)
-    if (lines.length > 0 && !out.add(lines.join('\n\n'))) return block[0]!.number
+  for (const { all, lines, heading, rows } of blocks) {
+    writeRemarks(all[0]!.number - 1)
+    if (lines.length > 0 && !out.add(lines.join('\n\n'))) return all[0]!.number
     if (heading) {
       const missing = out.table(heading, rows, sheet.isHiddenColumn)
-      if (out.full) return (missing ?? block[lines.length]!).number
-      before = { heading, last: block.at(-1)! }
+      if (out.full) return (missing ?? all[lines.length]!).number
+      over = heading
     }
-    writeRemarks(block.at(-1)!.number)
+    writeRemarks(all.at(-1)!.number)
   }
   writeRemarks(Infinity)
   return null

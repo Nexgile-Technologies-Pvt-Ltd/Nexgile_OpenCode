@@ -57,6 +57,16 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
   },
   {
+    file: 'excel-formulas.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: [
+      '| 4 | A-3 | 3000 | (not calculated) | Open |',
+      '### Formulas on this sheet\n\n- C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value), Rates!B3 (Smallest fee / Value)',
+      '- D2:D4 (Status): one of Open, Paid',
+      '## Named ranges\n\n- FeeRate = `Rates!$B$2`, now 0.02',
+    ],
+  },
+  {
     file: 'excel-hidden.xlsx',
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     expect: ['## Rates\n\n| Row | Country | Limit | Internal (hidden) |', '| 3 (hidden) | Spain | 300 | 250 |\n\n## Hidden sheet: Rates 2025\n\nThis sheet is hidden in Excel and may be out of date.', '## Hidden sheet: Lists'],

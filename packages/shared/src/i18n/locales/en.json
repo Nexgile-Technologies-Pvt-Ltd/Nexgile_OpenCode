@@ -10428,6 +10428,8 @@
   "specs.knowledge.reading.commentsTodo": "Search and the agent read each comment beside what it is about, without its author's name. Take out the ones that are settled and upload the file again.",
   "specs.knowledge.reading.encodingGuessed": "This file does not say how its letters are stored. They were read in the most likely way.",
   "specs.knowledge.reading.encodingGuessedTodo": "Look at a few names with accents in a search result. If they look wrong, save the file as UTF-8 and upload it again.",
+  "specs.knowledge.reading.formulasLeftOut": "This workbook has more formulas than can be read. Some were left out.",
+  "specs.knowledge.reading.formulasLeftOutTodo": "Their results are read, but search and the agent don't see how they are worked out. Upload the sheets whose rules matter as a file of their own.",
   "specs.knowledge.reading.hiddenCells": "This workbook has hidden rows or columns.",
   "specs.knowledge.reading.hiddenCellsTodo": "Search and the agent read them, marked as hidden. If they no longer hold, delete them and upload the file again.",
   "specs.knowledge.reading.hiddenSheets": "This workbook has hidden sheets ({{total}}).",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { computeWorkbook, evaluateFormula, isSheetError, shiftFormula, type FormulaSheet } from '../formula.ts'
+import { formulaPieces } from '../refs.ts'
 
 const sheet = (cells: FormulaSheet['cells'], name = 'Sheet1'): FormulaSheet => ({ name, cells })
 const value = (sheets: FormulaSheet[], key: string, name = 'Sheet1') => {
@@ -146,6 +147,11 @@ describe('shiftFormula', () => {
     expect(shiftFormula('A1', -1, 0)).toBe('#REF!')
     expect(shiftFormula("'My data'!A1 + Rates!B2", 1, 0)).toBe("'My data'!A2 + Rates!B3")
   })
+  it('moves whole columns and rows, and leaves names, functions and columns of a table alone', () => {
+    expect(shiftFormula('SUM(A:A)+SUM($B:C)+SUM(1:$2)', 1, 1)).toBe('SUM(B:B)+SUM($B:D)+SUM(2:$2)')
+    expect(shiftFormula('LOG10(A1)+Q1_2026+Fees[Q1]+Fees[[#This Row],[Q2]]+TAX.A1', 1, 0)).toBe('LOG10(A2)+Q1_2026+Fees[Q1]+Fees[[#This Row],[Q2]]+TAX.A1')
+    expect(shiftFormula("'It''s B2'!B2&\"say \"\"B2\"\"\"&[1]Codes!B1048575", 1, 0)).toBe("'It''s B2'!B3&\"say \"\"B2\"\"\"&[1]Codes!B1048576")
+  })
 })
 
 describe('scale', () => {
@@ -160,5 +166,17 @@ describe('scale', () => {
     const out = computeWorkbook([sheet(cells)])
     expect(out.get('Sheet1')!.get('T5001')).toBe((5000 * 5001) / 2)
     expect(performance.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('formulaPieces', () => {
+  it('gives the references with their sheet and the text between them', () => {
+    expect(formulaPieces("SUM('My data'!$B2:C$9)*Rate").map((p) => (typeof p === 'string' ? p : [p.sheet, p.from, p.to]))).toEqual([
+      'SUM(',
+      ["'My data'", { row: 1, col: 1, rowFixed: false, colFixed: true }, { row: 8, col: 2, rowFixed: true, colFixed: false }],
+      ')*Rate',
+    ])
+    expect(formulaPieces('ZZZ1+A1048577+"A1')).toEqual(['ZZZ1+A1048577+"A1'])
+    expect(formulaPieces('')).toEqual([])
   })
 })

@@ -7,8 +7,9 @@
  * reading stopped, and the note `cells_left_out` has the row and the number of cells that are missing.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { Writer, writeTables } from './table-text.ts'
-import { MAX_FILLED_CELLS, oneLine, type Cell, type Row } from './xlsx-sheets.ts'
+import { readBlocks, Writer, writeTables } from './table-text.ts'
+import { MAX_FILLED_CELLS, type Cell, type Row } from './xlsx-sheets.ts'
+import { oneLine } from './xlsx-workbook.ts'
 
 /** On equal terms the first one is right: `1,5;2,5` has two decimal commas. */
 const SEPARATORS = ['\t', ';', ','] as const
@@ -93,7 +94,7 @@ export function convertCsv(text: string, limits: { maxChars: number; maxCells?: 
   }
 
   const out = new Writer(limits.maxChars)
-  const from = writeTables({ rows, merged: [], remarks: [], isHiddenColumn: () => false }, out) ?? stoppedAt
+  const from = writeTables({ remarks: [], isHiddenColumn: () => false }, readBlocks({ rows, merged: [] }), out) ?? stoppedAt
   if (from === null) return { markdown: out.parts.join('\n\n'), notes: [] }
   const left = filled - rows.filter((row) => row.number < from).reduce((n, row) => n + row.cells.length, 0)
   return {

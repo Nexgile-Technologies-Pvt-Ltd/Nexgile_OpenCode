@@ -28,6 +28,11 @@ export const error = (code: string): CellXml => ({ attributes: 't="e"', inside: 
 /** A formula with the result Excel stored, or without one. */
 export const formula = (code: string, result?: number): CellXml => ({ attributes: '', inside: `<f>${escaped(code)}</f>${result === undefined ? '' : `<v>${result}</v>`}` })
 
+/** A cell of a shared formula: the first one of a `group` has the text and the cells it is for, the others neither. */
+export const shared = (group: number, result: number, code = '', cells = ''): CellXml => ({ attributes: '', inside: `<f t="shared"${cells && ` ref="${cells}"`} si="${group}"${code ? `>${escaped(code)}</f>` : '/>'}<v>${result}</v>` })
+/** The first cell of an array formula, which fills `cells`. */
+export const arrayFormula = (code: string, cells: string, result: number): CellXml => ({ attributes: '', inside: `<f t="array" ref="${cells}">${escaped(code)}</f><v>${result}</v>` })
+
 /** A number in one of the workbook's `formats` (0 is the first). */
 export const formatted = (value: number, format: number): CellXml => ({ attributes: `s="${format + 1}"`, inside: `<v>${value}</v>` })
 
@@ -54,12 +59,20 @@ export interface SheetParts {
   /** Notes by their cell. Excel begins each with its author's name. */
   notes?: Record<string, string>
   threads?: Thread[]
+  /** What may be entered, as `<dataValidation …>` elements. */
+  entryRules?: string[]
+  /** Tables by their name, with their cells. */
+  tables?: Record<string, string>
 }
 export interface ExcelParts {
   sheets: SheetParts[]
   /** The number formats of `formatted`: a code, or the number of one that Excel knows without a code. */
   formats?: Array<string | number>
   since1904?: boolean
+  /** Named ranges: the name with its other attributes if it has any (`Fee" hidden="1`), and what it stands for. */
+  names?: Record<string, string>
+  /** The addresses of the other files that formulas point to: `[1]`, `[2]`. */
+  otherFiles?: string[]
   /** Files of the package that take the place of others, by their path; null leaves one out. */
   files?: Record<string, string | null>
 }
@@ -69,7 +82,7 @@ const THREADS = 'http://schemas.microsoft.com/office/spreadsheetml/2018/threaded
 
 const xml = (text: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${text}`
 
-export function excelFile({ sheets, formats = [], since1904 = false, files = {} }: ExcelParts): Uint8Array {
+export function excelFile({ sheets, formats = [], since1904 = false, names = {}, otherFiles = [], files = {} }: ExcelParts): Uint8Array {
   const strings: string[] = []
   const place = (text: string) => (strings.includes(text) ? strings.indexOf(text) : strings.push(text) - 1)
   const cellXml = (value: Value, ref: string): string => {
@@ -79,7 +92,7 @@ export function excelFile({ sheets, formats = [], since1904 = false, files = {} 
     if (typeof value === 'boolean') return `<c r="${ref}" t="b"><v>${value ? 1 : 0}</v></c>`
     return `<c r="${ref}" ${value.attributes}>${value.inside}</c>`
   }
-  const sheetXml = ({ rows, merged = [], hiddenRows = [], hiddenColumns = [] }: SheetParts) =>
+  const sheetXml = ({ rows, merged = [], hiddenRows = [], hiddenColumns = [], entryRules = [] }: SheetParts) =>
     [
       `<worksheet xmlns="${MAIN}" xmlns:r="${REL}">`,
       hiddenColumns.length > 0 ? `<cols>${hiddenColumns.map(([from, to]) => `<col min="${from}" max="${to}" width="9" hidden="1"/>`).join('')}</cols>` : '',
@@ -87,6 +100,7 @@ export function excelFile({ sheets, formats = [], since1904 = false, files = {} 
       ...rows.map((values, r) => `<row r="${r + 1}"${hiddenRows.includes(r + 1) ? ' hidden="1"' : ''}>${values.map((value, c) => cellXml(value, `${columnLetter(c)}${r + 1}`)).join('')}</row>`),
       '</sheetData>',
       merged.length > 0 ? `<mergeCells count="${merged.length}">${merged.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>` : '',
+      entryRules.length > 0 ? `<dataValidations count="${entryRules.length}">${entryRules.join('')}</dataValidations>` : '',
       '</worksheet>',
     ].join('')
   // Excel keeps a copy of each thread among the notes, for its older versions
@@ -99,13 +113,25 @@ export function excelFile({ sheets, formats = [], since1904 = false, files = {} 
     `<threadedComment ref="${ref}" dT="2026-01-02T03:04:05.00" personId="{P}" id="{${id}}"${answers ? ` parentId="{${answers}}"` : ''}${resolved ? ' done="1"' : ''}><text>${escaped(text)}</text>${mentions.length > 0 ? `<mentions>${mentions.map(([start, length]) => `<mention mentionpersonId="{P}" mentionId="{M}" startIndex="${start}" length="${length}"/>`).join('')}</mentions>` : ''}</threadedComment>`
   const remarks: Record<string, string> = {}
   sheets.forEach((sheet, i) => {
+    const [n, threads, tables] = [i + 1, sheet.threads ?? [], Object.entries(sheet.tables ?? {})]
+    const tableLinks = tables.map(([name, cells]) => {
+      remarks[`xl/tables/${name}.xml`] = `<table xmlns="${MAIN}" id="1" name="${name}" displayName="${name}" ref="${cells}"/>`
+      return `<Relationship Id="${name}" Type="${REL}/table" Target="../tables/${name}.xml"/>`
+    })
+    if (tables.length > 0) remarks[`xl/worksheets/_rels/sheet${n}.xml.rels`] = `<Relationships xmlns="${PACKAGE}/relationships">${tableLinks.join('')}</Relationships>`
     if (!sheet.notes && !sheet.threads) return
-    const [n, threads] = [i + 1, sheet.threads ?? []]
     remarks[`xl/comments${n}.xml`] = notesXml(sheet)
     if (threads.length > 0) remarks[`xl/threadedComments/threadedComment${n}.xml`] = `<ThreadedComments xmlns="${THREADS}">${threads.map(threadXml).join('')}</ThreadedComments>`
     const threadLink = threads.length > 0 ? `<Relationship Id="threads" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment${n}.xml"/>` : ''
-    remarks[`xl/worksheets/_rels/sheet${n}.xml.rels`] = `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="notes" Type="${REL}/comments" Target="../comments${n}.xml"/>${threadLink}</Relationships>`
+    remarks[`xl/worksheets/_rels/sheet${n}.xml.rels`] = `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="notes" Type="${REL}/comments" Target="../comments${n}.xml"/>${threadLink}${tableLinks.join('')}</Relationships>`
   })
+  otherFiles.forEach((address, i) => {
+    remarks[`xl/externalLinks/externalLink${i + 1}.xml`] = `<externalLink xmlns="${MAIN}"/>`
+    remarks[`xl/externalLinks/_rels/externalLink${i + 1}.xml.rels`] = `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${REL}/externalLinkPath" Target="${escaped(address)}" TargetMode="External"/></Relationships>`
+  })
+  const links = otherFiles.length > 0 ? `<externalReferences>${otherFiles.map((_, i) => `<externalReference r:id="other${i + 1}"/>`).join('')}</externalReferences>` : ''
+  const named = Object.entries(names)
+  const namesXml = named.length > 0 ? `<definedNames>${named.map(([name, code]) => `<definedName name="${name}">${escaped(code)}</definedName>`).join('')}</definedNames>` : ''
   const codes = formats.flatMap((format, i) => (typeof format === 'string' ? [`<numFmt numFmtId="${164 + i}" formatCode="${escaped(format)}"/>`] : []))
   const stylesXml = [
     `<styleSheet xmlns="${MAIN}">`,
@@ -115,10 +141,10 @@ export function excelFile({ sheets, formats = [], since1904 = false, files = {} 
   const parts: Record<string, string | null> = {
     ...remarks,
     ...Object.fromEntries(sheets.map((sheet, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)])),
-    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${REL}">${since1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets.map(({ name, state }, i) => `<sheet name="${escaped(name)}" sheetId="${i + 1}"${state ? ` state="${state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${REL}">${since1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets.map(({ name, state }, i) => `<sheet name="${escaped(name)}" sheetId="${i + 1}"${state ? ` state="${state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${links}${namesXml}</workbook>`,
     'xl/styles.xml': stylesXml,
     'xl/sharedStrings.xml': `<sst xmlns="${MAIN}">${strings.map((text) => `<si><t xml:space="preserve">${escaped(text)}</t></si>`).join('')}</sst>`,
-    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${PACKAGE}/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="styles" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="strings" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${PACKAGE}/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}${otherFiles.map((_, i) => `<Relationship Id="other${i + 1}" Type="${REL}/externalLink" Target="externalLinks/externalLink${i + 1}.xml"/>`).join('')}<Relationship Id="styles" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="strings" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
     '_rels/.rels': `<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     '[Content_Types].xml': `<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="${TYPE}.sharedStrings+xml"/></Types>`,
     ...files,
@@ -176,6 +202,24 @@ export const EXCEL_FIXTURES: Record<string, () => Uint8Array> = {
           ],
         },
       ],
+    }),
+  'excel-formulas.xlsx': () =>
+    excelFile({
+      sheets: [
+        {
+          name: 'Refunds',
+          rows: [
+            ['Order', 'Order value', 'Fee', 'Status'],
+            ['A-1', 500, formula('IF(B2>1000,B2*FeeRate,Rates!$B$3)', 15), 'Open'],
+            ['A-2', 2000, formula('IF(B3>1000,B3*FeeRate,Rates!$B$3)', 40), 'Paid'],
+            ['A-3', 3000, formula('IF(B4>1000,B4*FeeRate,Rates!$B$3)'), 'Open'],
+            ['Total', formula('SUM(B2:B4)', 5500)],
+          ],
+          entryRules: ['<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="D2:D4"><formula1>"Open,Paid"</formula1></dataValidation>'],
+        },
+        { name: 'Rates', rows: [['Rule', 'Value'], ['Refund fee', 0.02], ['Smallest fee', 15]] },
+      ],
+      names: { FeeRate: 'Rates!$B$2' },
     }),
   'excel-formats.xlsx': () =>
     excelFile({

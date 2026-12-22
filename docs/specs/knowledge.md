@@ -270,8 +270,16 @@ the project's `Decision log` note.
   its headings.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
-  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula is read as the
-  result Excel stored.
+  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
+  Excel stored in the table, or `(not calculated)` when the file has none.
+- **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
+  `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
+  is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
+  At most 2,000 different formulas are read for each workbook.
+- **Named ranges** and tables come at the end of the file with what they point to: `FeeRate = Rates!$B$2, now 0.02`. A
+  search for the name finds the workbook.
+- **What can be entered** in a cell stands under that heading, with the choices of a list, the bounds of a number or a date,
+  and the words Excel shows: `D2:D41 (Status): one of Open, Paid`. Macros and conditional formats are not read.
 - **Hidden sheets** come after the visible ones as "Hidden sheet: Rates 2025", with the words "This sheet is hidden in
   Excel and may be out of date.". Hidden rows and columns stay in their table, marked `(hidden)`. The file names them
   ([below](#what-a-file-says-about-itself)), and a search hit from a hidden sheet says so in its heading.
@@ -340,6 +348,7 @@ to a chat with the agent, show the same words.
 | This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
 | This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
+| This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

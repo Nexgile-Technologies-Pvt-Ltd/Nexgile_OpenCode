@@ -48,8 +48,21 @@ export interface StoredCell {
   type: string
   style: number
   value: string | undefined
-  /** `text` is missing in the cells a shared formula was copied to. */
-  formula: { text: string | undefined; shared: boolean } | undefined
+  /**
+   * `text` is missing in the cells a shared formula was copied to: `group` is the shared formula's number, and the first
+   * cell with that number has the text. `range` is what one array formula fills.
+   */
+  formula: { text: string | undefined; shared: boolean; group: string | undefined; range: string | undefined } | undefined
+}
+
+function formulaOf(tag: string, text: string | undefined): NonNullable<StoredCell['formula']> {
+  const type = xmlAttribute(tag, 't')
+  return {
+    text: text ? unescapeXml(text) : undefined,
+    shared: type === 'shared',
+    group: type === 'shared' ? xmlAttribute(tag, 'si') : undefined,
+    range: type === 'array' ? xmlAttribute(tag, 'ref') : undefined,
+  }
 }
 
 /** The cells in a piece of a sheet's XML. */
@@ -65,7 +78,7 @@ export function* storedCells(xml: string): Generator<StoredCell> {
       type,
       style: Number(xmlAttribute(tag, 's') ?? 0),
       value: value === undefined || type === 'inlineStr' ? value : unescapeXml(value),
-      formula: formula ? { text: formula[2] ? unescapeXml(formula[2]) : undefined, shared: /\st="shared"/.test(formula[1]!) } : undefined,
+      formula: formula ? formulaOf(`<f${formula[1]}>`, formula[2]) : undefined,
     }
   }
 }
