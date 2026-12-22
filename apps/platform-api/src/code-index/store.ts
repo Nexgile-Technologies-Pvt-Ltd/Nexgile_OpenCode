@@ -5,6 +5,7 @@
  * Every function runs in the organisation's transaction (row-level security).
  */
 import type { OrgTx } from '@nexgile/db'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 
@@ -19,6 +20,8 @@ export interface KeptStatus {
   /** When the index last changed (ms, the runner's clock). */
   updatedAt: number | null
   lastError: { code: string; message: string; at: number } | null
+  /** The files the index did not take, by reason (CIX-1); null from a runner that did not count them. */
+  leftOut: LeftOut | null
 }
 
 /** A repository row of a workspace with its code index columns. */
@@ -48,8 +51,9 @@ const time = (v: unknown): number | null => (typeof v === 'number' && Number.isF
 /**
  * The status as platform-api keeps and shows it: known states and counts only, the commit when it is a commit id, and
  * `lastError` as a code and at most 200 characters passed through `redactSecretsInText` with anything shaped like a
- * path removed (OPS-07: no repository paths in stored errors). The runner's `root`, `watching` and `error` (the
- * indexer's own text) are not kept.
+ * path removed (OPS-07: no repository paths in stored errors). `leftOut` keeps known reasons, counts, and labels that
+ * are an extension or one folder's name. The runner's `root`, `watching` and `error` (the indexer's own text) are not
+ * kept.
  */
 export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
   const e = s.lastError
@@ -63,7 +67,25 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
     commit: typeof s.commit === 'string' && COMMIT.test(s.commit) ? s.commit : null,
     updatedAt: time(s.updatedAt),
     lastError: code ? { code, message: cleanMessage(typeof e!.message === 'string' ? e!.message : ''), at: time(e!.at) ?? 0 } : null,
+    leftOut: keptLeftOut(s.leftOut),
   }
+}
+
+const REASONS: ReadonlySet<unknown> = new Set(LEFT_OUT_REASONS)
+/** An extension with its dot, or one folder's name: no separator, no control character. */
+const LABEL = /^[^\\/\u0000-\u001f\u007f]{0,64}$/
+
+/** The runner's counts of what was left out, with only what a count can be; null when they are not usable. */
+function keptLeftOut(raw: unknown): LeftOut | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { files, groups } = raw as { files?: unknown; groups?: unknown }
+  if (!Array.isArray(groups)) return null
+  const kept: LeftOut['groups'] = []
+  for (const g of groups.slice(0, LEFT_OUT_GROUPS) as Array<Record<string, unknown> | null>) {
+    if (!g || !REASONS.has(g.reason) || count(g.files) === 0) continue
+    kept.push({ reason: g.reason as LeftOutReason, label: typeof g.label === 'string' && LABEL.test(g.label) ? g.label : null, files: count(g.files) })
+  }
+  return { files: count(files), groups: kept }
 }
 
 /** A sentence safe to keep: secrets masked, path-like words dropped, one line, at most 200 characters. */

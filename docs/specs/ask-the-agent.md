@@ -465,6 +465,12 @@ suggestions of your own agent, **Open the chat** leads back to the chat (only yo
 alone). The document's history shows **Spec agent** on the versions that took them in and, to you, **Open the chat**
 ([versions](versions.md#what-a-version-is)).
 
+### When the agent finds a weakness
+
+A security weakness the agent comes across in the code goes to the project's security contacts, and only they can open
+it (IMP-10, [security-findings.md](security-findings.md)). The answer says how many it reported and nothing about what
+they are; nor do the documents and comments it writes.
+
 ### Why this is safe (threat model)
 
 The risk is text in the project, written by someone else, that tells the agent to act: an instruction in a document, a
@@ -475,7 +481,7 @@ token and its session allow, whatever the text says:
 
 | Tool | What it does | Why it is safe |
 |---|---|---|
-| `suggest_spec_change` | A pending suggestion in a document of the chat's project | Nothing in the document changes until a person accepts it; it carries **Spec agent**, the person who asked and the chat; at most 200 an answer, in at most 30 documents |
+| `suggest_spec_change` | A pending suggestion in a document of the chat's project | Nothing in the document changes until a person accepts it; it carries **Spec agent**, the person who asked and the chat; at most 200 an answer, in at most 30 documents; the sentence of a file it says it rests on is looked up in that file, and one that is not there refuses it ([sources.md](sources.md)) |
 | `comment_on_document` | A comment thread in a document of the chat's project | A comment changes no document; it mentions only members of the project (at most 5, the others stay plain names); at most 20 comments an answer |
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |

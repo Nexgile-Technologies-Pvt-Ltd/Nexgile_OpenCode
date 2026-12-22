@@ -42,6 +42,7 @@ import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -297,6 +298,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
           guesses,
+          namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
         })
@@ -330,6 +332,16 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
   }
   if (one.kind !== 'go') return
   await run(env, ctx, one)
+}
+
+/**
+ * TRC-1: whether a draft or refine is asked which knowledge files its text rests on: the kill switches are on for the
+ * person who asked, and there is a file they may read (without one the prompt is what it was before).
+ */
+async function namesSources(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, writes: boolean): Promise<boolean> {
+  if (!writes || !job.requestedBy) return false
+  const who = { orgId: tx.orgId, userId: job.requestedBy }
+  return env.flagEnabled('specs.requirement_sources', who) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
 }
 
 /**

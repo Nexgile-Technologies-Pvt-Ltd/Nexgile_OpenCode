@@ -6,6 +6,7 @@
  * first free `spec`, `spec-2`…, and one with no letter or digit at all is 422 `invalid_name`. A slug the project uses
  * (or, for a name without Latin letters, the title of a live spec) answers 409 `conflict` with `details.suggestedSlug`. A deleted spec answers 404 everywhere but `restore`.
  * DOC-1: New spec also takes the feature documents the spec changes (`features`, features.ts).
+ * RPL-2: and the template to start from (`template: 'data_migration'`), refused while `specs.data_migration` is off.
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -14,6 +15,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { getSpecBySlug, listSpecs, specView } from './reads.ts'
+import { DATA_MIGRATION_FLAG } from './rehearsals.ts'
 import { setSpecFeatures } from './features.ts'
 import { createSpec, deleteSpec, getSpecRow, restoreSpec, updateSpec } from './store.ts'
 
@@ -40,6 +42,10 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         const { tx } = orgScope(ctx)
         const sctx = specsContext(deps, ctx)
         const { features, ...input } = body
+        // RPL-2: starting from the Data migration template
+        if (input.template === 'data_migration' && !deps.flags.isEnabled(DATA_MIGRATION_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })) {
+          throw new ApiError('feature_disabled', 'The Data migration template is turned off for now in this organisation.', { details: { flag: DATA_MIGRATION_FLAG } })
+        }
         const { spec, documents } = await createSpec(tx, sctx, actorOf(ctx), params.projectId, input)
         // DOC-1: the features the new spec changes, in the same transaction (a feature that is not the project's undoes the spec)
         if (features && features.length > 0) await setSpecFeatures(tx, sctx, actorOf(ctx), spec.id, features)

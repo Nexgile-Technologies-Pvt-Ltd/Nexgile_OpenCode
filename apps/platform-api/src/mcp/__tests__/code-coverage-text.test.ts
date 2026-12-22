@@ -4,7 +4,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
-import { codeSpan, coverageText } from '../tools/get-code-coverage.ts'
+import { codeSpan } from '../tools/code-span.ts'
+import { coverageText } from '../tools/get-code-coverage.ts'
+import { leftOutText } from '../tools/left-out-text.ts'
 
 const REPO: RepositoryCoverage = {
   repositoryId: '01900000-0000-7000-8000-000000000001',
@@ -14,6 +16,7 @@ const REPO: RepositoryCoverage = {
   files: 6,
   covered: 2,
   rootFiles: { files: 0, covered: 0 },
+  leftOut: { files: 0, groups: [], manyUnknown: false },
   documents: 1,
   links: 3,
   folders: [
@@ -49,7 +52,7 @@ describe('coverageText', () => {
   })
 
   test('a repository that could not be read says why; paused and no repository say so', () => {
-    const unread: RepositoryCoverage = { ...REPO, fullName: 'acme/other', commitSha: null, files: null, covered: null, rootFiles: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
+    const unread: RepositoryCoverage = { ...REPO, fullName: 'acme/other', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
     expect(coverageText('NEX', coverage([REPO, unread]))).toContain("- acme/other: not counted: GitHub's rate limit was reached; try again later.")
     expect(coverageText('NEX', coverage([{ ...unread, error: 'paused' }], true))).toBe('Code coverage of NEX is paused: repository sync is switched off for the organisation.')
     expect(coverageText('NEX', coverage([]))).toBe('NEX has no connected repository, so there is no code to cover.')
@@ -63,6 +66,50 @@ describe('coverageText', () => {
     expect(text).toContain('more folders than the 130 listed')
     expect(text).toContain('`src/c`, and more.')
     expect(text).not.toContain('`f100`')
+  })
+})
+
+describe('what is not counted (CIX-1)', () => {
+  test('each row in words, the most files first, a type only the code graph reads by its language, and the warning', () => {
+    const leftOut: RepositoryCoverage['leftOut'] = {
+      files: 1512,
+      manyUnknown: true,
+      groups: [
+        { reason: 'unknown_type', label: '.xyz', files: 1100 },
+        { reason: 'dependency', label: 'node_modules', files: 300 },
+        { reason: 'unknown_type', label: '.cbl', files: 40 },
+        { reason: 'generated', label: null, files: 30 },
+        { reason: 'too_large', label: null, files: 12 },
+        { reason: 'unknown_type', label: '', files: 10 },
+        { reason: 'project_document', label: null, files: 9 },
+        { reason: 'ignored', label: '.claude', files: 6 },
+        { reason: 'binary', label: null, files: 3 },
+        { reason: 'lock_file', label: null, files: 1 },
+        { reason: 'unknown_type', label: null, files: 1 },
+      ],
+    }
+    const text = coverageText('NEX', coverage([{ ...REPO, leftOut }]))
+    expect(text).toContain(
+      '  1,512 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (minified, maps, snapshots), 12 over 512 KB, 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
+    )
+    expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
+    expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')
+    // nothing left out, and a repository that was not read, say nothing about it
+    expect(coverageText('NEX', coverage([REPO]))).not.toContain('not counted')
+  })
+
+  test('only files of an unknown type: 0 files counted, never a percentage', () => {
+    const text = coverageText('NEX', coverage([{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], leftOut: { files: 40, manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }]))
+    expect(text).toContain('- acme/shop (main at abcdef0): 0 files counted.\n  40 files are not counted: 40 `.xyz` (unknown type).')
+    expect(text.split('\n')[1]).not.toContain('%')
+  })
+
+  test('more rows than the text names are added up; a label from the repository cannot close its span', () => {
+    const groups = Array.from({ length: 20 }, (_, i) => ({ reason: 'unknown_type' as const, label: `.t${i}`, files: 20 - i }))
+    expect(leftOutText({ files: 210, groups }, 'indexed')).toMatch(/^210 files are not indexed: 20 `\.t0` .*9 `\.t11` \(unknown type\), 36 more in the structured result\.$/)
+    expect(leftOutText({ files: 1, groups: [{ reason: 'dependency', label: 'a`b', files: 1 }] }, 'indexed')).toBe('1 file is not indexed: 1 in ``a`b`` (downloaded libraries).')
+    expect(leftOutText(null, 'indexed')).toBe('')
+    expect(leftOutText({ files: 0, groups: [] }, 'counted')).toBe('')
   })
 })
 

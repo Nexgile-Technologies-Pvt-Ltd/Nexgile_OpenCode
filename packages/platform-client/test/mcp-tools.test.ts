@@ -84,6 +84,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     summary: 'Cases for the lockout criteria',
   },
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
+  report_security_finding: { project: 'NEX', title: 'Anyone can change a price', description: 'The handler does not check the role.\n\nAdd the check of the delete route.', kind: 'access_check', severity: 'high', evidence: [{ repository: 'acme/shop', path: 'src/prices.ts', startLine: 40, endLine: 52, place: 'updatePrice' }, { path: 'src/routes.ts' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
   file_bug: { execution: DOC, title: 'Checkout total is wrong', description: '## What went wrong\n\nThe total ignores the coupon.\n\n1. Add a coupon\n2. Open checkout' },
@@ -101,7 +102,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("fifty-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five, UX-3's one and DSI-1's one), snake_case, each read or write, with a title and a description", () => {
+  test("sixty tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five, UX-3's one, DSI-1's one and IMP-10's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -149,6 +150,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_contract',
       'propose_test_cases',
       'ask_questions',
+      'report_security_finding',
       'get_workflow_state',
       'set_workflow_state',
       'file_bug',
@@ -163,7 +165,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(59)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(60)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -331,6 +333,7 @@ describe('SPECS_MCP_TOOLS', () => {
       files: 3,
       covered: 2,
       rootFiles: { files: 1, covered: 0 },
+      leftOut: { files: 301, groups: [{ reason: 'unknown_type', label: '.xyz', files: 300 }, { reason: 'project_document', label: null, files: 1 }], manyUnknown: true },
       documents: 1,
       links: 4,
       folders: [
@@ -346,9 +349,13 @@ describe('SPECS_MCP_TOOLS', () => {
     const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repositories: [repository], totals: { files: 3, covered: 2, documents: 1 }, paused: false, url: 'https://app.test/o/acme/specs/NEX/design' }
     expect(output.safeParse(answer).success).toBe(true)
     // a repository that could not be read has no counts, and says why
-    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, documents: null, folders: [], error: 'rate_limited' }
+    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], error: 'rate_limited' }
     expect(output.safeParse({ ...answer, repositories: [unread] }).success).toBe(true)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, error: 'nope' }] }).success).toBe(false)
+    // CIX-1: a reason nobody knows, and a row of no files
+    for (const group of [{ reason: 'other', label: null, files: 1 }, { reason: 'binary', label: null, files: 0 }]) {
+      expect(output.safeParse({ ...answer, repositories: [{ ...repository, leftOut: { files: 1, groups: [group], manyUnknown: false } }] }).success).toBe(false)
+    }
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, folders: [{ path: 'a/b/c', depth: 3, files: 1, covered: 0 }] }] }).success).toBe(false)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, uncovered: Array.from({ length: CODE_COVERAGE_LIMITS.uncovered + 1 }, (_, i) => `f${i}`) }] }).success).toBe(false)
     expect(coveredPercent(2, 3)).toBe(66)
@@ -371,6 +378,7 @@ describe('SPECS_MCP_TOOLS', () => {
       state: 'ready',
       filesIndexed: 1234,
       truncated: false,
+      leftOut: { files: 12, groups: [{ reason: 'too_large', label: '.json', files: 12 }] },
       commit: 'c'.repeat(40),
       pendingPushes: 0,
       lastError: null,
@@ -418,7 +426,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

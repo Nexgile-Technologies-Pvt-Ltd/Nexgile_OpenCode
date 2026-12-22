@@ -3,7 +3,8 @@
  * the files the code index takes (at its default branch head) the documents' code links cover, by how many documents,
  * two levels of folders with their counts, and the folders nothing covers, by name (`specs.designDocs.coverage`, the
  * numbers the agent's `get_code_coverage` reads). Read when the page opens and on **Refresh** (it may ask GitHub for each
- * repository's head; the server keeps the trees). A repository that cannot be read says why beside the others, and the
+ * repository's head; the server keeps the trees). Under the bar: what is not counted, by reason, with the files' names on
+ * demand, and a note when many files are of unknown type (CIX-1, LeftOutFiles.tsx). A repository that cannot be read says why beside the others, and the
  * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -14,9 +15,11 @@ import { formatNumber, formatPercent } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { unknownFiles, type LeftOutRow } from '../code/left-out'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectSettingsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
 
 type State = { status: 'loading' } | { status: 'ready'; coverage: CodeCoverage } | { status: 'error'; error: unknown }
 
@@ -43,8 +46,12 @@ function Bar({ covered, files }: { covered: number; files: number }) {
   )
 }
 
-function RepositoryPanel({ repo }: { repo: RepositoryCoverage }) {
+/** Reads the names of the files one row of a repository's `leftOut` counts. */
+export type ReadRepositoryLeftOut = (repositoryId: string, row: LeftOutRow) => ReturnType<ReadLeftOutFiles>
+
+function RepositoryPanel({ repo, readLeftOut }: { repo: RepositoryCoverage; readLeftOut: ReadRepositoryLeftOut }) {
   const { t } = useTranslation()
+  const unknown = unknownFiles(repo.leftOut?.groups ?? [])
   const headingId = `code-coverage-repo-${repo.repositoryId}`
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md border border-border p-3" data-coverage-repo={repo.fullName}>
@@ -58,16 +65,18 @@ function RepositoryPanel({ repo }: { repo: RepositoryCoverage }) {
       ) : (
         <>
           <p className="text-label-sm" data-coverage-summary={`${repo.covered}/${repo.files}/${repo.documents}`}>
-            {t('specs.designDocs.coverage.summary', { ...counts(repo.covered, repo.files), documents: formatNumber(repo.documents ?? 0) })}
+            {repo.files === 0
+              ? t(unknown > 0 ? 'specs.designDocs.coverage.summaryUnknown' : 'specs.designDocs.coverage.noFiles', { files: formatNumber(0), unknown: formatNumber(unknown) })
+              : t('specs.designDocs.coverage.summary', { ...counts(repo.covered, repo.files), documents: formatNumber(repo.documents ?? 0) })}
           </p>
-          <Bar covered={repo.covered} files={repo.files} />
+          {repo.leftOut?.manyUnknown && repo.files > 0 && <ManyUnknownNote />}
+          {repo.files > 0 && <Bar covered={repo.covered} files={repo.files} />}
+          {repo.leftOut && <LeftOutFiles key={repo.commitSha} leftOut={repo.leftOut} read={row => readLeftOut(repo.repositoryId, row)} />}
           {repo.commitSha && (
             <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.commit', { branch: repo.defaultBranch ?? 'main', sha: repo.commitSha.slice(0, 7) })}</p>
           )}
           {repo.truncated && <p className="text-label-sm">{t('specs.designDocs.coverage.truncated')}</p>}
-          {repo.files === 0 ? (
-            <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.noFiles')}</p>
-          ) : (
+          {repo.files > 0 && (
             <>
               <table className="w-full border-collapse text-left text-label-sm" data-coverage-folders="">
                 <caption className="sr-only">{t('specs.designDocs.coverage.caption', { repository: repo.fullName })}</caption>
@@ -122,7 +131,7 @@ function RepositoryPanel({ repo }: { repo: RepositoryCoverage }) {
   )
 }
 
-export function CodeCoverageView({ coverage, orgSlug, projectKey }: { coverage: CodeCoverage; orgSlug: string; projectKey: string }) {
+export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut }: { coverage: CodeCoverage; orgSlug: string; projectKey: string; readLeftOut: ReadRepositoryLeftOut }) {
   const { t } = useTranslation()
   if (coverage.paused) return <p className="text-label-sm" data-coverage-paused="">{t('specs.designDocs.coverage.paused')}</p>
   if (coverage.repositories.length === 0) {
@@ -142,7 +151,7 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey }: { coverage: 
   return (
     <div className="flex flex-col gap-3">
       {coverage.repositories.map(repo => (
-        <RepositoryPanel key={repo.repositoryId} repo={repo} />
+        <RepositoryPanel key={repo.repositoryId} repo={repo} readLeftOut={readLeftOut} />
       ))}
       {coverage.repositories.length > 1 && counted > 0 && (
         <p className="text-label-sm font-medium" data-coverage-totals={`${coverage.totals.covered}/${coverage.totals.files}/${coverage.totals.documents}`}>
@@ -178,6 +187,11 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
   useEffect(() => {
     void load(false)
   }, [load])
+  const readLeftOut = useCallback<ReadRepositoryLeftOut>(
+    (repositoryId, row) =>
+      client.call('specs.designDocs.coverageLeftOut', { params: { orgId, projectId }, query: { repositoryId, reason: row.reason, ...(row.label === null ? {} : { label: row.label }) } }),
+    [client, orgId, projectId],
+  )
 
   return (
     <section aria-labelledby="code-coverage-title" className={`${SPECS_PANEL} min-w-0`} data-code-coverage="">
@@ -201,7 +215,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, clien
       <div className="border-t border-border p-4 sm:px-5">
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-        {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} />}
+        {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} />}
       </div>
     </section>
   )

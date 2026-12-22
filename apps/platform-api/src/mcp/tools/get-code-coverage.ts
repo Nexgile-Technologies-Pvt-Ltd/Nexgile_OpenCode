@@ -4,6 +4,9 @@
  * numbers), with the page's address. Needs `specs:read` and a role on the project (`specs.project.view`: Viewers and
  * above), else the project is not found. The reverse engineering skill reads it to scope a run and to write its report.
  *
+ * What is not counted is said too, by reason (CIX-1, `leftOut`), with a warning when many files are of a type nothing
+ * here reads: a share of the files counted says little about such a repository.
+ *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
@@ -11,7 +14,9 @@ import { coveredPercent, type CodeCoverage, type CodeCoverageError } from '@nexg
 import { projectCoverage } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
+import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
+import { leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** Folder lines in the text answer at most (the structured result has every row). */
@@ -33,14 +38,6 @@ export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): strin
   return `Not read for you: ${notRead.map((n) => n.fullName).join(', ')} (the organisation lets the agent read only the repositories you can open on GitHub).`
 }
 
-/** `text` as a Markdown code span that no backtick in it can close. */
-export function codeSpan(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))
-  const fence = '`'.repeat(longest + 1)
-  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
-  return `${fence}${pad}${text}${pad}${fence}`
-}
-
 const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`
 const documents = (n: number) => `${n} document${n === 1 ? '' : 's'}`
 
@@ -58,7 +55,11 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
       continue
     }
     const at = r.commitSha ? ` at ${r.commitSha.slice(0, 7)}` : ''
-    out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${r.covered} of ${files(r.files!)} covered (${coveredPercent(r.covered!, r.files!)}%) by ${documents(r.documents!)}.${r.truncated ? ' GitHub listed only part of the repository: these are the files it listed.' : ''}`)
+    const counts = r.files === 0 ? '0 files counted' : `${r.covered} of ${files(r.files!)} covered (${coveredPercent(r.covered!, r.files!)}%) by ${documents(r.documents!)}`
+    out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${counts}.${r.truncated ? ' GitHub listed only part of the repository: these are the files it listed.' : ''}`)
+    const left = leftOutText(r.leftOut, 'counted')
+    if (left) out.push(`  ${left}`)
+    if (r.leftOut?.manyUnknown) out.push('  Many files of this repository are of a type the code index does not read, so this percentage says less than it seems: name those types in your answer, and read such files one by one when they matter.')
     if (r.uncovered.length > 0) out.push(`  Not covered: ${r.uncovered.map(codeSpan).join(', ')}${r.uncoveredTruncated ? ', and more' : ''}.`)
     if (r.folders.length > 0) {
       out.push('  Folders (covered of files):')

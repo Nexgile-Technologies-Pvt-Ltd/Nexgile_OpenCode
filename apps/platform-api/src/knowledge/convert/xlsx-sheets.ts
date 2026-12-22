@@ -1,11 +1,12 @@
 /**
  * Reads the sheets of an Excel workbook as rows of cells (DRD-3), piece by piece: a sheet of a million rows is read as
  * far as `MAX_FILLED_CELLS` allows and only counted after that. A cell knows its column from its address, so a blank
- * one never moves the values beside it.
+ * one never moves the values beside it. Hidden sheets are read after all others, and hidden rows and columns are marked.
  */
 import { cellFormats, columnIndex, richText, storedCells, xmlAttribute, type CellFormat, type StoredCell } from '@nexgile/shared/artifact-types/sheet'
-import { openPackage, partText, readInPieces, relationshipId, relationships } from './office-package.ts'
-import { attribute, child, children, parseXml } from './xml.ts'
+import { openPackage, partText, readInPieces, relationshipId, relationships, type Parts } from './office-package.ts'
+import { shownNumber } from './xlsx-values.ts'
+import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
 
 /** Filled cells of a workbook that are read at most. */
 export const MAX_FILLED_CELLS = 100_000
@@ -13,13 +14,14 @@ export const MAX_FILLED_CELLS = 100_000
 export interface Cell {
   /** 0 is column A. */
   column: number
+  /** The value as Excel shows it. */
   text: string
-  /** Whether the file stores it as a number (a date too). */
-  isNumber: boolean
+  kind: 'text' | 'number' | 'date'
 }
 export interface Row {
   /** 1 is the first row. */
   number: number
+  hidden: boolean
   /** At least one, by column, none of them blank. */
   cells: Cell[]
 }
@@ -32,10 +34,23 @@ export interface Merged {
 }
 export interface Sheet {
   name: string
+  hidden: boolean
+  isHiddenColumn: (column: number) => boolean
   rows: Row[]
   merged: Merged[]
+  /** The notes and comments on its cells, in the file's order. */
+  remarks: Remark[]
   /** Set when not every cell was read: the row where reading stopped, and how many filled cells were left out. */
   stopped: { row: number; cells: number } | null
+}
+
+/** A note or a comment on a cell, without the names of the people who wrote it. */
+export interface Remark {
+  row: number
+  column: number
+  text: string
+  replies: string[]
+  resolved: boolean
 }
 
 /** Excel writes characters that XML cannot hold as `_x000D_`. */
@@ -90,8 +105,10 @@ function endOfElement(text: string, from: number, closing: string): number | nul
 
 /** What a workbook's parts beside the sheets say. */
 interface Workbook {
-  sheets: Array<{ name: string; path: string }>
+  sheets: Array<{ name: string; path: string; hidden: boolean; remarks: Remark[] }>
   formats: CellFormat[]
+  /** Whether days are counted from 1904, as old versions for the Mac did. */
+  since1904: boolean
   stringsPath: string | null
 }
 
@@ -104,53 +121,115 @@ function openWorkbook(bytes: Uint8Array): Workbook {
   const text = partText(parts, main)
   if (text === null) throw new Error('the file holds no workbook')
   const related = relationships(parts, main).filter((r) => !r.external)
-  const sheets = children(child(parseXml(text).documentElement, 'sheets')).flatMap((el) => {
+  const workbook = parseXml(text).documentElement
+  const sheets = children(child(workbook, 'sheets')).flatMap((el) => {
     const target = related.find((r) => r.id === relationshipId(el))
-    return target?.kind === 'worksheet' ? [{ name: attribute(el, 'name'), path: target.target }] : []
+    return target?.kind === 'worksheet' ? [{ name: attribute(el, 'name'), path: target.target, hidden: /hidden$/i.test(attribute(el, 'state')), remarks: remarksOf(parts, target.target) }] : []
   })
   const styles = related.find((r) => r.kind === 'styles')
   return {
     sheets,
+    since1904: isOn(attribute(child(workbook, 'workbookPr'), 'date1904')),
     formats: cellFormats((styles && partText(parts, styles.target)) ?? ''),
     stringsPath: related.find((r) => r.kind === 'sharedStrings')?.target ?? null,
   }
 }
 
-/** A cell's value as text; the place of its string for one that names a shared string. */
-function valueOf({ type, value, formula }: StoredCell): string | number {
-  if (type === 's') return value === undefined ? '' : Number(value)
-  if (value === undefined || value === '') return formula ? '(formula without a result)' : ''
-  if (type === 'b') return value === '1' ? 'TRUE' : 'FALSE'
-  if (type === 'n') return Number.isFinite(Number(value)) ? String(Number(value)) : value
-  return oneLine(value)
+const isOn = (value: string) => value === '1' || value === 'true'
+
+/** The threaded comments of a sheet, and its notes; Excel keeps a copy of each thread among the notes, which is left out. */
+function remarksOf(parts: Parts, sheet: string): Remark[] {
+  const related = relationships(parts, sheet).filter((r) => !r.external)
+  const roots = (kind: string) => related.filter((r) => r.kind === kind).flatMap((r) => partText(parts, r.target) ?? []).map((text) => parseXml(text).documentElement)
+  const remarks: Remark[] = []
+  const threads = new Map<string, Remark>()
+  for (const el of roots('threadedComment').flatMap(children)) {
+    const text = oneLine(withoutMentions(el)) || '(no text)'
+    const parent = threads.get(attribute(el, 'parentId'))
+    const at = placeOf(attribute(el, 'ref'))
+    if (parent) parent.replies.push(text)
+    else if (at) {
+      const remark = { ...at, text, replies: [], resolved: isOn(attribute(el, 'done')) }
+      remarks.push(remark)
+      threads.set(attribute(el, 'id'), remark)
+    }
+  }
+  const isThread = new Set(remarks.map(({ row, column }) => `${row} ${column}`))
+  for (const root of roots('comments')) {
+    const authors = children(child(root, 'authors')).map((el) => el.textContent ?? '')
+    for (const el of children(child(root, 'commentList'))) {
+      const at = placeOf(attribute(el, 'ref'))
+      if (!at || isThread.has(`${at.row} ${at.column}`)) continue
+      // Excel begins a note with its author's name
+      const author = authors[Number(attribute(el, 'authorId'))]?.trim() ?? ''
+      const whole = descendants(child(el, 'text') ?? el, (e) => e.localName !== 'rPh').filter((e) => e.localName === 't').map((e) => e.textContent ?? '').join('')
+      const text = author !== '' && whole.trimStart().startsWith(`${author}:`) ? whole.trimStart().slice(author.length + 1) : whole
+      remarks.push({ ...at, text: oneLine(text) || '(no text)', replies: [], resolved: false })
+    }
+  }
+  return remarks
 }
 
-/** The sheets of the workbook in the order Excel shows them; one that holds only a chart is none of them. */
+/** A comment's text, in which a person who is named (`@Ada Example`) is "@someone". */
+function withoutMentions(comment: XmlElement): string {
+  let text = child(comment, 'text')?.textContent ?? ''
+  const mentions = children(child(comment, 'mentions')).map((el) => [Number(attribute(el, 'startIndex')), Number(attribute(el, 'length'))] as const)
+  for (const [start, length] of mentions.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}@someone${text.slice(start + length)}`
+  return text
+}
+
+function placeOf(ref: string): { row: number; column: number } | null {
+  const m = /^([A-Z]{1,3})(\d+)$/i.exec(ref)
+  return m && { row: Number(m[2]), column: columnIndex(m[1]!) }
+}
+
+/** A cell's value as Excel shows it; the place of its string for one that names a shared string. */
+function valueOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: Workbook): Pick<Cell, 'text' | 'kind'> | { string: number } {
+  const text = (words: string) => ({ text: words, kind: 'text' as const })
+  if (type === 's') return value === undefined ? text('') : { string: Number(value) }
+  if (value === undefined || value === '') return text(formula ? '(formula without a result)' : '')
+  if (type === 'b') return text(isOn(value) ? 'TRUE' : 'FALSE')
+  // a date as text, with a time only when it has one
+  if (type === 'd') return { text: value.replace(/T00:00(:00(\.0+)?)?Z?$/, '').replace('T', ' '), kind: 'date' }
+  if (type !== 'n' || !Number.isFinite(Number(value))) return text(oneLine(value))
+  const shown = shownNumber(Number(value), formats[style], since1904)
+  return { text: shown.text, kind: shown.isDate ? 'date' : 'number' }
+}
+
+/** The sheets of the workbook in the order Excel shows them, hidden ones last; one that holds only a chart is none of them. */
 export function readSheets(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Sheet[] {
   const workbook = openWorkbook(bytes)
   /** The cells that wait for a shared string, by the string's place. */
   const waiting = new Map<number, Cell[]>()
   let filled = 0
-  const sheets = workbook.sheets.map(({ name, path }): Sheet => {
-    const sheet: Sheet = { name, rows: [], merged: [], stopped: null }
+  const inOrder = [...workbook.sheets.filter((s) => !s.hidden), ...workbook.sheets.filter((s) => s.hidden)]
+  const sheets = inOrder.map(({ name, path, hidden, remarks }): Sheet => {
+    const hiddenColumns: Array<[from: number, to: number]> = []
+    const sheet: Sheet = { name, hidden, isHiddenColumn: (column) => hiddenColumns.some(([from, to]) => from <= column && column <= to), rows: [], merged: [], remarks, stopped: null }
     let number = 0
-    const there = eachElement(bytes, path, ['row', 'mergeCell'], (element, xml) => {
+    const there = eachElement(bytes, path, ['col', 'row', 'mergeCell'], (element, xml) => {
+      if (element === 'col') {
+        const isHidden = isOn(xmlAttribute(xml, 'hidden') ?? '') || Number(xmlAttribute(xml, 'width') ?? 1) === 0
+        if (isHidden) hiddenColumns.push([Number(xmlAttribute(xml, 'min')) - 1, Number(xmlAttribute(xml, 'max')) - 1])
+        return
+      }
       if (element === 'mergeCell') {
         const area = areaOf(xmlAttribute(xml, 'ref') ?? '')
         if (area) sheet.merged.push(area)
         return
       }
-      number = Number(xmlAttribute(xml.slice(0, xml.indexOf('>') + 1), 'r')) || number + 1
+      const tag = xml.slice(0, xml.indexOf('>') + 1)
+      number = Number(xmlAttribute(tag, 'r')) || number + 1
       const cells: Cell[] = []
       const places: Array<[place: number, cell: Cell]> = []
       let column = -1
       for (const stored of storedCells(xml)) {
         column = stored.ref ? columnIndex(stored.ref.replace(/[^A-Za-z]/g, '')) : column + 1
-        const value = valueOf(stored)
-        if (value === '' || column < 0) continue
-        const cell: Cell = { column, text: typeof value === 'string' ? value : '', isNumber: stored.type === 'n' && value !== '' && typeof value === 'string' }
+        const value = valueOf(stored, workbook)
+        if (column < 0 || ('text' in value && value.text === '')) continue
+        const cell: Cell = 'text' in value ? { column, ...value } : { column, text: '', kind: 'text' }
         cells.push(cell)
-        if (typeof value === 'number') places.push([value, cell])
+        if ('string' in value) places.push([value.string, cell])
       }
       if (cells.length === 0) return
       if (sheet.stopped || filled + cells.length > maxCells) {
@@ -160,7 +239,7 @@ export function readSheets(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Shee
         return
       }
       filled += cells.length
-      sheet.rows.push({ number, cells })
+      sheet.rows.push({ number, hidden: isOn(xmlAttribute(tag, 'hidden') ?? ''), cells })
       for (const [place, cell] of places) {
         const same = waiting.get(place)
         if (same) same.push(cell)

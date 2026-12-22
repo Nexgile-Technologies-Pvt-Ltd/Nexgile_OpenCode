@@ -37,8 +37,10 @@ import {
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { decideSuggestion as decideMarks, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import {
-  followRememberedAnchors,
-  placeAcceptedSource,
+  changedPlaces,
+  findSourceAnchor,
+  kindOfAnchorId,
+  partWithAnchor,
   quoteIndex,
   resolveSourceAnchor,
   sameAnchorWords,
@@ -62,6 +64,7 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { lockSourceDocument } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
 
@@ -90,6 +93,8 @@ export class SourceRefused extends ApiError {
 /** Each problem in plain words (the API's message and the agent's tools; the web app has its own strings). */
 export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = {
   anchor_not_found: 'The document has no such criterion, requirement or heading.',
+  anchor_repeated: 'The document has this number more than once, so it does not say which place is meant. Give each its own number.',
+  anchor_unchanged: 'Your text leaves this place as it was: name a place that it writes or changes (a new criterion is a numbered item under its requirement\'s Acceptance Criteria heading).',
   not_found: 'There is no such source here, or you may not open it.',
   no_text: 'The file has no text to quote (yet).',
   version_not_kept: 'The text of that version is no longer kept: quote the current version.',
@@ -100,7 +105,8 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   already_there: 'This place has this source already.',
 }
 
-const QUOTE_PROBLEMS: Readonly<Record<QuoteProblem, RequirementSourceProblem>> = {
+/** What a quote that was not found, or that cannot be looked for, is refused as. */
+export const QUOTE_PROBLEMS: Readonly<Record<QuoteProblem, RequirementSourceProblem>> = {
   empty: 'quote_missing',
   too_short: 'quote_too_short',
   too_long: 'quote_too_long',
@@ -244,6 +250,108 @@ async function hasProjectRole(tx: OrgTx, reader: SourceReader, projectId: string
   return Boolean(project && (await effectiveRole(tx, { userId: reader.userId }, project)))
 }
 
+// ── what an agent names ─────────────────────────────────────────────────────
+
+/** A source as an agent names it with a suggestion or a new document: nothing in it is checked yet. */
+export interface NamedSource {
+  anchor: string
+  /** A knowledge file, or a file the person attached to one of their chats. */
+  fileId: string
+  section?: string | undefined
+  quote?: string | undefined
+}
+
+/** One that was refused: which (its place in the list), and why. */
+export interface RefusedSource {
+  index: number
+  problem: RequirementSourceProblem
+}
+
+/** 422 `source_refused` for a call that names several: `details.sources` says which, by their place in the list. */
+export class SourcesRefused extends ApiError {
+  constructor(readonly refused: readonly RefusedSource[]) {
+    super('source_refused', PROBLEM_TEXT[refused[0]!.problem], { details: { problem: refused[0]!.problem, sources: refused.map((r) => ({ index: r.index, problem: r.problem })) } })
+  }
+}
+
+/**
+ * Checks the files and the words of named sources with the reader's rights (`checkSourceTarget`): what each came to, or
+ * why it was refused. The places are found when the text is written (`placeSources`).
+ */
+export async function checkNamedSources(tx: OrgTx, reader: SourceReader, projectId: string, named: readonly NamedSource[]): Promise<{ checked: Array<CheckedSource | null>; refused: RefusedSource[] }> {
+  const files = new QuotedFiles(tx, reader, projectId)
+  const checked: Array<CheckedSource | null> = []
+  const refused: RefusedSource[] = []
+  for (const [index, source] of named.entries()) {
+    try {
+      const id = source.fileId.trim().toLowerCase()
+      if (!UUID.test(id)) throw new SourceRefused('not_found')
+      const quote = { quote: source.quote ?? '', ...(source.section ? { section: source.section } : {}) }
+      checked.push(
+        // a chat's file has an id of its own kind of row: looked for when no knowledge file has it
+        (await files.file(id)) ? await checkSourceTarget(tx, reader, projectId, { kind: 'knowledge', fileId: id, ...quote }, files) : await checkSourceTarget(tx, reader, projectId, { kind: 'attachment', attachmentId: id, ...quote }, files),
+      )
+    } catch (err) {
+      if (!(err instanceof SourceRefused)) throw err
+      checked.push(null)
+      refused.push({ index, problem: err.problem })
+    }
+  }
+  return { checked, refused }
+}
+
+/** Sources that go with a suggestion when it is made (`suggestions.ts`), their files and words checked. */
+export interface SuggestedSources {
+  items: ReadonlyArray<{ anchor: string; anchorText?: string | undefined; checked: CheckedSource }>
+  /** A place that is not in the text refuses the whole suggestion (`SourcesRefused`); otherwise that source is left out. */
+  strict: boolean
+}
+
+/**
+ * Each source with its place in `after`, the text as it will be once the suggestion is accepted (`before`: as it is). A
+ * place an agent named by itself must be one that the suggestion writes or changes: a `1.1` that its text does not have
+ * as a criterion would otherwise be the `1.1` that is there already, about something else.
+ */
+export function placeSources(sources: SuggestedSources, before: string, after: string, kind: SpecDocumentKind): Array<{ anchor: SourceAnchor; checked: CheckedSource }> {
+  const places = sourceAnchorsOf(after, kind)
+  const named = sources.items.flatMap((s) => (s.anchorText === undefined ? (resolveSourceAnchor(s.anchor, places) ?? []) : []))
+  const changed = changedPlaces(before, after, kind, named)
+  const out: Array<{ anchor: SourceAnchor; checked: CheckedSource }> = []
+  const refused: RefusedSource[] = []
+  for (const [index, s] of sources.items.entries()) {
+    const anchor = s.anchorText === undefined ? resolveSourceAnchor(s.anchor, places) : findSourceAnchor(s.anchor, s.anchorText, places)
+    if (anchor?.repeated && s.anchorText === undefined) refused.push({ index, problem: 'anchor_repeated' })
+    else if (anchor && s.anchorText === undefined && !changed.has(anchor.id)) refused.push({ index, problem: 'anchor_unchanged' })
+    else if (anchor && (s.anchorText === undefined || sameAnchorWords(anchor.text, s.anchorText))) out.push({ anchor, checked: s.checked })
+    else refused.push({ index, problem: 'anchor_not_found' })
+  }
+  if (sources.strict && refused.length > 0) throw new SourcesRefused(refused)
+  return out
+}
+
+/** Checked sources whose places were found in the whole text an agent wrote. */
+export type SourceOfText = { anchor: SourceAnchor | { id: string; text: string }; checked: CheckedSource }
+
+/**
+ * A text an agent wrote becomes several suggestions (`parts`, their Markdown): which of its sources go with which one,
+ * by the part that holds the source's place. `left`: those whose place no part holds (text that was there already).
+ */
+export function sourcesByPart(sources: readonly SourceOfText[], parts: readonly string[], kind: string): { of: (part: number) => SuggestedSources | undefined; left: number } {
+  const byPart = new Map<number, SuggestedSources['items'][number][]>()
+  const places = new Map<string, number>()
+  let left = 0
+  for (const { anchor, checked } of sources) {
+    if (!places.has(anchor.id)) places.set(anchor.id, partWithAnchor({ id: anchor.id, kind: kindOfAnchorId(anchor.id), text: anchor.text }, parts, kind))
+    const part = places.get(anchor.id)!
+    if (part < 0) {
+      left++
+      continue
+    }
+    byPart.set(part, [...(byPart.get(part) ?? []), { anchor: anchor.id, anchorText: anchor.text, checked }])
+  }
+  return { of: (part) => (byPart.has(part) ? { items: byPart.get(part)!, strict: false } : undefined), left }
+}
+
 // ── rows ────────────────────────────────────────────────────────────────────
 
 export interface SourceRow {
@@ -288,19 +396,30 @@ export interface NewSource {
   missingFileId?: string | null
 }
 
+/** Whether a new source waits for its suggestion's decision (one found in the note of an accepted suggestion does not). */
+const proposed = (s: NewSource) => s.suggestionId !== null && s.origin !== 'note'
+
+export type InsertedSource = { id: string } | { problem: 'already_there' | 'limit' | 'not_found'; max?: number }
+
 /**
  * Writes sources of one document (its row locked here first: the counts and the "already there" check hold while
- * others add). Answers a row per input, or why it was left out. `strict` throws instead of leaving one out.
+ * others add). Answers a row per input, or why it was left out (`not_found`: its file was deleted since it was checked).
  */
 export async function insertSources(
   tx: OrgTx,
-  actor: SpecsChangeActor & { sourceDetails?: SuggestionSourceRef },
+  actor: { userId: string | null; source: SpecsChangeActor['source']; sourceDetails?: SuggestionSourceRef },
   doc: { id: string; projectId: string },
   sources: readonly NewSource[],
   now: Date,
-): Promise<Array<{ id: string } | { problem: 'already_there' | 'limit'; max?: number }>> {
+): Promise<InsertedSource[]> {
   if (sources.length === 0) return []
-  await tx.named('specs.sources.lock_document')`select 1 from spec_documents where id = ${doc.id} and org_id = ${tx.orgId} for update`
+  await lockSourceDocument(tx, doc.id)
+  const fileIds = [...new Set(sources.flatMap((s) => (s.checked.fileId ? [s.checked.fileId] : [])))]
+  const files = new Set(
+    fileIds.length === 0
+      ? []
+      : (await tx.named('specs.sources.lock_files')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(fileIds)}::uuid[]) and status <> 'deleted' order by id for key share`).map((f) => f.id),
+  )
   const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null }>`
     select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha
     from requirement_sources where org_id = ${tx.orgId} and document_id = ${doc.id} and removed_at is null`
@@ -314,9 +433,13 @@ export async function insertSources(
     // a source that waits with another suggestion may be named again: that suggestion may be rejected
     if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) keys.add(keyOf(h.anchor, h, h.sha))
   }
-  const out: Array<{ id: string } | { problem: 'already_there' | 'limit'; max?: number }> = []
+  const out: InsertedSource[] = []
   for (const s of sources) {
     const c = s.checked
+    if (c.fileId && !files.has(c.fileId)) {
+      out.push({ problem: 'not_found' })
+      continue
+    }
     const sha = c.quote === null ? null : sha256Hex(c.quote)
     const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha)
     if (keys.has(key)) {
@@ -334,7 +457,7 @@ export async function insertSources(
                                        quote, quote_sha256, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at)
       values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
               ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
-              ${s.suggestionId ? null : now})`
+              ${proposed(s) ? null : now})`
     keys.add(key)
     total++
     perAnchor.set(s.anchor.id, (perAnchor.get(s.anchor.id) ?? 0) + 1)
@@ -585,8 +708,9 @@ async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, s
     throw new ApiError(access.locked && access.actions.has('specs.suggestion.decide') ? 'document_locked' : 'forbidden', access.locked ? 'The document is approved: reopen it to change its sources.' : undefined)
   }
   const userId = readerOf(principal).userId
+  // locked against its decision, and before the document's row as a decision does: a source never joins a decided one
   const rows = await tx.named('specs.sources.suggestion')<{ author: string | null; status: string }>`
-    select author_user_id as author, status from spec_suggestions where id = ${suggestionId} and org_id = ${tx.orgId} and document_id = ${documentId}`
+    select author_user_id as author, status from spec_suggestions where id = ${suggestionId} and org_id = ${tx.orgId} and document_id = ${documentId} for share`
   const suggestion = rows[0]
   if (!suggestion) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.suggestionId', message: 'is not a suggestion of this document' }] })
   if (suggestion.author !== userId && !access.actions.has('specs.document.edit')) throw new ApiError('forbidden')
@@ -620,6 +744,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
   if (!places) throw new ApiError('not_found')
   const anchor = resolveSourceAnchor(body.anchor, places)
   if (!anchor) throw new SourceRefused('anchor_not_found')
+  if (anchor.repeated) throw new SourceRefused('anchor_repeated')
   return env.db.withOrg(
     orgId,
     async (tx) => {
@@ -630,7 +755,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
       const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId }], new Date(env.now()))
       if (!made || 'problem' in made) {
         if (made?.problem === 'limit') throw new ApiError('limit_reached', 'This document has as many sources as it may have here.', { details: { limit: 'requirement_sources', max: made.max ?? L.perDocument } })
-        throw new SourceRefused('already_there')
+        throw new SourceRefused(made?.problem ?? 'already_there')
       }
       await recordSourcesAdded(tx, env.events, actor, doc, [{ id: made.id, kind: checked.kind, proposed: suggestionId !== null }])
       const rows = await readRows(tx, [made.id])

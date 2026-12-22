@@ -24,6 +24,7 @@ import { createContract } from '../src/specs/contracts/store.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { findingsEnv, reportFinding } from '../src/specs/findings.ts'
 import { putShare } from '../src/specs/shares.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { addContext } from '../src/specs/work-items/context.ts'
@@ -387,6 +388,33 @@ function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: 
       const p = await aSharedDocument(ctx)
       const input = make(p, ctx)
       return { input, ids: p.ids, ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
+/** IMP-10: a fixture of a route that names a security finding of A's project, reported for A's owner. */
+function findingFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [{ key }] = (await ctx.world.t.admin`select key from spec_projects where id = ${p.projectId}`) as [{ key: string }]
+      const out = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) =>
+          reportFinding(
+            tx,
+            findingsEnv(ctx.world.deps),
+            { userId: owner, source: 'agent' },
+            { id: p.projectId, key },
+            { title: 'A secret finding', description: 'What only its people read.', kind: 'access_check', severity: 'high', evidence: [{ repository: null, path: `src/${crypto.randomUUID()}.ts`, startLine: 1, endLine: 2, place: null }] },
+            null,
+          ),
+        { userId: owner },
+      )
+      if (out.kind === 'refused') throw new Error('isolation: the finding was refused')
+      const input = make({ id: out.findingId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, out.findingId], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2145,6 +2173,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shares.remove': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId } })),
   'specs.shares.mine': sharedFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   'specs.shares.mineGet': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // IMP-10: a security finding of A's project, and who its contacts are
+  'specs.securityContacts.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.securityContacts.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { userIds: [] } })),
+  'specs.findings.list': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.findings.get': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id } })),
+  'specs.findings.update': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { version: 1, state: 'fixed' } })),
+  'specs.findings.addPerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.admin.userId } })),
+  'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
+  'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.
@@ -2366,6 +2403,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designCategories.delete': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id } })),
   // BRN-2: the code coverage of A's project, which has a connected repository
   'specs.designDocs.coverage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  // CIX-1: the files of A's repository that are not counted
+  'specs.designDocs.coverageLeftOut': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repositoryId: p.connectionId as string, reason: 'unknown_type' } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
@@ -2422,6 +2461,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.phases.reopen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Reopened by B' } })),
   'specs.phases.sendBack': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Sent back by B' } })),
   'specs.phases.requestReview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { userIds: [ctx.members.A.owner.userId] } })),
+  // RPL-2: the rehearsals of A's spec; B's owner gets 404 and enters or deletes nothing in A
+  'specs.rehearsals.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.rehearsals.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { heldOn: '2026-12-01', records: 1, durationSeconds: 1, checks: [{ name: 'Entered by B', old: '1', new: '1' }] } })),
+  'specs.rehearsals.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, rehearsalId: '01a2273d-97a2-7000-9e62-918f72541c9c' } })),
   // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
   'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   'specs.workItems.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Made by B' } })),

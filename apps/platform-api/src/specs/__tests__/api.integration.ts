@@ -610,6 +610,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // BRN-2 code coverage reads GitHub too, but answers 200 without it (each repository says why; this project has none)
   'specs.designDocs.coverage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage`) },
+  // CIX-1 names the files it does not count: like the path picker, it needs GitHub
+  'specs.designDocs.coverageLeftOut': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage/left-out?repositoryId=${crypto.randomUUID()}&reason=binary`) },
   // DOC-4 mentions (the rest of their cases: src/specs/design-docs/__tests__/mentions.integration.ts)
   'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
   'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },
@@ -1153,7 +1155,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_SOURCES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1171,6 +1173,10 @@ describe('the permission matrix over HTTP', () => {
             // none) and 404 to everyone else, so no project role decides it (src/specs/__tests__/shares.integration.ts)
             id !== 'specs.shares.mineGet' &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
+            // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)
+            !(id in SPECS_FINDING_ROUTES) &&
+            // TRC-1: what a requirement rests on, with its own roles test (src/specs/__tests__/requirement-sources.integration.ts)
+            !(id in SPECS_SOURCES_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),

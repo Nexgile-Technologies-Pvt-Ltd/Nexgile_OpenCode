@@ -9,10 +9,15 @@
  * documents are not code: files under the connection's specs and steering folders and the export path of each system
  * design document are not counted.
  *
- * A file is covered when a code link of a live document (not deleted, not in a deleted spec) whose links resolve into
- * that repository (a system design document's own repository, else the project's first: `documentRepositoryOf`)
- * names the file itself or a folder above it. Line anchors cover the whole file; a link to a path that is not on the
- * branch covers nothing. Nothing is read but the tree: never a file's text.
+ * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons
+ * (`classifyPath`), or `project_document`. They are counted by reason and by extension or folder (`leftOut`), and
+ * `leftOutFiles` names the files of one of those rows, at most 200, for whoever may see the coverage. Submodules and
+ * symbolic links are no files of the repository: the index does not read them either.
+ *
+ * A file is covered when a code link of a live document (not deleted, not in a deleted spec) that points into that
+ * repository (RPO-1, link-repository.ts: the one the link names, else a system design document's own repository or the
+ * project's first) names the file itself or a folder above it. Line anchors cover the whole file; a link to a path that
+ * is not on the branch covers nothing. Nothing is read but the tree: never a file's text.
  *
  * Folders are summarised to two levels with their counts, and the uncovered ones are named: each top-level folder with
  * no covered file, and each second-level folder with none inside a top-level folder that has some. While
@@ -20,16 +25,26 @@
  * read answers why (`failureOf`, as a link check) and the others are still counted.
  *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
- * the same `projectCoverage`. Logs: `specs.coverage.repository_failed` (the connection, the error and GitHub's status);
- * never paths.
+ * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
+ * Logs: `specs.coverage.repository_failed` (the connection, the error and GitHub's status); never paths.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { CODE_COVERAGE_LIMITS, type CodeCoverage, type CodeCoverageError, type CoverageCounts, type CoverageFolder, type RepositoryCoverage } from '@nexgile/platform-client'
-import { INDEXED_FILE_MAX_BYTES, isIndexedPath } from '@nexgile/shared/codebase-index/file-rules'
+import {
+  CODE_COVERAGE_LIMITS,
+  type CodeCoverage,
+  type CodeCoverageError,
+  type CoverageCounts,
+  type CoverageFolder,
+  type CoverageLeftOutFiles,
+  type CoverageLeftOutReason,
+  type RepositoryCoverage,
+} from '@nexgile/platform-client'
+import { classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
+import { linkRepositorySql } from './link-repository.ts'
 import type { RepositoryTree, TreeCache, TreeFile } from './tree-cache.ts'
 
 // ── the counts (pure) ───────────────────────────────────────────────────────
@@ -58,17 +73,52 @@ export interface CoverageNumbers {
   foldersTruncated: boolean
   uncovered: string[]
   uncoveredTruncated: boolean
+  /** The files that are not counted, by reason. */
+  leftOut: LeftOut<CoverageLeftOutReason>
 }
+
+type CoverageFile = Pick<TreeFile, 'size' | 'type' | 'link'>
 
 const NO_EXCLUSIONS: CoverageExclusions = { folders: [], files: new Set() }
 
-/** Whether a file of the tree is counted: a blob the index takes, not one of the project's documents. */
-export function isCodeFile(path: string, file: Pick<TreeFile, 'size' | 'type'>, excluded: CoverageExclusions = NO_EXCLUSIONS): boolean {
-  if (file.type !== 'blob') return false
-  if (file.size !== null && file.size > INDEXED_FILE_MAX_BYTES) return false
-  if (!isIndexedPath(path)) return false
-  if (excluded.files.has(path)) return false
-  return !excluded.folders.some((f) => path.startsWith(`${f}/`))
+/** Whether an entry of the tree is a file of the repository: no submodule and no symbolic link. */
+const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.link
+
+/** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
+function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
+  if (excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))) return { reason: 'project_document', label: null }
+  const verdict = classifyPath(path, file.size)
+  return verdict === 'indexed' ? null : { reason: verdict, label: leftOutLabel(path, verdict) }
+}
+
+/** Whether a file of the tree is counted: a file the index takes, not one of the project's documents. */
+export function isCodeFile(path: string, file: CoverageFile, excluded: CoverageExclusions = NO_EXCLUSIONS): boolean {
+  return isFile(file) && leftOutOf(path, file, excluded) === null
+}
+
+/**
+ * The files of one row of `leftOut.groups`, by path: those of the reason with that label or, without one, those that no
+ * other row of the reason names.
+ */
+export function leftOutFiles(
+  tree: Pick<CoverageTree, 'files'>,
+  row: { reason: CoverageLeftOutReason; label?: string | null },
+  excluded: CoverageExclusions = NO_EXCLUSIONS,
+  limit: number = CODE_COVERAGE_LIMITS.leftOutFiles,
+): { items: Array<{ path: string; size: number | null }>; files: number } {
+  const label = row.label ?? null
+  const counter = new LeftOutCounter<CoverageLeftOutReason>()
+  const ofReason: Array<{ path: string; size: number | null; label: string | null }> = []
+  for (const [path, file] of tree.files) {
+    if (!isFile(file)) continue
+    const out = leftOutOf(path, file, excluded)
+    if (!out) continue
+    counter.add(out.reason, out.label)
+    if (out.reason === row.reason) ofReason.push({ path, size: file.size, label: out.label })
+  }
+  const named = new Set(counter.result().groups.filter((g) => g.reason === row.reason && g.label !== null).map((g) => g.label))
+  const matching = ofReason.filter((f) => (label === null ? !named.has(f.label) : f.label === label)).sort((a, b) => byName(a.path, b.path))
+  return { items: matching.slice(0, limit).map(({ path, size }) => ({ path, size })), files: matching.length }
 }
 
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
@@ -103,8 +153,14 @@ export function coverageOf(
   }
   let files = 0
   let covered = 0
+  const leftOut = new LeftOutCounter<CoverageLeftOutReason>()
   for (const [path, file] of tree.files) {
-    if (!isCodeFile(path, file, excluded)) continue
+    if (!isFile(file)) continue
+    const out = leftOutOf(path, file, excluded)
+    if (out) {
+      leftOut.add(out.reason, out.label)
+      continue
+    }
     files++
     let isCovered = false
     if (linked.has(path)) {
@@ -171,6 +227,7 @@ export function coverageOf(
     foldersTruncated: folders.length < tops.length + second.size,
     uncovered: uncoveredAll.slice(0, limits.uncovered),
     uncoveredTruncated: uncoveredAll.length > limits.uncovered,
+    leftOut: leftOut.result(),
   }
 }
 
@@ -196,7 +253,7 @@ export interface ProjectLinks {
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
-/** The project's connected repositories, the first connected first (the one a document's links resolve into by default). */
+/** The project's connected repositories, the first connected first (the one a document's links point into by default). */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ConnectedRepository[]> {
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
@@ -213,7 +270,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
 }
 
 /**
- * The project's connected repositories, the code links of its live documents with the connection each resolves into,
+ * The project's connected repositories, the code links of its live documents with the connection each points into,
  * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
  */
 export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
@@ -222,8 +279,7 @@ export async function readProject(tx: OrgTx, projectId: string): Promise<Project
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
   const first = repositories[0]!.id
   const links = await tx.named('specs.design_docs.coverage.links')<CoverageLink & { repositoryId: string | null }>`
-    select l.document_id as "documentId", l.target_path as "targetPath",
-           coalesce(case when d.kind = 'system_design' then d.repository_id end, ${first}::uuid) as "repositoryId"
+    select l.document_id as "documentId", l.target_path as "targetPath", ${linkRepositorySql(tx)} as "repositoryId"
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
@@ -244,6 +300,12 @@ export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: P
   }
 }
 
+/** The tree of a connected repository's default branch head, as the link checks read it. */
+function headTree(env: CoverageEnv, orgId: string, repo: ConnectedRepository): Promise<RepositoryTree> {
+  const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
+  return defaultBranchTree(env, env.host(orgId, repo), ref, repo, { cachedHead: true })
+}
+
 const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageError | null): RepositoryCoverage => ({
   repositoryId: repo.id,
   fullName: repo.fullName,
@@ -252,6 +314,7 @@ const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageErr
   files: null,
   covered: null,
   rootFiles: null,
+  leftOut: null,
   documents: null,
   links,
   folders: [],
@@ -278,10 +341,9 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
       if (repo.provider !== 'github') return unread(repo, links.length, 'not_supported')
       if (repo.removed) return unread(repo, links.length, 'repository_removed')
       if (!env.githubConfigured) return unread(repo, links.length, 'github_unavailable')
-      const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
       let tree: RepositoryTree
       try {
-        tree = await defaultBranchTree(env, env.host(orgId, repo), ref, repo, { cachedHead: true })
+        tree = await headTree(env, orgId, repo)
       } catch (err) {
         const f = failureOf(err, env.now())
         env.logger.warn('The code coverage of a repository could not be read', {
@@ -303,6 +365,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         files: n.files,
         covered: n.covered,
         rootFiles: n.rootFiles,
+        leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
         documents: n.documents.size,
         links: links.length,
         folders: n.folders,
@@ -320,4 +383,21 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
     totals: { files: counted.reduce((s, r) => s + r.files!, 0), covered: counted.reduce((s, r) => s + r.covered!, 0), documents: covering.size },
     paused: !enabled,
   }
+}
+
+/**
+ * The files of one row of a connected repository's `leftOut` (the panel's Show files): null when the project has no such
+ * connection, or its repository is gone or not on GitHub. GitHub's own failures are thrown (the route answers them).
+ */
+export async function projectLeftOut(
+  env: CoverageEnv,
+  orgId: string,
+  projectId: string,
+  row: { repositoryId: string; reason: CoverageLeftOutReason; label?: string },
+): Promise<CoverageLeftOutFiles | null> {
+  const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.left_out' })
+  const repo = project.repositories.find((r) => r.id === row.repositoryId.toLowerCase())
+  if (!repo || repo.removed || repo.provider !== 'github') return null
+  const tree = await headTree(env, orgId, repo)
+  return { ...leftOutFiles(tree, row, exclusionsOf(project, repo)), commitSha: tree.commitSha }
 }

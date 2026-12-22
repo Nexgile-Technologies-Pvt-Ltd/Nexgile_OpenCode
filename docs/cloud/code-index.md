@@ -16,9 +16,33 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   says "Only the first 20,000 files are indexed" past that). The rules that need only a path (the folders always
   skipped, the text formats, the generated files, 512 KB) are `@nexgile/shared/codebase-index/file-rules`; Specs' code
   coverage (BRN-2, [design-documents.md](../specs/design-documents.md#code-coverage)) counts a repository's files with
-  them.
+  them. The formats are one table, `FILE_TYPES` (`file-types.ts`): each with its extensions and names, its language, its
+  group (source, page, data, build or document) and whether the index and the code graph read it. A test compares it
+  with the code graph's own list. A new format is a row there.
+- Every file has one answer (CIX-1, `classifyPath`): the index takes it, or it is left out for one reason
+  ([what is left out](#what-is-left-out)).
 - The index is lexical: words, identifiers split at camelCase and snake_case, and symbol names. Indexing never sends
   code anywhere, and no model is involved.
+
+### What is left out
+
+| reason | which files |
+|---|---|
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`) |
+| `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …), counted by folder |
+| `generated` | minified files, source maps and snapshots, and a build tool's folder (`.next`, `.turbo` …) |
+| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose first bytes are not text |
+| `lock_file` | a package manager's lock file |
+| `too_large` | over 512 KB |
+| `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys |
+| `over_limit` | past the first 20,000 files |
+
+The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
+files. Symbolic links and submodules are no files. The runner counts them from Git's own list of the commit after each
+refresh, and the status has them as `leftOut`: `files`, and `groups` with a `reason`, a `label` (an extension or a
+folder) and `files`, the most first, at most 40 rows; what does not fit is added up per reason (`label` null). Only
+numbers, extensions and folder names leave the runner, never a file's path. `leftOut` is null until a runner that
+counts has reported.
 
 The index is kept in `<config folder>/code-index` on the workspace volume (RUN-04). It is deleted with the workspace.
 
@@ -43,7 +67,7 @@ The index is kept in `<config folder>/code-index` on the workspace volume (RUN-0
 
 `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index` answers, for anyone who can see the workspace, one entry per
 repository: `state` (`unknown`, `idle`, `indexing`, `ready`, `error`), the file, chunk and symbol counts, `truncated`,
-the index `commit`, the `pendingCommit` and `pendingPushes` of a stopped workspace, `lastError` (a code and a fixed
+`leftOut` ([what is left out](#what-is-left-out)), the index `commit`, the `pendingCommit` and `pendingPushes` of a stopped workspace, `lastError` (a code and a fixed
 sentence, never a path), `indexedAt` and `updatedAt`. While the workspace runs it asks the runner (5 seconds at most);
 otherwise, or when the runner does not answer, it answers what it kept with `cached: true`. At most 60 a minute per
 person.
@@ -66,7 +90,8 @@ in a polite live region, read again every 10 seconds while something changes and
 | `idle` / `unknown` | Waiting to be indexed / Not indexed yet: the workspace indexes it when it starts |
 
 A failure beside a usable index adds "The previous index still answers.", and `truncated` adds "Only the first 20,000
-files are indexed." The runner's own message is never shown. **Rebuild index** (per repository) is offered to the
+files are indexed." Under the line, "412 files are not indexed:" lists what was left out by reason and extension or
+folder, such as "300 .xyz (unknown type)": the six largest, then **Show more reasons** (CIX-1). The runner's own message is never shown. **Rebuild index** (per repository) is offered to the
 workspace's owner and to organisation owners and admins while the workspace runs; a stopped workspace's dialog says to
 start it first, and says that the lines are the last status the workspace reported.
 

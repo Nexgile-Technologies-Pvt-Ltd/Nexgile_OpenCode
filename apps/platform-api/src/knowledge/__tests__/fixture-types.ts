@@ -1,9 +1,9 @@
 /**
  * The converter fixtures (fixtures/) with their content type, what their Markdown must and must not hold, and the notes
- * of their reading report (DRD-1; none unless named), one of each unless a number follows. word-*.docx are written by
+ * of their reading report (DRD-1; none unless named), one of each unless a number follows, and with places in full. word-*.docx are written by
  * word-file.ts, excel-*.xlsx by excel-file.ts.
  */
-export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number]> }> = [
+export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]; not?: string[]; notes?: Array<string | [code: string, count: number] | { code: string; count: number; places: string[] }> }> = [
   { file: 'requirements-3mb.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', expect: ['# Sign-in requirements', '## Link expiry', 'magnetic lantern policy', '## Audit'] },
   {
     file: 'word-table.docx',
@@ -56,12 +56,64 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
   },
+  {
+    file: 'excel-hidden.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['## Rates\n\n| Row | Country | Limit | Internal (hidden) |', '| 3 (hidden) | Spain | 300 | 250 |\n\n## Hidden sheet: Rates 2025\n\nThis sheet is hidden in Excel and may be out of date.', '## Hidden sheet: Lists'],
+    notes: [{ code: 'hidden_sheets', count: 2, places: ['Rates 2025', 'Lists'] }, { code: 'hidden_cells', count: 1, places: ['Sheet "Rates": row 3; column C'] }],
+  },
+  {
+    file: 'excel-notes.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['Note on B2 (Limit): Is this per month? [Reply: Yes, @someone asked for it]\n\nNote on C3 (Days): Operations says 5 days, not 10'],
+    not: ['Example', 'Sample', 'Threaded comment'],
+    notes: [['comments', 2]],
+  },
+  {
+    file: 'excel-formats.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: ['| 2 | 2026-07-01 | 5% | €1,234.50 | 14:30 | 2026-07-01 09:00 | 007 | 1200000000000 |'],
+  },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
   { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },
   { file: 'glossary.html', type: 'text/html', expect: ['# Glossary', '## Workspace', 'cloud computer that runs agents'], not: ['window.evil', '<script'] },
+  {
+    file: 'struck.html',
+    type: 'text/html',
+    expect: ['~~Refunds within 14 days~~ (removed) Refunds within 30 days', '~~By letter only~~ (removed)', '~~A fee of 5 EUR~~ (removed) No fee', '~~For members~~ (removed) For everybody'],
+    notes: [['struck_text', 4]],
+  },
+  {
+    file: 'confluence-export.html',
+    type: 'text/html',
+    expect: [
+      '| Region | Country | Amount | Days |\n| --- | --- | --- | --- |\n| Nordics | Norway | 910 NOK / with receipts | 14 |\n| Nordics | Iceland | 13,400 ISK | 21 |\n| South | Portugal | 69 EUR | 30 |',
+      'State: APPROVED\n\nBefore you book\n\nAsk your manager ~~two weeks~~ (removed) four weeks ahead.\n\nOlder limits\n\nUntil 2024 every country had 50 EUR.',
+      '*   [x] Tell the travel office\n*   [ ] Update the booking form',
+      '**The export**\n\n```sql\nselect country, amount\nfrom   allowances\nwhere  days > 14\n```',
+      '[Confluence macro: drawio, not included]',
+      'described in Booking form and at [the form](https://travel.example/form)',
+    ],
+    not: ['never read this', 'Assistant', 'Expand source', 'alert', 'styles/site.css'],
+    notes: [['struck_text', 1], ['hidden_text', 1], { code: 'macros', count: 1, places: ['drawio'] }],
+  },
+  {
+    file: 'confluence-storage.html',
+    type: 'text/html',
+    expect: [
+      '| Iceland | ✅ 13,400 ISK | 21 |',
+      'State: Approved\n\n**Before you book**\n\nAsk your manager ~~two weeks~~ (removed) four weeks ahead, see Booking form.',
+      '*   [x] Tell the travel office by 2026-07-01\n*   [ ] Update the form',
+      "```sql\nselect country\nfrom   allowances\nwhere  days > 14 and name <> '<none>'\n```",
+      '[Confluence macro: jira, not included] (TRAVEL-42)\n\n[Confluence macro: include, not included] (Rules for hotels)',
+    ],
+    not: ['Type your task here', 'Green', 'Tickets', 'CDATA'],
+    notes: [['struck_text', 1], { code: 'macros', count: 2, places: ['jira', 'include'] }],
+  },
   { file: 'notes.md', type: 'text/markdown', expect: ['# Meeting notes', '## Open questions'] },
 ]
 
 /** The notes of a fixture as its report has them. */
-export const notesOf = (fixture: (typeof FIXTURE_TYPES)[number]) => (fixture.notes ?? []).map((note) => (typeof note === 'string' ? { code: note, count: 1, places: [] } : { code: note[0], count: note[1], places: [] }))
+export const notesOf = (fixture: (typeof FIXTURE_TYPES)[number]) =>
+  (fixture.notes ?? []).map((note) => (typeof note === 'string' ? { code: note, count: 1, places: [] } : Array.isArray(note) ? { code: note[0], count: note[1], places: [] } : note))

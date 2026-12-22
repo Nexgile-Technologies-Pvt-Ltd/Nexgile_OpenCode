@@ -16,7 +16,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
-import { stepsOf, type StepAction, type StepView } from './model'
+import { rehearsalOf, stepsOf, type StepAction, type StepView } from './model'
 import { alsoReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { useSpecApprovals } from './store'
@@ -100,11 +100,11 @@ export function SpecApprovalsBar({ client, orgId, projectId, specId, userId, hre
         }}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} step={stepsOf(approvals, '').find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} onClose={() => setOpen(null)} onDone={done} />}
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, ''), open.step)} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={done} />}
-      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} onClose={() => setOpen(null)} onDone={done} />}
+      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={approvals.policy} movesData={approvals.rehearsal !== null} onClose={() => setOpen(null)} onDone={done} />}
     </>
   )
 }

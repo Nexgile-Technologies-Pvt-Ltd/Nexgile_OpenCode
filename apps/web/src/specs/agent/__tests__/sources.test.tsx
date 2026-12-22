@@ -35,6 +35,8 @@ const file = (n: number, o: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   folderId: null,
   source: null,
   readingReport: [],
+  languages: [],
+  language: null,
   ...o,
 })
 

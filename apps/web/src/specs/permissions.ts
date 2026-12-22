@@ -53,6 +53,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.manage')) tabs.push('design-categories')
   // #793: the test agent's test accounts are approved and set by the project's admins (the server's `tests.manage`)
   if (projectAllows(project, 'project.manage')) tabs.push('test-accounts')
+  // IMP-10: everyone on the project reads who the security contacts are; its Owners change them (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('security-contacts')
   return tabs
 }
 

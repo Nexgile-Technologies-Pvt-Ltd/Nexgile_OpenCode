@@ -256,6 +256,12 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   skillsLibrary: 'specs',
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
+  // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
+  migration: 'specs',
+  // Specs product: IMP epic (security findings for named people, IMP-10).
+  security: 'specs',
+  // Specs product: CIX epic (what the code index and the code coverage leave out).
+  leftOut: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
@@ -321,6 +327,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SPC-08: Insert EARS criterion, each pattern's description and each part's label, by the pattern's id and part.
   'specs.productDocs.insertEars.description.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
   'specs.productDocs.insertEars.field.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
+  // RPL-2: what the checks of a data migration's tables say, by the finding's key (`SpecCheckFinding.messageKey`).
+  'specs.migration.checks.*': 'packages/spec-model/src/checks.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

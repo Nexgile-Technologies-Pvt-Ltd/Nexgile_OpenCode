@@ -104,6 +104,12 @@ export const SpecsTestBugPayload = z.strictObject({
   bugKey: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/),
   actorName: Display.nullable(),
 })
+/** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
+export const SpecsSecurityFindingPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  findingId: Id,
+})
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
   owner: 'PLT-15',
@@ -454,6 +460,22 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  // IMP-10: the agent reported a security finding (or found one again that was fixed): to the project's security
+  // contacts; and somebody on a finding's list added the recipient to it. To the finding's people only.
+  'specs.security_finding.reported': {
+    category: 'specs',
+    owner: 'IMP-10',
+    payload: SpecsSecurityFindingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
+  },
+  'specs.security_finding.shared': {
+    category: 'specs',
+    owner: 'IMP-10',
+    payload: SpecsSecurityFindingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

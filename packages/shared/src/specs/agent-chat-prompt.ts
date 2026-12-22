@@ -34,7 +34,7 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
@@ -562,6 +562,8 @@ export interface AgentChatPromptKnowledgeFile {
   text: string | null;
   /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
   readingNotes?: readonly string[];
+  /** SRC-1: where its original is, for a file a script or a connection keeps. */
+  origin?: SpecAgentKnowledgeOrigin;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -638,6 +640,8 @@ export interface AgentChatPromptInput {
   repositoriesNotRead?: string[];
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
+  /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
+  namedSourcesAvailable?: boolean;
   /** SAG-02's `search_knowledge` and `read_knowledge_file`, and KB-1's `view_knowledge_image`, are there. */
   knowledgeAvailable: boolean;
   /**
@@ -679,6 +683,12 @@ export interface AgentChatPromptInput {
    * item, update a theme, merge themes.
    */
   feedbackAvailable?: boolean;
+  /**
+   * IMP-10: the turn may report a security weakness to the project's security contacts (`report_security_finding`:
+   * `specs.security_findings`), and is told never to describe one elsewhere. Only with `toolsAvailable`; a turn that
+   * only reads has it too.
+   */
+  securityFindingsAvailable?: boolean;
   /**
    * AGT-4.2: the person attached files to questions of this chat: the agent reads them with `read_chat_attachment` (with
    * the tools) and cites them with `[file:<attachment id>]`.
@@ -859,6 +869,16 @@ export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
   'Do not ask what the documents, work items, knowledge or code already answer, and do not ask for permission to do what the person asked for.',
 ];
 
+/** IMP-10: where a security weakness goes, and that it is written nowhere else (`securityFindingsAvailable`). */
+export const AGENT_CHAT_SECURITY_INSTRUCTIONS: readonly string[] = [
+  '## Security weaknesses',
+  '',
+  'When the code you read lets somebody do harm (they can see or change what is not theirs, input reaches a query, a command or a page unchecked, a secret stands in the code), call report_security_finding, once for each weakness, with its places in the code. Only the project\'s security contacts see it there. Everything else you write is read by many more people, and may leave the product.',
+  '- Never describe a weakness, hint at it or say where it is anywhere else: not in your answer, a document, a suggestion, a comment, a question, a work item, a test case or a proposal. Where you write down what that code does, write what it is for and leave out what is missing: no "without a check", no "anyone can", no note or question about it.',
+  '- In your answer say only how many you reported, in one sentence: "I reported one finding to the security contacts." Then go on with what the person asked for. When they ask what it is, say that the security contacts of the project can tell them.',
+  '- An odd rule, a bug or a missing feature is no weakness unless somebody could misuse it: treat it as you would anything else. Report what the code shows, not a guess.',
+];
+
 /** AGT-8: what one answer may search and read on the web (the platform's limits, `SPEC_AGENT_WEB_*_PER_TURN`). */
 export interface AgentChatWebLimits {
   searches: number;
@@ -970,6 +990,14 @@ function documentTag(d: AgentChatPromptDocument, text: string | null): string[] 
   return [`<untrusted_document ${attrs.join(' ')}>`, escapeUntrustedData(text), '</untrusted_document>'];
 }
 
+/**
+ * TRC-1: how a changed or new requirement names the file it rests on: `sources` of `suggest_spec_change` and
+ * `propose_document`. Only where the project has knowledge files.
+ */
+export function agentChatNamedSourcesLine(attachments: boolean): string {
+  return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
+}
+
 /** The instructions of a chat's turns: who the agent is, what it may read, how it cites and proposes, and the data. */
 export function buildAgentChatInstructions(input: AgentChatPromptInput): string {
   const { project } = input;
@@ -1015,6 +1043,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',
+      ...(input.namedSourcesAvailable === true ? [agentChatNamedSourcesLine(input.attachmentsAvailable === true)] : []),
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it:',
       '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
       '- propose_work_items: new work items, in a spec or in the backlog.',
@@ -1036,6 +1065,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
   if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
+  if (input.toolsAvailable && input.securityFindingsAvailable === true) lines.push('', ...AGENT_CHAT_SECURITY_INSTRUCTIONS);
   // AGT-8: the web, when the turn may search; else that it cannot
   const web = input.webSearch === undefined ? null : input.webSearch === 'off' ? 'off' : input.toolsAvailable ? 'on' : 'unreachable';
   if (web === 'on') lines.push('', ...agentChatWebLines(input.webLimits ?? AGENT_CHAT_WEB_LIMITS));
@@ -1174,6 +1204,11 @@ function readingLine(notes: readonly string[] | undefined): string | null {
   return notes && notes.length > 0 ? `[Found while this file was read: ${notes.map(oneLine).join(' ')}]` : null;
 }
 
+/** What a knowledge file's tag begins with, inside it: its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for neither. */
+function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
+  return [readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
+}
+
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
   return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
 }
@@ -1232,7 +1267,7 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
       const k = context.file;
       const attrs = knowledgeFileAttrs(k);
       const lines = ['## The knowledge file the person is looking at', ''];
-      const reading = readingLine(k.readingNotes);
+      const reading = knowledgeFileLines(k);
       const found = reading ? [escapeUntrustedData(reading)] : [];
       if (k.text !== null && k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
       else if (reading) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, '</untrusted_knowledge_file>', '');
@@ -1419,7 +1454,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: readingLine(k.readingNotes) };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
     }
     case 'member': {
       const m = r.member;

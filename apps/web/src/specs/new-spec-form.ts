@@ -4,9 +4,10 @@
  * are SPC-01's (`CreateSpecBody`): a name of 1 to 400 characters on one line, a description of at most 10,000
  * characters whose only control characters are line breaks and tabs. A name with no letter or digit passes here and
  * the server answers 422 `invalid_name` (it cannot make a folder name of it), shown under the name. DOC-1: the
- * features the spec changes (at most 20, ids of the project's feature documents; none is sent as no `features`).
+ * features the spec changes (at most 20, ids of the project's feature documents; none is sent as no `features`). RPL-2: a
+ * feature spec that moves data can start from the Data migration template.
  */
-import type { CreateSpecRequest } from '@nexgile/platform-client'
+import type { CreateSpecRequest, SpecStarterTemplate } from '@nexgile/platform-client'
 import type { DesignLevel } from '@nexgile/spec-model/flows'
 import type { SpecType } from '@nexgile/spec-model/types'
 
@@ -23,6 +24,8 @@ export interface NewSpecValues {
   repositoryId: string | null
   /** DOC-1: the feature documents the spec changes. */
   features: string[]
+  /** RPL-2: what a feature spec's documents start from; null is the usual templates. */
+  template: SpecStarterTemplate | null
 }
 
 export const NEW_SPEC_DEFAULTS: NewSpecValues = {
@@ -33,6 +36,7 @@ export const NEW_SPEC_DEFAULTS: NewSpecValues = {
   description: '',
   repositoryId: null,
   features: [],
+  template: null,
 }
 
 export const SPEC_NAME_MAX = 400
@@ -69,6 +73,7 @@ export function newSpecBody(values: NewSpecValues): CreateSpecRequest {
     ...(values.type === 'feature' && values.flow === 'design-first' ? { designLevel: values.designLevel } : {}),
     ...(description ? { description } : {}),
     repositoryId: values.repositoryId,
+    ...(values.type === 'feature' && values.template ? { template: values.template } : {}),
     ...(values.features.length > 0 ? { features: [...new Set(values.features)] } : {}),
   }
 }

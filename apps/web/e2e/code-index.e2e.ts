@@ -4,7 +4,8 @@
  * count and the commit); a commit pushed to the default branch through the fake's Git smart HTTP and its signed `push`
  * webhook move the line to that commit within 60 seconds; a push while the workspace is stopped reads "Waiting for the
  * workspace to start (1 push since)", and starting it brings the index to that commit. The lines are in an
- * `aria-live="polite"` region and the dialog passes axe (WCAG 2.2 AA). In a chat of the workspace, `#codebase greet`
+ * `aria-live="polite"` region and the dialog passes axe (WCAG 2.2 AA). Under the line, what the index did not take, by
+ * reason, as the runner counted it (CIX-1). In a chat of the workspace, `#codebase greet`
  * adds the code of the session's working folder to the model request (the `chatContext` channels a cloud session
  * already has).
  *
@@ -73,6 +74,8 @@ test.describe('the code index of a workspace', () => {
   test('Ready with a file count; a push moves it to the pushed commit within 60 s; a push while stopped waits for the start; axe', async ({ page, org, fakeGithub }, testInfo) => {
     test.setTimeout(600_000)
     const repository = installed.repositories[0]!.fullName
+    // CIX-1: three files of a type the search cannot read, a picture, and a file an ignore file names
+    await fakeGithub.pushCommit(repository, { 'forms/a.xyz': 'A\n', 'forms/b.xyz': 'B\n', 'forms/c.xyz': 'C\n', 'logo.png': 'not a picture', '.nexgileignore': 'big-list.txt\n', 'big-list.txt': 'x\n' }, 'Files the search does not read')
     const ws = await createWorkspace(org, installed)
     await openCodeIndex(page, org, ws)
 
@@ -82,6 +85,11 @@ test.describe('the code index of a workspace', () => {
     await expect(line(page, repository)).toHaveAttribute('data-code-index-state', 'ready', { timeout: READY_TIMEOUT })
     await expect(line(page, repository).locator('[data-code-index-line]')).toHaveText(/^Ready, [\d,]+ files?, at [0-9a-f]{7}, updated /)
     await expect(dialog(page).getByRole('button', { name: en('specs.codeIndex.rebuildOf', { repository }) })).toBeVisible()
+    // CIX-1: what the index did not take, by reason, from the runner
+    const leftOut = line(page, repository).locator('[data-code-index-left-out]')
+    await expect(leftOut.locator('[data-left-out-row="unknown_type:=.xyz"]')).toHaveText('3 .xyz (unknown type)')
+    await expect(leftOut.locator('[data-left-out-row="binary:"]')).toHaveAttribute('data-left-out-files', '1')
+    await expect(leftOut.locator('[data-left-out-row^="ignored:"]').first()).toBeVisible()
     await expectNoSeriousViolations(page)
     await screenshot(page, testInfo, 'code-index-ready.png')
 

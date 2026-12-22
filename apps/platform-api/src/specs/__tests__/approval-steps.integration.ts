@@ -646,7 +646,8 @@ describe('policies stored before steps', () => {
     const [row] = (await w.t.admin`select approval_steps as steps, approval_policy as policy, xmin::text as version from specs where id = ${spec.id}`) as Array<{ steps: unknown; policy: Record<string, unknown>; version: string }>
     expect(row!.steps).toBeNull()
     const page = await view(P.owner, spec)
-    expect(page.policy).toEqual(row!.policy as never)
+    // RPL-2: the answer says that no rehearsal is asked for; the stored policy does not
+    expect(page.policy).toEqual({ ...row!.policy, requireRehearsal: false } as never)
     for (const key of ['shortSteps']) expect(key in page).toBe(false)
     expect('sendBacks' in page.history).toBe(false)
     for (const p of page.phases) for (const key of ['steps', 'progress', 'maySendBack']) expect(key in p).toBe(false)

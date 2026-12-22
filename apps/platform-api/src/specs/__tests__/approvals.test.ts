@@ -29,8 +29,17 @@ const NOW = '2026-12-02T12:00:00.000Z'
 
 describe('the policy', () => {
   test('the stored default: owners and admins, one approval, pending suggestions block, open comments do not', () => {
-    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true })
+    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false })
     expect(policyOf(DEFAULT_APPROVAL_POLICY)).toEqual(DEFAULT_APPROVAL_POLICY)
+  })
+
+  test('RPL-2: a policy stored before requireRehearsal keeps every field it has; a change says nothing of one it does not send', () => {
+    const { requireRehearsal: _, ...before } = { ...DEFAULT_APPROVAL_POLICY, approvers: [ME], required: 2 }
+    expect(policyOf(before)).toEqual({ ...before, requireRehearsal: false })
+    expect(policyOf({ ...before, requireRehearsal: true })).toEqual({ ...before, requireRehearsal: true })
+    expect(UpdateApprovalPolicyBody.parse({ required: 2 })).toEqual({ required: 2 })
+    expect(UpdateApprovalPolicyBody.parse({ requireRehearsal: true })).toEqual({ requireRehearsal: true })
+    expect(UpdateApprovalPolicyBody.safeParse({}).success).toBe(false)
   })
 
   test('a stored policy that does not parse reads as the default (never a wider one)', () => {
@@ -79,7 +88,9 @@ describe('the steps of a policy (SGN-1)', () => {
     expect(policy).toMatchObject({ approverRoles: ['admin'], approvers: [ME, OTHER], required: 3, steps: [legal, security], remindAfterDays: 3 })
     const base = basePolicyOf(policy)
     expect(base).toEqual({ approverRoles: ['admin'], approvers: [ME, OTHER], required: 3, blockOnOpenComments: false, blockOnPendingSuggestions: true })
-    expect(policyOf(base)).toEqual(base)
+    // read back, a policy says that it asks for no rehearsal (RPL-2); it is stored only when it does
+    expect(policyOf(base)).toEqual({ ...base, requireRehearsal: false })
+    expect(basePolicyOf({ ...policy, requireRehearsal: true })).toEqual({ ...base, requireRehearsal: true })
     expect(policyOf(base, stepRulesOf(policy))).toEqual(policy)
     // more than an old reader's five: the most it knows
     expect(patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [{ ...legal, required: 5 }, { ...security, required: 5 }] }).required).toBe(APPROVAL_LIMITS.requiredMax)
@@ -87,7 +98,7 @@ describe('the steps of a policy (SGN-1)', () => {
 
   test('stored steps that do not parse leave the policy with its totals (never a wider one)', () => {
     const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal, security] })
-    for (const broken of ['x', [], { steps: 'none' }, { steps: [{ ...legal, required: 0 }] }]) expect(policyOf(basePolicyOf(policy), broken)).toEqual(basePolicyOf(policy))
+    for (const broken of ['x', [], { steps: 'none' }, { steps: [{ ...legal, required: 0 }] }]) expect(policyOf(basePolicyOf(policy), broken)).toEqual({ ...basePolicyOf(policy), requireRehearsal: false })
   })
 
   test('null takes the steps, the rules by phase and the reminder away; the values that say nothing are not kept', () => {

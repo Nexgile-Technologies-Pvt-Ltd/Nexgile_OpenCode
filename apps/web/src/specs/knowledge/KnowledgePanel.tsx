@@ -11,6 +11,9 @@
  * - an image (KB-1) shows the description its uploader typed, its searchable text with its name; people who may
  *   change files describe it, change it or take it away inline (an empty text takes it away);
  * - DRD-1: a file whose reading left something out says so under its name (ReadingNotes.tsx), and so does a search hit;
+ * - SRC-1: a file a source keeps says where it comes from, with a link to its original (FileSource.tsx), and so does a
+ *   search hit;
+ * - LNG-2: the language a file is searched in, found or chosen, and its correction (FileLanguage.tsx);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
  * - KB-3: a note opens in the Specs editor (**Open**, for everyone who reads it), where people write it together; a
@@ -32,8 +35,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { knowledgeNotePath } from '../paths'
@@ -43,6 +47,8 @@ import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { FileSource, HitSource } from './FileSource'
+import { FileLanguage } from './FileLanguage'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
@@ -124,6 +130,8 @@ export interface FileRowProps {
   onAskMove?(): void
   onMove?(folderId: string | null): void
   onCancelMove?(): void
+  /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
+  onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
 }
 
 /** KB-3's Open as a link: the look of a primary button. */
@@ -224,12 +232,14 @@ export function FileRow(p: FileRowProps) {
       <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
+      <FileSource name={p.file.name} source={p.file.source} canManage={p.canManage} locale={p.locale} />
       {reason && (
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
           {t(reason.key, reason.values)}
         </p>
       )}
       <ReadingNotes name={p.file.name} report={p.file.readingReport} />
+      {p.file.status === 'ready' && <FileLanguage file={p.file} locale={p.locale} busy={p.busy} {...(p.canManage && p.onLanguage ? { onChange: p.onLanguage } : {})} />}
       {image && !p.describing && p.file.description && (
         <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-description="">
           <span className="font-medium">{t('specs.knowledge.describe.shown')}</span> {p.file.description}
@@ -387,6 +397,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
           )}
           <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{h.snippet}</p>
           <ReadingNoteLine name={h.name} report={h.readingReport} />
+          <HitSource hit={h} />
         </li>
       ))}
     </ol>
@@ -676,6 +687,28 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       } else {
         setDescribing({ fileId: file.id, error: t(problem.key, problem.values) })
       }
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  /** LNG-2: the language the file is searched in, or null for the languages found. */
+  async function chooseLanguage(file: KnowledgeFile, language: KnowledgeLanguage | null): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { language } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setAnnouncement(language === null ? t('specs.knowledge.announce.languageFound', { name: file.name }) : t('specs.knowledge.announce.language', { name: file.name, language: formatLanguageName(language, { locale }) }))
+      return null
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return t(problem.key, problem.values)
     } finally {
       setBusyFile(null)
     }
@@ -1063,6 +1096,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onAskMove={() => setMoving({ fileId: file.id, error: null })}
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
+                    onLanguage={(language) => chooseLanguage(file, language)}
                   />
                 ))}
               </ul>

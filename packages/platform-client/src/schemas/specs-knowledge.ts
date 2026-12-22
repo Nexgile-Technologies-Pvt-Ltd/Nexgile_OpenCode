@@ -136,13 +136,16 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
  * - `no_text`: no letter and no digit was found (a scan, or an empty file);
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
- * - `struck_text`: passages of a Word file that are struck through; they read `~~text~~ (removed)`;
+ * - `struck_text`: passages of a Word file, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
- * - `comments`: comments of a Word file, each written after its paragraph;
+ * - `comments`: comments of a Word file, each written after its paragraph, or notes and comments on the cells of a workbook;
+ * - `hidden_sheets`, `hidden_cells`: sheets, rows and columns of a workbook that Excel does not show, marked in the text;
+ * - `hidden_text`: parts of a web page that nobody who reads the page sees; they are left out of the text;
+ * - `macros`: Confluence macros whose content is not in the page (tickets, a drawing, another page): one for each name, with the names as places;
  * - `cells_left_out`: a workbook is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'cells_left_out', 'reconvert_failed'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_text', 'macros', 'cells_left_out', 'reconvert_failed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -160,6 +163,15 @@ export const KnowledgeReadingNote = z.strictObject({
   places: z.array(z.string().min(1).max(KNOWLEDGE_READING_PLACE_MAX_CHARS)).max(KNOWLEDGE_READING_PLACES_MAX),
 })
 export type KnowledgeReadingNote = z.infer<typeof KnowledgeReadingNote>
+
+/**
+ * LNG-2: the languages a file's text is told apart in (ISO 639-1), in the order a choice lists them. The first seven are
+ * searched with their own word rules ("Rechnung" finds "Rechnungen"), the last four, written without spaces, by pairs of
+ * characters. A file in another language is searched by its words as they are.
+ */
+export const KNOWLEDGE_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'ja', 'zh', 'ko', 'th'] as const
+export type KnowledgeLanguage = (typeof KNOWLEDGE_LANGUAGES)[number]
+export const KnowledgeLanguageSchema = z.enum(KNOWLEDGE_LANGUAGES)
 
 export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
@@ -340,6 +352,10 @@ export const KnowledgeFile = z.strictObject({
    * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.
    */
   readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
+  /** LNG-2: the languages found in the text, the most of it first; empty when none was told, and until it is `ready`. */
+  languages: z.array(KnowledgeLanguageSchema).max(KNOWLEDGE_LANGUAGES.length),
+  /** LNG-2: the language a person chose, which the search reads the whole file in; null: the languages found. */
+  language: KnowledgeLanguageSchema.nullable(),
   /** null once that person's account is deleted ("Deleted user"). */
   createdBy: Id.nullable(),
   createdAt: Timestamp,
@@ -536,9 +552,11 @@ export const KnowledgeUpdateBody = z
      * another project or to the organisation without one takes it out of its folder.
      */
     folderId: Id.nullable().optional(),
+    /** LNG-2: the language the search reads the file in, or null for the languages found; new versions keep it. */
+    language: KnowledgeLanguageSchema.nullable().optional(),
   })
-  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined, {
-    message: 'name, projectId, description or folderId is required',
+  .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined || b.language !== undefined, {
+    message: 'name, projectId, description, folderId or language is required',
   })
 export type KnowledgeUpdateBody = z.infer<typeof KnowledgeUpdateBody>
 
@@ -547,6 +565,17 @@ export const KnowledgeSearchQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(KNOWLEDGE_SEARCH_MAX_HITS).default(KNOWLEDGE_SEARCH_DEFAULT_HITS),
 })
 export type KnowledgeSearchQuery = z.input<typeof KnowledgeSearchQuery>
+
+/**
+ * SRC-1: where a file's original is, as a hit and the agents' tools answer it: its source's name, the original's
+ * `https` address (absent when the source gave none, or one that holds a secret) and whether it still is there. All
+ * absent for a file without a source.
+ */
+export const KnowledgeOriginFields = {
+  sourceName: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS).optional(),
+  sourceUrl: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).optional(),
+  sourceState: z.enum(['current', 'withdrawn']).optional(),
+} as const
 
 export const KnowledgeHit = z.strictObject({
   fileId: Id,
@@ -562,6 +591,7 @@ export const KnowledgeHit = z.strictObject({
   score: z.number().min(0),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
+  ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 

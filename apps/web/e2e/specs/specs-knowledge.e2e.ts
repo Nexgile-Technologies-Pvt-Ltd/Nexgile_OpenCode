@@ -23,15 +23,25 @@
  *   with the keyboard; a PDF with text says nothing. Axe with the details open, at 320 px too.
  * - DRD-2: Word files with open changes, comments and struck-through text say so with their number; search shows both
  *   texts of a change, marked, and a page header.
+ * - DRD-3: a workbook names its hidden sheets, rows and columns; search shows a row under its headings, and a hidden
+ *   sheet's name.
+ * - SRC-1: a script pushes three documents with an API token and their addresses; the page shows each with its source,
+ *   the date of its last change there and Open the original, which opens by keyboard in a new tab without a referrer;
+ *   one that is gone after a full run says so and is still read and found; an upload under its name is refused with the
+ *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
+ * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
+ *   never the hidden text.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
-import { addProjectMember, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { stack } from '../support/stack.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
 /** An AWS access key shape, joined at run time so no scanner sees one in the source (as SAG-02's tests do). */
@@ -449,4 +459,142 @@ test('DRD-2: Word files say that they have open changes, comments or struck-thro
   await expect(hit('word-comments.docx')).toContainText('[Comment 1: Operations says 5 days, not 2]')
   await search(page, 'superseded')
   await expect(hit('word-header.docx')).toContainText('Page header: DRAFT, superseded by policy 12')
+})
+
+test('DRD-3: a workbook names its hidden sheets; search shows a row under its headings, and says when it is from a hidden sheet', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Excel demo', key: 'XL' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['excel-hidden.xlsx', 'excel-blanks.xlsx', 'excel-empty-sheet.xlsx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const hidden = row(page, 'excel-hidden.xlsx')
+  await expect(hidden.locator('[data-knowledge-reading-note]')).toContainText('This workbook has hidden sheets (2). And 1 more note.')
+  await hidden.locator('[data-knowledge-reading-toggle]').click()
+  await expect(hidden.locator('[data-knowledge-reading-item="hidden_sheets"]')).toContainText('Where: Rates 2025, Lists.')
+  await expect(hidden.locator('[data-knowledge-reading-item="hidden_cells"]')).toContainText('Where: Sheet "Rates": row 3; column C.')
+  await expect(row(page, 'excel-blanks.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+
+  await search(page, 'France')
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await expect(hit('excel-blanks.xlsx')).toContainText('| Row | Country | Limit | Days | Rate |')
+  await expect(hit('excel-hidden.xlsx').filter({ hasText: 'Hidden sheet: Rates 2025' })).toHaveCount(1)
+  await search(page, 'Oslo')
+  await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
+})
+
+test('SRC-1: documents a script pushed show their source and open their original; one that is gone says so and stays; a Viewer sees it too', async ({ page, browser, specsTeam, consoleGuard, requestGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Pushed', key: 'PSH' })
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+
+  // the script: a token, no session
+  const { token } = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'Nightly push', scopes: ['knowledge:write'], expiresInDays: 30 } })
+  const api = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${stack.web}/api/v1/orgs/${team.orgId}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+    expect(res.status, `${method} ${path}`).toBeLessThan(300)
+    return res.json()
+  }
+  const { source } = await api('POST', `/spec-projects/${project.id}/knowledge-sources`, { name: 'Company handbook' })
+  const originals = ['leave', 'travel', 'expenses'].map((id) => ({ id, name: `${id}.md`, text: `# ${id}\n\nThe quillwort rule of ${id}.\n`, url: `https://docs.example.test/handbook/${id}` }))
+  const push = async () => {
+    const answer = await api('POST', `/spec-projects/${project.id}/knowledge`, {
+      files: originals.map((o) => ({
+        name: o.name,
+        contentType: 'text/markdown',
+        sizeBytes: Buffer.byteLength(o.text),
+        sha256: createHash('sha256').update(o.text).digest('hex'),
+        source: { sourceId: source.id, externalId: o.id, url: o.url, modifiedAt: '2026-12-01T08:30:00.000Z' },
+      })),
+    })
+    for (const upload of answer.uploads as Array<{ fileId: string; version: number; url: string; headers: Record<string, string> }>) {
+      const text = originals[answer.files.findIndex((f: { id: string }) => f.id === upload.fileId)]!.text
+      expect((await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: text })).ok).toBe(true)
+      await api('POST', `/knowledge/${upload.fileId}/versions/${upload.version}/complete`)
+    }
+    return (answer.uploads as unknown[]).length
+  }
+  expect(await push()).toBe(3)
+  expect(await push()).toBe(0)
+
+  await openShown(page, team, knowledgePath(team.orgSlug, project.key), row(page, 'leave.md'))
+  await Promise.all(originals.map((o) => readyWithin(page, o.name)))
+  const leave = row(page, 'leave.md')
+  await expect(leave.locator('[data-knowledge-source-from]')).toHaveText(/^From Company handbook, changed there on Dec 1, 2026/)
+  await expect(leave.locator('[data-knowledge-source-managed]')).toHaveText('Its name and content come from there. To rename or replace it, change the original.')
+  await expect(page.locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+
+  // Open the original, by the keyboard: a new tab, which learns nothing about where the person came from
+  requestGuard.allow('https://docs.example.test')
+  let referer: string | undefined
+  await page.context().route('https://docs.example.test/**', (route) => {
+    referer = route.request().headers().referer
+    return route.fulfill({ contentType: 'text/html', body: '<title>The original</title>' })
+  })
+  await leave.getByRole('link', { name: 'Open the original of leave.md in a new tab' }).focus()
+  const [original] = await Promise.all([page.context().waitForEvent('page'), page.keyboard.press('Enter')])
+  await expect(original).toHaveTitle('The original')
+  expect([original.url(), referer, await original.evaluate(() => [document.referrer, window.opener])]).toEqual(['https://docs.example.test/handbook/leave', undefined, ['', null]])
+  await original.close()
+
+  // the next full run does not name two of them
+  await api('POST', `/knowledge-sources/${source.id}/seen`, { externalIds: ['travel'] })
+  await reloadShown(page, team, leave)
+  await expect(leave.locator('[data-knowledge-source-withdrawn]')).toHaveText('No longer at the source')
+  await expect(row(page, 'travel.md').locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+  await leave.locator('[data-knowledge-preview-toggle]').click()
+  await expect(leave).toContainText('The quillwort rule of leave.')
+  await search(page, 'quillwort leave')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'leave.md' })
+  await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('From Company handbook')
+  await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('No longer at the source')
+  await expect(hit.locator('[data-knowledge-original]')).toHaveAttribute('href', 'https://docs.example.test/handbook/leave')
+
+  // the file is not replaced by hand, and the page says why
+  consoleGuard.allow(/status of 409/)
+  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'travel.md', mimeType: 'text/markdown', buffer: Buffer.from('# Mine') })
+  await expect(page.getByRole('alert').filter({ hasText: 'A file with this name comes from a source' })).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(leave.locator('[data-knowledge-source]')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expectNoSeriousViolations(page)
+
+  const viewer = team.people[VIEWER]!.page
+  await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), row(viewer, 'leave.md'))
+  await expect(row(viewer, 'leave.md').locator('[data-knowledge-source]')).toContainText('No longer at the source')
+  await expect(row(viewer, 'travel.md').locator('[data-knowledge-original]')).toBeVisible()
+  await expect(viewer.locator('[data-knowledge-source-managed]')).toHaveCount(0)
+})
+
+test('DRD-4: an exported Confluence page says what was left out; search shows its table rows and never its hidden text', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Confluence demo', key: 'CONF' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['confluence-export.html', 'glossary.html']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const exported = row(page, 'confluence-export.html')
+  await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
+  await exported.locator('[data-knowledge-reading-toggle]').click()
+  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This web page has hidden text (1). It was left out.')
+  await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
+  await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await search(page, 'Iceland')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'confluence-export.html' })
+  await expect(hit).toContainText('| Region | Country | Amount | Days |')
+  await expect(hit).toContainText('13,400 ISK | 21 |')
+  await search(page, 'Assistant trips approved')
+  await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
 })

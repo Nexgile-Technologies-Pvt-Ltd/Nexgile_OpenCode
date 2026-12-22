@@ -58,6 +58,7 @@ export function repositoryJson(row: IndexRow): CodeIndexRepository {
     commit: row.commit,
     pendingCommit: row.pendingCommit,
     pendingPushes: row.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
+    leftOut: s?.leftOut ?? null,
     lastError: s?.lastError ? { code: s.lastError.code, message: s.lastError.message, at: iso(s.lastError.at) ?? new Date(0).toISOString() } : null,
     indexedAt: iso(s?.updatedAt ?? null),
     updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,

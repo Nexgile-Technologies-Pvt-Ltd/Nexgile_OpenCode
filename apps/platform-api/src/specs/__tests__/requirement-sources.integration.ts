@@ -2,12 +2,13 @@
  * TRC-1 on PostgreSQL, through the routes and SPC-02's co-editing service: a source of a criterion with the words of
  * its file, who may add and remove, what a reader without the right sees (checked when reading), the other kinds of
  * source, a source that follows its criterion when the text is renumbered, moved, reworded, deleted and undone, the
- * sources of a version, the limits and the kill switch; what a suggestion does with the sources named with it. Run by
- * `bun run test:platform` with TEST_DATABASE_URL.
+ * sources of a version, the limits and the kill switch. What an agent names with a suggestion is
+ * suggestion-sources.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, VersionRequirementSources } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { deleteFile, updateFile } from '../../knowledge/files.ts'
@@ -85,24 +86,8 @@ afterAll(async () => {
   await w?.close()
 }, 60_000)
 
-async function file(project: string | null, name: string, chunks: Array<{ path: string[]; text: string }>, version = 1): Promise<string> {
-  const [row] = await w.t.admin`
-    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
-    values (gen_random_uuid(), ${A}, ${project}, ${name}, 'file', ${version}, 'ready', ${P.owner.userId}) returning id`
-  const objectId = crypto.randomUUID()
-  await w.t.admin`
-    insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
-    values (${objectId}, ${A}, 'knowledge', 'objects', ${`orgs/${A}/knowledge/${objectId}`}, ${`knowledge_file:${row.id}`}, ${name}, 'text/markdown', 10, decode(${'0'.repeat(64)}, 'hex'), 'ready', ${P.owner.userId}, now())`
-  await w.t.admin`
-    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by)
-    values (${A}, ${row.id}, ${version}, ${objectId}, 'text/markdown', 10, ${'0'.repeat(64)}, ${P.owner.userId})`
-  for (const [i, ch] of chunks.entries()) {
-    await w.t.admin`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
-      values (${A}, ${row.id}, ${version}, ${project}, ${i}, (select coalesce(array_agg(v), '{}') from jsonb_array_elements_text((${{ v: ch.path }}::jsonb) -> 'v') as t(v)), ${ch.path.join(' > ')}, ${ch.text})`
-  }
-  return row.id as string
-}
+const file = (project: string | null, name: string, chunks: Array<{ path: string[]; text: string }>, version = 1): Promise<string> =>
+  addKnowledgeFile(w.t.admin, { orgId: A, projectId: project, name, createdBy: P.owner.userId, chunks, versions: [{ version }] })
 
 const CRITERIA = {
   a: 'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept the request.',
@@ -180,6 +165,9 @@ describe('adding a source', () => {
     expect(await refused({ anchor: '1.2', target: policy('a refund '.repeat(200)) })).toEqual([422, 'source_refused', 'quote_too_long'])
     expect(await refused({ anchor: '1.2', target: policy(SECRET.quote, { version: 2 }) })).toEqual([422, 'source_refused', 'version_not_kept'])
     expect(await refused({ anchor: '9.9', target: policy() })).toEqual([422, 'source_refused', 'anchor_not_found'])
+    const twice = await newDoc(`${requirements([CRITERIA.a, CRITERIA.b], [CRITERIA.c])}\n### Requirement 1: Written twice\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL keep both.\n`)
+    const repeated = await add(P.editor, twice.id, { anchor: '1.1', target: policy() })
+    expect([repeated.status, repeated.body.error.code, repeated.body.error.details]).toEqual([422, 'source_refused', { problem: 'anchor_repeated' }])
     expect(await refused({ anchor: '1.2', target: { kind: 'knowledge', fileId: files.empty, quote: SECRET.quote } })).toEqual([422, 'source_refused', 'no_text'])
     // a file of another project, one the person may not open and one that does not exist look the same
     for (const [who, fileId] of [[P.owner, files.elsewhere], [P.editor, files.elsewhere], [P.editor, crypto.randomUUID()]] as const) {

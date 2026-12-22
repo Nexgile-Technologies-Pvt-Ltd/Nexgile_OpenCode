@@ -3,12 +3,14 @@
  * back together as Markdown, each section under its headings (`#` per level of the path), and the overlap the chunker
  * repeats between two pieces of one section left out. It is the text as indexed, not the original file; secrets the
  * ingest check missed are redacted again on the way out. DRD-1: with it, what was found while the file was read.
+ * SRC-1: and where its original is.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QuotePassage } from '@nexgile/spec-model'
 import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
+import { originsOf, type KnowledgeOrigin } from './origins.ts'
 import { readingNoteTexts } from './reading-report.ts'
 import { readingReportsOf } from './report-store.ts'
 
@@ -21,6 +23,8 @@ export interface KnowledgeFileText {
   markdown: string
   /** DRD-1: the reading report of that version in plain words; empty when there is nothing to say. */
   readingNotes: string[]
+  /** SRC-1: where its original is; null for a file without a source. */
+  origin: KnowledgeOrigin | null
 }
 
 interface ChunkRow {
@@ -104,5 +108,6 @@ export async function knowledgeFileText(tx: OrgTx, fileId: string, section?: str
     version,
     markdown: redactSecretsInText(chunksToMarkdown(picked)),
     readingNotes: readingNoteTexts(report),
+    origin: (await originsOf(tx, [fileId])).get(fileId) ?? null,
   }
 }

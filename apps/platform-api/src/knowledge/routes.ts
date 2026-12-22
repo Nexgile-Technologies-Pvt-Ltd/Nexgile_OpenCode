@@ -117,7 +117,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
     },
   })
-  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds })
+  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) })
   const checkSpecs = specsCheckOf(deps)
   // SPC-10's brief names the files linked to an item ("Reference files").
   registerKnowledgeBriefSection()

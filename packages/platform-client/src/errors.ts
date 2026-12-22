@@ -235,6 +235,13 @@ export const ERROR_CODES = {
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
+  /**
+   * RPL-2: the policy asks for a rehearsal in which every check held before the spec's last approval. `details.reason`:
+   * `none` (no rehearsal), `failed` (a check of the latest one did not hold) or `no_checks` (the requirements name none).
+   */
+  rehearsal_missing: { status: 409, i18nKey: 'specs.migration.errors.rehearsalMissing' },
+  /** RPL-2: a rehearsal, or a policy that asks for one, on a spec whose requirements name no check that must hold. */
+  rehearsal_no_checks: { status: 409, i18nKey: 'specs.migration.errors.noChecks' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */

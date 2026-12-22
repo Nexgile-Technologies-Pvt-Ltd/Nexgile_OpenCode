@@ -30,10 +30,13 @@ The links of a spec or project document that point into the repository (code lin
 - **What it records.** Each of the first 500 code links gets `ok`, `missing` or `unchecked`, with the commit it was
   read at; the document's row of `spec_document_link_checks` keeps the last success, the last try, and the error of a
   failed try (`github_unavailable`, `rate_limited`, `installation_suspended`, `installation_removed`,
-  `repository_removed`, `no_repository`) with GitHub's status code.
+  `repository_removed`, `no_repository`) with GitHub's status code. Links that name another connected repository
+  (`#[[file:owner/name//path]]`, RPO-1) are checked in the same job, one repository after another; each has the same
+  facts in its own row of `spec_document_link_repository_checks`, so one unreadable repository does not hide the others.
 - **Retries.** An error or timeout is retried with the worker's backoff, 5 attempts, then the job is dead
   (`jobs_dead_total{kind="specs.links.check"}`). A rate limit waits for GitHub's reset. A suspended or removed
-  installation and a removed repository are not retried: the next revision or "Check again" tries again.
+  installation and a removed repository are not retried: the next revision or "Check again" tries again. A retry reads
+  every repository of the document again (the trees read before are cached).
 
 The alert fires when more than 20 % of checks fail for 15 minutes (and more than 10 checks ran in the last 30).
 
@@ -54,8 +57,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Statuses given: `sum by (status) (increase(specs_links_status_total[1h]))`.
 - Dead and failed jobs: `sum(increase(jobs_dead_total{kind="specs.links.check"}[1h]))` and `jobs_failed_total` with the
   same kind.
-- Logs: Loki `{service_name="nexgile-platform-api"} | event = "specs.links.check_failed"` (`document_id`, `error`,
-  `github_status`) and `| event = "specs.links.checked"` (counts per status, the commit, `duration_ms`). Neither ever
+- Logs: Loki `{service_name="nexgile-platform-api"} | event = "specs.links.check_failed"` (`document_id`,
+  `repository_id`, `error`, `github_status`) and `| event = "specs.links.checked"` (counts per status, the commit, `duration_ms`). Neither ever
   holds a path, a link or file text. Pushes: `| event = "specs.links.recheck_requested"` (a project's recheck queued,
   with the delivery id), `"specs.links.recheck_queued"` (how many documents it queued) and
   `"specs.links.recheck_skipped"` (the kill switch is off). Moved and deleted files: `| event = "specs.links.followed"`
@@ -73,6 +76,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
    installation state.
 3. Which organisations and repositories? Join the failing documents to their check rows:
    `select org_id, repository_id, error, github_status, count(*) from spec_document_link_checks where attempted_at > now() - interval '1 hour' and error is not null group by 1, 2, 3, 4 order by 5 desc`.
+   The same query on `spec_document_link_repository_checks` gives the repositories that links name.
    One repository is that repository (removed from the installation, renamed, its default branch deleted); many are
    GitHub, the App or the platform.
 4. For an installation error, check its row: `select id, org_id, suspended_at, removed_at from git_installations where id = '<id>'`

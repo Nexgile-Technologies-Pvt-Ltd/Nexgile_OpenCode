@@ -195,7 +195,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
   // its own code links
   const codeLinks = links
     .filter((l) => l.kind === 'code')
-    .map((l) => ({ id: l.id, href: l.href, targetPath: l.targetPath, lineFrom: l.lineFrom, lineTo: l.lineTo, status: l.status }))
+    .map((l) => ({ id: l.id, href: l.href, ...(l.repository ? { repository: l.repository } : {}), targetPath: l.targetPath, lineFrom: l.lineFrom, lineTo: l.lineTo, status: l.status }))
 
   // the test cases of its specs' criteria
   let testCases: Connected['testCases'] = null

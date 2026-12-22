@@ -12,6 +12,8 @@
  *   same numbers as the route for the owner and a Viewer, and `not_found` for those who cannot open the project.
  * - The kill switch off: `paused`, no GitHub call. GitHub failing for one repository: it says why
  *   (`github_unavailable`), the other is still counted. A removed repository: `repository_removed`, no GitHub call.
+ *   CIX-1: the files that are not counted are counted by reason, each with its names on demand (the left-out route), for
+ *   whoever may see the coverage and nobody else; the tool answers the same counts and says them.
  *   A project with no repository: no repositories, zeros. A second read within 30 seconds asks GitHub nothing. The 31st
  *   read of a minute is 429 with Retry-After. No path is ever in a log line.
  * - The epic BRN (#615): `propose_document`'s answer to a system design names the code links that are no file or folder
@@ -25,7 +27,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CodeCoverage, coveredPercent } from '@nexgile/platform-client'
+import { CodeCoverage, CoverageLeftOutFiles, coveredPercent } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
@@ -119,6 +121,10 @@ beforeAll(async () => {
     'src/catalog/items.ts': 'export const items = 1\n',
     'assets/logo.png': 'not really a picture',
     'docs/design-overview.md': '# Overview\n',
+    'rules/prices.xyz': 'rule\n',
+    'rules/日本語-🙂.xyz': 'rule\n',
+    'bin/run': '#!/bin/sh\n',
+    'node_modules/left-pad/index.js': 'module.exports = 1\n',
   })
 }, 120_000)
 
@@ -301,6 +307,91 @@ describe('the route', () => {
   })
 })
 
+// ---- what is not counted (CIX-1) ----
+
+async function leftOut(who: Person | null, projectId: string, query: Record<string, string>, via: WorldApp = w) {
+  const res = await via.call(who, 'GET', `${org()}/spec-projects/${projectId}/code-coverage/left-out?${new URLSearchParams(query)}`)
+  return { status: res.status, body: res.status === 200 ? CoverageLeftOutFiles.parse(res.body) : res.body, headers: res.headers }
+}
+
+describe('the files that are not counted', () => {
+  test('each has one reason; every row names exactly the files it counts', async () => {
+    const m = await aProject()
+    await documents(m)
+    const [alpha, beta] = ((await coverage(P.viewer, m.projectId)).body as CodeCoverage).repositories
+    const groups = alpha!.leftOut!.groups
+    expect(groups).toContainEqual({ reason: 'unknown_type', label: '.xyz', files: 2 })
+    expect(groups).toContainEqual({ reason: 'unknown_type', label: '', files: 1 })
+    expect(groups).toContainEqual({ reason: 'dependency', label: 'node_modules', files: 1 })
+    expect(groups).toContainEqual({ reason: 'binary', label: null, files: 1 })
+    expect(groups.find((g) => g.reason === 'project_document')!.files).toBeGreaterThan(0)
+    expect(groups.reduce((sum, g) => sum + g.files, 0)).toBe(alpha!.leftOut!.files)
+    // 3 of unknown type among 7 counted and those left out: more than 5 %
+    expect(alpha!.leftOut!.manyUnknown).toBe(true)
+    expect(beta!.leftOut!.manyUnknown).toBe(false)
+
+    const names: string[] = []
+    for (const g of groups) {
+      const { status, body, headers } = await leftOut(P.viewer, m.projectId, { repositoryId: m.connections[0]!, reason: g.reason, ...(g.label === null ? {} : { label: g.label }) })
+      expect([g.reason, g.label, status]).toEqual([g.reason, g.label, 200])
+      expect(headers.get('cache-control')).toBe('no-store')
+      const found = body as CoverageLeftOutFiles
+      expect(found.commitSha).toBe(alpha!.commitSha!)
+      expect([g.reason, g.label, found.files]).toEqual([g.reason, g.label, g.files])
+      names.push(...found.items.map((f) => f.path))
+    }
+    expect(new Set(names).size).toBe(alpha!.leftOut!.files)
+    expect(names).toContain('rules/日本語-🙂.xyz')
+    expect(names).toContain('docs/design-overview.md')
+    // what is counted is in no row
+    expect(names).not.toContain('src/billing/invoice.ts')
+  })
+
+  test('names are for whoever may see the coverage: every project role; no role, another organisation and signed out get nothing', async () => {
+    const m = await aProject([git.alpha])
+    const query = { repositoryId: m.connections[0]!, reason: 'unknown_type', label: '.xyz' }
+    for (const who of [P.owner, P.admin, P.editor, P.viewer]) expect((await leftOut(who, m.projectId, query)).status).toBe(200)
+    for (const who of [P.stranger, P.outsider]) {
+      const out = await leftOut(who, m.projectId, query)
+      expect(out.status).toBe(404)
+      expect(JSON.stringify(out.body)).not.toContain('prices')
+    }
+    expect((await leftOut(null, m.projectId, query)).status).toBe(401)
+    expect((await w.call(P.outsider, 'GET', `${org(c.orgB.id)}/spec-projects/${m.projectId}/code-coverage/left-out?${new URLSearchParams(query)}`)).status).toBe(404)
+    // a connection of another project of the same organisation is not this project's
+    const other = await aProject([git.beta])
+    expect((await leftOut(P.owner, m.projectId, { ...query, repositoryId: other.connections[0]! })).status).toBe(404)
+  })
+
+  test('a row that is not there names nothing; a query the route does not know is 400', async () => {
+    const m = await aProject([git.alpha])
+    const repositoryId = m.connections[0]!
+    expect((await leftOut(P.owner, m.projectId, { repositoryId, reason: 'over_limit' })).body).toMatchObject({ items: [], files: 0 })
+    expect((await leftOut(P.owner, m.projectId, { repositoryId, reason: 'unknown_type', label: '.nothing' })).body).toMatchObject({ items: [], files: 0 })
+    for (const query of [{ repositoryId, reason: 'nope' }, { repositoryId: 'x', reason: 'binary' }, { reason: 'binary' }, { repositoryId }, { repositoryId, reason: 'binary', label: 'y'.repeat(101) }, { repositoryId, reason: 'binary', path: '/' }]) {
+      expect((await leftOut(P.owner, m.projectId, query as unknown as Record<string, string>)).status).toBe(400)
+    }
+  })
+
+  test('the kill switch off is 403 without GitHub; GitHub failing is 503; a removed repository is 404', async () => {
+    const m = await aProject()
+    const query = { repositoryId: m.connections[1]!, reason: 'binary' }
+    const before = githubCalls()
+    const refused = await leftOut(P.owner, m.projectId, query, off)
+    expect([refused.status, (refused.body as { error?: { code?: string } }).error?.code]).toEqual([403, 'feature_disabled'])
+    expect(githubCalls()).toBe(before)
+    gh.fault({ path: /\/repos\/octo-org\/beta\/(branches|git\/trees)\//, status: 500, body: { message: 'Server Error' } })
+    expect((await leftOut(P.owner, m.projectId, query)).status).toBe(503)
+    gh.clearFaults()
+    await w.t.admin`update repositories set removed_at = now() where id = ${git.beta}`
+    try {
+      expect((await leftOut(P.owner, m.projectId, query)).status).toBe(404)
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${git.beta}`
+    }
+  })
+})
+
 // ---- the MCP tool ----
 
 interface ToolAnswer {
@@ -338,6 +429,11 @@ describe('get_code_coverage', () => {
       const text = out.content[0]!.text
       expect(text).toContain(`- ${ALPHA} (main at ${route.repositories[0]!.commitSha!.slice(0, 7)}): 4 of 7 files covered (57%) by 2 documents.`)
       expect(text).toContain('Not covered: `src/catalog`.')
+      // CIX-1: what is not counted, with the route's numbers
+      const left = route.repositories[0]!.leftOut!
+      expect(text).toContain(`${left.files} files are not counted: `)
+      expect(text).toContain('2 `.xyz` (unknown type)')
+      expect(text).toContain('Many files of this repository are of a type the code index does not read')
       expect(text).toContain('In all: 5 of 12 files covered by 3 documents.')
       // BRN-2.2: the page's address, as the structured answer gives it, ends the text (a run's report quotes it)
       expect(text.split('\n').at(-1)).toBe(`The Code coverage page (on the project's Design page): ${url}`)

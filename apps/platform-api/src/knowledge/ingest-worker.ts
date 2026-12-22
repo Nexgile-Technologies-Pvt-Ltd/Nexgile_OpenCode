@@ -12,10 +12,10 @@
  *
  * Text types are read as they are (`text/plain`, `text/markdown`, `text/csv`). A PDF is read by pdf-parse (the reader
  * markitdown-js uses, called here for its number of pages too), a Word file by `convert/docx.ts`, an Excel file by
- * `convert/xlsx.ts`, which cuts its text to the number of characters. HTML and PowerPoint files go through
- * markitdown-js, which converts a file path, so the bytes are written to TMPDIR first.
- * HTML scripts and styles are dropped by the conversion; the Markdown is data for search and prompts, never rendered
- * as HTML.
+ * `convert/xlsx.ts`, which cuts its text to the number of characters, and a web page or a Confluence page by
+ * `convert/html.ts`, which drops scripts and styles and loads nothing. PowerPoint files go through markitdown-js, which
+ * converts a file path, so the bytes are written to TMPDIR first. The Markdown is data for search and prompts, never
+ * rendered as HTML.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -50,6 +50,7 @@ async function read(bytes: Uint8Array, contentType: string, dir: string, maxChar
   if (contentType === 'application/pdf') return convertPdf(bytes)
   if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
+  if (contentType === 'text/html') return (await import('./convert/html.ts')).convertHtml(new TextDecoder().decode(bytes))
   return { markdown: await convertToMarkdown(bytes, contentType, dir) }
 }
 

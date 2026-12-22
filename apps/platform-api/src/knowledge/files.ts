@@ -32,8 +32,9 @@ import type { KnowledgeConfig } from './config.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
-import { enqueueDocumentIndex, enqueueIngest, enqueuePurge } from './queue.ts'
+import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
+import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -74,6 +75,9 @@ export interface FileRow {
   failedReason: KnowledgeFile['failedReason']
   /** DRD-1: the current version's reading report, as it is stored. */
   readingReport: unknown
+  /** LNG-2: the languages found in the text, and the one a person chose instead. */
+  languages: string[]
+  language: string | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -132,6 +136,8 @@ export function fileJson(r: FileRow): KnowledgeFile {
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
     readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
+    languages: r.status === 'ready' ? r.languages.filter(isTextLanguage) : [],
+    language: isTextLanguage(r.language) ? r.language : null,
     createdBy: r.createdBy,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
@@ -153,7 +159,8 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt"
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.languages, f.language
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
@@ -446,7 +453,8 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt"
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.languages, f.language
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
     where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
@@ -513,7 +521,7 @@ export async function updateFile(
   ctx: KnowledgeContext,
   actor: KnowledgeActor,
   fileId: string,
-  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null },
+  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null; language?: TextLanguage | null },
   /** SRC-1: the change is the source's own (a push), which alone renames its files. */
   opts: { bySource?: boolean } = {},
 ): Promise<KnowledgeFile> {
@@ -529,10 +537,13 @@ export async function updateFile(
   const renamed = name !== file.name
   const described = description !== file.description
   const filed = folderId !== file.folderId
+  // LNG-2: null is "as it was found"
+  const language = body.language === undefined ? file.language : body.language
+  const told = language !== file.language
   if (body.description !== undefined && !isKnowledgeImageType(file.contentType)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.description', message: 'only an image takes a description' }] })
   }
-  if (!moved && !renamed && !described && !filed) return fileJson(file)
+  if (!moved && !renamed && !described && !filed && !told) return fileJson(file)
   // KB-3: a note's document lives in its project, with its comments and versions: it does not move
   if (moved && file.documentId) throw new ApiError('conflict', 'A note written in the editor stays where it is: copy its text into a new note there.', { details: { reason: 'note_is_document' } })
   if (file.sourceId && !opts.bySource && (renamed || moved)) {
@@ -543,7 +554,8 @@ export async function updateFile(
   const other = await liveByName(tx, projectId, name)
   if (other && other.id !== fileId) throw new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
-    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid, updated_at = now()
+    update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
+      language = ${language}::text, updated_at = now()
     where id = ${fileId} and org_id = ${tx.orgId}`
   if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: the document's title is the note's name
@@ -559,7 +571,9 @@ export async function updateFile(
     // a suffix of its own: each change is converted, even two in one millisecond
     await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `text-${Bun.randomUUIDv7()}` })
   }
-  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described' | 'specs.knowledge.file_filed', details: Record<string, unknown>) =>
+  // LNG-2: its chunks are read again in that language, and searched as they are until then
+  if (told) await enqueueLanguage(tx, fileId)
+  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described' | 'specs.knowledge.file_filed' | 'specs.knowledge.file_language_set', details: Record<string, unknown>) =>
     ctx.audit.record(
       {
         action,
@@ -577,6 +591,7 @@ export async function updateFile(
   if (renamed) await audit('specs.knowledge.file_renamed', { project_id: projectId })
   if (moved) await audit('specs.knowledge.file_moved', { from_project_id: file.projectId, to_project_id: projectId })
   if (described) await audit('specs.knowledge.file_described', { project_id: projectId, described: description !== null })
+  if (told) await audit('specs.knowledge.file_language_set', { project_id: projectId, language })
   if (filed) {
     const data = { project_id: projectId, from_folder_id: file.folderId, to_folder_id: folderId }
     if (projectId) {

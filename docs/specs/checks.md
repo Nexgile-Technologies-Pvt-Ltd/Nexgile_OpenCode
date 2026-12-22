@@ -82,6 +82,8 @@ and the traceability counts them the same way. A document whose sections follow 
 | The desktop's EARS linter (`lintEarsRequirements`) | requirements | `EARS_FORM` (not in EARS form), `EARS_CASE` (keywords not in capitals) | error, warning |
 | The desktop's requirements analysis (`analyzeRequirements`) | requirements | `ANALYZE_INCONSISTENCY`, `ANALYZE_AMBIGUITY`, `ANALYZE_MISSING_EDGE_CASE`, `ANALYZE_STRUCTURE` | as the analysis gives them |
 | The bugfix sections (`validateBugfixMd`), on each section's heading | bugfix | `BUGFIX_MISSING`, `BUGFIX_EMPTY`, `BUGFIX_PLACEHOLDERS`, `BUGFIX_NO_STEPS`, `BUGFIX_NO_EARS`, `BUGFIX_INCOMPLETE` | as the validator gives them |
+| The mapping of a spec that moves data (`checkMapping`; [moving data](data-migration.md#the-mapping)) | design | `MIGRATION_TARGET_TWICE`, `MIGRATION_NO_SOURCE`; `MIGRATION_UNDECIDED`, `MIGRATION_SHORTER_TYPE` | error; warning (info for a shorter type whose Wrong values are decided) |
+| Its table of checks that must hold (`checkMigrationChecks`) | requirements | `MIGRATION_CHECK_DIFFERENCE`, `MIGRATION_CHECK_TWICE`, `MIGRATION_CHECKS_MANY` | error |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>`, outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |

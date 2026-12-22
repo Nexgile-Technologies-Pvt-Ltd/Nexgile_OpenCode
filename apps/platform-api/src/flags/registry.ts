@@ -413,7 +413,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths'] },
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut'] },
     enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
@@ -512,6 +512,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-done-work-items.ts (each call, per organisation and person)',
+  },
+  {
+    key: 'specs.data_migration',
+    description:
+      'Specs that move data (RPL-2): while off, a spec cannot start from the Data migration template (the New spec dialog does not offer it) and rehearsals cannot be entered or deleted (403 feature_disabled). Rehearsals entered before can still be read, the checks of the mapping keep working, and an approval policy that asks for a rehearsal still asks for it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.rehearsals.create', 'specs.rehearsals.delete'] },
+    enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
   },
   {
     key: 'specs.agent_job_tools',
@@ -699,6 +710,17 @@ export const FLAGS = [
     enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
   },
   {
+    key: 'specs.search_languages',
+    description:
+      'Search in the language of each passage (LNG-2): while off, the knowledge search and Search in Specs ask every passage in English, as before LNG-2 ("Rechnung" does not find "Rechnungen", and Japanese, Chinese, Korean and Thai words are not found inside a sentence), and passages indexed before LNG-2 are not read again. The languages found and chosen stay, and new text is still read in its language, so everything is found again when it is on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'knowledge/retrieve.ts and specs/search/query.ts (the configurations a question is asked in) and text-search/rebuild.ts (the job search.languages)',
+  },
+  {
     key: 'specs.tests',
     description:
       "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",
@@ -774,6 +796,17 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.testRuns.agentRun'] },
     enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
+  },
+  {
+    key: 'specs.security_findings',
+    description:
+      "Reporting security weaknesses to named people only (IMP-10): while off, the Specs agent has no report_security_finding tool (a call answers feature_disabled) and is not told of it. Findings reported before stay with their people, who read, share and close them as before, and the project's security contacts can still be changed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
   },
   {
     key: 'specs.hosted_model',

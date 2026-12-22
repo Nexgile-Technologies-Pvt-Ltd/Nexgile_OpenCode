@@ -2,7 +2,11 @@
  * SPC-09 step 5: checks a document's code links against its repository's default branch.
  *
  * The repository is a system design document's own (`repository_id`), else the project's first connected one (the
- * one links are resolved against). Through SPC-13's `GitHostClient`, with PLT-05's `spec_link_check` installation
+ * one links are resolved against). RPO-1: links that name other connected repositories are checked against those,
+ * grouped by repository, so each repository's tree is read once; one that cannot be read keeps its own links' last
+ * status and is recorded beside the others (`spec_document_link_repository_checks`), which are checked all the same. The
+ * job then tries again when any of them is worth it. A link into a repository the project is not connected to stays
+ * `unchecked`, and no request is made for it. Through SPC-13's `GitHostClient`, with PLT-05's `spec_link_check` installation
  * token (contents and metadata read), the check asks for the default branch head, reads its recursive tree once per
  * head commit (tree-cache.ts, 10 minutes) and gives each of the document's first 500 code links (`linksChecked`) a
  * status:
@@ -43,6 +47,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { FollowInput } from './moved-links.ts'
+import { linkRepositoryOf } from './link-repository.ts'
 import { documentRepositoryOf } from './store.ts'
 import { countLines, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 
@@ -140,6 +145,8 @@ export interface CheckedLink {
   /** The stored status and the commit it was found at (the document check reads them; BRN-3's follow-up). */
   status?: DocumentLinkStatus
   checkedCommitSha?: string | null
+  /** It is past the document's first `linksChecked` links: not checked. */
+  past?: boolean
 }
 
 /**
@@ -166,29 +173,80 @@ export interface LinkCheckOutcome {
   error?: LinkCheckError
 }
 
-interface Target {
-  projectId: string
+/** The links of a document that are checked against one repository. */
+interface Group {
+  /** Null for the document's own repository while the project has none connected. */
   repository: ConnectedRepository | null
+  /** The document's own repository: its result is the document's row in `spec_document_link_checks`. */
+  own: boolean
   links: CheckedLink[]
 }
 
+interface Target {
+  projectId: string
+  groups: Group[]
+  /** The links into a repository the project is not connected to: never checked. */
+  unconnected: string[]
+}
+
+/** The document's code links by the repository each points into (link-repository.ts), its own repository first. */
 async function targetOf(tx: OrgTx, documentId: string): Promise<Target | null> {
   const doc = await documentRepositoryOf(tx, documentId)
   if (!doc) return null
-  const links = await tx.named('specs.design_docs.check.links')<CheckedLink>`
-    select href, target_path as "targetPath", line_from as "lineFrom", line_to as "lineTo", status, checked_commit_sha as "checkedCommitSha"
+  const rows = await tx.named('specs.design_docs.check.links')<CheckedLink & { repository: string | null; repositoryId: string | null }>`
+    select href, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", line_from as "lineFrom", line_to as "lineTo",
+           status, checked_commit_sha as "checkedCommitSha"
     from spec_document_links
     where org_id = ${tx.orgId} and document_id = ${documentId} and kind = 'code' and target_path is not null
     order by position`
-  const repository = doc.repositoryId ? await connectedRepository(tx, doc.projectId, doc.repositoryId) : null
-  return { projectId: doc.projectId, repository, links }
+  const own: CheckedLink[] = []
+  const others = new Map<string, CheckedLink[]>()
+  const unconnected: string[] = []
+  rows.forEach(({ repository, repositoryId, ...link }, i) => {
+    const into = linkRepositoryOf(doc, { repository, repositoryId })
+    // the document's first links are checked, whatever repository each is in
+    const l: CheckedLink = i < DESIGN_DOC_LIMITS.linksChecked ? link : { ...link, past: true }
+    if (into === null && repository !== null) unconnected.push(link.href)
+    else if (into === doc.repositoryId || into === null) own.push(l)
+    else others.set(into, [...(others.get(into) ?? []), l])
+  })
+  const groups: Group[] = [{ repository: doc.repositoryId ? await connectedRepository(tx, doc.projectId, doc.repositoryId) : null, own: true, links: own }]
+  for (const [id, links] of others) groups.push({ repository: await connectedRepository(tx, doc.projectId, id), own: false, links })
+  return { projectId: doc.projectId, groups, unconnected }
 }
 
-async function recordFailure(tx: OrgTx, documentId: string, repositoryId: string | null, at: Date, error: LinkCheckError, githubStatus: number | null, nextCheckAt: Date | null): Promise<void> {
-  await tx.named('specs.design_docs.check.failed')`
-    insert into spec_document_link_checks (org_id, document_id, repository_id, attempted_at, next_check_at, error, github_status)
-    values (${tx.orgId}, ${documentId}, ${repositoryId}, ${at}, ${nextCheckAt}, ${error}, ${githubStatus})
-    on conflict (org_id, document_id) do update set repository_id = excluded.repository_id, attempted_at = excluded.attempted_at,
+interface CheckRecord {
+  repositoryId: string | null
+  own: boolean
+  attemptedAt: Date
+  /** The commit read and when; undefined for a failed try, which keeps the last ones. */
+  done?: { commitSha: string | null; checkedAt: Date }
+  error?: LinkCheckError
+  githubStatus?: number | null
+  nextCheckAt?: Date | null
+}
+
+/** Records a try: the document's own repository's in `spec_document_link_checks`, another's in its own row beside it. */
+async function record(tx: OrgTx, documentId: string, r: CheckRecord): Promise<void> {
+  const done = r.done !== undefined
+  const commit = r.done?.commitSha ?? null
+  const checkedAt = r.done?.checkedAt ?? null
+  if (r.own) {
+    await tx.named('specs.design_docs.check.record')`
+      insert into spec_document_link_checks as c (org_id, document_id, repository_id, commit_sha, checked_at, attempted_at, next_check_at, error, github_status)
+      values (${tx.orgId}, ${documentId}, ${r.repositoryId}, ${commit}, ${checkedAt}, ${r.attemptedAt}, ${r.nextCheckAt ?? null}, ${r.error ?? null}, ${r.githubStatus ?? null})
+      on conflict (org_id, document_id) do update set repository_id = excluded.repository_id, attempted_at = excluded.attempted_at,
+        commit_sha = case when ${done} then excluded.commit_sha else c.commit_sha end, checked_at = case when ${done} then excluded.checked_at else c.checked_at end,
+        next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status`
+    return
+  }
+  // a repository disconnected while it was read: its row went with the connection, and none is made again
+  await tx.named('specs.design_docs.check.record_repository')`
+    insert into spec_document_link_repository_checks as c (org_id, document_id, repository_id, commit_sha, checked_at, attempted_at, next_check_at, error, github_status)
+    select ${tx.orgId}, ${documentId}, p.id, ${commit}, ${checkedAt}, ${r.attemptedAt}, ${r.nextCheckAt ?? null}, ${r.error ?? null}, ${r.githubStatus ?? null}
+    from spec_project_repositories p where p.org_id = ${tx.orgId} and p.id = ${r.repositoryId}
+    on conflict (org_id, document_id, repository_id) do update set attempted_at = excluded.attempted_at,
+      commit_sha = case when ${done} then excluded.commit_sha else c.commit_sha end, checked_at = case when ${done} then excluded.checked_at else c.checked_at end,
       next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status`
 }
 
@@ -227,7 +285,7 @@ export async function checkLinksAgainst(
     }
   }
   const tree = await defaultBranchTree(env, host, ref, repo, { call })
-  const checked = links.slice(0, DESIGN_DOC_LIMITS.linksChecked)
+  const checked = links.filter((l) => !l.past).slice(0, DESIGN_DOC_LIMITS.linksChecked)
   const lines = (sha: string) => env.trees.lineCount(sha)
   const toRead = new Set<string>()
   for (const l of checked) if (linkStatus(l, tree, lines) === 'read') toRead.add(tree.files.get(l.targetPath)!.sha)
@@ -237,27 +295,25 @@ export async function checkLinksAgainst(
   return { commitSha: tree.commitSha, statuses, tree }
 }
 
-/**
- * Checks the code links of `documentId` (see the file comment). Throws `RetryJobAt` for a rate limit and the error
- * itself for one worth trying again (the job's backoff); other failures are recorded and answered `failed`.
- */
-export async function checkDocumentLinks(
-  env: LinkCheckEnv,
-  orgId: string,
-  documentId: string,
-  /** `retryAfterMs`: when the job tries again after a GitHub error (none on its last attempt). */
-  opts: { retryAfterMs?: number } = {},
-): Promise<LinkCheckOutcome> {
-  const started = performance.now()
-  const target = await env.db.withOrg(orgId, (tx) => targetOf(tx, documentId), { name: 'specs.design_docs.check.read' })
-  if (!target) return { result: 'skipped' }
-  const at = new Date(env.now())
-  const repo = target.repository
-  if (!repo || repo.removed) {
-    const error: LinkCheckError = repo ? 'repository_removed' : 'no_repository'
-    await env.db.withOrg(orgId, (tx) => recordFailure(tx, documentId, repo?.id ?? null, at, error, null, null), { name: 'specs.design_docs.check.failed' })
-    return { result: 'skipped', error }
+interface GroupOutcome {
+  rows: Array<{ href: string; status: DocumentLinkStatus; checked: boolean }>
+  commitSha: string | null
+  failure?: { error: LinkCheckError; retry: 'no' | 'backoff' | Date; cause?: unknown }
+}
+
+/** Checks one repository's links and records its result; a failure is recorded and returned, never thrown. */
+async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, group: Group, at: Date, retryAfterMs: number | undefined): Promise<GroupOutcome> {
+  const repo = group.repository
+  const fail = async (f: ReturnType<typeof failureOf>, cause?: unknown): Promise<GroupOutcome> => {
+    const nextCheckAt = f.retry instanceof Date ? f.retry : f.retry === 'backoff' && retryAfterMs !== undefined ? new Date(env.now() + retryAfterMs) : null
+    await env.db.withOrg(
+      orgId,
+      (tx) => record(tx, documentId, { repositoryId: repo?.id ?? null, own: group.own, attemptedAt: at, error: f.error, githubStatus: f.githubStatus, nextCheckAt }),
+      { name: 'specs.design_docs.check.failed' },
+    )
+    return { rows: [], commitSha: null, failure: { error: f.error, retry: f.retry, cause } }
   }
+  if (!repo || repo.removed) return fail({ error: repo ? 'repository_removed' : 'no_repository', githubStatus: null, retry: 'no' })
 
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
@@ -265,21 +321,16 @@ export async function checkDocumentLinks(
   let statuses: Map<string, DocumentLinkStatus>
   let tree: RepositoryTree
   try {
-    ;({ commitSha, statuses, tree } = await checkLinksAgainst(env, host, ref, repo, target.links))
+    ;({ commitSha, statuses, tree } = await checkLinksAgainst(env, host, ref, repo, group.links))
   } catch (err) {
     const f = failureOf(err, env.now())
-    const nextCheckAt = f.retry instanceof Date ? f.retry : f.retry === 'backoff' && opts.retryAfterMs !== undefined ? new Date(env.now() + opts.retryAfterMs) : null
-    await env.db.withOrg(orgId, (tx) => recordFailure(tx, documentId, repo.id, at, f.error, f.githubStatus, nextCheckAt), { name: 'specs.design_docs.check.failed' })
-    env.metrics?.duration?.observe({ result: 'failed' }, (performance.now() - started) / 1000)
-    env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, error: f.error, github_status: f.githubStatus })
-    if (f.retry instanceof Date) throw new RetryJobAt(f.retry, 'GitHub rate limit')
-    if (f.retry === 'backoff') throw err
-    return { result: 'failed', error: f.error }
+    env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
+    return fail(f, err)
   }
 
   // BRN-3: links found at an earlier commit and missing now; followed up before the statuses say so, so a retried
   // check still sees them (the follow-up writes each thing once per head commit)
-  const missing = target.links.flatMap((l) =>
+  const missing = group.links.flatMap((l) =>
     l.status === 'ok' && l.checkedCommitSha && l.checkedCommitSha !== commitSha && statuses.get(l.href) === 'missing' ? [{ href: l.href, targetPath: l.targetPath, checkedCommitSha: l.checkedCommitSha }] : [],
   )
   if (missing.length > 0 && env.follow) {
@@ -295,31 +346,94 @@ export async function checkDocumentLinks(
     }
   }
 
-  const rows = target.links.map((l) => ({ href: l.href, status: statuses.get(l.href) ?? 'unchecked', checked: statuses.has(l.href) }))
+  const rows = group.links.map((l) => ({ href: l.href, status: statuses.get(l.href) ?? ('unchecked' as const), checked: statuses.has(l.href) }))
   const checkedAt = new Date(env.now())
   await env.db.withOrg(
     orgId,
     async (tx) => {
       if (rows.length > 0) {
+        // a link whose repository changed meanwhile (connected, disconnected) is not this group's any more
         await tx.named('specs.design_docs.check.write')`
           update spec_document_links l
           set status = r.status, checked_commit_sha = case when r.checked then ${commitSha} else null end, checked_at = case when r.checked then ${checkedAt}::timestamptz else null end
           from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(href text, status text, checked boolean)
-          where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'code' and l.href = r.href`
+          where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'code' and l.href = r.href
+            and (l.link_repository_id = ${repo.id} or (${group.own} and l.link_repository is null))`
       }
-      await tx.named('specs.design_docs.check.done')`
-        insert into spec_document_link_checks (org_id, document_id, repository_id, commit_sha, checked_at, attempted_at, next_check_at, error, github_status)
-        values (${tx.orgId}, ${documentId}, ${repo.id}, ${commitSha}, ${checkedAt}, ${at}, null, null, null)
-        on conflict (org_id, document_id) do update set repository_id = excluded.repository_id, commit_sha = excluded.commit_sha, checked_at = excluded.checked_at,
-          attempted_at = excluded.attempted_at, next_check_at = null, error = null, github_status = null`
+      await record(tx, documentId, { repositoryId: repo.id, own: group.own, attemptedAt: at, done: { commitSha, checkedAt } })
     },
     { name: 'specs.design_docs.check.write' },
   )
-  const counts: Record<DocumentLinkStatus, number> = { ok: 0, missing: 0, outside_repo: 0, unchecked: 0 }
+  return { rows, commitSha }
+}
+
+/**
+ * Checks the code links of `documentId` (see the file comment), one repository after another. Throws `RetryJobAt` for a
+ * rate limit and the error itself for one worth trying again (the job's backoff) once every repository was tried;
+ * other failures are recorded and answered `failed`. The outcome's commit is that of the document's own repository
+ * when it was read, else of the first other one.
+ */
+export async function checkDocumentLinks(
+  env: LinkCheckEnv,
+  orgId: string,
+  documentId: string,
+  /** `retryAfterMs`: when the job tries again after a GitHub error (none on its last attempt). */
+  opts: { retryAfterMs?: number } = {},
+): Promise<LinkCheckOutcome> {
+  const started = performance.now()
+  const target = await env.db.withOrg(orgId, (tx) => targetOf(tx, documentId), { name: 'specs.design_docs.check.read' })
+  if (!target) return { result: 'skipped' }
+  const at = new Date(env.now())
+  const outcomes: GroupOutcome[] = []
+  for (const group of target.groups) {
+    // no link points into the document's own repository, but some name others: there is nothing to read there
+    if (group.own && group.links.length === 0 && target.groups.length > 1) {
+      const repositoryId = group.repository?.id ?? null
+      await env.db.withOrg(orgId, (tx) => record(tx, documentId, { repositoryId, own: true, attemptedAt: at, done: { commitSha: null, checkedAt: at } }), { name: 'specs.design_docs.check.write' })
+      continue
+    }
+    outcomes.push(await checkGroup(env, orgId, documentId, group, at, opts.retryAfterMs))
+  }
+  // the results of repositories the document no longer links into
+  const linked = target.groups.flatMap((g) => (g.own || !g.repository ? [] : [g.repository.id]))
+  await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.design_docs.check.forget')`
+      delete from spec_document_link_repository_checks
+      where org_id = ${tx.orgId} and document_id = ${documentId} and repository_id <> all (${`{${linked.join(',')}}`}::uuid[])`,
+    { name: 'specs.design_docs.check.forget' },
+  )
+
+  const rows = outcomes.flatMap((o) => o.rows)
+  const counts: Record<DocumentLinkStatus, number> = { ok: 0, missing: 0, outside_repo: 0, unchecked: target.unconnected.length }
   for (const r of rows) counts[r.status]++
-  for (const [status, n] of Object.entries(counts)) if (n > 0) env.metrics?.statuses?.inc({ status }, n)
   const seconds = (performance.now() - started) / 1000
-  env.metrics?.duration?.observe({ result: 'ok' }, seconds)
-  env.logger.info('The links of a document were checked', { event: 'specs.links.checked', document_id: documentId, ok: counts.ok, missing: counts.missing, unchecked: counts.unchecked, commit: commitSha, duration_ms: Math.round(seconds * 1000) })
-  return { result: 'checked', counts, commitSha }
+  const failures = outcomes.flatMap((o) => (o.failure ? [o.failure] : []))
+  const read = outcomes.filter((o) => !o.failure)
+  if (read.length > 0) {
+    for (const [status, n] of Object.entries(counts)) if (n > 0) env.metrics?.statuses?.inc({ status }, n)
+    env.metrics?.duration?.observe({ result: 'ok' }, seconds)
+    env.logger.info('The links of a document were checked', {
+      event: 'specs.links.checked',
+      document_id: documentId,
+      ok: counts.ok,
+      missing: counts.missing,
+      unchecked: counts.unchecked,
+      commit: read[0]!.commitSha,
+      ...(target.groups.length > 1 ? { repositories: read.length, failed: failures.length } : {}),
+      duration_ms: Math.round(seconds * 1000),
+    })
+  }
+  const tried = failures.filter((f) => f.cause !== undefined)
+  if (tried.length > 0) {
+    env.metrics?.duration?.observe({ result: 'failed' }, seconds)
+    // the earliest rate limit first, then an error the job's backoff is for: every repository is read again then
+    const dates = tried.flatMap((f) => (f.retry instanceof Date ? [f.retry] : [])).sort((a, b) => a.getTime() - b.getTime())
+    if (dates[0]) throw new RetryJobAt(dates[0], 'GitHub rate limit')
+    const again = tried.find((f) => f.retry === 'backoff')
+    if (again) throw again.cause
+  }
+  if (read.length > 0) return { result: 'checked', counts, commitSha: read[0]!.commitSha!, ...(failures[0] ? { error: failures[0].error } : {}) }
+  if (failures[0]) return { result: tried.length > 0 ? 'failed' : 'skipped', error: failures[0].error }
+  return { result: 'checked', counts }
 }

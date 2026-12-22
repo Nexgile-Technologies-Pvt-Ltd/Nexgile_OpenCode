@@ -248,6 +248,12 @@
   "requirement_sources": {
     "optional": true
   },
+  "restricted_finding_people": {
+    "optional": true
+  },
+  "restricted_findings": {
+    "optional": true
+  },
   "runner_capacity": {
     "optional": false
   },
@@ -325,6 +331,9 @@
   "spec_document_link_checks": {
     "optional": true
   },
+  "spec_document_link_repository_checks": {
+    "optional": true
+  },
   "spec_document_links": {
     "optional": true
   },
@@ -358,6 +367,9 @@
   "spec_imports": {
     "optional": true
   },
+  "spec_migration_rehearsals": {
+    "optional": true
+  },
   "spec_phase_approvals": {
     "optional": true
   },
@@ -386,6 +398,9 @@
     "optional": true
   },
   "spec_search_chunks": {
+    "optional": true
+  },
+  "spec_security_contacts": {
     "optional": true
   },
   "spec_suggestions": {

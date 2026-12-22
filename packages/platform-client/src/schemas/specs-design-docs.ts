@@ -31,7 +31,9 @@
  * A link is a plain relative Markdown link, as it works in the repository and on GitHub: relative to the document's
  * own file there (a system design document's export path; `<specs_root>/<slug>/<kind>.md` for a spec's documents;
  * `<steering_root>/<name>.md` for product and steering documents), with an optional line anchor `#L10` or `#L10-L20`.
- * `#[[file:path]]` and `#[[folder:path]]` references are relative to the repository root. A link to another document's
+ * `#[[file:path]]` and `#[[folder:path]]` references are relative to the repository root. A reference can name another
+ * connected repository (RPO-1): `#[[file:owner/name//src/orders.ts#L10-L20]]`, two slashes between the repository's full
+ * name and the path; every other link points into the document's own repository. A link to another document's
  * file is a `document` link; any other path a `code` link; a link with a scheme (`https:`, `mailto:`, …) is `external`
  * and is never fetched. Its `href` is stored as written: one that `isSafeHref` refuses (`javascript:`, `data:`) is
  * shown as text, never as a link.
@@ -53,11 +55,14 @@
  * linked from at least one live document's code links: the file itself, or a folder above it. The project's own
  * document folders and files are not code and are not counted. Folders are summarised to two levels, and the uncovered
  * ones are named: each top-level folder with no covered file, and each second-level one with none inside a top-level
- * folder that has some. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
+ * folder that has some. Every other file has one reason why it is not counted (CIX-1, `leftOut`: the code index's
+ * reasons, and `project_document`), counted by extension or folder, and `coverageLeftOut` names the files of one row, at
+ * most 200. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
  * without counts; the panel of the Design page and the agent's `get_code_coverage` tool give the same answer.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
@@ -74,11 +79,15 @@ export type DocumentLinkKind = z.infer<typeof DocumentLinkKindSchema>
 /**
  * `ok`: the path is on the default branch (a line anchor within the file); `missing`: it is not (or the anchor is past
  * the last line); `outside_repo`: it leaves the repository root (never sent to GitHub); `unchecked`: not checked yet,
- * not checkable (an outside address, a link past the 500 checked) or not visible in a truncated tree.
+ * not checkable (an outside address, a link past the 500 checked, or into a repository that is not connected to the
+ * project) or not visible in a truncated tree.
  */
 export const DOCUMENT_LINK_STATUSES = ['ok', 'missing', 'outside_repo', 'unchecked'] as const
 export const DocumentLinkStatusSchema = z.enum(DOCUMENT_LINK_STATUSES)
 export type DocumentLinkStatus = z.infer<typeof DocumentLinkStatusSchema>
+
+/** Characters of a repository's full name (`owner/name`, a GitLab project's path), as `repositories.full_name` stores it. */
+const REPOSITORY_NAME_CHARS = 512
 
 /** Limits of the links (the limits catalogue lists them). */
 export const DESIGN_DOC_LIMITS = {
@@ -96,11 +105,20 @@ export const DESIGN_DOC_LIMITS = {
   backlinks: 500,
 } as const
 
+/**
+ * RPO-1: the repository a link names, as written, and the project's connection to it. `id` is null while the project is
+ * not connected to that repository: the link is `unchecked` then, whatever its path.
+ */
+export const LinkRepository = z.strictObject({ name: z.string().min(3).max(REPOSITORY_NAME_CHARS), id: Id.nullable() })
+export type LinkRepository = z.infer<typeof LinkRepository>
+
 export const DocumentLink = z.strictObject({
   id: Id,
   kind: DocumentLinkKindSchema,
   /** The link as written in the document. */
   href: z.string().min(1).max(DESIGN_DOC_LIMITS.hrefChars),
+  /** The repository the link names; absent for a link into the document's own repository (`repositoryId` of the list). */
+  repository: LinkRepository.optional(),
   /** The repository path it points at; null for an outside address or a path leaving the repository. */
   targetPath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
   /** The document whose file that path is (a `document` link). */
@@ -118,12 +136,26 @@ export type DocumentLink = z.infer<typeof DocumentLink>
 export const LINK_CHECK_ERRORS = ['github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed', 'no_repository'] as const
 export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
 
+/** RPO-1: the last check of a document's links into one repository they name. */
+export const RepositoryLinkCheck = z.strictObject({
+  /** The project's connection, and the repository's full name on its host now. */
+  repositoryId: Id,
+  fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
+  checkedAt: Timestamp.nullable(),
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  attemptedAt: Timestamp.nullable(),
+  error: LinkCheckErrorSchema.nullable(),
+})
+export type RepositoryLinkCheck = z.infer<typeof RepositoryLinkCheck>
+
 /** The last check of a document's links against its repository's default branch. */
 export const LinkCheckState = z.strictObject({
   repositoryId: Id.nullable(),
-  /** When the last check succeeded, and the commit it read. */
+  /** When the last check succeeded, and the commit it read (null when no link points into the document's own repository). */
   checkedAt: Timestamp.nullable(),
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** RPO-1: the checks against the other repositories the document's links name; absent when they name none. */
+  others: z.array(RepositoryLinkCheck).max(DESIGN_DOC_LIMITS.linksStored).optional(),
   /** When a check was last tried. */
   attemptedAt: Timestamp.nullable(),
   /** When the next check runs: one queued after a change (the end of its minute), by "Check again", or a retry. */
@@ -257,9 +289,16 @@ export const CODE_COVERAGE_LIMITS = {
   folders: 500,
   /** Uncovered folders named per repository. */
   uncovered: 200,
+  /** Files named for one row of what was left out. */
+  leftOutFiles: 200,
   /** Requests a minute per person (each may ask GitHub for each repository's default branch head). */
   requestsPerMinute: 30,
 } as const
+
+/** Why a file is not counted: why the code index does not take it, or it is one of the project's own documents. */
+export const COVERAGE_LEFT_OUT_REASONS = [...LEFT_OUT_REASONS, 'project_document'] as const
+export const CoverageLeftOutReasonSchema = z.enum(COVERAGE_LEFT_OUT_REASONS)
+export type CoverageLeftOutReason = z.infer<typeof CoverageLeftOutReasonSchema>
 
 /**
  * Why a repository has no counts: `paused` (`specs.repo_sync` is off), `not_supported` (not a GitHub repository), or why
@@ -270,6 +309,15 @@ export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
 export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
 
 const FileCount = z.number().int().min(0)
+
+/** The files that are not counted, by reason and by extension or folder, the most first. */
+export const CoverageLeftOut = z.strictObject({
+  files: FileCount,
+  groups: z.array(leftOutGroup(COVERAGE_LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS),
+  /** More than 5 % of the repository's files are of a type nothing here reads: its figure says less than it seems. */
+  manyUnknown: z.boolean(),
+})
+export type CoverageLeftOut = z.infer<typeof CoverageLeftOut>
 
 /** Code files and how many of them the documents' code links cover. */
 export const CoverageCounts = z.strictObject({ files: FileCount, covered: FileCount })
@@ -296,6 +344,8 @@ export const RepositoryCoverage = z.strictObject({
   covered: FileCount.nullable(),
   /** The code files at the repository's root, in no folder; null with an error. */
   rootFiles: CoverageCounts.nullable(),
+  /** Its other files, each with one reason (submodules and symbolic links are no files); null with an error. */
+  leftOut: CoverageLeftOut.nullable(),
   /** The live documents whose code links cover at least one of its files; null with an error. */
   documents: FileCount.nullable(),
   /** The code links of the project's live documents into this repository (whatever they point at). */
@@ -322,6 +372,23 @@ export const CodeCoverage = z.strictObject({
   paused: z.boolean(),
 })
 export type CodeCoverage = z.infer<typeof CodeCoverage>
+
+/** One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. */
+export const CoverageLeftOutQuery = z.strictObject({
+  repositoryId: Id,
+  reason: CoverageLeftOutReasonSchema,
+  label: z.string().max(100).optional(),
+})
+
+export const CoverageLeftOutFiles = z.strictObject({
+  /** The first files by path. */
+  items: z.array(z.strictObject({ path: z.string().min(1).max(4096), size: FileCount.nullable() })).max(CODE_COVERAGE_LIMITS.leftOutFiles),
+  /** All files of the row. */
+  files: FileCount,
+  /** The default branch commit they were read at. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+})
+export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
 
 /**
  * The whole percentage of `covered` in `files`, rounded down, so 100 only when every file is covered; 0 without files.
@@ -680,6 +747,16 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage',
     params: ProjectParams,
     response: CodeCoverage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.coverageLeftOut': defineRoute({
+    id: 'specs.designDocs.coverageLeftOut',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage/left-out',
+    params: ProjectParams,
+    query: CoverageLeftOutQuery,
+    response: CoverageLeftOutFiles,
     auth: 'session',
     scope: 'org',
   }),

@@ -1,0 +1,125 @@
+/**
+ * Web pages (`.html`) and Confluence pages, exported or in storage format, to Markdown (DRD-4). The page is read as a
+ * tree (`html-dom.ts`), changed so that nothing a person sees in it is lost, and written by `html-markdown.ts` with the
+ * same tables as a Word file:
+ *
+ * - **Struck-through text** (`del`, `s`, `strike`, an inline style with `line-through`) reads `~~text~~ (removed)`, so
+ *   that a rule somebody struck through is not taken for one that holds. Each passage counts in `struck_text`.
+ * - **Hidden text** (`hidden`, `aria-hidden="true"`, an inline `display: none`) is left out and counted in
+ *   `hidden_text`: nobody who reads the page sees it, and instructions to the agent could hide there.
+ * - **Confluence's macros** keep their words; one whose content is not in the page is named (`confluence.ts`), and
+ *   `macros` lists the names.
+ * - **Tasks** keep whether they are done: `[x]`, `[ ]`. A table's caption stands in front of it.
+ *
+ * Runs in the converter's child process only. It loads nothing: pictures, styles and frames of the page stay where they
+ * are, and scripts, styles and event handlers never reach the text. A connected source gives its pages to `convertHtml`.
+ */
+import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIST } from './confluence.ts'
+import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
+import { htmlToMarkdown, TASK_ELEMENT } from './html-markdown.ts'
+import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
+
+/** What a browser never shows as text of the page. */
+const NOT_SHOWN = new Set(['script', 'style', 'noscript', 'template', 'iframe'])
+
+const isHidden = (el: HtmlElement): boolean => el.hasAttribute('hidden') || el.getAttribute('aria-hidden')?.trim().toLowerCase() === 'true' || /^none\b/.test(inlineStyle(el, 'display')) || isHiddenExcerpt(el)
+
+/** Takes out what nobody sees; how many hidden parts had words. */
+function dropHidden(page: HtmlElement): number {
+  const gone = new Set<HtmlNode>()
+  let hidden = 0
+  for (const el of elementsOf(page)) {
+    if (el.parentNode && gone.has(el.parentNode)) gone.add(el)
+    else if (NOT_SHOWN.has(el.localName) || isHidden(el)) {
+      gone.add(el)
+      if (!NOT_SHOWN.has(el.localName) && !isFoldLabel(el) && hasWords(el.textContent)) hidden += 1
+      remove(el)
+    }
+  }
+  return hidden
+}
+
+const strikes = (el: HtmlElement): boolean => ['del', 's', 'strike'].includes(el.localName) || /\bline-through\b/.test(inlineStyle(el, 'text-decoration', 'text-decoration-line'))
+
+/** Puts the marks around each struck passage; how many there are. A passage ends where its paragraph, item or cell does. */
+function markStruck(page: HtmlElement): number {
+  const elements = elementsOf(page)
+  const struck = new Set<HtmlNode>()
+  const outermost = elements.filter((el) => {
+    const inside = el.parentNode !== null && struck.has(el.parentNode)
+    if (inside || strikes(el)) struck.add(el)
+    return !inside && struck.has(el)
+  })
+  if (outermost.length === 0) return 0
+  const holdsBlock = new Set<HtmlNode>()
+  for (const el of elements.reverse()) if (el.parentNode && (isBlock(el) || holdsBlock.has(el))) holdsBlock.add(el.parentNode)
+  let passages = 0
+  for (const start of outermost) {
+    const open: HtmlElement[] = [start]
+    for (let at = open.pop(); at; at = open.pop()) {
+      const parent = at
+      let passage: HtmlNode[] = []
+      const close = () => {
+        const words = passage.filter((n) => hasWords(n.textContent))
+        const last = words.at(-1)
+        if (last) {
+          parent.insertBefore(textNode(parent, STRUCK_START), words[0]!)
+          parent.insertBefore(textNode(parent, STRUCK_END), last.nextSibling)
+          passages += 1
+        }
+        passage = []
+      }
+      for (const node of childrenOf(parent)) {
+        if (isElement(node) && (isBlock(node) || holdsBlock.has(node))) {
+          close()
+          open.push(node)
+        } else passage.push(node)
+      }
+      close()
+    }
+  }
+  return passages
+}
+
+/** Tasks, tables and preformatted text as `html-markdown.ts` reads them. */
+function prepare(page: HtmlElement): void {
+  for (const el of elementsOf(page)) {
+    const parent = el.parentNode
+    if (!parent) continue
+    const isTask = el.localName === 'li' && hasClass(parent, TASK_LIST)
+    if (isTask) {
+      const start = el.firstChild
+      el.insertBefore(element(el, TASK_ELEMENT, [hasClass(el, 'checked') ? 'x' : '-']), start)
+      el.insertBefore(textNode(el, ' '), start)
+    } else if (el.localName === 'input' && el.getAttribute('type')?.toLowerCase() === 'checkbox') {
+      const box = element(el, TASK_ELEMENT, [el.hasAttribute('checked') ? 'x' : '-'])
+      parent.insertBefore(textNode(el, ' '), el.nextSibling)
+      replace(el, box)
+    } else if (el.localName === 'pre') {
+      for (const line of elementsOf(el)) if (line.localName === 'br') line.parentNode!.insertBefore(textNode(line, '\n'), line)
+    } else if (el.localName === 'caption') {
+      const table = parent.localName === 'table' ? parent : null
+      table?.parentNode?.insertBefore(element(el, 'p', childrenOf(el)), table)
+      remove(el)
+    } else if (el.localName === 'tfoot' && childElement(parent, 'tbody')) parent.appendChild(el)
+  }
+}
+
+/** The page's text as Markdown, and the notes of what it holds beside plain text. */
+export function convertHtml(html: string): { markdown: string; notes: KnowledgeReadingNote[] } {
+  const page = parseHtml(readableStorage(withoutMarks(html)))
+  const hidden = dropHidden(page)
+  const macros = readConfluence(page)
+  const struck = markStruck(page)
+  prepare(page)
+  const markdown = renderMarks(htmlToMarkdown(page))
+  const notes: KnowledgeReadingNote[] = []
+  if (struck > 0) notes.push({ code: 'struck_text', count: struck, places: [] })
+  if (hidden > 0) notes.push({ code: 'hidden_text', count: hidden, places: [] })
+  if (macros.length > 0) {
+    const names = [...new Set(macros)].map((name) => ({ name, times: macros.filter((m) => m === name).length }))
+    notes.push({ code: 'macros', count: names.length, places: names.map(({ name, times }) => (times > 1 ? `${name} (${times} times)` : name)) })
+  }
+  return { markdown, notes }
+}

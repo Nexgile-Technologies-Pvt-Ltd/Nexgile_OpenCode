@@ -21,15 +21,18 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { KnowledgeFileDetail, KnowledgeSeenResult, KnowledgeSourceList, KnowledgeSourceResult, KnowledgeUploadResult, type KnowledgeUploadedFile } from '@nexgile/platform-client'
+import { KnowledgeFileDetail, KnowledgeSearchResult, KnowledgeSeenResult, KnowledgeSourceList, KnowledgeSourceResult, KnowledgeUploadResult, type KnowledgeUploadedFile } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { insertToken, type ServiceRole } from '../../modules/api-tokens/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { createAgentKnowledgeSearch } from '../agent-context.ts'
 import { processExtractor } from '../extractor.ts'
 import { createIngestHandler } from '../ingest.ts'
 import { INGEST_JOB } from '../queue.ts'
+import { createPgKnowledgeRetriever } from '../retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../sources.ts'
+import { knowledgeFileText } from '../text.ts'
 
 setDefaultTimeout(60_000)
 
@@ -279,11 +282,39 @@ describe('the story', () => {
     const next = await one(id, { id: tag, name: `${tag}.md`, text: `# Rule\n\nThe ${newWord} rule.`, version: '2', modifiedAt: '2026-02-01T00:00:00.000Z' })
     expect([next.id, next.currentVersion, next.unchanged]).toEqual([f.id, 2, false])
     await convert(f.id)
-    const hits = async (q: string) => ((await by(script, 'GET', `${projectFiles()}/search?q=${q}`)).body.hits as Array<{ fileId: string }>).map((h) => h.fileId)
+    const search = async (q: string) => KnowledgeSearchResult.parse((await by(script, 'GET', `${projectFiles()}/search?q=${q}`)).body).hits
+    const hits = async (q: string) => (await search(q)).map((h) => h.fileId)
     expect(await hits(newWord)).toEqual([f.id])
     expect(await hits(oldWord)).toEqual([])
     const d = await detail(f.id)
     expect([d.versions.map((v) => v.version), d.file.source?.version, d.file.source?.modifiedAt]).toEqual([[2, 1], '2', '2026-02-01T00:00:00.000Z'])
+  })
+})
+
+describe('what a search and an agent read of the original', () => {
+  test("a hit, a file's text and an agent's passage say the source, the address and that the original is gone; a file without a source says nothing", async () => {
+    const id = await mkSource('Travel rules')
+    const tag = unique('origin')
+    const word = `saffron${n}wombat`
+    const url = 'https://docs.example.test/travel'
+    const f = await one(id, { id: tag, name: `${tag}.md`, text: `# Travel\n\nThe ${word} rule.`, url })
+    await convert(f.id)
+    const hit = async () => KnowledgeSearchResult.parse((await w.call(P.viewer, 'GET', `${projectFiles()}/search?q=${word}`)).body).hits.find((h) => h.fileId === f.id)!
+    const read = () => w.t.db.withOrg(A, (tx) => knowledgeFileText(tx, f.id))
+    const agent = createAgentKnowledgeSearch({ retriever: createPgKnowledgeRetriever({ route: 'agent' }), enabled: () => true })
+    const passage = () =>
+      w.t.db.withOrg(A, async (tx) => (await agent(tx, { viewerId: P.editor.userId, projectId: projectA, specName: word, title: '', intro: '' })).snippets.find((s) => s.fileId === f.id)!)
+    expect(await hit()).toMatchObject({ sourceName: 'Travel rules', sourceUrl: url, sourceState: 'current' })
+    expect((await read())!.origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
+    expect((await passage()).origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
+    await seen(id, [])
+    expect((await hit()).sourceState).toBe('withdrawn')
+    expect((await passage()).origin?.withdrawn).toBe(true)
+    // the source goes, the file stays: it is a file like any other
+    expect((await by(script, 'DELETE', source(id))).status).toBe(204)
+    expect(Object.keys(await hit()).filter((k) => k.startsWith('source'))).toEqual([])
+    expect((await read())!.origin).toBeNull()
+    expect(await passage()).not.toHaveProperty('origin')
   })
 })
 

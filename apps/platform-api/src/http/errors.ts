@@ -111,6 +111,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   already_approved: 'You already approved this phase.',
   phase_not_approved: 'This phase is not approved, so there is nothing to reopen.',
   approvals_missing: 'This phase does not have the approvals it needs yet.',
+rehearsal_missing: 'The approval policy asks for a rehearsal in which every check held.',
+  rehearsal_no_checks: "The spec's requirements have no table of checks that must hold, or no check in it.",
   not_enough_approvers: 'Fewer people may approve than the approvals required.',
   step_not_open: "It is not the turn of this person's approval step: see details.waitingFor.",
   version_conflict: 'This item changed since you opened it: reload it and apply your change again.',

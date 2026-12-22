@@ -219,7 +219,9 @@ Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for 
 (the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
 `score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
 one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
-have the field. The person's own permissions decide which files are searched, before the search
+have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.md](knowledge-sources.md)) has `sourceName`,
+`sourceState` (`current`, or `withdrawn`: the original is gone at the source) and, when the source gave an address without
+a secret in it, `sourceUrl`; other hits have none of them. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
 
@@ -235,7 +237,8 @@ naming them), `documentId` (KB-4: a note written in the editor is a document, KB
 so; null for an uploaded file or a note not opened in the editor yet), `version`, `status`, `text`, `total` and
 `next`; a file that is not converted yet (or was refused) has no text. DRD-1: `readingNotes` is there only for a file whose
 reading left something out, as in `search_knowledge`, and the first page's text starts with it: the agent does not
-guess what is missing. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+guess what is missing. SRC-1: `sourceName`, `sourceUrl` and `sourceState` as in `search_knowledge`, and a line about the
+original at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -446,10 +449,12 @@ documents' code links cover, the same answer as the **Code coverage** panel of t
 ([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
 files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
 a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
-`repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `documents` (the documents
+`repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `leftOut` (CIX-1: the files not counted, with
+`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
-(`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same, folders as code
+(`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
+with a warning when many are of unknown type, and the types the code graph reads named as such), folders as code
 spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
 up). A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
 `rate_limited`, `installation_suspended`, `installation_removed`, `repository_removed`) and no counts; while the
@@ -465,7 +470,8 @@ be read, as the project's agent workspace indexes it ([code-index.md](../cloud/c
 `repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
 (`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
 it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `truncated` (only
-the first 20,000 files), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
+the first 20,000 files), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
+them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
 and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
 and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
 Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
@@ -508,11 +514,13 @@ GitLab repository, the GitHub App not configured, a suspended or removed install
 Read (SYNC-1.1). The documents of a `project` (key or id) whose code links point at the given `paths` (1 to 500
 repository paths from its root, such as those `get_push_changes` lists), or at folders the paths are in, from the links
 the documents hold now ([design documents](design-documents.md)): `src/api` covers `src/api/limits.ts` and
-`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only documents whose links
-point into that repository count: a system design document's own repository, else the project's first connected one.
+`src/api/v2/rate.ts`, never `src/apiary.ts`. With `repository` (its id or `owner/name`), only links that point
+into that repository count: the repository a link names (`#[[file:owner/name//path]]`,
+[design documents](design-documents.md#links)), else a system design document's own or the project's first connected one.
 Only links to code count: not links to other documents, outside addresses or paths outside the repository; deleted
 documents and documents of a deleted spec do not count. Each document has `id`, `kind`, `title`, `spec` (null for a
-project document), `url` and its `links` that matched: the `target` path, `match` (`file`, or `folder` when given
+project document), `url` and its `links` that matched: the `target` path, the `repository` when
+the link names one (left out for a link into the document's own repository), `match` (`file`, or `folder` when given
 paths are inside it), `lines` (a line anchor), the `status` of the link's last check, the given `paths` it covers (at
 most 20) and `pathCount`. `unlinkedPaths` lists the given paths no listed document links; `truncated` says more than
 200 documents link them. Needs a role on the project, and lists only documents the person may read. It reads the
@@ -605,9 +613,15 @@ to be renamed and started again. SYNC-4: `answersThread`, the id of an open comm
 `list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
 person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
-message says to suggest the change without it. The answer is the suggestion's `id`, `status` and `url`. Errors:
-`not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `too_large`,
-`rate_limited`, `request_id_reused`.
+message says to suggest the change without it. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
+which file the text rests on ([sources.md](sources.md)): `anchor`, the place as the document will have it (a criterion's
+or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a file attached to the chat, `section`, the
+heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
+there for the person, or one place is not in the text, nothing is written: `source_refused` names each and why
+(`details.sources`: `index` and `problem`), to be corrected or left out. While operators turn sources off
+(`specs.requirement_sources`), the text is taken without them and the answer says so. The answer is the suggestion's
+`id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
+`source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`
 
@@ -648,10 +662,12 @@ characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) 
 person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
 spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
 and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
-text. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
+checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
+(`invalid_input`). Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
-use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
-`request_id_reused`.
+use, a title with nothing to make a name of, too many sections), `source_refused`, `limit_reached` (30 proposals in an
+answer), `request_id_reused`.
 
 The epic BRN (#615): for a `system_design`, the answer adds a note naming each code link that is no file or folder of
 the default branch of the project's first connected repository (at most eight, then how many more), and asks for the
@@ -846,6 +862,23 @@ changes nothing of the project. Not listed for any other caller, for an automati
 leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
 person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
 `recommended`, `other` or `preselect` without options, `preselect` without `recommended`), `feature_disabled`.
+
+### `report_security_finding`
+
+Read, the Ask the agent chat's client only (IMP-10). Takes a security weakness the agent came across in the code of a
+`project` (key or id; a turn's own project) to the project's security contacts, and nowhere else: `title` (one line, up
+to 200 characters), `description` (up to 8,000: what somebody could do with it, what is missing, how to put it right),
+`kind` (`access_check`, `authentication`, `injection`, `cross_site`, `input_check`, `secret_in_code`, `data_exposure`,
+`file_access`, `cryptography`, `other`), `severity` (`critical`, `high`, `medium`, `low`) and `evidence`, 1 to 20 places
+in the code, each a `path` with an optional `repository` (`owner/name`), `startLine`, `endLine` and `place` (the
+function, route or class). Secrets in the text are masked. **The answer is always `reported: true`**, whether the
+finding was new or known: who is on its list learns that, not the caller ([security-findings.md](security-findings.md)).
+
+It changes nothing the project sees, so it needs no `specs:write`: a turn that only reads (Plan first) reports too, and
+an automation's run always may, whatever its tools are set to. No other tool reads a finding, for anyone. Not listed for
+any other client, nor while the kill switch `specs.security_findings` is off. Errors: `not_found` (the project),
+`forbidden` (another project than the chat's, the answer ended), `invalid_input`, `limit_reached` (10 new findings an
+answer, 30 an hour for one person), `feature_disabled`.
 
 ### `get_workflow_state`
 
@@ -1149,7 +1182,7 @@ retries; pass `organisation` when asked.
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
-| Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
+| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository |
 | Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
@@ -1179,6 +1212,17 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SRC-1):** `search_knowledge` and `read_knowledge_file` answer an optional `sourceName`, `sourceUrl` and
+  `sourceState` for a file that a source keeps: the source's name, the address of the original and whether it is still
+  there. Their descriptions say so.
+- **2026-12 (TRC-1):** `suggest_spec_change` and `propose_document` take `sources`: the sentence of a knowledge file (or
+  of a file attached to the chat) that each criterion, requirement or section of the text rests on. A new error,
+  `source_refused`: a quote that is not in its file, a file or a place that is not there, or a place the text leaves as it
+  was; nothing was written.
+- **2026-12 (RPO-1):** `list_linked_documents` gives each link that names a repository its `repository`, and with the
+  argument `repository` answers only the links into it, whichever repository is the document's own.
+- **2026-12 (IMP-10):** `report_security_finding`, a read tool of the Ask the agent chat's client alone: a security
+  weakness goes to the project's security contacts, not into the answer. Kill switch `specs.security_findings`.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.
@@ -1249,6 +1293,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):
   the result, comment and evidence of the one execution the turn runs. A test turn's token lists only
   `get_test_case`, `record_test_result` and `file_bug`, bound to that execution. Kill switch `specs.tests_agent`.
+- **2026-12 (CIX-1):** each repository of `get_code_coverage` and `get_code_index_status` has `leftOut`: how many files
+  are not counted, or not indexed, by reason and by extension or folder. A client that ignores it sees no change.
 - **2026-12 (BRN-1.1):** `get_code_index_status`, a read tool of every client (`specs:read`): the code index state
   of each repository connected to a project, and whether all are ready. `get_workflow_state` and `set_workflow_state`
   take the workflow `reverse_engineering` too, with its own state (mode, scope, feature tree, steering documents);

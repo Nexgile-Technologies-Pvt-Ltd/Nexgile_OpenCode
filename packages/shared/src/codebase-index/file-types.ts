@@ -1,0 +1,164 @@
+/**
+ * The one table of file types (CIX-1): for each extension or file name, its language, what it is for, and who can read
+ * it: the code index (`index`, this folder) and the code graph engine (`graph`, the engine's own name of the language,
+ * `packages/code-graph`). `file-rules.ts` makes the index's list from it, so a type is added here and nowhere else.
+ *
+ * - A type the index does not read stays in the table with `index: false` when the graph reads it: the index then counts
+ *   it as `unknown_type`, and the agent can still ask the graph about it.
+ * - `__tests__/file-types.test.ts` compares `graph` with the engine's own list both ways, so an engine update that adds
+ *   or drops a type fails there until this table says the same.
+ * - What is known not to be text (pictures, fonts, archives, compiled files) is not a type: `file-rules.ts` lists it.
+ *
+ * Browser-safe and free of Node imports.
+ */
+
+/** What a file of the type is for. */
+export type FileGroup = 'source' | 'page' | 'data' | 'build' | 'document'
+
+export interface FileType {
+  /** The language or format as people write it. */
+  language: string
+  group: FileGroup
+  /** Lower case, without the dot. */
+  extensions: readonly string[]
+  /** Whole file names, lower case (files with no extension, or whose extension says something else). */
+  names?: readonly string[]
+  /** The code index reads it. */
+  index: boolean
+  /** The code graph engine reads it, under this name of the engine's; absent when it does not. */
+  graph?: string
+}
+
+export const FILE_TYPES: readonly FileType[] = [
+  // ── source ────────────────────────────────────────────────────────────────
+  { language: 'TypeScript', group: 'source', extensions: ['ts', 'mts', 'cts'], index: true, graph: 'typescript' },
+  { language: 'TypeScript', group: 'source', extensions: ['tsx'], index: true, graph: 'tsx' },
+  { language: 'JavaScript', group: 'source', extensions: ['js', 'mjs', 'cjs'], index: true, graph: 'javascript' },
+  { language: 'JavaScript', group: 'source', extensions: ['jsx'], index: true, graph: 'jsx' },
+  { language: 'SAP HANA JavaScript', group: 'source', extensions: ['xsjs', 'xsjslib'], index: false, graph: 'javascript' },
+  { language: 'ArkTS', group: 'source', extensions: ['ets'], index: false, graph: 'arkts' },
+  { language: 'Vue', group: 'page', extensions: ['vue'], index: true, graph: 'vue' },
+  { language: 'Svelte', group: 'page', extensions: ['svelte'], index: true, graph: 'svelte' },
+  { language: 'Astro', group: 'page', extensions: ['astro'], index: true, graph: 'astro' },
+  { language: 'Python', group: 'source', extensions: ['py'], index: true, graph: 'python' },
+  { language: 'Python', group: 'source', extensions: ['pyi'], index: true },
+  { language: 'Python', group: 'source', extensions: ['pyw'], index: false, graph: 'python' },
+  { language: 'Go', group: 'source', extensions: ['go'], index: true, graph: 'go' },
+  { language: 'Rust', group: 'source', extensions: ['rs'], index: true, graph: 'rust' },
+  { language: 'Java', group: 'source', extensions: ['java'], index: true, graph: 'java' },
+  { language: 'Kotlin', group: 'source', extensions: ['kt', 'kts'], index: true, graph: 'kotlin' },
+  { language: 'C#', group: 'source', extensions: ['cs'], index: true, graph: 'csharp' },
+  { language: 'Visual Basic', group: 'source', extensions: ['vb'], index: false, graph: 'vbnet' },
+  { language: 'Visual Basic 6', group: 'source', extensions: ['vbp', 'bas', 'cls', 'frm', 'ctl'], index: false, graph: 'vb6' },
+  { language: 'F#', group: 'source', extensions: ['fs', 'fsx'], index: true },
+  { language: 'Swift', group: 'source', extensions: ['swift'], index: true, graph: 'swift' },
+  { language: 'Scala', group: 'source', extensions: ['scala'], index: true, graph: 'scala' },
+  { language: 'Scala', group: 'source', extensions: ['sc'], index: false, graph: 'scala' },
+  { language: 'Dart', group: 'source', extensions: ['dart'], index: true, graph: 'dart' },
+  { language: 'Groovy', group: 'source', extensions: ['groovy'], index: true, graph: 'groovy' },
+  { language: 'Groovy', group: 'source', extensions: ['gvy'], index: false, graph: 'groovy' },
+  { language: 'Ruby', group: 'source', extensions: ['rb', 'rake'], index: true, graph: 'ruby' },
+  { language: 'PHP', group: 'source', extensions: ['php'], index: true, graph: 'php' },
+  { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme', 'inc'], index: false, graph: 'php' },
+  { language: 'C', group: 'source', extensions: ['c', 'h'], index: true, graph: 'c' },
+  { language: 'C with embedded SQL', group: 'source', extensions: ['sqc'], index: false, graph: 'c' },
+  { language: 'C++', group: 'source', extensions: ['cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx'], index: true, graph: 'cpp' },
+  { language: 'C++', group: 'source', extensions: ['h++', 'c++', 'inl', 'ipp', 'tcc', 'tpp', 'metal', 'cu', 'cuh', 'sqx'], index: false, graph: 'cpp' },
+  { language: 'Objective-C', group: 'source', extensions: ['m', 'mm'], index: true, graph: 'objc' },
+  { language: 'Lua', group: 'source', extensions: ['lua'], index: true, graph: 'lua' },
+  { language: 'Luau', group: 'source', extensions: ['luau'], index: false, graph: 'luau' },
+  { language: 'Perl', group: 'source', extensions: ['pl', 'pm'], index: true, graph: 'perl' },
+  { language: 'Perl test', group: 'source', extensions: ['t'], index: false, graph: 'perl' },
+  { language: 'R', group: 'source', extensions: ['r'], index: true, graph: 'r' },
+  { language: 'Julia', group: 'source', extensions: ['jl'], index: true },
+  { language: 'Elixir', group: 'source', extensions: ['ex', 'exs'], index: true, graph: 'elixir' },
+  { language: 'Erlang', group: 'source', extensions: ['erl', 'hrl'], index: true, graph: 'erlang' },
+  { language: 'Erlang', group: 'source', extensions: ['escript'], index: false, graph: 'erlang' },
+  { language: 'Clojure', group: 'source', extensions: ['clj', 'cljs'], index: true },
+  { language: 'Elm', group: 'source', extensions: ['elm'], index: true },
+  { language: 'Haskell', group: 'source', extensions: ['hs'], index: true },
+  { language: 'OCaml', group: 'source', extensions: ['ml', 'mli'], index: true },
+  { language: 'Zig', group: 'source', extensions: ['zig'], index: true, graph: 'zig' },
+  { language: 'Nim', group: 'source', extensions: ['nim'], index: true },
+  { language: 'V or Verilog', group: 'source', extensions: ['v'], index: true },
+  { language: 'Solidity', group: 'source', extensions: ['sol'], index: true, graph: 'solidity' },
+  { language: 'Shell', group: 'source', extensions: ['sh', 'bash'], index: true, graph: 'bash' },
+  { language: 'Shell', group: 'source', extensions: ['zsh', 'fish'], index: true },
+  { language: 'PowerShell', group: 'source', extensions: ['ps1', 'psm1'], index: true, graph: 'powershell' },
+  { language: 'PowerShell', group: 'source', extensions: ['psd1'], index: false, graph: 'powershell' },
+  { language: 'Windows batch', group: 'source', extensions: ['bat', 'cmd'], index: true },
+  { language: 'Pascal and Delphi', group: 'source', extensions: ['pas', 'dpr', 'dpk', 'lpr', 'pp', 'dfm', 'fmx', 'lfm', 'xfm'], index: false, graph: 'pascal' },
+  { language: 'COBOL', group: 'source', extensions: ['cbl', 'cob', 'cobol', 'cpy'], index: false, graph: 'cobol' },
+  { language: 'JCL', group: 'source', extensions: ['jcl'], index: false, graph: 'jcl' },
+  { language: 'PL/I', group: 'source', extensions: ['pli', 'pl1'], index: false, graph: 'pli' },
+  { language: 'ABAP', group: 'source', extensions: ['abap'], index: false, graph: 'abap' },
+  { language: 'Apex', group: 'source', extensions: ['apex', 'trigger'], index: false, graph: 'apex' },
+  { language: 'Thrift', group: 'source', extensions: ['thrift'], index: false, graph: 'thrift' },
+  { language: 'Protocol Buffers', group: 'source', extensions: ['proto'], index: true, graph: 'protobuf' },
+  { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql'], index: true },
+  // ── pages ─────────────────────────────────────────────────────────────────
+  { language: 'HTML', group: 'page', extensions: ['html', 'htm'], index: true, graph: 'html' },
+  { language: 'HTML template', group: 'page', extensions: ['tmpl', 'gohtml', 'j2', 'jinja', 'jinja2', 'njk', 'erb', 'ejs', 'hbs', 'handlebars', 'mustache', 'ftl', 'ftlh', 'ftlx'], index: false, graph: 'html' },
+  { language: 'Twig', group: 'page', extensions: ['twig'], index: false, graph: 'twig' },
+  { language: 'Liquid', group: 'page', extensions: ['liquid'], index: false, graph: 'liquid' },
+  { language: 'Razor', group: 'page', extensions: ['cshtml', 'razor'], index: false, graph: 'razor' },
+  { language: 'ColdFusion', group: 'page', extensions: ['cfm', 'cfc'], index: false, graph: 'cfml' },
+  { language: 'ColdFusion script', group: 'source', extensions: ['cfs'], index: false, graph: 'cfscript' },
+  { language: 'Visualforce', group: 'page', extensions: ['page', 'component'], index: false, graph: 'visualforce' },
+  { language: 'Aura', group: 'page', extensions: ['cmp', 'evt', 'intf'], index: false, graph: 'aura' },
+  { language: 'CSS', group: 'page', extensions: ['css', 'scss', 'sass', 'less'], index: true },
+  { language: 'SVG', group: 'page', extensions: ['svg'], index: true },
+  // ── data ──────────────────────────────────────────────────────────────────
+  { language: 'SQL', group: 'data', extensions: ['sql'], index: true, graph: 'sql' },
+  { language: 'SQL', group: 'data', extensions: ['ddl'], index: false, graph: 'sql' },
+  { language: 'PL/SQL', group: 'data', extensions: ['pks', 'pkb', 'pck', 'pls', 'plb', 'prc', 'fnc', 'trg', 'tps', 'tpb'], index: false, graph: 'plsql' },
+  { language: 'Prisma', group: 'data', extensions: ['prisma'], index: true },
+  { language: 'XML', group: 'data', extensions: ['xml'], index: true, graph: 'xml' },
+  { language: 'XML Schema', group: 'data', extensions: ['xsd'], index: true },
+  { language: 'JSON', group: 'data', extensions: ['json', 'jsonc', 'json5'], index: true },
+  { language: 'YAML', group: 'data', extensions: ['yaml', 'yml'], index: true, graph: 'yaml' },
+  { language: 'TOML', group: 'data', extensions: ['toml'], index: true },
+  { language: 'Settings file', group: 'data', extensions: ['ini', 'cfg', 'conf', 'env'], index: true },
+  { language: 'Java properties', group: 'data', extensions: ['properties'], index: true, graph: 'properties' },
+  {
+    language: 'Salesforce metadata',
+    group: 'data',
+    extensions: [
+      'object', 'flow', 'flexipage', 'quickaction', 'workflow', 'approvalprocess', 'layout', 'assignmentrules', 'escalationrules',
+      'autoresponserules', 'duplicaterule', 'matchingrule', 'email', 'sharingrules', 'custompermission', 'globalvalueset', 'queue',
+      'labels', 'namedcredential', 'externalcredential', 'pathassistant',
+    ],
+    index: false,
+    graph: 'sfmeta',
+  },
+  // ── build and infrastructure ──────────────────────────────────────────────
+  { language: 'Gradle', group: 'build', extensions: ['gradle'], index: true, graph: 'groovy' },
+  { language: 'CMake', group: 'build', extensions: ['cmake'], names: ['cmakelists.txt'], index: true },
+  { language: 'Make', group: 'build', extensions: ['mk'], names: ['makefile', 'justfile'], index: true },
+  { language: 'Dockerfile', group: 'build', extensions: ['dockerfile'], names: ['dockerfile'], index: true },
+  { language: 'Terraform', group: 'build', extensions: ['tf'], index: true, graph: 'terraform' },
+  { language: 'Terraform', group: 'build', extensions: ['tfvars', 'tofu'], index: false, graph: 'terraform' },
+  { language: 'HCL', group: 'build', extensions: ['hcl'], index: true },
+  { language: 'Nix', group: 'build', extensions: ['nix'], index: true, graph: 'nix' },
+  { language: 'Ruby build file', group: 'build', extensions: [], names: ['rakefile', 'gemfile', 'vagrantfile', 'brewfile'], index: true },
+  { language: 'Jenkins pipeline', group: 'build', extensions: [], names: ['jenkinsfile'], index: true },
+  { language: 'Procfile', group: 'build', extensions: [], names: ['procfile'], index: true },
+  // ── documents ─────────────────────────────────────────────────────────────
+  { language: 'Markdown', group: 'document', extensions: ['md', 'mdx', 'markdown'], index: true },
+  { language: 'reStructuredText', group: 'document', extensions: ['rst'], index: true },
+  { language: 'AsciiDoc', group: 'document', extensions: ['adoc'], index: true },
+  { language: 'LaTeX', group: 'document', extensions: ['tex'], index: true },
+  { language: 'Text', group: 'document', extensions: ['txt'], names: ['readme', 'license'], index: true },
+]
+
+const BY_EXTENSION = new Map<string, FileType>()
+const BY_NAME = new Map<string, FileType>()
+for (const type of FILE_TYPES) {
+  for (const e of type.extensions) BY_EXTENSION.set(e, type)
+  for (const n of type.names ?? []) BY_NAME.set(n, type)
+}
+
+/** The type of a file by its base name in lower case and its extension (`fileExtension`); undefined when the table has none. */
+export function fileTypeOf(base: string, extension: string): FileType | undefined {
+  return BY_NAME.get(base) ?? BY_EXTENSION.get(extension)
+}

@@ -51,9 +51,11 @@ import {
   WIREFRAME_LIMITS,
   WORK_ITEM_EXPORT_LIMITS,
   WORK_ITEM_QUERY_LIMITS,
+  REHEARSAL_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPECS_SEARCH_LIMITS,
+  SECURITY_FINDING_LIMITS,
   TEST_ACCOUNT_LIMITS,
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
@@ -64,6 +66,8 @@ import {
 } from '@nexgile/platform-client'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
@@ -170,6 +174,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.sources.*', 'TRC-1'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
+  ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -242,6 +247,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.features.*', 'DOC-1'],
+  ['specs.rehearsals.*', 'RPL-2'],
   ['specs.features.tree', 'DOC-2'],
   ['specs.features.connected', 'DOC-6'],
   ['specs.features.move', 'DOC-2'],
@@ -721,6 +727,15 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'The words one source quotes', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.quoteChars)} characters`, window: '—', over: '422 `source_refused` (`details.problem`: `quote_too_long`)', owner: 'TRC-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
+      { what: 'Rehearsals of a spec that moves data', key: 'spec', limit: num(REHEARSAL_LIMITS.perSpec), window: '—', over: reached('rehearsals_per_spec'), owner: 'RPL-2' },
+      {
+        what: 'One rehearsal: its checks with values, its rules with a count, and its values as CSV',
+        key: 'rehearsal',
+        limit: `${num(REHEARSAL_LIMITS.checks)} checks; ${num(REHEARSAL_LIMITS.checks)} rules; ${num(REHEARSAL_LIMITS.csvChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'RPL-2',
+      },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
@@ -756,6 +771,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...testRunRows(),
       ...testAgentRows(c),
       ...testBugRows(),
+      ...securityFindingRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -1180,6 +1196,20 @@ function testBugRows(): Limit[] {
   ]
 }
 
+/** IMP-10's security findings: what the agent may report, the fields of one, who sees it, and a project's contacts. */
+function securityFindingRows(): Limit[] {
+  const f = SECURITY_FINDING_LIMITS
+  const refused = 'tool error `limit_reached`; the agent says that there is more for the security contacts to look at'
+  return [
+    { what: 'New security findings the agent reports in one answer (`report_security_finding`)', key: 'answer', limit: num(f.perTurn), window: '—', over: refused, owner: 'IMP-10' },
+    { what: 'New security findings the agent reports for one person', key: 'person and spec project', limit: num(f.perPersonHour), window: '1 hour', over: refused, owner: 'IMP-10' },
+    { what: 'Security findings', key: 'spec project', limit: num(f.perProject), window: '—', over: refused, owner: 'IMP-10' },
+    { what: "A security finding's title, description and places in the code", key: 'finding', limit: `${num(f.titleChars)} and ${num(f.descriptionChars)} characters, ${num(f.evidence)} places`, window: '—', over: 'tool error `invalid_input`; nothing is reported', owner: 'IMP-10' },
+    { what: 'People who see one security finding', key: 'finding', limit: num(f.people), window: '—', over: '422 `limit_reached` (`details.limit`: `people_per_finding`)', owner: 'IMP-10' },
+    { what: 'Security contacts named', key: 'spec project', limit: num(f.contacts), window: '—', over: '400 `validation_failed`', owner: 'IMP-10' },
+  ]
+}
+
 /** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
 function automationRows(c: PlatformConfig): Limit[] {
   const a = c.automations
@@ -1235,6 +1265,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: "Text of a job's sources in the agent's prompt, in all", key: 'job', limit: `${num(JOB_SOURCE_PROMPT_CHARS)} characters`, window: '—', over: 'the longest are cut; with the Specs tools the agent reads the rest', owner: 'GRN-6' },
     // GRN-6.2: where a Draft or Refine had to guess, a comment on the passage
     { what: 'Guesses of one Draft or Refine that become comments', key: 'job', limit: num(AGENT_JOB_LIMITS.guessesMax), window: '—', over: 'the rest are left out; one that quotes no passage of the document, or holds a secret, is left out', owner: 'GRN-6' },
+    // TRC-1: what each requirement the agent wrote rests on
+    { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
+    { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
     { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },

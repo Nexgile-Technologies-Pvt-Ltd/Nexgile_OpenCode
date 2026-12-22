@@ -4,9 +4,9 @@
  * document: the links that matched (`file` or `folder`), their line anchor and last checked status, and the given paths
  * each covers; then the given paths no listed document links (`unlinkedPaths`).
  *
- * With `repository` (its id or `owner/name`, connected to the project), only documents whose links are resolved against
- * it count (a system design document's own repository, else the project's first connected one), so a path of another
- * repository with the same name does not match. Needs `specs:read` and a role on the project (`project.view`), else the
+ * With `repository` (its id or `owner/name`, connected to the project), only links that point into it count (RPO-1: the
+ * repository the link names, else a system design document's own or the project's first connected one), so a path of
+ * another repository with the same name does not match. A link that names its repository comes with it (`repository`). Needs `specs:read` and a role on the project (`project.view`), else the
  * project is not found; each document is listed only when the person may read it (`document.read`). A repository that
  * is not connected to the project answers `repository_not_connected`. At most 200 documents (`truncated` beyond), 50
  * links per document and 20 paths named per link (`pathCount` counts them all).
@@ -23,12 +23,19 @@ import { findVisibleRepository } from './repositories.ts'
 
 interface LinkOut {
   target: string
+  /** RPO-1: the repository the link names; left out for a link into the document's own repository. */
+  repository?: string
   match: 'file' | 'folder' | 'link'
   lines: { from: number; to: number | null } | null
   status: CoveringLink['status']
   paths: string[]
   pathCount: number
 }
+
+/** What makes two links one entry: written differently to the same place (`../../src/a.ts` and `/src/a.ts`), in one repository. */
+const entryKey = (l: CoveringLink) => `${l.repository?.toLowerCase() ?? ''}//${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
+
+const placeOf = (l: CoveringLink): Pick<LinkOut, 'target' | 'repository'> => ({ target: l.target, ...(l.repository ? { repository: l.repository } : {}) })
 
 /**
  * The paths each link covers, grouped by document in the links' order: at most `documents` documents, `links` links
@@ -61,12 +68,11 @@ export function groupCovering(
       doc = { link: l, links: [], seen: new Set() }
       docs.set(l.documentId, doc)
     }
-    // two links written differently to the same place (`../../src/a.ts` and `/src/a.ts`) are one entry
-    const key = `${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
+    const key = entryKey(l)
     if (doc.seen.has(key) || doc.links.length >= limits.links) continue
     doc.seen.add(key)
     doc.links.push({
-      target: l.target,
+      ...placeOf(l),
       match: hits.includes(l.target) ? 'file' : 'folder',
       lines: l.lineFrom === null ? null : { from: l.lineFrom, to: l.lineTo },
       status: l.status,
@@ -97,10 +103,10 @@ export function groupAll(
       doc = { link: l, links: [], seen: new Set() }
       docs.set(l.documentId, doc)
     }
-    const key = `${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
+    const key = entryKey(l)
     if (doc.seen.has(key) || doc.links.length >= limits.links) continue
     doc.seen.add(key)
-    doc.links.push({ target: l.target, match: 'link', lines: l.lineFrom === null ? null : { from: l.lineFrom, to: l.lineTo }, status: l.status, paths: [], pathCount: 0 })
+    doc.links.push({ ...placeOf(l), match: 'link', lines: l.lineFrom === null ? null : { from: l.lineFrom, to: l.lineTo }, status: l.status, paths: [], pathCount: 0 })
   }
   return { documents: [...docs.values()].map(({ link, links }) => ({ link, links })), truncated }
 }
@@ -148,7 +154,7 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     unlinkedPaths: grouped.unlinkedPaths,
     truncated: grouped.truncated,
   }
-  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}`)
+  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.repository ? `${l.repository}//` : ''}${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}`)
   const unlinked = grouped.unlinkedPaths.length
   const count = `${documents.length}${grouped.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key}`
   const text =

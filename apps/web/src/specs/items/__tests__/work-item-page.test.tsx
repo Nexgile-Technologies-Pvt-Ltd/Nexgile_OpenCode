@@ -71,6 +71,17 @@ describe('the item page', () => {
     expect(html).toContain('data-item-assign-me=""')
   })
 
+  test('IMP-10: an item made from a security finding links to it only when the read names the finding', () => {
+    const id = '0199aaaa-0000-7000-8000-00000000f1f1'
+    const made = page({ item: { ...workItem(), securityFinding: { id } } })
+    expect(made).toContain(`data-item-security-finding="${id}"`)
+    expect(made).toContain(`href="/o/acme-dev/specs/NEX/security/${id}"`)
+    expect(textOf(made)).toContain(en('specs.workItems.page.securityFindingHint'))
+    // the API names it to the finding's people alone: for anyone else nothing on the page says so
+    expect(page()).not.toContain('data-item-security-finding')
+    expect(textOf(page())).not.toMatch(/security/i)
+  })
+
   test('an item without a task line (or detached from it) lets its title and parent be changed', () => {
     expect(page({ item: workItem({ taskRef: null }) })).toContain('data-item-field="title"')
     const detached = page({ item: workItem({ detachedAt: '2026-12-01T11:00:00.000Z' }) })

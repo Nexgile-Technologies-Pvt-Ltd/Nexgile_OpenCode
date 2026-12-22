@@ -32,7 +32,7 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
     // SAG-02: draft and refine jobs carry knowledge snippets, as the person who asked
     searchKnowledge: createAgentKnowledgeSearch({
-      retriever: createPgKnowledgeRetriever({ route: 'agent', seconds: m.knowledgeSearchSeconds }),
+      retriever: createPgKnowledgeRetriever({ route: 'agent', seconds: m.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) }),
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
     }),
     runners: deps.runners,

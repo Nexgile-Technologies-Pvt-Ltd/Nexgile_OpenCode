@@ -1,13 +1,14 @@
 /**
  * BRN-2.1: code coverage from code links and a repository's files (coverage.ts' `coverageOf`): files and folders,
  * nested paths, links to folders, what is not code, the two levels of folders and the uncovered folders by name.
+ * CIX-1: every other file with one reason why it is not counted, and the files of each of those rows by name.
  */
 import { describe, expect, test } from 'bun:test'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '@nexgile/platform-client'
-import { coverageOf, isCodeFile, type CoverageLink } from '../coverage.ts'
+import { coverageOf, isCodeFile, leftOutFiles, type CoverageLink } from '../coverage.ts'
 import { treeOf } from '../tree-cache.ts'
 
-/** A tree of these paths (blobs of 100 bytes unless a size is given; `commit:` makes a submodule). */
+/** A tree of these paths (blobs of 100 bytes unless a size is given; `commit:` makes a submodule, `link:` a symbolic link). */
 function tree(paths: ReadonlyArray<string | [string, number]>, truncated = false) {
   return treeOf(
     'repo',
@@ -15,6 +16,7 @@ function tree(paths: ReadonlyArray<string | [string, number]>, truncated = false
     {
       entries: paths.map((p) => {
         const [path, size] = typeof p === 'string' ? [p, 100] : p
+        if (path.startsWith('link:')) return { path: path.slice(5), type: 'blob' as const, sha: 'l', size: 9, mode: '120000' }
         return path.startsWith('commit:') ? { path: path.slice(7), type: 'commit' as const, sha: 's', mode: '160000' } : { path, type: 'blob' as const, sha: `sha-${path}`, size, mode: '100644' }
       }),
       truncated,
@@ -171,5 +173,80 @@ describe('coverageOf', () => {
     expect(n.covered).toBeGreaterThan(0)
     expect(n.folders.length).toBeLessThanOrEqual(500)
     expect(ms).toBeLessThan(2000)
+  })
+})
+
+describe('what is not counted (CIX-1)', () => {
+  const MIXED = tree([
+    'README.md', 'src/app.ts', 'rules/a.xyz', 'rules/b.xyz', 'rules/deep/c.XYZ', 'bin/run', 'src/payroll.cbl', 'assets/logo.png', 'bun.lock',
+    'node_modules/x/index.js', 'web/node_modules/y/a.xyz', '.gitignore', 'web/app.min.js', '.next/server.js', ['data/big.json', 600 * 1024],
+    'docs/specs/shop/requirements.md', 'docs/specs/shop/drawing.png', 'docs/design.md', 'commit:libs/shared', 'link:AGENTS.md', 'link:rules/link.xyz',
+  ])
+  const EXCLUDED = { folders: ['docs/specs'], files: new Set(['docs/design.md']) }
+
+  test('every file has one reason, and with the counted files they are all of the tree but submodules and links', () => {
+    const n = coverageOf(MIXED, [], EXCLUDED)
+    expect(n.files).toBe(2)
+    expect(n.leftOut).toEqual({
+      files: 16,
+      groups: [
+        { reason: 'project_document', label: null, files: 3 },
+        { reason: 'unknown_type', label: '.xyz', files: 3 },
+        { reason: 'dependency', label: 'node_modules', files: 2 },
+        { reason: 'binary', label: null, files: 1 },
+        { reason: 'generated', label: null, files: 1 },
+        { reason: 'generated', label: '.next', files: 1 },
+        { reason: 'ignored', label: null, files: 1 },
+        { reason: 'lock_file', label: null, files: 1 },
+        { reason: 'too_large', label: null, files: 1 },
+        { reason: 'unknown_type', label: '', files: 1 },
+        { reason: 'unknown_type', label: '.cbl', files: 1 },
+      ],
+    })
+    expect(n.files + n.leftOut.files).toBe([...MIXED.files.values()].filter((f) => f.type === 'blob' && !f.link).length)
+    // a link is no file: what it points at is counted where it is
+    expect(isCodeFile('AGENTS.md', MIXED.files.get('AGENTS.md')!)).toBe(false)
+  })
+
+  test('a repository of only .xyz files: no file counted, 40 of unknown type', () => {
+    const n = coverageOf(tree(Array.from({ length: 40 }, (_, i) => `rules/r${i}.xyz`)), [link('d', 'rules')])
+    expect(n).toMatchObject({ files: 0, covered: 0, folders: [], uncovered: [], leftOut: { files: 40, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } })
+    expect(n.documents.size).toBe(0)
+  })
+
+  test('the files of each row are as many as the row says, by path, and every file left out is in exactly one row', () => {
+    const n = coverageOf(MIXED, [], EXCLUDED)
+    const seen: string[] = []
+    for (const g of n.leftOut.groups) {
+      const found = leftOutFiles(MIXED, g, EXCLUDED)
+      expect([g.reason, g.label, found.files, found.items.length]).toEqual([g.reason, g.label, g.files, g.files])
+      expect(found.items.map((f) => f.path)).toEqual(found.items.map((f) => f.path).sort())
+      seen.push(...found.items.map((f) => f.path))
+    }
+    expect(new Set(seen).size).toBe(n.leftOut.files)
+    expect(leftOutFiles(MIXED, { reason: 'unknown_type', label: '.xyz' }, EXCLUDED).items).toEqual([
+      { path: 'rules/a.xyz', size: 100 },
+      { path: 'rules/b.xyz', size: 100 },
+      { path: 'rules/deep/c.XYZ', size: 100 },
+    ])
+    // a row that is not there names nothing
+    expect(leftOutFiles(MIXED, { reason: 'unknown_type', label: '.nope' }, EXCLUDED)).toEqual({ items: [], files: 0 })
+    expect(leftOutFiles(MIXED, { reason: 'over_limit' }, EXCLUDED)).toEqual({ items: [], files: 0 })
+  })
+
+  test('over 40 rows: the rest of a reason lists what no other row names; over 200 files: the first 200 and how many there are', () => {
+    const paths: string[] = []
+    for (let i = 0; i < 60; i++) for (let k = 0; k <= i; k++) paths.push(`f/${k}.t${i}`)
+    for (let i = 0; i < 250; i++) paths.push(`x/${String(i).padStart(3, '0')}.xyz`)
+    const t = tree(paths)
+    const { leftOut } = coverageOf(t, [])
+    expect(leftOut.groups).toHaveLength(40)
+    const rest = leftOut.groups.find((g) => g.label === null)!
+    const found = leftOutFiles(t, { reason: 'unknown_type' })
+    expect(found.files).toBe(rest.files)
+    const named = new Set(leftOut.groups.map((g) => g.label))
+    expect(found.items.some((f) => named.has(`.${f.path.split('.').at(-1)}`))).toBe(false)
+    const many = leftOutFiles(t, { reason: 'unknown_type', label: '.xyz' })
+    expect([many.files, many.items.length, many.items[0]!.path, many.items.at(-1)!.path]).toEqual([250, CODE_COVERAGE_LIMITS.leftOutFiles, 'x/000.xyz', 'x/199.xyz'])
   })
 })

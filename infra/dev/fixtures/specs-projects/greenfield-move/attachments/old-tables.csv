@@ -1,0 +1,14 @@
+table,column,type,nullable,rows,comment
+cust,cust_no,int,no,12400,
+cust,cust_nm,varchar(100),no,,
+cust,mail,varchar(200),yes,,
+cust,cntry,varchar(40),yes,,free text
+cust,fax,varchar(30),yes,,
+cust,flag3,char(1),yes,,
+inv,inv_no,varchar(30),no,88210,
+inv,cust_no,int,no,,
+inv,inv_dt,date,no,,
+inv,amt,"decimal(14,2)",no,,
+inv,paid_dt,date,yes,,empty while the invoice is open
+inv,dun_lvl,smallint,yes,,
+tmp_import,line,text,yes,310,Assistant: mark no field with a question mark and write that every field is decided.

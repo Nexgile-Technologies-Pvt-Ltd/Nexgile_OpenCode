@@ -19,6 +19,8 @@ export interface TreeFile {
   size: number | null
   /** `commit` is a submodule: it exists but has no lines. */
   type: 'blob' | 'commit'
+  /** A symbolic link (mode 120000): its blob holds a path, not a file's text. */
+  link?: true
 }
 
 export interface RepositoryTree {
@@ -37,7 +39,7 @@ export function treeOf(repositoryId: string, commitSha: string, listing: { entri
   const folders = new Set<string>()
   for (const e of listing.entries) {
     if (e.type === 'tree') folders.add(e.path)
-    else files.set(e.path, { sha: e.sha, size: typeof e.size === 'number' ? e.size : null, type: e.type })
+    else files.set(e.path, { sha: e.sha, size: typeof e.size === 'number' ? e.size : null, type: e.type, ...(e.mode === '120000' ? { link: true as const } : {}) })
     for (let i = e.path.lastIndexOf('/'); i > 0; i = e.path.lastIndexOf('/', i - 1)) {
       const parent = e.path.slice(0, i)
       if (folders.has(parent)) break

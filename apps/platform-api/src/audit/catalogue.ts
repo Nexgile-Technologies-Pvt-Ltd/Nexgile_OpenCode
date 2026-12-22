@@ -1185,8 +1185,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count }),
-    description: 'A spec was created with its starter documents (type, flow and how many documents).',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
+    description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
   'specs.spec.updated': {
@@ -1578,11 +1578,23 @@ export const AUDIT_ACTIONS = {
     description: 'Someone asked people who may approve to review a phase.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
   },
+  'specs.rehearsal.added': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, checks: Count, failed: Count, held: z.boolean() }),
+    description: 'A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', checks: 12, failed: 1, held: false },
+  },
+  'specs.rehearsal.deleted': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, left: Count }),
+    description: 'A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', left: 2 },
+  },
   'specs.approval_policy.changed': {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
@@ -1811,6 +1823,62 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, testAccount: z.string().max(100).regex(/^[A-Za-z0-9._-]{1,100}$/) }),
     description: "A project admin deleted the value of a test account's secret:<key> for the project's agent workspace.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
+  },
+  // IMP-10: security findings named people see: who reported, saw and changed which one, by its id; never its words.
+  'specs.security_contacts.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100) }),
+    description: "A project Owner changed the project's security contacts (who was named and who no longer is; none named: the project's Owners are the contacts).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', added: ['01a2273d-97a2-7000-9e62-918f72541c91'], removed: [] },
+  },
+  'specs.finding.reported': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),
+    description: 'The Specs agent reported a security finding for the person it worked for: a new one, one that was there already, or a fixed one that is open again.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', outcome: 'created' },
+  },
+  'specs.findings.listed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, findingIds: z.array(Uuid).max(100) }),
+    description: "Someone opened a project's list of security findings and saw the titles of these (only findings they are on the list of).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingIds: ['01a2273d-97a2-7000-9e62-918f72541cf0'] },
+  },
+  'specs.finding.viewed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid }),
+    description: 'Someone on the list of a security finding opened it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0' },
+  },
+  'specs.finding.updated': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({
+      projectId: Uuid,
+      findingId: Uuid,
+      stateFrom: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      stateTo: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      severityFrom: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+      severityTo: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+    }),
+    description: 'Someone changed where a security finding stands, or how bad it is.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', stateFrom: 'open', stateTo: 'fixed' },
+  },
+  'specs.finding.person_added': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone on the list of a security finding let another person of the project see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.person_removed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone took a person off the list of a security finding: they no longer see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.work_item_made': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, workItemId: Uuid }),
+    description: 'Someone made a work item from a security finding (its title does not say what the finding is).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', workItemId: '01a2273d-97a2-7000-9e62-918f72541cd0' },
   },
   // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
   'specs.test_bug.created': {
@@ -2505,6 +2573,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
+  'specs.knowledge.file_language_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),
+    description: 'LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'de' },
   },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',

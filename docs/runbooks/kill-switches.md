@@ -487,8 +487,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
   GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. "Check again" and the path search answer 403 `feature_disabled`, a queued
-  link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  `feature_disabled` before it calls GitHub. "Check again", the path search and the code coverage's **Show files** answer 403
+  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
   downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
   backlinks, and everything else in Specs.
 - **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
@@ -703,6 +703,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.search_languages
+
+- **When**: searching in each text's own language (LNG-2) misbehaves: Search in Specs or the knowledge search got slower
+  or finds the wrong things in organisations that write in other languages than English, or the job `search.languages`,
+  which reads passages from before LNG-2 again, loads the database.
+- **What people see**: no message. Both searches answer as before LNG-2: every text is read with English rules, so
+  "Rechnung" no longer finds "Rechnungen", and Chinese, Japanese and Thai words are found only where they stand alone.
+  The job stops reading older passages. **Keeps working**: both searches, for English exactly as with the switch on; the
+  languages of new and changed text are still told and stored, and a file's language can still be changed, so
+  everything is there when the switch is back on.
+- **Command and back on**: `kill specs.search_languages`, then `set specs.search_languages --enabled true`. The job goes
+  on where it stopped within a minute. Runbook: [specs-search-slow.md](specs-search-slow.md).
+
 ### specs.knowledge_folders
 
 - **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the
@@ -753,6 +766,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   and their pull requests, and the other knowledge skills.
 - **Command and back on**: `kill specs.done_work_items` (or `set specs.done_work_items --deny-org <slug>` for one
   organisation), then `set specs.done_work_items --enabled true`. Nothing is stored, so nothing is lost meanwhile.
+
+### specs.data_migration
+
+- **When**: specs that move data (RPL-2) misbehave: a rehearsal is judged wrongly, entering one loads the database, or
+  the Data migration template writes something it should not.
+- **What people see**: the New spec dialog does not offer the Data migration template (a request for it answers 403
+  `feature_disabled`), and rehearsals cannot be entered or deleted. **Keeps working**: every spec made from the
+  template, the rehearsals entered before, the checks of the mapping in the Checks panel, and an approval policy that
+  asks for a rehearsal: it still asks, so nobody approves a migration that no rehearsal proved. An owner or admin of
+  the project turns the rule off in the spec's approval policy when a phase must be approved meanwhile.
+- **Command and back on**: `kill specs.data_migration` (or `set specs.data_migration --deny-org <slug>` for one
+  organisation), then `set specs.data_migration --enabled true`. Nothing is deleted. Runbook:
+  [../specs/data-migration.md](../specs/data-migration.md).
 
 ### specs.feedback_form
 
@@ -831,6 +857,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
   comes back, and a person starts the executions that stayed Untested again. Runbook:
   [../specs/tests.md](../specs/tests.md).
+
+### specs.security_findings
+
+- **When**: the agent reports what is no weakness again and again, or somebody sees a finding who should not (then also
+  take them off its list, and look at `specs.finding.viewed` in the organisation's audit log).
+- **What people see**: the Specs agent has no `report_security_finding` tool and is not told of it (a call answers
+  `feature_disabled` and says to describe the weakness nowhere). A turn that runs keeps its instructions until it ends.
+  **Keeps working**: the findings reported before, for the people on their lists, and the project settings' **Security
+  contacts**.
+- **Command and back on**: `kill specs.security_findings`, then `set specs.security_findings --enabled true`; the next
+  answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
+  short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
 
 ### specs.hosted_model
 

@@ -40,6 +40,7 @@ export function PolicySummary({ policy }: { policy: ApprovalPolicy }) {
     <p className="text-label-sm text-foreground/70" data-policy-summary="">
       {roles.length > 0 ? t('specs.approvals.panel.policy', { count: policy.required, roles: roles.join(', ') }) : t('specs.approvals.panel.policyNamedOnly', { count: policy.required })}
       {policy.approvers.length > 0 && <> {t('specs.approvals.panel.named', { count: policy.approvers.length })}</>}
+      {policy.requireRehearsal && <> {t('specs.migration.summary.required')}</>}
     </p>
   )
 }

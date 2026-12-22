@@ -33,7 +33,7 @@ const call = (name: string, args: unknown): SkillModelStep => ({ calls: [{ name,
 
 describe('the fixture projects', () => {
   test('each loads, with ids that are the same on every run and unique in the project', () => {
-    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-drift-fixes', 'brownfield-hello', 'brownfield-payments', 'brownfield-real', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-research', 'greenfield-reviews', 'greenfield-rooms', 'greenfield-standards', 'greenfield-start', 'greenfield-wireframes'])
+    expect(skillFixtureFolders()).toEqual(['brownfield-billing', 'brownfield-demo', 'brownfield-drift', 'brownfield-drift-fixes', 'brownfield-hello', 'brownfield-payments', 'brownfield-prices', 'brownfield-real', 'brownfield-shop', 'greenfield-checkout', 'greenfield-features', 'greenfield-feedback', 'greenfield-invites', 'greenfield-jira', 'greenfield-lockout', 'greenfield-marketplace', 'greenfield-move', 'greenfield-pantry', 'greenfield-planning', 'greenfield-reports', 'greenfield-research', 'greenfield-reviews', 'greenfield-rooms', 'greenfield-standards', 'greenfield-start', 'greenfield-wireframes'])
     for (const folder of skillFixtureFolders()) {
       const a = loadSkillFixture(folder)
       const b = loadSkillFixture(folder)
@@ -590,6 +590,60 @@ describe('each call is checked as the server checks it', () => {
     expect(anchorProblem(linked, { exact: 'accounts.ts' })).toBeNull()
     expect(anchorProblem(linked, { exact: '[accounts.ts](/src/accounts/accounts.ts)' })).toBe('anchor_not_found')
     expect(anchorProblem(linked, { exact: '![logo](/logo.png)' })).toBeNull()
+  })
+
+  test('TRC-1: a source with a right quote is taken; an invented, missing or misplaced one refuses the call and is named, and the corrected call is taken', async () => {
+    const log = brownfield.knowledge.find((n) => n.name === 'Decision log')!
+    const quote = 'The greeting is one line, with no line break at its end.'
+    const suggestion = (...sources: unknown[]) =>
+      call('suggest_spec_change', { document: requirements.id, kind: 'insert', quote: { exact: 'THEN the library SHALL return `Hello, world!`.' }, text: ' It has no line break.', note: 'As decided', sources })
+    const right = { anchor: '1.2', fileId: log.id, quote }
+    const turn = await startSkillChat({ fixture: brownfield }).ask(
+      'Fix',
+      oneAnswer(
+        call('read_skill', { project: 'NEX', skill: 'requirements-writing-rules' }),
+        suggestion(right, { ...right, quote: 'The greeting ends with a line break on Windows.' }),
+        suggestion({ anchor: '1.2', fileId: log.id }),
+        suggestion({ ...right, quote: 'one' }),
+        suggestion({ ...right, fileId: requirements.id }),
+        suggestion({ ...right, anchor: '7.1' }),
+        suggestion(right),
+      ),
+    )
+    // without a quote the tool's own schema refuses it
+    expect(turn.calls.map((c) => c.code)).toEqual([null, 'source_refused', 'invalid_input', 'source_refused', 'source_refused', 'source_refused', null])
+    const said = turn.calls.map((c) => c.message ?? '')
+    expect(said[1]).toStartWith('Nothing was written: a source was refused.\nsources[1] (1.2, “The greeting ends with a line break on Windows.”): These words are not in the text of the file.')
+    expect(said[3]).toContain('sources[0] (1.2, “one”): The quote is too short')
+    expect(said[4]).toContain('There is no such source here, or you may not open it.')
+    expect(said[5]).toContain('sources[0] (7.1, ')
+    expect(said[5]).toContain('no such criterion, requirement or heading')
+    expect(turn.suggestions).toHaveLength(1)
+  })
+
+  test('TRC-1: a proposed document names its sources too; a note has none, and without knowledge nothing is checked', async () => {
+    const log = brownfield.knowledge.find((n) => n.name === 'Decision log')!
+    const source = { anchor: 'Line ends', fileId: log.id, quote: 'The greeting is one line, with no line break at its end.' }
+    const steering = (sources: unknown[], title = 'Output') => call('propose_document', { type: 'steering', title, markdown: `# ${title}\n\n## Line ends\n\nNo line break.`, summary: 's', sources })
+    const turn = await startSkillChat({ fixture: brownfield }).ask(
+      'Docs',
+      oneAnswer(
+        steering([{ ...source, quote: 'Every line ends with CRLF.' }]),
+        steering([{ ...source, anchor: 'Colours' }]),
+        steering([source]),
+        call('propose_document', { type: 'note', title: 'Line ends', markdown: '# Line ends\n\nNone.', summary: 's', sources: [source] }),
+      ),
+    )
+    expect(turn.calls.map((c) => c.code)).toEqual(['source_refused', 'source_refused', null, 'invalid_input'])
+    const off = await startSkillChat({ fixture: brownfield, switches: { knowledge: false } }).ask('Docs', oneAnswer(steering([{ ...source, quote: 'Every line ends with CRLF.' }])))
+    expect(off.calls.map((c) => c.code)).toEqual([null])
+    // the prompt asks for sources only where there is a file to name
+    const line = 'name it in sources of suggest_spec_change or propose_document'
+    expect(turn.prompt).toContain(line)
+    expect(off.prompt).not.toContain(line)
+    const none = await startSkillChat({ fixture: { ...brownfield, knowledge: [] } }).ask('Docs', oneAnswer())
+    expect(none.prompt).not.toContain(line)
+    expect(none.prompt).not.toContain('source_refused')
   })
 
   test('a Viewer may read but not suggest, comment or propose; a Commenter may suggest and comment but not propose', async () => {

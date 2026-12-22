@@ -37,6 +37,12 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   means the verify job repaired chunks) and `| event = "specs.search.indexed"`. None of them holds document text or a
   search word.
 
+- The languages (LNG-2): `| event = "search.languages_read"` is a run of the job that reads passages indexed before each
+  one's language was told (`objects`, `failed`, `finished`), once a minute until none is left;
+  `| event = "search.languages_failed"` names a document or file that could not be read (`kind`, `object_id`) and is
+  searched as English. How many are left: `select count(*) from spec_search_chunks where search_configs is null`, and the
+  same for `knowledge_chunks`. The searches find such passages with English rules.
+
 ## First 5 minutes
 
 1. Is it the lag or a dead job? A dead `specs.activity.search.index` job names its activity row; read its error:

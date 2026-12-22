@@ -36,6 +36,45 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document.
 
+## Sources the agent names
+
+The agent says itself what its text rests on, with the sentence it copied from the file:
+
+- **In a chat, and for any program that may suggest** (`sources` of `suggest_spec_change`, and of `propose_document` for
+  a new document; [mcp.md](mcp.md#suggest_spec_change)): up to 50 a call, each with the place, the file (a knowledge
+  file, or one attached to the person's chat), the heading and the quote. The server looks each quote up in the file
+  with the person's rights before it writes anything. One that is not there, a file the person may not open, a place
+  that the text does not have, a number that the text has twice, or a place that the suggestion leaves as it was (the
+  template's own `1.1`, when the agent's `1.1` is not a criterion) refuses the whole call with `source_refused`; the
+  answer names each refused source and why, so the agent corrects it, or leaves it out, and calls again.
+- **In a draft or a refine** ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)): after the document, in a
+  `sources` block of one JSON line per source, at most 300. There is nobody to correct one, so a source that is not
+  what it says is left out and the log counts it by reason (`specs.agent_job.sources`), without a word of it.
+
+The agent is asked for sources only where there is a knowledge file the person may read; other prompts are as they
+were. A requirement's text then has no citation in brackets: the source stands beside it.
+
+A source named with a suggestion **waits with it** (`state` `proposed`):
+
+| The suggestion is | Its sources |
+| --- | --- |
+| accepted, alone or with others | count from then on, in the transaction of the decision, at the place the text has now; the same source of the same place from two suggestions counts once |
+| changed by a person, then accepted | the same, marked **changed after the source was named** (`changedAfterNamed`) |
+| rejected, withdrawn or outdated | are deleted |
+
+The sources of a proposed document wait in the chat's answer, which shows how many there are and never their quotes.
+**Create** checks them again as the person and gives each to the suggestion of its section; those that no longer hold
+are left out and counted (`applied.sourcesLeft`).
+
+### Suggestions from before
+
+Until then the agent wrote `(Source: <file>, <section>)` into its text and into the suggestion's note. The daily job
+`specs.sources.from_notes` (`apps/platform-api/src/specs/sources-from-notes.ts`) reads the notes of accepted suggestions
+made before there were sources, and attaches the file with that exact name to the place that rests on it: `origin`
+`note`, shown as **found in the note**, with the section the note gives, the version the file had then, and no quote,
+since nobody checked one. A file renamed, deleted or added since, and text that is gone, give no source. It runs any
+number of times without adding one twice, and never brings back one that a person took away.
+
 ## When the text changes
 
 Each time the document's Markdown is stored, its sources follow their places in the same transaction

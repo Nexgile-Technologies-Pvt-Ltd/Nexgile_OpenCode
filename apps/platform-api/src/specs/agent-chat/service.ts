@@ -102,6 +102,8 @@ import {
   mayManageKnowledge,
   phaseNamed,
   relabelRenamed,
+  firstDocumentKind,
+  proposalSources,
   suggestSections,
   type DocumentProposal,
   type ProposalServices,
@@ -111,7 +113,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
-import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
 
@@ -169,7 +171,7 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
    * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
-   * feedback proposal.
+   * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document.
    */
   flagEnabled: (
     key:
@@ -188,7 +190,8 @@ export interface AgentChatEnv {
       | 'specs.knowledge_documents'
       | 'specs.feedback_agent'
       | 'specs.agent_plan_first'
-      | 'specs.contracts',
+      | 'specs.contracts'
+      | 'specs.requirement_sources',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1272,12 +1275,24 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
       sourceDetails: { agentChatId: rest.chat.id, agentChatMessageId: input.messageId },
       ...(input.actor.meta ? { meta: input.actor.meta } : {}),
     }
-    const out = await suggestSections(env.suggestions, actor, input.orgId, rest.created.id, rest.proposal.markdown, (reason) =>
-      env.logger.info('Ask the agent: the rest of a new document was not suggested', { event: 'specs.agent_chat.sections_skipped', org_id: input.orgId, chat_id: rest.chat.id, reason }),
+    // TRC-1: the sources the agent named for its text, checked again as the person, go with the section they are for
+    const { proposal } = rest
+    const who = { orgId: input.orgId, userId: input.actor.userId }
+    const sourcesOn = (proposal.sources?.length ?? 0) > 0 && env.flagEnabled('specs.requirement_sources', who) && env.flagEnabled('specs.knowledge', who)
+    const named = sourcesOn ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, proposal), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
+    const out = await suggestSections(
+      env.suggestions,
+      actor,
+      input.orgId,
+      rest.created.id,
+      proposal.markdown,
+      (reason) => env.logger.info('Ask the agent: the rest of a new document was not suggested', { event: 'specs.agent_chat.sections_skipped', org_id: input.orgId, chat_id: rest.chat.id, reason }),
+      proposal.documentType === 'note' ? null : { kind: proposal.documentType === 'spec' ? firstDocumentKind(proposal) : proposal.documentType, sources: named.sources },
     )
     count = out.ids.length
     skipped = out.skipped
-    applied = { at: new Date(env.now()).toISOString(), created: rest.created, suggestionIds: out.ids, skipped }
+    const sourcesLeft = named.left + out.sourcesLeft
+    applied = { at: new Date(env.now()).toISOString(), created: rest.created, suggestionIds: out.ids, skipped, ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
   } else {
     try {
       if (rest.kind === 'note') {
@@ -1328,7 +1343,7 @@ async function withProposalLinks(tx: OrgTx, projectId: string, proposals: readon
 }
 
 function appliedOut(env: AgentChatEnv, message: AgentChatMessageRow, proposalId: string): Applied {
-  const proposal = message.proposals.find((p) => p.id === proposalId)!
+  const [proposal] = shownProposals(message.proposals.filter((p) => p.id === proposalId)) as [AgentChatProposal]
   env.metrics.proposalsApplied.inc({ kind: proposal.kind })
   return { message, proposal }
 }

@@ -91,6 +91,17 @@ describe("an automation's turn", () => {
     expect([automationToolRefusal(turn(null), 'file_bug'), automationHidesTool(turn(null), 'file_bug')]).toEqual([null, false])
   })
 
+  test("IMP-10: report_security_finding is every automation's, whatever its tools say: listed, called and never held; not once the run ended or is gone", () => {
+    const tool = 'report_security_finding'
+    for (const tools of [{}, { [tool]: 'deny' }, { [tool]: 'confirm' }] as Array<AutomationTurnRef['tools']>) {
+      const t = turn(automation({ tools }))
+      expect([automationToolPolicy(t, tool), automationHidesTool(t, tool), automationToolRefusal(t, tool), automationHoldsCall(t, tool)]).toEqual(['allow', false, null, false])
+    }
+    expect(automationToolRefusal(turn(automation({ runStatus: 'done' })), tool)).toBe('This automation run has ended; nothing more can be done from it.')
+    expect(automationToolRefusal(turn(automation({ runStatus: null })), tool)).toBe('This automation run is gone (the automation was deleted); nothing more can be done from it.')
+    expect(automationToolRefusal(turn(null), tool)).toBeNull()
+  })
+
   test('a run that ended or is gone: every tool is refused with why, and listed, so the agent gets the reason rather than "unknown tool"', () => {
     const ended = turn(automation({ runStatus: 'canceled' }))
     expect(automationToolRefusal(ended, 'comment_on_document')).toBe('This automation run has ended; nothing more can be done from it.')

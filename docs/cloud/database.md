@@ -674,6 +674,41 @@ The base tables:
   one per person and phase, is dropped after it: the release before counts by the spec row's lock, not by the index),
   `spec_phase_reopens_thread` and `specs_approval_reminders` (the specs whose policy has a reminder) concurrently, each
   dropped concurrently first.
+- `0156_specs_link_repositories.sql` (RPO-1, [../specs/design-documents.md](../specs/design-documents.md#links)) adds to
+  `spec_document_links` the repository a link names (`link_repository`, as written) and the project's connection to it
+  (`link_repository_id`, set to null when it is disconnected; never set without a name, a check added `not valid` and
+  validated); both are null for a link into the document's own repository, as in every row from before. The tenant
+  table `spec_document_link_repository_checks` keeps the last check per document and named repository, beside
+  `spec_document_link_checks` for the document's own. Expand only.
+- `0157_specs_link_repositories_indexes.sql` (RPO-1, no transaction) builds `spec_document_links_target_repository_idx`
+  on `(org_id, project_id, target_path, link_repository_id) where target_path is not null` concurrently, which takes the
+  place of 0070's `spec_document_links_target_path_idx` (dropped concurrently; the new one has the same leading
+  columns), and `spec_document_links_repository_idx` on `(org_id, link_repository_id) where link_repository_id is not
+  null`. Expand only.
+- `0158_spec_migration_rehearsals.sql` (RPL-2, [data-migration.md](../specs/data-migration.md)) adds
+  `spec_migration_rehearsals` on the tenant convention: a rehearsal of a spec that moves data, with the day, how many
+  records moved, how long it took, two values for each check (`checks`, decimals as text) and how many records each
+  cleaning rule rejected (`rejected`). Counts and sums only, never a record. Rows go with their spec and project; who
+  entered one is `on delete set null`. Expand only.
+- `0159_restricted_findings.sql` (IMP-10, [docs/specs/security-findings.md](../specs/security-findings.md)) adds three
+  tables on the tenant convention: `spec_security_contacts` (the people a project Owner named, one row each; none: the
+  project's Owners are the contacts), `restricted_findings` (a weakness the Specs agent reported: title, description,
+  kind, severity in words, state, up to 20 places in the code as a jsonb list, how often it was reported, the work item
+  made from it, `on delete set null`) and `restricted_finding_people` (who may see one: `via` `contact`, which counts
+  while the person is a contact, or `added`). Findings and contacts follow their project, places on a list their finding
+  and their person (`on delete cascade`). A person's rights are checked in the query, not by a policy: read the tables
+  for a person only through `apps/platform-api/src/specs/finding-access.ts`. Expand only.
+- `0160_search_languages.sql` (LNG-2, [../specs/search.md](../specs/search.md#words-and-languages)) lets both searches read
+  each passage in its own language. `knowledge_chunks` and `spec_search_chunks` get `search_configs` (the text search
+  configurations it is read with, as text; null for a passage not read yet) and `search_words` (its `tsvector` in them,
+  storage `main`; null for one that is English alone, which the generated `tsv` keeps serving). `knowledge_files` gets
+  `languages` (found) and `language` (chosen by a person), and `organizations` gets `search_configs` (the ones its
+  passages use beside `english`). The functions `knowledge_search_languages` and `spec_search_languages` stand beside
+  0072's `knowledge_search` and 0076's `spec_search`, which the release before still calls, with the same rules
+  (`security definer`, only rows of `app.org_id`). The checks on the two large tables are `not valid` and no table is
+  rewritten. The job `search.languages` fills the columns afterwards. Expand only.
+- `0161_search_languages_indexes.sql` (LNG-2, no transaction) builds four partial indexes concurrently: a GIN index on
+  `search_words` of each of the two tables, and one on the passages not read yet, empty once the job is done.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

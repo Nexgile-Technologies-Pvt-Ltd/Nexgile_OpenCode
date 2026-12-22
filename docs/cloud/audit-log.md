@@ -364,7 +364,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
 | `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
-| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents` |  | A spec was created with its starter documents (type, flow and how many documents). |
+| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents`, `template` |  | A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
 | `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
@@ -419,6 +419,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.phase.reopened` | `approval` | `specId`, `phase`, `reopenId`, `cause`, `withdrawn`, `phases` |  | A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again. |
 | `specs.phase.sent_back` | `approval` | `specId`, `phase`, `sendBackId`, `stepId`, `threadId`, `withdrawn` |  | An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it. |
 | `specs.phase.review_requested` | `approval` | `specId`, `phase`, `requestId`, `recipients` |  | Someone asked people who may approve to review a phase. |
+| `specs.rehearsal.added` | `spec` | `project_id`, `rehearsal_id`, `checks`, `failed`, `held` |  | A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value. |
+| `specs.rehearsal.deleted` | `spec` | `project_id`, `rehearsal_id`, `left` |  | A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left. |
 | `specs.approval_policy.changed` | `approval` | `specId`, `fields`, `approverRoles`, `approvers`, `required`, `withdrawn`, `steps` |  | A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any. |
 | `specs.work_item.created` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title. |
 | `specs.work_item.updated` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | A work item's fields changed (`fields`); a status change also names the status before and after. |
@@ -450,6 +452,14 @@ audit rows until retention or OPS-07 removes them.
 | `specs.test_accounts.revoked` | `spec_project` | `projectId`, `digest` |  | A project admin took back the approval of the project's .nexgile/browser.json (the SHA-256 it was bound to): only accounts whose values are not secret are typed again. |
 | `specs.test_accounts.secret_set` | `spec_project` | `projectId`, `testAccount`, `replaced` |  | A project admin set the value of a test account's secret:<key> for the project's agent workspace (the key as testAccount, since audit details hide any field named key, and whether it replaced a value; never the value). |
 | `specs.test_accounts.secret_deleted` | `spec_project` | `projectId`, `testAccount` |  | A project admin deleted the value of a test account's secret:<key> for the project's agent workspace. |
+| `specs.security_contacts.changed` | `spec_project` | `projectId`, `added`, `removed` |  | A project Owner changed the project's security contacts (who was named and who no longer is; none named: the project's Owners are the contacts). |
+| `specs.finding.reported` | `spec_security_finding` | `projectId`, `findingId`, `outcome` |  | The Specs agent reported a security finding for the person it worked for: a new one, one that was there already, or a fixed one that is open again. |
+| `specs.findings.listed` | `spec_project` | `projectId`, `findingIds` |  | Someone opened a project's list of security findings and saw the titles of these (only findings they are on the list of). |
+| `specs.finding.viewed` | `spec_security_finding` | `projectId`, `findingId` |  | Someone on the list of a security finding opened it. |
+| `specs.finding.updated` | `spec_security_finding` | `projectId`, `findingId`, `stateFrom`, `stateTo`, `severityFrom`, `severityTo` |  | Someone changed where a security finding stands, or how bad it is. |
+| `specs.finding.person_added` | `spec_security_finding` | `projectId`, `findingId`, `userId` |  | Someone on the list of a security finding let another person of the project see it. |
+| `specs.finding.person_removed` | `spec_security_finding` | `projectId`, `findingId`, `userId` |  | Someone took a person off the list of a security finding: they no longer see it. |
+| `specs.finding.work_item_made` | `spec_security_finding` | `projectId`, `findingId`, `workItemId` |  | Someone made a work item from a security finding (its title does not say what the finding is). |
 | `specs.test_bug.created` | `test_bug` | `projectId`, `bugId`, `bug`, `fields`, `statusFrom`, `statusTo`, `runId`, `executionId`, `caseId`, `workItemId`, `workItemOrigin` |  | Someone filed a bug in a project, on its own or from a run or an execution (which it names); `fields` names those set. |
 | `specs.test_bug.updated` | `test_bug` | `projectId`, `bugId`, `bug`, `fields`, `statusFrom`, `statusTo`, `runId`, `executionId`, `caseId`, `workItemId`, `workItemOrigin` |  | A bug's fields changed (`fields`), or a work item was linked to it, made from it or removed from it (`workItemId`); a status change names the status before and after. |
 | `specs.test_bug.resolved` | `test_bug` | `projectId`, `bugId`, `bug`, `fields`, `statusFrom`, `statusTo`, `runId`, `executionId`, `caseId`, `workItemId`, `workItemOrigin` |  | A bug became Resolved: set by a person, or by itself (source automation) when every linked work item was done. |
@@ -539,6 +549,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.source_renamed` | `knowledge_source` | `project_id` |  | SRC-1: a source of knowledge files was renamed (neither name is recorded). |
 | `specs.knowledge.source_checked` | `knowledge_source` | `project_id`, `withdrawn`, `returned` |  | SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded. |
 | `specs.knowledge.source_deleted` | `knowledge_source` | `project_id`, `kind`, `files` |  | SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source. |
+| `specs.knowledge.file_language_set` | `knowledge_file` | `project_id`, `language` |  | LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null). |
 | `specs.knowledge.link_added` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets. |
 | `specs.knowledge.link_removed` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A link between a knowledge file and a work item or a spec document was removed. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

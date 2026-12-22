@@ -10,8 +10,8 @@
  *   `specs-links-recheck:<projectId>:<repositoryId>:<commit>`, so a redelivered webhook, a second delivery of the same
  *   commit or a retried webhook job adds nothing.
  * - **The recheck.** The job queues SPC-09's `specs.links.check` for each live document of the project (not deleted,
- *   not of a deleted spec) that has a code link and checks against that connection (a system design document's own
- *   repository, else the project's first connected one, as the check itself reads it), to run now, keyed
+ *   not of a deleted spec) with a code link into that connection (RPO-1: one that names the repository, or any other
+ *   link of a document whose own repository it is, as the check itself reads it), to run now, keyed
  *   `specs-links:<documentId>:p:<commit>`. Each document's check then retries on its own, and the links route's
  *   `nextCheckAt` shows the queued check, so an open page reads the statuses again once it has run.
  * - **Turned off.** While `specs.repo_sync` is off for the organisation, a push queues nothing (logged
@@ -27,6 +27,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
+import { linkRepositorySql } from './link-repository.ts'
 
 export const LINK_PUSH_SUBSCRIBER = 'specs.links.pushes'
 export const LINK_RECHECK_JOB = 'specs.links.recheck'
@@ -119,19 +120,15 @@ export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent
   )
 }
 
-/**
- * The live documents of the project with a code link that are checked against `repositoryId`: a system design
- * document's own repository, else the project's first connected one (`documentRepositoryOf`).
- */
+/** The live documents of the project with a code link into the connection `repositoryId` (link-repository.ts). */
 export async function documentsLinkingInto(tx: OrgTx, projectId: string, repositoryId: string): Promise<string[]> {
   const rows = await tx.named('specs.links.recheck_documents')<{ id: string }>`
     select d.id
     from spec_documents d
     left join specs s on s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
-      and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null)
-      and coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                   (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) = ${repositoryId}
+      and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
+                    and ${linkRepositorySql(tx)} = ${repositoryId}::uuid)
     order by d.id`
   return rows.map((r) => r.id)
 }

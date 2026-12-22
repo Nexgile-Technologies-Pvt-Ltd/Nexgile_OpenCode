@@ -29,8 +29,9 @@ describe('the tools of an agent_prompt action', () => {
   test("they are the project agent's: its read tools, then its three writes, each write with the permission its MCP tool checks", () => {
     expect(AGENT_PROMPT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
     // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor GRN-1.1's workflow progress,
-    // nor AGT-8's web search (an automation never searches the web)
-    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['search_web', 'read_web_page', 'ask_questions', 'get_workflow_state'])
+    // nor AGT-8's web search (an automation never searches the web); IMP-10's report_security_finding every run has, so no
+    // policy names it (mcp/__tests__/automation-turn.test.ts)
+    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
     // KB-4: an automation lists what was done in a range too (release notes on a schedule)
     expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])

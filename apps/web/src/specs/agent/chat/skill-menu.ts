@@ -197,13 +197,19 @@ export const SUGGESTED_SKILLS = 4
 export const isWritingRules = (s: Pick<ChatSkill, 'source'>): boolean => typeof s.source === 'string' && s.source.startsWith('writing-rules/')
 
 /**
- * The page's suggested skills: those of its categories, in the categories' order, then by title; at most four. The
- * writing rules are left out (GRN-8: they took a chip from the skills a person runs on a requirements document, such as
+ * RPL-2: a skill for one kind of spec only (Data migration mapping, for a spec that moves data): on every other document
+ * its chip would take the place of one a person runs there. It is chosen in the "/" menu.
+ */
+const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/data-migration-mapping'])
+
+/**
+ * The page's suggested skills: those of its categories, in the categories' order, then by title; at most four. A skill
+ * for one kind of spec only is left out (`MENU_ONLY`), and so are the writing rules (GRN-8: they took a chip from the skills a person runs on a requirements document, such as
  * Review requirements).
  */
 export function suggestedSkills(skills: readonly ChatSkill[], categories: readonly SkillCategoryName[], max = SUGGESTED_SKILLS): ChatSkill[] {
   if (categories.length === 0) return []
-  return categories.flatMap((c) => skills.filter((s) => s.category === c && !isWritingRules(s)).sort((a, b) => a.title.localeCompare(b.title))).slice(0, max)
+  return categories.flatMap((c) => skills.filter((s) => s.category === c && !isWritingRules(s) && !MENU_ONLY.has(s.source ?? '')).sort((a, b) => a.title.localeCompare(b.title))).slice(0, max)
 }
 
 // ── what a message names ────────────────────────────────────────────────────

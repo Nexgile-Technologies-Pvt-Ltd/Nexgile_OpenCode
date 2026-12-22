@@ -10,7 +10,7 @@
  * something out says so in words with an icon, and its details list each note once with its places.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_READING_NOTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_READING_NOTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeFileSource, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
@@ -18,7 +18,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -50,6 +50,8 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     folderId: null,
     source: null,
     readingReport: [],
+    languages: [],
+    language: null,
     ...overrides,
   }
 }
@@ -349,6 +351,25 @@ describe('the parts of the page', () => {
     for (const text of ['This file has open changes (2).', 'Settle the changes in Word', 'This file has comments (1).', "without its author's name"]) expect(list).toContain(text)
   })
 
+  test('DRD-3: a workbook says which sheets, rows and columns Excel hides, and where a large one was cut', () => {
+    const report: KnowledgeReadingNote[] = [
+      { code: 'cells_left_out', count: 1, places: ['Sheet "Rates" from row 10001 (12 cells)'] },
+      { code: 'hidden_sheets', count: 2, places: ['Rates 2025', 'Lists'] },
+      { code: 'hidden_cells', count: 1, places: ['Sheet "Rates": row 3; column C'] },
+    ]
+    const list = textOf(render(<ReadingNoteList id="notes" name="rates.xlsx" report={report} />))
+    for (const text of ['larger than can be read', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
+  })
+
+  test('DRD-4: a web page says how much hidden text was left out, and which Confluence macros are not in it', () => {
+    const report: KnowledgeReadingNote[] = [
+      { code: 'hidden_text', count: 2, places: [] },
+      { code: 'macros', count: 2, places: ['jira (3 times)', 'drawio'] },
+    ]
+    const list = textOf(render(<ReadingNoteList id="notes" name="travel.html" report={report} />))
+    for (const text of ['This web page has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+  })
+
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
     const report = [{ code: 'constructor', count: 3, places: ['page 2'] }] as unknown as KnowledgeReadingNote[]
     expect(textOf(render(<ReadingNoteLine name="a.pdf" report={report} />))).toContain('Part of this file could not be read.')
@@ -362,6 +383,85 @@ describe('the parts of the page', () => {
     const hit: KnowledgeHit = { fileId: FILE, name: 'plan.pdf', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'One line', score: 0.5, readingReport: [{ code: 'little_text', count: 1, places: [] }] }
     expect(textOf(render(<SearchHits hits={[hit]} query="line" />))).toContain('very little text for its number of pages')
     expect(render(<SearchHits hits={[{ ...hit, readingReport: undefined }]} query="line" />)).not.toContain('data-knowledge-reading-note')
+  })
+
+  describe('SRC-1: a file a source keeps', () => {
+    const source = (overrides: Partial<KnowledgeFileSource> = {}): KnowledgeFileSource => ({
+      id: '00000000-0000-4000-8000-000000000e01',
+      name: 'Company handbook',
+      kind: 'api',
+      externalId: 'leave.md',
+      url: 'https://docs.example.test/leave',
+      state: 'current',
+      version: '7',
+      modifiedAt: '2026-12-01T08:30:00.000Z',
+      ...overrides,
+    })
+    const row = (overrides: Partial<KnowledgeFileSource> = {}, props: Partial<FileRowProps> = {}) => render(<FileRow {...rowProps({ file: file({ source: source(overrides) }), ...props })} />)
+
+    test('says the source, when the original was changed there, and links to it in a new tab without a referrer', () => {
+      const html = row()
+      expect(textOf(html)).toMatch(/From Company handbook, changed there on [^.]*2026/)
+      const link = html.match(/<a [^>]*data-knowledge-original=""[^>]*>/)![0]
+      expect(link).toContain('href="https://docs.example.test/leave"')
+      expect(link).toContain('target="_blank" rel="noopener noreferrer nofollow"')
+      expect(link.toLowerCase()).toContain('referrerpolicy="no-referrer"')
+      expect(link).toContain('aria-label="Open the original of rate-limits.pdf in a new tab"')
+      expect(textOf(html)).toContain('Open the original')
+      expect(textOf(html)).not.toContain('No longer at the source')
+      expect(textOf(row({ modifiedAt: null }))).toContain('From Company handbook')
+      expect(textOf(row({ modifiedAt: null }))).not.toContain('changed there')
+    })
+
+    test('why it is not renamed or replaced here is said to people who may change files, and to nobody else', () => {
+      expect(textOf(row())).toContain('Its name and content come from there. To rename or replace it, change the original.')
+      expect(row({}, { canManage: false })).not.toContain('data-knowledge-source-managed')
+      expect(row({}, { canManage: false })).toContain('data-knowledge-original')
+    })
+
+    test('one that is gone at its source says so in words, and is still read, previewed, downloaded and deleted', () => {
+      const html = row({ state: 'withdrawn' })
+      expect(textOf(html)).toContain('No longer at the source')
+      expect(textOf(html)).toContain('This copy stays until someone deletes it.')
+      for (const part of ['data-knowledge-preview-toggle', 'data-knowledge-versions-toggle', 'data-knowledge-delete', 'data-knowledge-original']) expect(html).toContain(part)
+    })
+
+    test('a kind of source this page does not know reads by its name', () => {
+      const html = row({ kind: 'sharepoint_v9', name: `HR ${SCRIPT}` })
+      expect(textOf(html)).toContain('From HR')
+      expect(textOf(html)).not.toContain('sharepoint_v9')
+      expect(html).not.toContain('<script>')
+    })
+
+    test('only an https address is a link', () => {
+      for (const url of [null, 'http://docs.example.test/a', 'javascript:alert(1)', 'data:text/html,x', '//docs.example.test/a', 'not an address']) {
+        expect(originalHref(url)).toBeNull()
+        const html = row({ url })
+        expect(html).not.toContain('data-knowledge-original')
+        expect(textOf(html)).toContain('From Company handbook')
+      }
+      expect(originalHref('https://docs.example.test/a?b=1#c')).toBe('https://docs.example.test/a?b=1#c')
+    })
+
+    test('a file without a source says nothing, also with an answer of an API without the field', () => {
+      expect(render(<FileRow {...rowProps()} />)).not.toContain('data-knowledge-source')
+      expect(render(<FileRow {...rowProps({ file: file({ source: undefined as never }) })} />)).not.toContain('data-knowledge-source')
+    })
+
+    test('a search hit says it too, in one line', () => {
+      const hit: KnowledgeHit = { fileId: FILE, name: 'leave.md', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: '25 days', score: 0.5 }
+      const html = render(<SearchHits hits={[{ ...hit, sourceName: 'Company handbook', sourceUrl: 'https://docs.example.test/leave', sourceState: 'withdrawn' }]} query="days" />)
+      expect(textOf(html)).toContain('From Company handbook')
+      expect(textOf(html)).toContain('No longer at the source')
+      expect(html).toContain('href="https://docs.example.test/leave" target="_blank"')
+      expect(render(<SearchHits hits={[hit]} query="days" />)).not.toContain('data-knowledge-hit-source')
+    })
+
+    test('an upload under its name is refused with what to do; a note under a file\'s name says that the two cannot share it', () => {
+      const words = knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'file_has_source' } }))
+      expect(en(words.key)).toBe('A file with this name comes from a source, so it is changed there and not here. Give your file another name.')
+      expect(en(knowledgeProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' })).key)).toContain("A file and a note can't have the same name")
+    })
   })
 
   test('the project tab and the organisation settings page', () => {

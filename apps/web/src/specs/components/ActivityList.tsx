@@ -56,6 +56,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.phase.reopened': 'specs.project.activity.phaseReopened',
   'specs.phase.sent_back': 'specs.project.activity.phaseSentBack',
   'specs.phase.review_requested': 'specs.project.activity.phaseReviewRequested',
+  'specs.rehearsal.added': 'specs.project.activity.rehearsalAdded',
+  'specs.rehearsal.deleted': 'specs.project.activity.rehearsalDeleted',
   'specs.approval_policy.changed': 'specs.project.activity.approvalPolicyChanged',
   // SPC-12: pull request settings and re-scans
   'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',

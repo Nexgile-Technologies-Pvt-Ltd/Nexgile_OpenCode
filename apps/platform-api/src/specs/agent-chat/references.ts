@@ -229,7 +229,7 @@ async function promptReference(tx: OrgTx, who: ContextReader, ref: StoredReferen
       if (!(await readableContext(tx, who, { kind: 'knowledgeFile', fileId: ref.id }))) return null
       const file = await knowledgeFileText(tx, ref.id)
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}) } }
     }
     case 'member': {
       const member = await projectMember(tx, who, ref.id)

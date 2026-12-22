@@ -231,13 +231,20 @@ describe('get_code_index_status', () => {
     const half = await statusOf(f.people.viewer, indexed.key)
     expect(half.structuredContent).toMatchObject({ ready: false, cached: true, paused: false })
     expect(half.structuredContent.repositories).toEqual([
-      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, truncated: false, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
-      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, truncated: false, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, truncated: false, leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, truncated: false, leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
     ])
     expect(textOf(half)).toContain(`- \`${api.fullName}\`: ready, 1,234 files indexed at ccccccc.`)
     expect(textOf(half)).toContain(`- \`${web.fullName}\`: still indexing (40 files so far).`)
     expect(textOf(half)).toContain(`Not ready: \`${web.fullName}\`. Work that reads the whole codebase waits until it is indexed.`)
     expect(runnerAsked).toBe(0)
+
+    // CIX-1: what the index did not take, as the runner counted it, by reason
+    const leftOut = { files: 5312, groups: [{ reason: 'unknown_type', label: '.xyz', files: 5000 }, { reason: 'ignored', label: null, files: 300 }, { reason: 'over_limit', label: null, files: 12 }] }
+    await keep(ws, web.id, ready(1, COMMIT, { leftOut }), { commit: COMMIT })
+    const counted = await statusOf(f.people.viewer, indexed.key)
+    expect(counted.structuredContent.repositories[1]).toMatchObject({ state: 'ready', leftOut })
+    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools, keys and ignore files), 12 over the 20,000 files it takes.`)
 
     await keep(ws, web.id, ready(1, COMMIT, { truncated: true }), { commit: COMMIT, pendingCommit: OLD_COMMIT, pendingPushes: 2 })
     const all = await statusOf(f.people.commenter, indexed.key)

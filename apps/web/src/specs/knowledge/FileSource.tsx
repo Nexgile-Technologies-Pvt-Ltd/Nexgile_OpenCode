@@ -1,0 +1,76 @@
+/**
+ * SRC-1: where a knowledge file comes from, on the Knowledge page and in a search hit: the source's name, when the
+ * original was changed there, **Open the original** (a new tab, no referrer, `https` only), and in words when the
+ * original is no longer at the source (the copy here stays readable). People who may change files also read why the
+ * page has no rename or replace for it. A source of a kind this page does not know reads the same: by its name.
+ */
+import { useTranslation } from 'react-i18next'
+import { ExternalLink } from 'lucide-react'
+import type { KnowledgeFileSource, KnowledgeHit } from '@nexgile/platform-client'
+import { formatShortDateTime } from '../../settings/format'
+import { originalHref } from './model'
+
+/** The link to the original; nothing without an `https` address. */
+function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
+  const { t } = useTranslation()
+  const href = originalHref(url)
+  if (!href) return null
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      referrerPolicy="no-referrer"
+      aria-label={t('specs.knowledge.source.openOf', { name })}
+      className="inline-flex min-h-6 items-center gap-1 rounded text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      data-knowledge-original=""
+    >
+      {t('specs.knowledge.source.open')}
+      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+    </a>
+  )
+}
+
+/** The words that the original is gone. */
+function Withdrawn() {
+  const { t } = useTranslation()
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground" data-knowledge-source-withdrawn="">
+      {t('specs.knowledge.source.withdrawn')}
+    </span>
+  )
+}
+
+/** Under a file's name on the Knowledge page; nothing for a file without a source. */
+export function FileSource({ name, source, canManage, locale }: { name: string; source: KnowledgeFileSource | null; canManage: boolean; locale: string }) {
+  const { t } = useTranslation()
+  if (!source) return null
+  const when = source.modifiedAt ? formatShortDateTime(source.modifiedAt, locale) : null
+  return (
+    <div className="flex flex-col gap-1 text-label-sm text-foreground/70" data-knowledge-source={source.kind}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 break-words" data-knowledge-source-from="">
+          {when ? t('specs.knowledge.source.fromChanged', { source: source.name, when }) : t('specs.knowledge.source.from', { source: source.name })}
+        </span>
+        {source.state === 'withdrawn' && <Withdrawn />}
+        <OriginalLink name={name} url={source.url} />
+      </div>
+      {canManage && (
+        <p data-knowledge-source-managed="">{t(source.state === 'withdrawn' ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+      )}
+    </div>
+  )
+}
+
+/** The same in a search hit, in one line. */
+export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState'> }) {
+  const { t } = useTranslation()
+  if (hit.sourceName === undefined) return null
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-foreground/70" data-knowledge-hit-source="">
+      <span className="min-w-0 break-words">{t('specs.knowledge.source.from', { source: hit.sourceName })}</span>
+      {hit.sourceState === 'withdrawn' && <Withdrawn />}
+      <OriginalLink name={hit.name} url={hit.sourceUrl} />
+    </span>
+  )
+}

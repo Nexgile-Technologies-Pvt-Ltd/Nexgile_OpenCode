@@ -98,7 +98,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -241,7 +241,9 @@ beforeAll(async () => {
                       ? flags.wireframes
                       : key === 'specs.contracts'
                         ? flags.contracts
-                        : flags.knowledge,
+                        : key === 'specs.security_findings'
+                          ? flags.security
+                          : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2325,6 +2327,27 @@ describe('TST-2.1: the agent drafts test cases', () => {
       expect((await draftTurn(P.editor, [])).req.prompt).not.toContain('propose_wireframe')
     } finally {
       flags.wireframes = true
+      flags.writes = true
+    }
+  })
+
+  test('IMP-10: every answer is told where a security weakness goes, one that only reads and a Viewer too, and not with specs.security_findings off', async () => {
+    try {
+      for (const [person, writes] of [[P.editor, true], [P.editor, false], [P.viewer, false]] as const) {
+        flags.writes = writes
+        const { req } = await draftTurn(person, [])
+        expect(req.prompt).toContain('call report_security_finding, once for each weakness')
+        expect(req.prompt).toContain('I reported one finding to the security contacts.')
+        // the runner answers without the Specs tools when it cannot reach them: then no tool is named
+        expect(req.promptWithoutTools).not.toContain('report_security_finding')
+      }
+      flags.writes = true
+      flags.security = false
+      const off = await draftTurn(P.editor, [])
+      expect(off.req.prompt).not.toContain('report_security_finding')
+      expect(off.req.prompt).toContain('suggest_spec_change')
+    } finally {
+      flags.security = true
       flags.writes = true
     }
   })

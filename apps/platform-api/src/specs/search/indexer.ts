@@ -7,6 +7,10 @@
  * and the reindex script are all safe. An object whose source is gone (deleted, or its spec deleted) keeps no chunk.
  * One object is indexed at a time (a transaction advisory lock on its id).
  *
+ * LNG-2: each chunk is read in the language it is written in (`text-search/passage.ts`: its own, its document's for a
+ * short one, else English and the organisation's other languages). A chunk whose text did not change but whose
+ * languages did, or that was never read this way (`search_configs` null), has only its words written again.
+ *
  * - `indexDocument`: a spec document, or a product, steering or system design document (not deleted, and its spec
  *   not deleted).
  * - `indexThread`: every comment of a thread (not deleted), each with the thread's quote and `resolved` flag.
@@ -15,6 +19,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '../../text-search/language.ts'
+import { plainEnglish, readPassage, type SearchConfig } from '../../text-search/passage.ts'
+import { orgSearchConfigs, rememberConfigs } from '../../text-search/store.ts'
+import { runVector } from '../../text-search/words.ts'
 import { commentChunk, documentChunks, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
 export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case'
@@ -44,26 +52,61 @@ interface Stored {
   objectId: string
   chunkIndex: number
   textHash: string
+  /** LNG-2: the configurations it is read with; null: not read yet. */
+  configs: string[] | null
+}
+
+/** What `spec_search_words` reads of a chunk: `words` is null for one that `tsv` serves (English alone). */
+interface Reading {
+  configs: SearchConfig[]
+  words: string | null
+  heading_runs: string | null
+  runs: string | null
+}
+
+function readChunk(p: Placed, whole: TextLanguage | null, org: readonly SearchConfig[]): Reading {
+  const reading = readPassage(p.chunk.text, { whole, org })
+  // an item's title is its first line, and counts as a heading does
+  const heading = p.chunk.headingPath ?? (p.objectType === 'work_item' || p.objectType === 'test_case' ? (p.chunk.text.split('\n', 1)[0] ?? '') : '')
+  const headingRuns = runVector(heading)
+  if (plainEnglish(reading) && headingRuns === null) return { configs: reading.configs, words: null, heading_runs: null, runs: null }
+  return { configs: reading.configs, words: reading.plain ?? p.chunk.text, heading_runs: headingRuns, runs: reading.runs }
 }
 
 async function lockObject(tx: OrgTx, id: string): Promise<void> {
   await tx.named('specs.search.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-search:${id}`}, 0))`
 }
 
-/** Writes the difference between `stored` and `desired` (see the file comment). */
-async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored[], desired: readonly Placed[]): Promise<IndexWrite> {
+/** Writes the difference between `stored` and `desired` (see the file comment); `whole` is the language of their document. */
+async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored[], desired: readonly Placed[], whole: TextLanguage | null): Promise<IndexWrite> {
+  const org = desired.length > 0 ? await orgSearchConfigs(tx) : []
   const keyOf = (objectId: string, hash: string) => `${objectId}:${hash}`
   const kept = new Map<string, Stored[]>()
   for (const row of stored) {
     const key = keyOf(row.objectId, row.textHash)
     kept.set(key, [...(kept.get(key) ?? []), row])
   }
-  const inserts: Placed[] = []
+  const inserts: Array<Placed & { reading: Reading }> = []
   const moves: Array<{ id: string; chunk_index: number }> = []
+  const rereads: Array<Reading & { id: string }> = []
+  const used = new Set<SearchConfig>()
+  const changed = new Set<string>()
   for (const p of desired) {
     const match = kept.get(keyOf(p.objectId, p.chunk.textHash))?.shift()
-    if (!match) inserts.push(p)
-    else if (match.chunkIndex !== p.chunk.chunkIndex) moves.push({ id: match.id, chunk_index: p.chunk.chunkIndex })
+    const reading = readChunk(p, whole, org)
+    for (const c of reading.configs) used.add(c)
+    if (!match) {
+      inserts.push({ ...p, reading })
+      continue
+    }
+    if (match.chunkIndex !== p.chunk.chunkIndex) {
+      moves.push({ id: match.id, chunk_index: p.chunk.chunkIndex })
+      changed.add(match.id)
+    }
+    if (match.configs === null || match.configs.join() !== reading.configs.join()) {
+      rereads.push({ id: match.id, ...reading })
+      changed.add(match.id)
+    }
   }
   const deletes = [...kept.values()].flat().map((r) => r.id)
   if (deletes.length > 0) {
@@ -74,6 +117,16 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
       update spec_search_chunks c set chunk_index = m.chunk_index
       from jsonb_to_recordset((${{ v: moves }}::jsonb) -> 'v') as m(id bigint, chunk_index int)
       where c.org_id = ${tx.orgId} and c.id = m.id`
+  }
+  if (rereads.length > 0) {
+    await tx.named('specs.search.reread')`
+      update spec_search_chunks c set search_configs = r.configs,
+        search_words = case when r.words is not null then spec_search_words(c.heading_path, r.words, r.configs, r.heading_runs, r.runs) end
+      from (
+        select x.id, array(select jsonb_array_elements_text(x.configs)) as configs, x.words, x.heading_runs, x.runs
+        from jsonb_to_recordset((${{ v: rereads }}::jsonb) -> 'v') as x(id bigint, configs jsonb, words text, heading_runs text, runs text)
+      ) r
+      where c.org_id = ${tx.orgId} and c.id = r.id`
   }
   if (inserts.length > 0) {
     const rows = inserts.map((p) => ({
@@ -86,14 +139,19 @@ async function applyChunks(tx: OrgTx, projectId: string, stored: readonly Stored
       anchor: p.chunk.anchor,
       text: p.chunk.text,
       text_hash: p.chunk.textHash,
+      ...p.reading,
     }))
     await tx.named('specs.search.insert')`
-      insert into spec_search_chunks (org_id, project_id, object_type, object_id, document_id, spec_id, chunk_index, heading_path, anchor, text, text_hash)
-      select ${tx.orgId}, ${projectId}, r.object_type, r.object_id, r.document_id, r.spec_id, r.chunk_index, r.heading_path, r.anchor, r.text, r.text_hash
+      insert into spec_search_chunks (org_id, project_id, object_type, object_id, document_id, spec_id, chunk_index, heading_path, anchor, text, text_hash, search_configs, search_words)
+      select ${tx.orgId}, ${projectId}, r.object_type, r.object_id, r.document_id, r.spec_id, r.chunk_index, r.heading_path, r.anchor, r.text, r.text_hash, c.configs,
+        case when r.words is not null then spec_search_words(r.heading_path, r.words, c.configs, r.heading_runs, r.runs) end
       from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v')
-        as r(object_type text, object_id uuid, document_id uuid, spec_id uuid, chunk_index int, heading_path text, anchor jsonb, text text, text_hash text)`
+        as r(object_type text, object_id uuid, document_id uuid, spec_id uuid, chunk_index int, heading_path text, anchor jsonb, text text, text_hash text,
+             configs jsonb, words text, heading_runs text, runs text)
+      cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
-  return { inserted: inserts.length, updated: moves.length, deleted: deletes.length }
+  await rememberConfigs(tx, org, used)
+  return { inserted: inserts.length, updated: changed.size, deleted: deletes.length }
 }
 
 async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'work_item' | 'test_case', id: string): Promise<IndexWrite> {
@@ -117,10 +175,10 @@ export async function indexDocument(tx: OrgTx, documentId: string): Promise<Inde
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'contract')`
   if (!doc) return forget(tx, 'specs.search.forget_document', 'document', documentId)
   const stored = await tx.named('specs.search.stored_document')<Stored>`
-    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${documentId}`
   const desired = documentChunks(doc.markdown, doc.kind).map((chunk) => ({ objectType: 'document' as const, objectId: documentId, documentId, specId: doc.specId, chunk }))
-  return applyChunks(tx, doc.projectId, stored, desired)
+  return applyChunks(tx, doc.projectId, stored, desired, detectLanguage(doc.markdown))
 }
 
 interface ThreadSource {
@@ -129,13 +187,16 @@ interface ThreadSource {
   specId: string | null
   status: 'open' | 'resolved'
   anchor: { type: string; quote?: { exact?: string } }
+  /** The beginning of the document, for its language. */
+  markdown: string
 }
 
 /** Every comment of a thread (none when the thread, its document or its spec is gone, or on a knowledge note or an API contract: see `indexDocument`). */
 export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWrite> {
   await lockObject(tx, threadId)
   const [thread] = await tx.named('specs.search.thread')<ThreadSource>`
-    select t.project_id as "projectId", t.document_id as "documentId", d.spec_id as "specId", t.status, t.anchor
+    select t.project_id as "projectId", t.document_id as "documentId", d.spec_id as "specId", t.status, t.anchor,
+      left(d.markdown, ${DETECT_MAX_CHARS}) as markdown
     from spec_comment_threads t
     join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
@@ -145,7 +206,7 @@ export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWri
     select id, body from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId} and deleted_at is null order by seq`
   const quote = thread.anchor.type === 'range' && typeof thread.anchor.quote?.exact === 'string' ? thread.anchor.quote.exact : null
   const stored = await tx.named('specs.search.stored_thread')<Stored>`
-    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks
     where org_id = ${tx.orgId} and document_id = ${thread.documentId} and object_type = 'comment' and anchor->>'threadId' = ${threadId}`
   const desired: Placed[] = []
@@ -153,7 +214,7 @@ export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWri
     const chunk = commentChunk({ body: c.body, quote, threadId, resolved: thread.status === 'resolved' })
     if (chunk) desired.push({ objectType: 'comment', objectId: c.id, documentId: thread.documentId, specId: thread.specId, chunk })
   }
-  return applyChunks(tx, thread.projectId, stored, desired)
+  return applyChunks(tx, thread.projectId, stored, desired, detectLanguage(thread.markdown))
 }
 
 /** A work item's chunk (none when it is gone, or its spec is deleted). */
@@ -182,9 +243,9 @@ export async function indexWorkItem(tx: OrgTx, itemId: string): Promise<IndexWri
   const acceptance = Array.isArray(item.acceptance) ? item.acceptance.filter((l): l is string => typeof l === 'string') : []
   const chunk = workItemChunk({ key: item.key, title: item.title, purpose: item.purpose, acceptance, outOfScope: item.outOfScope, labels: item.labels })
   const stored = await tx.named('specs.search.stored_work_item')<Stored>`
-    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'work_item' and object_id = ${itemId}`
-  return applyChunks(tx, item.projectId, stored, [{ objectType: 'work_item', objectId: itemId, documentId: null, specId: item.specId, chunk }])
+  return applyChunks(tx, item.projectId, stored, [{ objectType: 'work_item', objectId: itemId, documentId: null, specId: item.specId, chunk }], null)
 }
 
 /** A test case's chunk: its key and title (none when it is deleted). */
@@ -195,9 +256,9 @@ export async function indexTestCase(tx: OrgTx, caseId: string): Promise<IndexWri
   if (!row) return forget(tx, 'specs.search.forget_test_case', 'test_case', caseId)
   const chunk = testCaseChunk({ key: `TC-${row.number}`, title: row.title })
   const stored = await tx.named('specs.search.stored_test_case')<Stored>`
-    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
+    select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'test_case' and object_id = ${caseId}`
-  return applyChunks(tx, row.projectId, stored, [{ objectType: 'test_case', objectId: caseId, documentId: null, specId: null, chunk }])
+  return applyChunks(tx, row.projectId, stored, [{ objectType: 'test_case', objectId: caseId, documentId: null, specId: null, chunk }], null)
 }
 
 /** Everything of a spec (its documents, their threads and its work items): after a restore. */

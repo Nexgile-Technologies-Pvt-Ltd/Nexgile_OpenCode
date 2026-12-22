@@ -52,6 +52,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
             // TST-1: no test case while the Tests kill switch is off
             ...(deps.app.flags.isEnabled('specs.tests', { orgId: org.id, userId: ctx.principal.userId }) ? {} : { without: ['test_case' as const] }),
           },
+          { languages: deps.app.flags.isEnabled('specs.search_languages', { orgId: org.id }) },
         ),
       )
       for (const r of answer.items) results.push({ ...r, organisation: org.slug })

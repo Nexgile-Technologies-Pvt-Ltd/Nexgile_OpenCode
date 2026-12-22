@@ -626,6 +626,27 @@ describe('list_linked_documents', () => {
     expect(codeOf(await callAs(P.editor, 'list_linked_documents', { project: project.key, paths: [] }))).toBe('invalid_input')
   })
 
+  test('RPO-1: a link that names a repository is listed for that repository, with its name; the same path of the own repository is another link', async () => {
+    const pay = await design('pay', 'Pay service', '# Pay\n\nHere [todo](../../src/todo.ts), there #[[file:octo-org/beta//src/todo.ts#L3]] and #[[file:Octo-Org/Beta//src/todo.ts#L3]].\n\nNot connected: #[[file:octo-org/gamma//src/todo.ts]].\n')
+    try {
+      const linksOf = (r: ToolResult) => (r.structuredContent.documents as Array<{ id: string; links: Array<Record<string, unknown>> }>).find((d) => d.id === pay)?.links.map((l) => [l.repository, l.target, l.lines])
+      const paths = ['src/todo.ts']
+      const here = [undefined, 'src/todo.ts', null]
+      const there = ['octo-org/beta', 'src/todo.ts', { from: 3, to: null }]
+      expect(linksOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: REPO, paths }))).toEqual([here])
+      const beta = await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: BETA, paths })
+      expect(linksOf(beta)).toEqual([there])
+      expect(textOf(beta)).toContain('octo-org/beta//src/todo.ts')
+      // without a repository, every one of them; without paths too
+      const all = [here, there, ['octo-org/gamma', 'src/todo.ts', null]]
+      expect(linksOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, paths }))).toEqual(all)
+      expect(linksOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key }))).toEqual(all)
+      expect(linksOf(await callAs(P.viewer, 'list_linked_documents', { project: project.key, repository: BETA }))).toEqual([there])
+    } finally {
+      expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${pay}`)).status).toBe(204)
+    }
+  })
+
   test('each role of the project reads it; another organisation, a member without a role, an archived or unknown project: not_found', async () => {
     for (const who of [P.owner, P.admin, P.editor, P.viewer]) {
       const r = await callAs(who, 'list_linked_documents', { project: project.key, paths: ['src/todo.ts'] })

@@ -36,7 +36,7 @@
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isWebTool, isWorkflowTool } from './client-tools.ts'
+import { isChatOnlyTool, isWebTool, isWorkflowTool, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -69,6 +69,8 @@ export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): A
   const a = turn?.automation
   if (!a) return null
   if (a.runStatus === null) return 'deny'
+  // IMP-10: a weakness has one place to go, whatever the automation may write
+  if (tool === REPORT_SECURITY_FINDING) return 'allow'
   return Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
 }
 
@@ -156,6 +158,13 @@ export async function checkTurnWrite(deps: McpToolDeps, ctx: McpToolContext, tar
   if (!deps.app.flags.isEnabled('specs.agent_writes', { orgId: turn.orgId, userId: ctx.principal.userId })) {
     throw new McpToolFailure('forbidden', 'Changes by the agent are turned off for this organisation. Put the change in your answer for the person to make.')
   }
+  await checkTurnPlace(deps, ctx, target)
+}
+
+/** `checkTurnWrite` without the kill switch of the agent's changes: the answer still streaming, the chat's project (IMP-10's report changes nothing the project sees). */
+export async function checkTurnPlace(deps: McpToolDeps, ctx: McpToolContext, target: TurnWriteTarget): Promise<void> {
+  const turn = agentTurnOf(ctx)
+  if (!turn) return
   if (target.orgId !== turn.orgId) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
   const chat = await deps.app.db.withOrg(
     turn.orgId,

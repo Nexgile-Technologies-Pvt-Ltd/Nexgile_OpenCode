@@ -18,6 +18,7 @@ import type { SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { textArray } from '../modules/oauth/clients.ts'
 import { knowledgeReadScopes } from './authz.ts'
 import { linkedFileIds } from './links.ts'
+import { originsOf } from './origins.ts'
 import { parseReadingReport, readingNoteTexts } from './reading-report.ts'
 import type { KnowledgeRetriever } from './retrieve.ts'
 
@@ -115,18 +116,21 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
       preferFileIds,
     })
     const silent = await linkedWithoutText(tx, input, preferFileIds.filter((id) => !hits.some((h) => h.fileId === id)))
+    const origins = await originsOf(tx, [...silent, ...hits].map((f) => f.fileId))
+    const originOf = (fileId: string) => (origins.has(fileId) ? { origin: origins.get(fileId)! } : {})
     const used = new Map<string, KnowledgeUsed>()
     for (const h of [...silent, ...hits]) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
     return {
       // KB-1.2: the file's id, so a job with the Specs tools can read the whole file (shown only to such a job)
       snippets: [
-        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report) })),
+        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...originOf(f.fileId) })),
         ...hits.map((h) => ({
           source: h.name,
           ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}),
           text: h.snippet,
           fileId: h.fileId,
           ...(h.readingReport ? { readingNotes: readingNoteTexts(h.readingReport) } : {}),
+          ...originOf(h.fileId),
         })),
       ],
       used: [...used.values()],

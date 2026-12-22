@@ -11,6 +11,9 @@
  *   depend on a webhook's list: at most 1,000 → `applyChanges`, more (or an old commit that is gone or not an
  *   ancestor: a force push) → `refresh()` of the whole tree; `full` → `rebuild()` (every file read again). The first
  *   job of a process loads the persisted index and re-reads only files whose size or time changed. Then `save()`.
+ * - **What was left out** (CIX-1). After a job that changed something, the commit's files (`git ls-tree -r -l -z`) are
+ *   compared with the index and those it did not take are counted by reason (`CodebaseIndex.leftOut`): counts,
+ *   extensions and folder names, never a path. A listing that fails leaves the counts out; the index stays ready.
  * - **Order.** One job per repository at a time; a newer job replaces a queued one (its callers get the newer one's
  *   answer). Jobs of different repositories share `concurrency` slots, run behind `shouldPause` (RUN-09: the
  *   workspace near its memory limit) and, with `lowPriority`, under `nice`.
@@ -25,7 +28,8 @@
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { CodebaseIndex, indexCacheFileName, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { StringDecoder } from 'node:string_decoder'
+import { CodebaseIndex, indexCacheFileName, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -109,12 +113,16 @@ interface Repo {
   running: Job | null
   idleWaiters: Array<() => void>
   lastError?: CodeIndexRepoStatus['lastError']
+  /** The files of `commit` the index did not take; undefined until counted, null when they could not be. */
+  leftOut?: LeftOut | null
   /** Order in which repositories with a queued job get a slot. */
   queuedAt: number
 }
 
 const DEFAULT_GIT_TIMEOUT_MS = 10 * 60 * 1000
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
+/** A commit's file list: about 100 bytes a file, so some 600,000 files. */
+const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
 /** A conservative branch name: what GitHub allows minus anything that could read as an option or a range. */
 const BRANCH_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/+-]{1,255}(?<![./])$/
 
@@ -175,6 +183,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
     const [command, argv] = options.lowPriority ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
     let stdout = ''
     let stdoutBytes = 0
+    // a path in another script can lie across two chunks: its bytes are decoded together
+    const decoder = new StringDecoder('utf8')
     let stderr = ''
     let timedOut = false
     let cut = false
@@ -197,7 +207,7 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
         cut = true
         return
       }
-      stdout += chunk.toString('utf8')
+      stdout += decoder.write(chunk)
     })
     child.stderr!.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString('utf8')).slice(-8_192)
@@ -352,6 +362,7 @@ export class RepoCodeIndexes {
       commit: repo.commit,
       ...(pending && pending !== repo.commit ? { pendingCommit: pending } : {}),
       ...(repo.lastError ? { lastError: { ...repo.lastError } } : {}),
+      ...(repo.leftOut ? { leftOut: { files: repo.leftOut.files, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
     }
   }
 
@@ -524,6 +535,7 @@ export class RepoCodeIndexes {
       if (index.status().state !== 'ready') throw new JobFailure('index_failed', 'state_error')
       // A catch-up that found nothing new writes nothing (it runs after every sync)
       if (mode !== 'none') await index.save()
+      if (mode !== 'none' || repo.leftOut === undefined) repo.leftOut = await this.countLeftOut(root, index, target)
       repo.commit = target
       delete repo.lastError
       try { this.opts.onIndexed?.(root, target) } catch { /* what follows the index never fails it */ }
@@ -646,6 +658,31 @@ export class RepoCodeIndexes {
     if (diff.code !== 0 || diff.cut) return null
     const paths = diff.stdout.split('\u0000').filter(Boolean)
     return paths.length > CODE_INDEX_LIMITS.maxPaths ? null : paths
+  }
+
+  /** What the index did not take of `commit`'s files; null when it could not be counted, which never fails the index. */
+  private async countLeftOut(root: CodeIndexRoot, index: CodebaseIndex, commit: string): Promise<LeftOut | null> {
+    try {
+      const tracked = await this.trackedFiles(root, commit)
+      return tracked ? await index.leftOut(tracked) : null
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * The files of a commit with their sizes, without submodules and symbolic links (no file of this repository is in
+   * them); null when Git could not list them all.
+   */
+  private async trackedFiles(root: CodeIndexRoot, commit: string): Promise<TrackedFile[] | null> {
+    const run = await this.runGit(['-C', root.mountPath, 'ls-tree', '-r', '-l', '-z', '--full-tree', commit], TREE_MAX_STDOUT_BYTES)
+    if (run.code !== 0 || run.cut) return null
+    const files: TrackedFile[] = []
+    for (const line of run.stdout.split('\u0000')) {
+      const entry = /^(\d{6}) blob [0-9a-f]+ +(\d+|-)\t([\s\S]+)$/.exec(line)
+      if (entry && entry[1] !== '120000') files.push({ path: entry[3]!, size: entry[2] === '-' ? null : Number(entry[2]) })
+    }
+    return files
   }
 
   private async checkout(root: CodeIndexRoot, target: string, previous: string): Promise<void> {

@@ -90,6 +90,20 @@ row-level security keys on it) and a visible "Organisation" project (it would sh
 plan's limit and need members). The hidden project keeps the editor unchanged and puts the rule in one place
 (`apps/platform-api/src/specs/authz.ts`).
 
+## Files a source keeps
+
+A script can push documents in every night, with the address of each original
+([knowledge-sources.md](knowledge-sources.md) is its guide, with a ready script). Such a file shows more on its row:
+
+- **From (the source's name), changed there on (date)**, with **Open the original** in a new tab when the source gave
+  an `https` address.
+- **No longer at the source** when the source's last full run did not name the document any more. The copy stays: people
+  and agents still read it, until someone deletes it.
+- It is not renamed, replaced or moved to another project here, because the next run would undo that: change the
+  original. A file added by hand under its name is refused with "A file with this name comes from a source".
+  Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
+  comes back with the next run while its document is still there.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -157,8 +171,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 
 - **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
   organisation's files as the person who asked, and quotes up to five passages in its prompt, each with its file's id.
-  Its suggestions cite them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions
-  it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
+  Each requirement it writes names the file, the version and the sentence it rests on, as a source beside the text
+  ([sources.md](sources.md)); while those are turned off it cites them in the text, as "(Knowledge: rate-limits.pdf,
+  Limits > Per minute)". The job records which file versions it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
   below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
   ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
@@ -178,6 +193,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   agents. The built-in skill of that name writes it from the team's answers, and coding agents using
   `nexgile-work-item` read it before they plan (CAG-3, [skills.md](skills.md#agent-operating-guide)). A project's note
   comes before an organisation note of the same name.
+- **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
+  name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
+  passages in a chat's or a draft's prompt say it inside their data tag.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
@@ -233,10 +251,39 @@ the project's `Decision log` note.
   has its letter: `(column C)`.
 - **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
   its headings.
+- **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
+  `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
+  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula is read as the
+  result Excel stored.
+- **Hidden sheets** come after the visible ones as "Hidden sheet: Rates 2025", with the words "This sheet is hidden in
+  Excel and may be out of date.". Hidden rows and columns stay in their table, marked `(hidden)`. The file names them
+  ([below](#what-a-file-says-about-itself)), and a search hit from a hidden sheet says so in its heading.
+- **Notes and comments** on cells follow their table, by the cell's address and heading: `Note on C7 (Days): 5 since May
+  [Reply: Agreed]`. The names of the people who wrote them are left out.
 - **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read. Charts and
   pictures are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How a web page is read
+
+A web page (`.html`) is read as a person sees it in a browser. This includes pages exported from Confluence and pages in
+Confluence's storage format. Nothing is loaded for it from the network, and none of its scripts run.
+
+- **Tables** keep their rows and columns, as in a Word file. Without a heading row the first row is the heading. A cell that
+  spans several rows or columns shows its value in each. A table's caption stands in front of it.
+- **Struck-through text** is read as `~~14 days~~ (removed)`, however the page strikes it through (`del`, `s`, `strike` or a
+  style on the text itself), and the file says how many such passages it has ([below](#what-a-file-says-about-itself)).
+  Text marked as inserted is read as text.
+- **Hidden text** is left out: what the page marks as `hidden`, `aria-hidden="true"` or `display: none` on the element
+  itself. The file says how many such parts it has. Text that only a separate style sheet hides is read as text.
+- **Task lists** keep which tasks are done: `[x] Tell the travel office`, `[ ] Update the booking form`.
+- **Confluence panels, expand blocks, columns, code blocks and status labels** keep their words. A macro whose content is
+  not in the page is named in its place: `[Confluence macro: jira, not included] (PAY-7)`, with the ticket or the page it
+  points to where the page says so. The file lists the names of these macros.
+- **Links** keep their address when it is a web address; a link to another page of the export is read as its text. A
+  picture is read as its description alone, and code keeps its lines.
+- **A raised number** after a number or a word is read with a sign before it: `500^1 EUR` is 500 with footnote 1.
 
 ## What a file says about itself
 
@@ -249,9 +296,13 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
-| This file has comments (3). | A Word file has that many comments; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This file has comments (3). | A Word file has that many comments, or a workbook that many notes and comments on cells; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
+| This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
+| This web page has hidden text (2). It was left out. | The page holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it on the page and upload the file again. |
+| This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
 | This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
@@ -260,11 +311,33 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a spreadsheet's sheet.
+- **A note never quotes the file**, except the name of a spreadsheet's sheet or of a Confluence macro.
 - **Images have no such notes**: people describe them ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
 - A file added before December 2026 has no notes until it is read again.
+
+## Languages
+
+Search finds the other forms of a word in the language a file is written in: "Rechnung" finds "Rechnungen", "facture"
+finds "factures". 請求書 is found in the middle of a Japanese sentence. The languages are English, German, French, Spanish,
+Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai; the language is told from the text on our own servers,
+part by part, so a file with an English and a German half is found in both. How it works is in
+[search.md](search.md#words-and-languages).
+
+- **The line under a Ready file** says the languages found in it, such as "Language: German", or "not recognized" for a
+  file with too little text or in another language. Such a file is searched as English, by its words as written.
+- **Change** corrects it, for people who may change files: choose the language, then **Save language**. The whole file is
+  then searched in that language, within a few seconds, and so is every later version of it. **As found** goes back to
+  the languages found. A change is in the audit log (`specs.knowledge.file_language_set`).
+- A question is asked in every language the organisation's files use, so nobody has to choose one before searching.
+- Snippets given to the agent and to coding agents are found by the same rules.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| "Rechnung" does not find a German file that has "Rechnungen" | The file was taken for another language (its line says which). | **Change** its language to German. |
+| Language: not recognized | The file has only a few words, tables of codes, or a language that is not on the list. | Choose the language if it is on the list; otherwise search for words as they are written. |
+| A file added before December 2026 has no language yet | Files from before are read again by a job after the update. | Wait a few minutes and reload the page. |
 
 ## Refused and failed files
 

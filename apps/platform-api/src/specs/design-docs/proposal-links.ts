@@ -38,7 +38,8 @@ export function offBranchLinks(links: readonly FoundLink[], documentPath: string
   const out: string[] = []
   for (const link of links) {
     const r = resolveLink(link, documentPath, new Map())
-    if (!r || r.kind === 'external') continue
+    // RPO-1: a link that names its repository is not of this tree
+    if (!r || r.kind === 'external' || r.repository !== undefined) continue
     const written = link.referencePath ?? link.href
     if (r.status === 'outside_repo' || r.targetPath === null) {
       if (!out.includes(written)) out.push(written)

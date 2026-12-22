@@ -10,6 +10,9 @@
  * repository connected later at its next one. `ready` is true when at least one repository is connected and every one
  * is `ready`. While OPS-16's `specs.code_index` is off the answer is `paused`, with no runner call and nothing ready.
  *
+ * CIX-1: a repository with an index also says which files the index did not take, by reason, as the runner counted them
+ * (`leftOut`; null until it did).
+ *
  * Needs `specs:read` and a role on the project (`specs.project.view`: Viewers and above, as `get_code_coverage`); a
  * project the person cannot see, or another organisation's, is not found. Repository names come from the provider:
  * the text answer gives them as code spans, and the description tells the client to treat them as data. Nothing is logged beyond the call's own record.
@@ -17,9 +20,10 @@
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { freshIndexRows } from '../../code-index/status.ts'
-import { indexRows, workspaceState, type IndexRow } from '../../code-index/store.ts'
+import { indexRows, workspaceState, type IndexRow, type KeptStatus } from '../../code-index/store.ts'
 import { defineSpecsTool } from './define.ts'
-import { codeSpan } from './get-code-coverage.ts'
+import { codeSpan } from './code-span.ts'
+import { leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 type ToolState = 'not_indexed' | 'unknown' | 'idle' | 'indexing' | 'ready' | 'error'
@@ -39,6 +43,7 @@ export interface CodeIndexStatusRepository {
   state: ToolState
   filesIndexed: number
   truncated: boolean
+  leftOut: KeptStatus['leftOut']
   commit: string | null
   pendingPushes: number
   lastError: { code: string; message: string } | null
@@ -56,6 +61,7 @@ export function repositoryStatus(repo: Connected, row: IndexRow | undefined): Co
     state: row ? (s?.state ?? 'unknown') : 'not_indexed',
     filesIndexed: s?.fileCount ?? 0,
     truncated: s?.truncated ?? false,
+    leftOut: s?.leftOut ?? null,
     commit: row?.commit ?? null,
     pendingPushes: row?.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
     lastError: s?.lastError ? { code: s.lastError.code, message: s.lastError.message } : null,
@@ -65,6 +71,8 @@ export function repositoryStatus(repo: Connected, row: IndexRow | undefined): Co
 
 const files = (n: number) => `${n.toLocaleString('en-US')} file${n === 1 ? '' : 's'}`
 
+const sentence = (text: string) => (text ? ` ${text}` : '')
+
 /** One repository's line of the text answer. */
 function repositoryLine(r: CodeIndexStatusRepository): string {
   const name = codeSpan(r.fullName)
@@ -72,7 +80,7 @@ function repositoryLine(r: CodeIndexStatusRepository): string {
   const pending = r.pendingPushes > 0 ? ` ${r.pendingPushes} push${r.pendingPushes === 1 ? '' : 'es'} since then wait for the agent workspace to start.` : ''
   switch (r.state) {
     case 'ready':
-      return `- ${name}: ready, ${files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ' Only the first 20,000 files are indexed.' : ''}${pending}`
+      return `- ${name}: ready, ${files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ' Only the first 20,000 files are indexed.' : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${pending}`
     case 'indexing':
       return `- ${name}: still indexing${r.filesIndexed > 0 ? ` (${files(r.filesIndexed)} so far)` : ''}.`
     case 'error':
