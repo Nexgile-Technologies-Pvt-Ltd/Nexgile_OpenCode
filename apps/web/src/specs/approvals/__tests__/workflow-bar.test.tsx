@@ -99,6 +99,7 @@ describe('the workflow bar', () => {
     // a team that needs no such document may still go past it
     expect([...starter.matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['approve'])
     expect(primary(starter)).toBe(false)
+    expect(starter).toMatch(/aria-label="Skip requirements.md"[^>]*data-step-action="approve"[^>]*>Skip</)
     expect(textOf(starter)).toContain('requirements.md is not written yet')
     expect(textOf(starter)).toContain('Not written yet')
     expect(textOf(starter)).not.toContain('Waiting for approval')

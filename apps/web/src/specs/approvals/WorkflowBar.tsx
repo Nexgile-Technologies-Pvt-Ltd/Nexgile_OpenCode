@@ -119,17 +119,19 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                 {step.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {step.actions.map((action) => {
+                      // approving what nobody wrote is going on without it: the button says so
+                      const skip = action === 'approve' && unwritten(step)
                       const Button = action === 'finish' || (action === 'approve' && readyToApprove(step)) ? PrimaryButton : SecondaryButton
                       return (
                         <Button
                           key={action}
                           className="h-7 px-2 text-label-sm"
                           disabled={busy !== null}
-                          aria-label={t(ACTION_LABEL_KEYS[action], { file: step.file })}
+                          aria-label={t(skip ? 'specs.approvals.actions.skipFile' : ACTION_LABEL_KEYS[action], { file: step.file })}
                           onClick={() => onAction(action, step)}
                           data-step-action={action}
                         >
-                          {t(ACTION_KEYS[action])}
+                          {t(skip ? 'specs.approvals.actions.skip' : ACTION_KEYS[action])}
                         </Button>
                       )
                     })}

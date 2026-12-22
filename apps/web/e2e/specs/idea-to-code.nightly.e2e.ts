@@ -97,7 +97,7 @@ function testsOf(files: Readonly<Record<string, string>>, acceptance?: Readonly<
       writeFileSync(full, text)
     }
     if (acceptance) addAcceptance(dir, acceptance)
-    return runBunTest(dir, acceptance ? ['./acceptance'] : [])
+    return runBunTest(dir, acceptance ? ['./acceptance'] : undefined)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

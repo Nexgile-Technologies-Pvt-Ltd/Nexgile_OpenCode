@@ -114,7 +114,8 @@ export function writeReport(dir: string, run: JourneyRecord, score: JourneyScore
   mkdirSync(dir, { recursive: true })
   for (const [name, text] of Object.entries(run.documents)) if (text) writeFileSync(join(dir, `${name}.md`), text)
   for (const [path, text] of Object.entries(run.files ?? {})) {
-    const full = join(dir, 'repository', path)
+    // a model wrote this code: with the fixtures' suffix neither `bun test` nor the type check of this repository reads it
+    const full = join(dir, 'repository', /\.[cm]?[jt]sx?$/.test(path) ? `${path}.fixture` : path)
     mkdirSync(dirname(full), { recursive: true })
     writeFileSync(full, text)
   }

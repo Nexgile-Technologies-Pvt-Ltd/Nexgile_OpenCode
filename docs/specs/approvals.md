@@ -16,8 +16,8 @@ buttons are what you may do now; Owners and Admins of the project also see **App
 tab beside the document shows the policy and the history.
 
 A document that still holds its template says "Not written yet" and has no **Request review**: have the agent draft it,
-or write it. To pass a phase you do not need, approve it as it is: **Approve** is there, as the second choice, and its
-dialog says that nobody has written the document. A document with suggestions says how many there are to review; once
+or write it. To pass a phase you do not need, press **Skip** there: it approves the document as it is, after a dialog
+that says nobody has written it. A document with suggestions says how many there are to review; once
 the last one is decided, the review bar above the document offers to approve it. When every phase is approved, the bar
 leads to the spec's work items.
 

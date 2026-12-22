@@ -241,7 +241,7 @@ nobody helping, and scores the result.
 ```bash
 bun run runner:image                       # once, and after a change to code the runner runs (packages/, apps/cloud-runner)
 export DEEPSEEK_API_KEY=…                  # or NEXGILE_E2E_MODEL_PROVIDER and NEXGILE_E2E_MODEL_API_KEY
-bun run eval:journey                       # starts the local stack when it is not up; about 6 minutes and $0.30 with DeepSeek
+bun run eval:journey                       # starts the local stack when it is not up; 6 to 10 minutes and about $0.30 with DeepSeek
 ```
 
 It needs Docker and nothing else: GitHub is the stack's fake, and staging is never touched. The model's key goes to the
@@ -257,8 +257,9 @@ phone size, and three things judge the run (`specs/support/journey/idea-to-code.
 - **A reviewer model** that sees each screen for the first time: it gets the pictures and what the person wants, says what
   it would press and what is wrong. A problem counts only when it quotes text that is on the page.
 
-The report is in `reports/idea-to-code/<run>/report.md` (git-ignored) with the documents, the finished repository and the
-screens beside it, and `reports/idea-to-code/history.jsonl` has a line for each run. The loop is:
+The report is in `reports/idea-to-code/<run>/report.md` (git-ignored) with the documents, the finished repository (its
+code with a `.fixture` suffix, so this repository's tests and type check leave it alone) and the screens beside it, and
+`reports/idea-to-code/history.jsonl` has a line for each run. The loop is:
 
 1. Run it. The report starts with what was lost and gained since the scenario's baseline.
 2. Fix the biggest loss: the stage that stopped first, then failing acceptance tests, then the reviewer's blockers and

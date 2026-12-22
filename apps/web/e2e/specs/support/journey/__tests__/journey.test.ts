@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSkillRubric } from '@nexgile/spec-model/skills/rubric'
-import { parseBunTest } from '../acceptance.ts'
+import { parseBunTest, testCommand, testFiles } from '../acceptance.ts'
 import { askJson, jsonIn } from '../ask.ts'
 import { readJudgement } from '../judge.ts'
 import { baselineOf, compare, readBaseline, reportMarkdown, scoreJourney, writeReport } from '../report.ts'
@@ -201,7 +201,8 @@ describe('the report', () => {
     const score = scoreJourney(rubric, journeyMarks(scenario, record(), judgement()))
     const report = writeReport(join(root, 'run-1'), record(), score, judgement(), null)
     expect(readFileSync(report, 'utf8')).toStartWith('# greeting: 100 of 100 (pass)')
-    expect(readFileSync(join(root, 'run-1', 'repository', 'src', 'greet.ts'), 'utf8')).toBe('new')
+    // not under its own name: this repository's `bun test` and type check must not read what a model wrote
+    expect(readFileSync(join(root, 'run-1', 'repository', 'src', 'greet.ts.fixture'), 'utf8')).toBe('new')
     expect(JSON.parse(readFileSync(join(root, 'history.jsonl'), 'utf8').trim())).toMatchObject({ scenario: 'greeting', total: 100, model: 'a-model' })
     expect(readBaseline(root)).toBeNull()
     writeFileSync(join(root, 'baseline.json'), JSON.stringify(baselineOf('a-model', score)))
@@ -233,5 +234,24 @@ describe('the scenarios', () => {
     const output = 'bun test v1.4\n\ntest/a.test.ts:\n(pass) greets > by name [0.42ms]\n(fail) refuses an empty name [1.20ms]\n\n 1 pass\n 1 fail\n'
     expect(parseBunTest(output)).toEqual([{ name: 'greets > by name', passed: true }, { name: 'refuses an empty name', passed: false }])
     expect(parseBunTest('error: Cannot find module')).toEqual([])
+    // a long run lists its failures once more: each counts once
+    expect(parseBunTest(`${output}\n1 tests failed:\n(fail) refuses an empty name [0.40ms]\n`)).toHaveLength(2)
+  })
+
+  it('a repository\'s test files run in the order of their paths, whatever order the disk lists them in', () => {
+    const dir = folder()
+    for (const path of ['src/b.test.ts', 'src/a.spec.tsx', 'src/a.ts', 'lib/z_test.js', 'node_modules/x/x.test.js']) {
+      mkdirSync(join(dir, path, '..'), { recursive: true })
+      writeFileSync(join(dir, path), '')
+    }
+    expect(testFiles(dir)).toEqual(['./lib/z_test.js', './src/a.spec.tsx', './src/b.test.ts'])
+  })
+
+  it('a repository\'s tests may write to its files: they run in a copy, and the checkout itself stays read-only', () => {
+    const command = testCommand('/tmp/made', ['./acceptance'], 'image:dev')
+    expect(command).toContain('/tmp/made:/checkout:ro')
+    expect(command.slice(command.indexOf('image:dev') + 1)).toEqual(['-c', 'cp -r /checkout /tmp/work && cd /tmp/work && exec bun test "$@"', 'sh', './acceptance'])
+    for (const flag of ['--read-only', '--cap-drop']) expect(command).toContain(flag)
+    expect(command[command.indexOf('--network') + 1]).toBe('none')
   })
 })
