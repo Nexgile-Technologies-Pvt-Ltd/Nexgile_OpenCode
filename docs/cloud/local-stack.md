@@ -30,7 +30,7 @@ bun run local:dev stop
 |---|---|---|
 | Needs | Bun | Bun, Docker, and WSL 2 on Windows |
 | Database | Staging's own, on Fly.io, over TLS (`infra/dev/staging-db.env`). With `--local-db`: a PostgreSQL 16 or later of the machine | PostgreSQL in Docker, with scratch data |
-| Mail | Files in `infra/.data/local-mail/` | Mailpit |
+| Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
 | Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in). Also 4102, only where port 5432 is closed | |
@@ -42,6 +42,14 @@ warns when the checkout has one that staging does not have. Work on a migration 
 `infra/.env.local` or starts a cluster of its own in `infra/.data/local-pg`, migrates it and seeds
 the same people. What the public address of staging's database exposes, and how to end it, is in
 [fly.md](fly.md#the-databases-public-address).
+
+To deliver localhost sign-in codes to an inbox while using the shared staging database:
+
+1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
+   The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
+   `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
+2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
+3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
 
 Where port 5432 is closed, as in a Claude Code web session, whose container sends HTTPS out through a
 proxy and nothing else, `local:dev` reaches the same database through its relay on port 443

@@ -241,6 +241,7 @@ describe("the tunnel to staging's database", () => {
 })
 
 describe('what platform-api gets', () => {
+  const staging = { DATABASE_URL: 'postgres://a:x@h:5432/nexgile?sslmode=verify-full', DATABASE_SYSTEM_URL: 'postgres://b:y@h:5432/nexgile?sslmode=verify-full', PLATFORM_MASTER_KEY: 'staging-key', host: 'h', port: 5432, relay: null }
   const stack = {
     NEXGILE_ENV: 'development',
     DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile',
@@ -276,7 +277,6 @@ describe('what platform-api gets', () => {
   })
 
   test("with staging's database: its two logins and key, the certificate checked, few connections, and the api role only", () => {
-    const staging = { DATABASE_URL: 'postgres://a:x@h:5432/nexgile?sslmode=verify-full', DATABASE_SYSTEM_URL: 'postgres://b:y@h:5432/nexgile?sslmode=verify-full', PLATFORM_MASTER_KEY: 'staging-key', host: 'h', port: 5432, relay: null }
     // Through the tunnel the tunnel checks the certificate: the API gets no CA of its own and keeps the machine's
     const { NODE_EXTRA_CA_CERTS: itsCa, ...withoutCa } = stagingApiEnv(stack, staging, paths)
     expect(itsCa).toBe(stagingCa(ROOT))
@@ -293,6 +293,22 @@ describe('what platform-api gets', () => {
     })
     // 2 pools and 2 single connections for each local API; 8 machines stay under each login's limit of 40
     expect(STAGING_POOL_MAX).toBeLessThanOrEqual(5)
+  })
+
+  test('uses the private SMTP URL file only with the shared staging database', () => {
+    const smtpStack = { ...stack, NEXGILE_DEV_SMTP_URL_FILE: join('private', 'smtp-url.txt') }
+    const stagingEnv = stagingApiEnv(smtpStack, staging, paths)
+    expect(stagingEnv).toMatchObject({
+      DATABASE_URL: staging.DATABASE_URL,
+      PLATFORM_ROLE: 'api',
+      PLATFORM_EMAIL_PROVIDER: 'smtp',
+      PLATFORM_EMAIL_FROM: 'notifications@nxgyle.ai',
+      PLATFORM_SMTP_URL_FILE: join(ROOT, 'private', 'smtp-url.txt'),
+    })
+    expect(stagingEnv).not.toHaveProperty('PLATFORM_SMTP_URL')
+    const localEnv = localApiEnv(smtpStack, paths)
+    expect(localEnv.PLATFORM_EMAIL_PROVIDER).toBe('log')
+    expect(localEnv).not.toHaveProperty('PLATFORM_SMTP_URL_FILE')
   })
 
   test('reads what `migrate.ts status` says of this checkout against the database', () => {

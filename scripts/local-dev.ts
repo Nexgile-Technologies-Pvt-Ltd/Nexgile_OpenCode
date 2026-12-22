@@ -3,7 +3,7 @@
  * "Without Docker"). It needs Bun and nothing else. It runs:
  *
  *   dev-oidc          the development sign-in (a page that lists the seeded people, no password)
- *   platform-api      in watch mode, with mail written to files and objects kept in a folder
+ *   platform-api      in watch mode, with objects kept in a folder and mail written to files by default
  *   the web app       Vite's dev server and the frames origin
  *
  * The database is staging's own, over the internet (`infra/dev/staging-db.env`; Aryan's decision of 2026-12-18,
@@ -33,7 +33,7 @@ import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
 import { GLOBEX_DEV, GLOBEX_ROLES } from '../infra/dev/seed/isolation-fixtures.ts'
 import { ACME_DEV, ACME_ROLES, readUsers, seedOrgsAndMembers, seedPeople } from '../infra/dev/seed/orgs-and-members.ts'
@@ -52,6 +52,7 @@ export const LOCAL_DEV_USAGE = `Usage:
   bun run local:dev probe                     which way this machine reaches staging's database
 
 The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.
+Set NEXGILE_DEV_SMTP_URL_FILE to use SMTP with staging's database. Otherwise mail is written to files.
 Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
 export const MIN_POSTGRES_MAJOR = 16
@@ -272,7 +273,7 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(stack)) {
     if (key.startsWith('OBJECT_STORAGE_') || key.startsWith('GITHUB_') || key.startsWith('GITLAB_') || key.startsWith('RUNNER_') || key.startsWith('OTEL_')) continue
-    if (key === 'PLATFORM_SMTP_URL') continue
+    if (key === 'PLATFORM_SMTP_URL' || key === 'PLATFORM_SMTP_URL_FILE') continue
     env[key] = value
   }
   env.NEXGILE_ENV = 'development'
@@ -293,8 +294,15 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
  * checks the certificate, so the API gets no CA of its own and keeps the machine's.
  */
 export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: StagingSettings, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>, tunnelled = false): Record<string, string> {
+  const env = localApiEnv(stack, paths)
+  const smtpUrlFile = stack.NEXGILE_DEV_SMTP_URL_FILE
+  if (smtpUrlFile) {
+    env.PLATFORM_EMAIL_PROVIDER = 'smtp'
+    env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
+    env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
+  }
   return {
-    ...localApiEnv(stack, paths),
+    ...env,
     DATABASE_URL: staging.DATABASE_URL,
     DATABASE_SYSTEM_URL: staging.DATABASE_SYSTEM_URL,
     DATABASE_POOL_MAX: String(STAGING_POOL_MAX),
@@ -908,7 +916,10 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   io.out(`platform-api         ${local(ep.api)}   (the web app proxies /api to it)`)
   io.out(`Development sign-in  ${local(ep.oidc)}`)
   io.out(`Database             ${databaseLine}`)
-  io.out(`Mail                 files in ${apiEnv.PLATFORM_EMAIL_DIR}`)
+  const mailLine = apiEnv.PLATFORM_EMAIL_PROVIDER === 'smtp'
+    ? `SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`
+    : `files in ${apiEnv.PLATFORM_EMAIL_DIR}`
+  io.out(`Mail                 ${mailLine}`)
   io.out(`Logs                 ${join(paths.logsDir, 'local-*.log')}`)
   io.out('')
   printPeople(paths, tokens, io.out)
