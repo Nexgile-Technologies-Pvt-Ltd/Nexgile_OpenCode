@@ -9,6 +9,14 @@ import type { ContractProblem } from './source.ts';
 /** The code of the finding that says a contract's checks were stopped for taking too long. */
 export const CONTRACT_NOT_CHECKED = 'CONTRACT_NOT_CHECKED';
 
+/** The web app's words of a problem (`specs.contracts.problems.*`): its code, with one of its own where a code has two sentences. */
+function wordsOf({ code, values }: ContractProblem): string {
+  if (code === 'CONTRACT_REQUIRED' && values.oneOf) return `${code}_ONE_OF`;
+  if (code === 'CONTRACT_PATTERN' && values.path) return `${code}_PATH`;
+  if (code === 'CONTRACT_PATH_PARAMETER' && values.declared) return `${code}_UNUSED`;
+  return code;
+}
+
 /** `problems` of the contract `name`, as findings in its order. */
 export function contractFindings(name: string, problems: readonly ContractProblem[]): SpecCheckFinding[] {
   return problems.map((problem) => ({
@@ -19,7 +27,7 @@ export function contractFindings(name: string, problems: readonly ContractProble
     document: name,
     line: problem.line,
     message: problem.message,
-    messageKey: `specs.contracts.problems.${problem.code}`,
+    messageKey: `specs.contracts.problems.${wordsOf(problem)}`,
     values: problem.values,
     ...(problem.column === undefined ? {} : { column: problem.column }),
     ...(problem.length === undefined ? {} : { length: problem.length }),

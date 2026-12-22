@@ -493,6 +493,64 @@ function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackPropo
   )
 }
 
+type ContractProposal = Extract<AgentChatProposal, { kind: 'contract' }>
+
+/** The routes listed at once; the rest open below them. */
+const CONTRACT_ROUTES_SHOWN = 12
+
+/** DSI-1: the routes of a proposed API contract with the requirements each is for, and the file's text. */
+function ProposedContract({ proposal, applied }: { proposal: ContractProposal; applied: boolean }) {
+  const { t } = useTranslation()
+  const shown = proposal.routes.slice(0, CONTRACT_ROUTES_SHOWN)
+  const rest = proposal.routes.slice(CONTRACT_ROUTES_SHOWN)
+  const uncovered = proposal.routes.filter((r) => r.requirements.length === 0).length
+  const row = (r: ContractProposal['routes'][number]) => (
+    <li key={r.route} className="min-w-0 break-words" data-proposal-route={r.route}>
+      <code className="font-mono">{r.route}</code>{' '}
+      <span className={r.requirements.length > 0 ? 'text-foreground/70' : 'text-foreground'} data-proposal-route-requirements={r.requirements.join(' ')}>
+        {r.requirements.length > 0 ? t('specs.agent.chat.proposal.contractFor', { ids: r.requirements.join(', ') }) : t('specs.agent.chat.proposal.contractForNone')}
+      </span>
+    </li>
+  )
+  return (
+    <>
+      {proposal.routes.length > 0 && (
+        <>
+          <p className="text-label-sm" data-proposal-route-count={proposal.routeCount}>
+            {t('specs.agent.chat.proposal.contractRoutes', { count: proposal.routeCount })}
+            {uncovered > 0 && <> {t('specs.agent.chat.proposal.contractUncovered', { count: uncovered })}</>}
+          </p>
+          <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-routes="">
+            {shown.map(row)}
+          </ul>
+          {rest.length > 0 && (
+            <details className="text-label-sm">
+              <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.contractMoreRoutes', { count: rest.length })}</summary>
+              <ul className="flex min-w-0 flex-col gap-0.5">{rest.map(row)}</ul>
+            </details>
+          )}
+          {proposal.routeCount > proposal.routes.length && (
+            <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.proposal.contractRoutesCut', { count: proposal.routeCount - proposal.routes.length })}</p>
+          )}
+        </>
+      )}
+      {proposal.text !== null && !applied && (
+        <details className="text-label-sm" data-proposal-text="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
+          <pre dir="ltr" tabIndex={0} className="mt-1 max-h-60 overflow-auto whitespace-pre rounded bg-foreground/[0.04] p-1.5 font-mono">
+            {proposal.text}
+          </pre>
+        </details>
+      )}
+      {!applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t(proposal.repository ? 'specs.agent.chat.proposal.contractNoteRepository' : 'specs.agent.chat.proposal.contractNote')}
+        </p>
+      )}
+    </>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
@@ -542,6 +600,7 @@ function ProposalCard({
         </p>
       )}
       {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}
+      {proposal.kind === 'contract' && <ProposedContract proposal={proposal} applied={applied !== null} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
           {proposal.update

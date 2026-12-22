@@ -169,6 +169,10 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   image_too_large: 'specs.repo.import.refusal.imageTooLarge',
   asset_limit_reached: 'specs.repo.import.refusal.assetLimitReached',
   quota_exceeded: 'specs.repo.import.refusal.quotaExceeded',
+  // DSI-1: an API contract
+  contract_limit_reached: 'specs.repo.import.refusal.contractLimitReached',
+  name_taken: 'specs.repo.import.refusal.nameTaken',
+  feature_off: 'specs.repo.import.refusal.featureOff',
 }
 
 /**
@@ -179,6 +183,7 @@ export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind'>): strin
   if (file.reason === null) return null
   if (file.reason === 'too_large' && file.kind === 'skill') return 'specs.repo.import.refusal.tooLargeSkill'
   if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
+  if (file.reason === 'too_large' && file.kind === 'contract') return 'specs.repo.import.refusal.tooLargeContract'
   if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'
   return REFUSAL_KEYS[file.reason]
 }

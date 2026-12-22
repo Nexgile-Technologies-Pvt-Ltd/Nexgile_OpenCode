@@ -39,6 +39,7 @@ export const DOCUMENT_KIND_KEYS: Readonly<Record<string, string>> = {
   product: 'specs.workItems.context.documentKinds.product',
   steering: 'specs.workItems.context.documentKinds.steering',
   system_design: 'specs.workItems.context.documentKinds.system_design',
+  contract: 'specs.workItems.context.documentKinds.contract',
 }
 
 /** The links of an item grouped by kind, in `CONTEXT_KIND_ORDER`, each group in the order the server gave. */
@@ -46,7 +47,7 @@ export function groupContext(links: readonly WorkItemContextLink[]): Array<{ kin
   return CONTEXT_KIND_ORDER.map((kind) => ({ kind, links: links.filter((l) => l.kind === kind) })).filter((g) => g.links.length > 0)
 }
 
-type Linkable = Pick<WorkItemContextLink, 'kind' | 'key'> & { document: WorkItemContextLink['document']; heading?: WorkItemContextLink['heading'] }
+type Linkable = Pick<WorkItemContextLink, 'kind' | 'key' | 'targetId'> & { document: WorkItemContextLink['document']; heading?: WorkItemContextLink['heading'] }
 
 /**
  * Where a link leads in the app: a spec's document (at its heading: the editor goes to `#<slug>`), a product,
@@ -59,7 +60,7 @@ export function contextHref(orgSlug: string, projectKey: string, link: Linkable)
       const d = link.document
       if (!d) return null
       const hash = link.heading && !link.heading.missing ? `#${encodeURIComponent(link.heading.slug)}` : ''
-      if (d.specSlug) return `${specPartPath(orgSlug, projectKey, d.specSlug, { kind: d.kind, documentId: d.id }) ?? specPath(orgSlug, projectKey, d.specSlug)}${hash}`
+      if (d.specSlug) return `${specPartPath(orgSlug, projectKey, d.specSlug, { kind: d.kind, documentId: link.targetId }) ?? specPath(orgSlug, projectKey, d.specSlug)}${hash}`
       if (!d.name) return null
       return `${d.kind === 'system_design' ? designDocPath(orgSlug, projectKey, d.name) : projectDocPath(orgSlug, projectKey, d.name)}${hash}`
     }
