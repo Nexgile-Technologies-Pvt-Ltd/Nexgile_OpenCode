@@ -103,6 +103,7 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
+    if (file.refused?.page) return { key: 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
     return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
   }
   if (file.status !== 'failed') return null

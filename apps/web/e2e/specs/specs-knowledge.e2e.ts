@@ -19,7 +19,7 @@
  *   an opaque origin that cannot read a cookie or reach the page, whose scripts, handlers, forms and links do nothing.
  *   A refused preview says why (turned off, too large) with the download, a failed one offers Try again; a Viewer
  *   previews too. Axe with every preview open.
- * - DRD-1: a scanned PDF becomes Ready with "No text was found", in words, for a Viewer too; its details open and close
+ * - DRD-1: a PDF without a letter becomes Ready with "No text was found", in words, for a Viewer too; its details open and close
  *   with the keyboard; a PDF with text says nothing. Axe with the details open, at 320 px too.
  * - DRD-2: Word files with open changes, comments and struck-through text say so with their number; search shows both
  *   texts of a change, marked, and a page header.
@@ -46,6 +46,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
+import { pdfFile, type PdfPage } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
@@ -407,19 +408,25 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   await page.goto(knowledgePath(team.orgSlug, project.key))
   await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
 
-  await page.locator('[data-knowledge-file-input]').setInputFiles([join(FIXTURES, 'scan-2-pages.pdf'), join(FIXTURES, 'one-line-10-pages.pdf'), join(FIXTURES, 'rate-limits.pdf')])
-  await Promise.all(['scan-2-pages.pdf', 'one-line-10-pages.pdf', 'rate-limits.pdf'].map((name) => readyWithin(page, name)))
+  // pages with lines on them and no letter, which text recognition leaves without text too (DRD-5), and a cover before empty pages
+  const pdf = (name: string, pages: PdfPage[]) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(pdfFile(pages)) })
+  await page.locator('[data-knowledge-file-input]').setInputFiles([
+    pdf('drawings.pdf', [{ drawn: true }, { drawn: true }]),
+    pdf('cover-only.pdf', [{ lines: ['The signed pages follow'] }, ...Array.from({ length: 9 }, () => ({}))]),
+    { name: 'rate-limits.pdf', mimeType: 'application/pdf', buffer: readFileSync(join(FIXTURES, 'rate-limits.pdf')) },
+  ])
+  await Promise.all(['drawings.pdf', 'cover-only.pdf', 'rate-limits.pdf'].map((name) => readyWithin(page, name)))
 
-  const scan = row(page, 'scan-2-pages.pdf')
+  const scan = row(page, 'drawings.pdf')
   await expect(scan.locator('[data-knowledge-reading-note="no_text"]')).toContainText('No text was found in this file. It may be a scan.')
-  await expect(row(page, 'one-line-10-pages.pdf').locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
+  await expect(row(page, 'cover-only.pdf').locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
   await expect(row(page, 'rate-limits.pdf').locator('[data-knowledge-reading]')).toHaveCount(0)
 
   // the details, by the keyboard alone
-  const toggle = scan.getByRole('button', { name: 'Show what was found in scan-2-pages.pdf' })
+  const toggle = scan.getByRole('button', { name: 'Show what was found in drawings.pdf' })
   await toggle.focus()
   await page.keyboard.press('Enter')
-  const details = scan.getByRole('list', { name: 'What was found in scan-2-pages.pdf' })
+  const details = scan.getByRole('list', { name: 'What was found in drawings.pdf' })
   await expect(details.getByRole('listitem')).toHaveCount(1)
   await expect(details).toContainText('Upload a version with real text')
   await expectNoSeriousViolations(page)
@@ -428,15 +435,15 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await scan.getByRole('button', { name: 'Hide what was found in scan-2-pages.pdf' }).press('Enter')
+  await scan.getByRole('button', { name: 'Hide what was found in drawings.pdf' }).press('Enter')
   await expect(details).toHaveCount(0)
 
   // the note stays after a reload, and a Viewer reads the same words
   await page.reload()
-  await expect(row(page, 'scan-2-pages.pdf').locator('[data-knowledge-reading-note]')).toBeVisible()
+  await expect(row(page, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toBeVisible()
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(row(viewer, 'scan-2-pages.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
+  await expect(row(viewer, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
   await expect(viewer.locator('[data-knowledge-choose]')).toHaveCount(0)
 })
 

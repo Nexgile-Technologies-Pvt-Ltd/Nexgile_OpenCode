@@ -11,6 +11,13 @@ export async function storeReadingReport(tx: OrgTx, input: { fileId: string; ver
     where file_id = ${input.fileId} and org_id = ${tx.orgId} and version = ${input.version}`
 }
 
+/** Another report for a version whose converter stays the one that read it (DRD-5: its scanned pages were read). */
+export async function replaceReadingReport(tx: OrgTx, input: { fileId: string; version: number; report: readonly KnowledgeReadingNote[] }): Promise<void> {
+  await tx.named('knowledge.versions.replace_report')`
+    update knowledge_versions set reading_report = (${{ notes: input.report }}::jsonb) -> 'notes'
+    where file_id = ${input.fileId} and org_id = ${tx.orgId} and version = ${input.version}`
+}
+
 /** The reports of these files' versions that have any note, by file id. */
 export async function readingReportsOf(tx: OrgTx, files: ReadonlyArray<{ fileId: string; version: number }>): Promise<Map<string, KnowledgeReadingNote[]>> {
   if (files.length === 0) return new Map()

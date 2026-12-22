@@ -1,8 +1,9 @@
 /**
  * The converter of knowledge files (SAG-02 step 5), run as its own process: `bun ingest-worker.ts <content type>
  * [<characters the text may have>]` with the file's bytes on stdin; it prints one JSON object on stdout,
- * `{ markdown, report, converterVersion, pictures }` (the file's text as Markdown, its reading report and
- * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts; the pictures in it, convert/pictures.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
+ * `{ markdown, report, converterVersion, pictures, filePages }` (the file's text as Markdown, its reading report and
+ * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts; the pictures in it, convert/pictures.ts; the pages of a PDF with
+ * scans, file-pages.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
  * the file's text).
  *
  * DSI-6: before it converts, it looks for personal data in the file's own bytes and prints `{ personalData }` (kinds,
@@ -28,6 +29,7 @@ import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataF
 import type { Converted } from './convert/pictures.ts'
 import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
+import type { FilePages } from './file-pages.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
@@ -40,15 +42,15 @@ const DRAWIO = 'application/vnd.jgraph.mxfile'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
 export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType)): Promise<ExtractResult> {
-  const { markdown, pages, notes = [], pictures = [] } = await read(bytes, contentType, maxChars)
+  const { markdown, pages, notes = [], pictures = [], filePages } = await read(bytes, contentType, maxChars)
   // a text is its own conversion; for the others the text can show what the file's markup does not (a formatted number)
   const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(markdown))
   const report = [...readingReport({ markdown, contentType, pages }), ...notes]
-  return { markdown, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData, ...(pictures.length > 0 ? { pictures } : {}) }
+  return { markdown, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData, ...(pictures.length > 0 ? { pictures } : {}), ...(filePages ? { filePages } : {}) }
 }
 
-/** The file's text, a PDF's number of pages, and the notes and pictures its own reader found. */
-async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Converted> & { markdown: string; pages?: number }> {
+/** The file's text, a PDF's number of pages and which of them are scans, and the notes and pictures its own reader found. */
+async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Converted> & { markdown: string; pages?: number; filePages?: FilePages | null }> {
   if (contentType === 'application/pdf') return (await import('./convert/pdf.ts')).convertPdf(bytes)
   if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
   if (contentType === PPTX) return (await import('./convert/pptx.ts')).convertPptx(bytes)

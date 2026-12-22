@@ -20,8 +20,10 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { noteMarkdown } from '../documents.ts'
 import { ExtractError } from '../extractor.ts'
+import { recognisedText } from '../file-pages.ts'
 import { deleteFile, findFile } from '../files.ts'
-import { readAll, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { readAll, withRecognised, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { pagesOf } from '../page-store.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './policy.ts'
 import { discardVersion, listFound, setPersonalData } from './store.ts'
 
@@ -165,7 +167,8 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
       const bytes = await readAll(await d.objects.read(v.orgId, v.objectId), d.config.fileMaxBytes)
       const { personalData } = await d.extractor.extract(bytes, v.contentType, { signal: ctx.signal })
       crashes.delete(key)
-      if (personalData) return personalData
+      const found = withRecognised(personalData, await recognisedOf(ctx.db, v))
+      if (found) return found
       ctx.log.warn('The extract service is older than this API: deploy it first', { event: 'knowledge.personal_data_postponed', org_id: v.orgId, file_id: v.fileId, version: v.version, error: 'older_converter' })
       return 'postponed'
     } catch (err) {
@@ -182,6 +185,11 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
     } finally {
       release()
     }
+  }
+
+  /** DRD-5: what was read of its scanned pages. */
+  function recognisedOf(db: Db, v: Unchecked): Promise<string> {
+    return db.withOrg(v.orgId, async (tx) => recognisedText(await pagesOf(tx, v)), { name: 'knowledge.personal_data.pages' })
   }
 
   async function noteFindings(db: Db, v: Unchecked): Promise<PersonalDataFinding[]> {

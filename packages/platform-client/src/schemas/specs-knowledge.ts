@@ -229,15 +229,18 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
+ * - `recognised_pages`: scanned pages whose text was read by text recognition (DRD-5), headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
+ * - `unsure_pages`: the ones of them that were hard to read, marked so in the text;
+ * - `unread_pages`: scanned pages without their text: still being read, not readable, or past the number of pages that is read;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'recognised_pages', 'unsure_pages', 'unread_pages', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
-export const KNOWLEDGE_READING_NOTES_MAX = 20
+export const KNOWLEDGE_READING_NOTES_MAX = 30
 /** Places one note names; `count` says how many there are in all. */
 export const KNOWLEDGE_READING_PLACES_MAX = 20
 export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200
@@ -433,7 +436,7 @@ export const KnowledgeFile = z.strictObject({
   /** KB-1: what the uploader typed about the file (an image's searchable text with its name), or null. */
   description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).nullable(),
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
-  refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0) }).nullable(),
+  refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0), page: z.number().int().min(1).optional() }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
   /**
    * DRD-1: what was found while the current version was read (no text, little text), empty for a file without notes and

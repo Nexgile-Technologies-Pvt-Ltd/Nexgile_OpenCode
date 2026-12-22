@@ -460,6 +460,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/personal-data/policy.ts (personalDataOn: the ingest and index jobs, notes, comments, chats, the MCP tools and the job over older files ask it, per organisation)',
   },
   {
+    key: 'specs.knowledge_scans',
+    description:
+      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, and what was read before stays. Pages that came meanwhile are read once it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
+  },
+  {
     key: 'specs.knowledge_images',
     description:
       "Knowledge images for the agent (KB-1): while off, view_knowledge_image answers an image's name, size and description without the image (notShown: disabled). Uploading images, their previews and their search keep working (specs.knowledge governs those).",

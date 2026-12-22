@@ -3088,6 +3088,15 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
   `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
   stops the start-up.
+  `convert/pdf-scans.ts` finds the scanned pages: no letter and something drawn, or few letters and pictures over half of the
+  page. For a file with such pages the converter also answers where each page starts (`filePages`), and ingest keeps every page
+  in `knowledge_pages` (`page-store.ts`, migration `0186_knowledge_pages.sql`), marks the file `ready` with its warning and
+  queues `knowledge.recognise` (`recognise-job.ts`). An image is one such page. The job reads for 60 seconds a run, stores each page
+  in a transaction of its own and puts the file's text and report together from the pages (`file-pages.ts`), with a heading for
+  each page. A worker does one run at a time, after every other job that is due (`JobPlaces`). A secret on a page refuses the file
+  (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
+  whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
+  are read.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3383,17 +3392,18 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
-  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EMBED_MODEL_DIR`,
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_OCR_MAX_PAGES` (300), `KNOWLEDGE_EMBED_MODEL_DIR`,
   `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
   `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_recognised_pages_total{result}`,
+  `knowledge_recognise_page_seconds`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
   `knowledge_chunks` and `knowledge_passages_waiting`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
-  `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
+  `knowledge.purge_finished`, `knowledge.recognised`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in
   `infra/observability/alerts/specs-knowledge.yaml` ([runbook](../../docs/runbooks/specs-knowledge.md)).
 - **Scripts.** `scripts/knowledge-bench.ts` measures the search over a seeded throwaway organisation (p50, p95,
@@ -3406,6 +3416,7 @@ anyone else gets 404, signed out 401.
 **Tests.** `src/knowledge/__tests__/`: `chunker.test.ts`, `limits.test.ts`, `ingest-worker.test.ts` (each fixture
 type, the timeout, the memory cap, the child's environment), `extract-service.test.ts`, `knowledge-class.test.ts`,
 `alerts.test.ts`, and against PostgreSQL `knowledge.integration.ts` (ingest, versions, refusals, purge),
+`recognise-job.integration.ts` (scanned pages and images, with the real text recognition),
 `knowledge-routes.integration.ts` (routes, permissions, search, limits, the kill switch),
 `knowledge-links.integration.ts`, `knowledge-rollback.integration.ts` and `knowledge-documents.integration.ts` (KB-3:
 co-editing through the live room, rights of each role, the organisation's knowledge project, old notes opened, the

@@ -182,6 +182,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_pages": {
+    "optional": true
+  },
   "knowledge_picture_descriptions": {
     "optional": true
   },

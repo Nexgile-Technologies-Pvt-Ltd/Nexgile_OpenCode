@@ -46,6 +46,8 @@ export const PICTURE_KEY = /^[0-9a-f]{32}$/
 export const pictureWords = (number: number): string => `[Picture ${number}: not read]`
 /** What stands for a picture that nobody described, in a text of `placePictures`. */
 export const UNREAD_PICTURES = /\[Picture \d+: not read\]/g
+/** What stands for a picture in a file's text, described (`describedWords`, pictures/text.ts) or not. */
+export const PICTURE_WORDS = /\[Picture \d+(?:: not read|, described by [^\]]*)\]/g
 
 /** The note about pictures that were not read: how many, and where the first ones are. */
 export function pictureNote(count: number, pictures: ReadonlyArray<Pick<FilePicture, 'number' | 'place'>>): KnowledgeReadingNote {

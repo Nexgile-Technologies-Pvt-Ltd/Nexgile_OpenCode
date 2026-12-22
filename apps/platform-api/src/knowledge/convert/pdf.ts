@@ -4,10 +4,16 @@
  *
  * To find the pictures the reader has to unpack them, so this is done only for a file that has some, for at most
  * `LOOK_MS`, and not for one with a picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
+ *
+ * DRD-5: for a file with scanned pages (`pdf-scans.ts`) the answer says where each page starts in the text and which
+ * pages are scans, so that text recognition can add what they say in its place.
  */
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { MIN_SIDE, pictureKey, Pictures, type Converted } from './pictures.ts'
+import { FILE_PAGES_MAX, type FilePages } from '../file-pages.ts'
+import { PAGE_START, withoutMarks } from './marks.ts'
+import { scannedPages } from './pdf-scans.ts'
+import { MIN_SIDE, pictureKey, Pictures, type Converted, type FilePicture } from './pictures.ts'
 import { encodePng, type Pixels } from './png.ts'
 
 /** What is used of pdf.js, the version pdf-parse brings along. */
@@ -115,12 +121,29 @@ export async function eachPage(bytes: Uint8Array, read: (page: PdfPage) => Promi
   return (load('pdf-parse-tt-message-gone/lib/pdf-parse.js') as PdfParse)({ data: new Uint8Array(bytes), nativeImageDecoderSupport: 'none' }, { version: VERSION, pagerender: read })
 }
 
-export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages: number }> {
+const PAGE_STARTS = new RegExp(PAGE_START, 'g')
+
+/** The text without the marks of its pages, where each page starts in it, and the pictures at their places in it. */
+function withoutPageStarts({ markdown, pictures }: Pick<Converted, 'markdown' | 'pictures'>): { markdown: string; starts: number[]; pictures: FilePicture[] } {
+  const marks = [...markdown.matchAll(PAGE_STARTS)].map((m) => m.index)
+  return {
+    markdown: markdown.replace(PAGE_STARTS, ''),
+    starts: marks.map((at, before) => at - before),
+    pictures: pictures.map((p) => ({ ...p, at: p.at - marks.filter((at) => at < p.at).length })),
+  }
+}
+
+export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages: number; filePages: FilePages | null }> {
   const pictures = new Pictures()
   let time = hasPictures(bytes) ? LOOK_MS : 0
   const { OPS } = pdfJs()
-  const { text, numpages } = await eachPage(bytes, async (page) => {
-    const words = await textOf(page)
+  /** Of each page that could be read: its text, and the letters and digits in it. */
+  const texts: string[] = []
+  const characters: number[] = []
+  const { numpages } = await eachPage(bytes, async (page) => {
+    const words = withoutMarks(await textOf(page))
+    texts[page.pageIndex] = words
+    characters[page.pageIndex] = words.match(/[\p{L}\p{N}]/gu)?.length ?? 0
     if (time <= 0) return words
     const start = performance.now()
     const found = await picturesOn(page, OPS).catch(() => [])
@@ -130,9 +153,14 @@ export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages
     })
     page.cleanup()
     time -= performance.now() - start
-    return [words, ...marks].filter((part) => part !== '').join('\n\n')
+    texts[page.pageIndex] = [words, ...marks].filter((part) => part !== '').join('\n\n')
+    return words
   })
-  return { ...pictures.place(text), pages: numpages }
+  const pages = Array.from({ length: numpages }, (_, i) => texts[i] ?? '')
+  const scanned = await scannedPages(bytes, Array.from(pages, (_, i) => characters[i] ?? 0))
+  const placed = pictures.place(pages.map((text) => `${PAGE_START}\n\n${text}`).join(''))
+  const { starts, ...text } = withoutPageStarts(placed)
+  return { ...placed, ...text, pages: numpages, filePages: scanned.length > 0 && numpages <= FILE_PAGES_MAX ? { starts, scanned } : null }
 }
 
 /** The picture with this key as a PNG file of at most `maxBytes`; null when no page has it. */

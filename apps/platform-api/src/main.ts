@@ -146,6 +146,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
+import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -656,9 +657,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
+    registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
     // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here

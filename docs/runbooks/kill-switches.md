@@ -856,6 +856,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
   `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
   Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+
+### specs.knowledge_scans
+
+- **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
+  adds wrong text to files.
+- **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
+  found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
+  read already stays in its file. A run ends with the page it is at.
+- **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
+  pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).
+
 ### specs.knowledge_sync
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a

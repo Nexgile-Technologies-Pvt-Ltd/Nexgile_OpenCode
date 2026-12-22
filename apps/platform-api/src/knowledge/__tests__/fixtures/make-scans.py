@@ -9,6 +9,7 @@ The files are committed, so the tests need neither.
 """
 import io, json, os, random, textwrap, zlib
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from pypdf import PdfReader, PdfWriter
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scans')
 FONTS = '/usr/share/fonts/truetype/liberation'
@@ -295,6 +296,12 @@ for n in range(1, 11):
     else:
         pdf.words(TEXT_PAGES[n - 1].format(n=n))
 pdf.save('mixed-10-pages.pdf')
+
+# a scanned page between two with a picture each, put together from two finished files
+writer, drawn, scanned = PdfWriter(), PdfReader(os.path.join(HERE, '../pictures.pdf')), PdfReader(os.path.join(HERE, 'contract-en.pdf'))
+for page in (drawn.pages[0], scanned.pages[3], drawn.pages[1]):
+    writer.add_page(page)
+writer.write(os.path.join(HERE, 'pictures-and-scan.pdf'))
 
 with open(os.path.join(HERE, 'pages.json'), 'w') as f:
     json.dump(pages, f, ensure_ascii=False, indent=1)

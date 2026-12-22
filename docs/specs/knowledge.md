@@ -17,8 +17,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
   PowerPoint (`.pptx`), Excel (`.xlsx`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text
   or HTML, up to 50 MB each, or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
-- **Images** have no text of their own: search finds an image by its name and by its **description**, what the image
-  shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
+- **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
+  the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
   like any file's text, and search finds the new words within a few seconds. A new version of an image keeps its
   description.
@@ -408,6 +408,22 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 - **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
   `.txt`, [fails](#refused-and-failed-files).
 
+## Scanned pages
+
+A PDF can hold pages that are pictures of text, from a scanner or a camera. Nexgile reads these pages itself, on its own
+servers; no page leaves them.
+
+- The file is **Ready** at once, with a note that text is missing. The scanned pages are read in the background, 2 to 4 seconds
+  each, and what was read is found every few seconds after that. No new version is made.
+- Each page has a heading that a search result and the agent name: **Page 4 (read from a scan)**, or **Page 4 (read from a
+  scan, hard to read)** when the words are likely wrong. Pages with text of their own stay in their place between them.
+- Text in an image (PNG, JPEG, GIF, WebP) is read in the same way and found beside its name and description.
+- English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
+  lines of text.
+- At most 300 scanned pages of a file are read; the file says which ones are missing.
+- What is read is checked like any text: a secret on a page refuses the file and names the page, and personal data on it is
+  treated by your organisation's rules ([personal-data.md](personal-data.md)).
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -417,8 +433,11 @@ to a chat with the agent, show the same words.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
+| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Wait some minutes: scanned pages are read in the background ([Scanned pages](#scanned-pages)). If the note stays, upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Compare a number that matters with the page itself. |
+| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Scan these pages again, straight and at 300 dots an inch, and upload the file again. |
+| Some scanned pages have no text yet (2). | They are still being read, they could not be read, or the file has more than 300 scanned pages. | If the note stays, split the file, or upload the pages that matter as a file of their own. |
 | This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
@@ -440,7 +459,7 @@ to a chat with the agent, show the same words.
   question instead of drafting as if the file were not there.
 - **A note never quotes the file**, except the name of a sheet, a page or a Confluence macro, and the heading a picture
   stands under.
-- **Images have no such notes**: people describe them ([Adding files](#adding-files)).
+- **An image** has such a note only when text was found in it. What it shows, people describe ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
 - A file added before December 2026 has no notes until it is read again.
