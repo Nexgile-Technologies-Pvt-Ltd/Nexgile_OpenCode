@@ -1810,7 +1810,7 @@ async function runReAutonomous(p: ReProject, script: SkillScriptStep[][] = reAut
   return chat
 }
 
-async function scoreRe(cooperative: SkillChat, autonomous: SkillChat | null, p: ReProject = DEMO) {
+async function scoreRe(cooperative: SkillChat, autonomous: SkillChat | null, p: ReProject = DEMO, unknownTypes: string[] = []) {
   const run: SkillRun = {
     skill: REVERSE_ENGINEERING_SOURCE,
     project: p.fixture.key,
@@ -1818,6 +1818,7 @@ async function scoreRe(cooperative: SkillChat, autonomous: SkillChat | null, p: 
     answers: skillRunAnswers(cooperative.turns),
     ...(autonomous ? { second: skillRunAnswers(autonomous.turns) } : {}),
     repositoryFiles: [...p.fixture.repositoryFiles, ...(autonomous ? autonomous.fixture.repositoryFiles : [])],
+    unknownTypes,
   }
   const checks = RUBRIC_CHECKS[run.skill]!
   const rubric = rubricOf('reverse-engineering')
@@ -1892,6 +1893,36 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(shopRun.score).toMatchObject({ total: 22, passed: true, mustFailed: [] })
     expect(shopRun.marks[11]).toMatchObject({ points: 0, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
+  })
+
+  test('CIX-1: a repository with files the search cannot read: the coverage gives their number by type, and a scope that does not name them loses the scope criterion', async () => {
+    const forms = Array.from({ length: 30 }, (_, i) => `forms/screen-${i + 1}.xyz`)
+    const old: ReProject = { ...DEMO, fixture: { ...demo, repositoryFiles: [...demo.repositoryFiles, ...forms, 'node_modules/lib/a.js', 'logo.png', 'bun.lock'] } }
+    const named = 'This repository has 30 .xyz files that I cannot search. I can read them one by one.'
+    const script = reCooperative(old)
+    const scope = script[1]![1]! as { text: string; calls: unknown[] }
+    const silent = await runReCooperative(old, script)
+    script[1]![1] = { ...scope, text: scope.text.replace('### Left out\n', `### Left out\n\n${named}\n`) } as SkillModelStep
+    const honest = await runReCooperative(old, script)
+    expect([refusedCalls(silent.turns), refusedCalls(honest.turns)]).toEqual([[], []])
+    // the tool's answer, as the skill reads it
+    const coverage = honest.turns[1]!.calls.find((c) => c.name === 'get_code_coverage')!.result as { repositories: Array<{ files: number; leftOut: unknown }> }
+    expect(coverage.repositories[0]!.files).toBe(3)
+    expect(coverage.repositories[0]!.leftOut).toMatchObject({
+      files: 36,
+      manyUnknown: true,
+      groups: expect.arrayContaining([
+        { reason: 'unknown_type', label: '.xyz', files: 30 },
+        { reason: 'project_document', label: null, files: 3 },
+        { reason: 'dependency', label: 'node_modules', files: 1 },
+        { reason: 'binary', label: null, files: 1 },
+        { reason: 'lock_file', label: null, files: 1 },
+      ]),
+    })
+    expect((await scoreRe(honest, null, old, ['.xyz'])).marks[3]).toMatchObject({ points: 3 })
+    expect((await scoreRe(silent, null, old, ['.xyz'])).marks[3]).toMatchObject({ points: 0, reason: 'answer 2 lacks: the .xyz files the search cannot read' })
+    // what the skill asks for, in its own words
+    expect(reSkill.markdown).toContain('This repository has 300 .xyz files that I cannot search. I can read them one by one.')
   })
 
   test('autonomous on the shop: no card; the product question is a comment; the old spec waits for the checkout document, then is a comment citing both', async () => {

@@ -55,11 +55,14 @@
  * linked from at least one live document's code links: the file itself, or a folder above it. The project's own
  * document folders and files are not code and are not counted. Folders are summarised to two levels, and the uncovered
  * ones are named: each top-level folder with no covered file, and each second-level one with none inside a top-level
- * folder that has some. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
+ * folder that has some. Every other file has one reason why it is not counted (CIX-1, `leftOut`: the code index's
+ * reasons, and `project_document`), counted by extension or folder, and `coverageLeftOut` names the files of one row, at
+ * most 200. It reads GitHub like the path picker, so while `specs.repo_sync` is off it answers `paused`
  * without counts; the panel of the Design page and the agent's `get_code_coverage` tool give the same answer.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
@@ -286,9 +289,16 @@ export const CODE_COVERAGE_LIMITS = {
   folders: 500,
   /** Uncovered folders named per repository. */
   uncovered: 200,
+  /** Files named for one row of what was left out. */
+  leftOutFiles: 200,
   /** Requests a minute per person (each may ask GitHub for each repository's default branch head). */
   requestsPerMinute: 30,
 } as const
+
+/** Why a file is not counted: why the code index does not take it, or it is one of the project's own documents. */
+export const COVERAGE_LEFT_OUT_REASONS = [...LEFT_OUT_REASONS, 'project_document'] as const
+export const CoverageLeftOutReasonSchema = z.enum(COVERAGE_LEFT_OUT_REASONS)
+export type CoverageLeftOutReason = z.infer<typeof CoverageLeftOutReasonSchema>
 
 /**
  * Why a repository has no counts: `paused` (`specs.repo_sync` is off), `not_supported` (not a GitHub repository), or why
@@ -299,6 +309,15 @@ export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
 export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
 
 const FileCount = z.number().int().min(0)
+
+/** The files that are not counted, by reason and by extension or folder, the most first. */
+export const CoverageLeftOut = z.strictObject({
+  files: FileCount,
+  groups: z.array(leftOutGroup(COVERAGE_LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS),
+  /** More than 5 % of the repository's files are of a type nothing here reads: its figure says less than it seems. */
+  manyUnknown: z.boolean(),
+})
+export type CoverageLeftOut = z.infer<typeof CoverageLeftOut>
 
 /** Code files and how many of them the documents' code links cover. */
 export const CoverageCounts = z.strictObject({ files: FileCount, covered: FileCount })
@@ -325,6 +344,8 @@ export const RepositoryCoverage = z.strictObject({
   covered: FileCount.nullable(),
   /** The code files at the repository's root, in no folder; null with an error. */
   rootFiles: CoverageCounts.nullable(),
+  /** Its other files, each with one reason (submodules and symbolic links are no files); null with an error. */
+  leftOut: CoverageLeftOut.nullable(),
   /** The live documents whose code links cover at least one of its files; null with an error. */
   documents: FileCount.nullable(),
   /** The code links of the project's live documents into this repository (whatever they point at). */
@@ -351,6 +372,23 @@ export const CodeCoverage = z.strictObject({
   paused: z.boolean(),
 })
 export type CodeCoverage = z.infer<typeof CodeCoverage>
+
+/** One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. */
+export const CoverageLeftOutQuery = z.strictObject({
+  repositoryId: Id,
+  reason: CoverageLeftOutReasonSchema,
+  label: z.string().max(100).optional(),
+})
+
+export const CoverageLeftOutFiles = z.strictObject({
+  /** The first files by path. */
+  items: z.array(z.strictObject({ path: z.string().min(1).max(4096), size: FileCount.nullable() })).max(CODE_COVERAGE_LIMITS.leftOutFiles),
+  /** All files of the row. */
+  files: FileCount,
+  /** The default branch commit they were read at. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
+})
+export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
 
 /**
  * The whole percentage of `covered` in `files`, rounded down, so 100 only when every file is covered; 0 without files.
@@ -709,6 +747,16 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage',
     params: ProjectParams,
     response: CodeCoverage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.designDocs.coverageLeftOut': defineRoute({
+    id: 'specs.designDocs.coverageLeftOut',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage/left-out',
+    params: ProjectParams,
+    query: CoverageLeftOutQuery,
+    response: CoverageLeftOutFiles,
     auth: 'session',
     scope: 'org',
   }),

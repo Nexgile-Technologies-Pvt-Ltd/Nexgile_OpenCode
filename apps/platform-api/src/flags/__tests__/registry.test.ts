@@ -97,6 +97,7 @@ describe('the registry', () => {
       // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
+      'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
       'specs.testCases.list': 'specs.tests',
       'specs.testCases.create': 'specs.tests',

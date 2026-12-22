@@ -260,6 +260,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   migration: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10).
   security: 'specs',
+  // Specs product: CIX epic (what the code index and the code coverage leave out).
+  leftOut: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: TST epic (test cases, runs and plans).

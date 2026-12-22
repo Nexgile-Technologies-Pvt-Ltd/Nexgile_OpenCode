@@ -22,6 +22,20 @@ export type CodeIndexState = (typeof CODE_INDEX_STATES)[number]
 /** Why the last refresh failed (the runner's `CodeIndexErrorCode` of a refresh; the previous index still answers). */
 export const CODE_INDEX_ERROR_CODES = ['no_checkout', 'worktree_failed', 'fetch_failed', 'commit_not_found', 'checkout_failed', 'index_failed'] as const
 
+/**
+ * Why the index did not take a file (CIX-1, `@nexgile/shared/codebase-index/file-rules` `LEFT_OUT_REASONS`; a test
+ * compares both): a type it does not read, a folder of downloaded libraries, generated or binary content, a lock file,
+ * a file over 512 KB, an ignore file or a tool's own settings, and more files than it takes.
+ */
+export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit'] as const
+export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number]
+/** Rows of `leftOut.groups` in one answer; what does not fit is added up per reason. */
+export const LEFT_OUT_GROUPS = 40
+
+/** Files left out for one reason. `label` is an extension (`.xyz`, '' for none) or a folder's name; null for the rest of the reason. */
+export const leftOutGroup = <R extends readonly [string, ...string[]]>(reasons: R) =>
+  z.strictObject({ reason: z.enum(reasons), label: z.string().max(100).nullable(), files: z.number().int().min(1) })
+
 const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 
 export const CodeIndexRepository = z.strictObject({
@@ -42,6 +56,8 @@ export const CodeIndexRepository = z.strictObject({
   pendingCommit: Commit.nullable(),
   /** Pushes to the default branch since the workspace stopped. */
   pendingPushes: z.number().int().min(0),
+  /** The repository's files the index did not take, by reason, the most first; null until the runner counted them. */
+  leftOut: z.strictObject({ files: z.number().int().min(0), groups: z.array(leftOutGroup(LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS) }).nullable(),
   /** The last refresh's failure: a code and a fixed sentence, never a file path. */
   lastError: z.strictObject({ code: z.string().min(1).max(40), message: z.string().max(200), at: Timestamp }).nullable(),
   /** When the index last changed (the runner's clock). */

@@ -1,54 +1,117 @@
 /**
- * Which files the codebase index takes, by path alone (no file system): the folders it never enters, the text formats
- * it reads and the generated files it leaves out. `walker.ts` applies these with the ignore files and each file's size;
- * platform-api's code coverage (BRN-2) applies them to a repository's tree, where Git already left ignored files out.
+ * Which files the codebase index takes, by path alone (no file system), and why it leaves the others out: the folders
+ * it never enters, the text formats it reads (`FILE_TYPES`, file-types.ts) and the generated files it leaves out.
+ * `walker.ts` applies these with the ignore files and each file's size; platform-api's code coverage (BRN-2) applies
+ * them to a repository's tree, where Git already left ignored files out.
+ *
+ * `classifyPath` (CIX-1) gives every path exactly one verdict: `indexed`, or the first reason that holds, in this order:
+ * a folder of its path (`dependency`, `generated` or `ignored`), its name (`lock_file`, `generated`, `ignored`,
+ * `binary`), a type the index does not read (`unknown_type`), its size (`too_large`). Two reasons need more than a path
+ * and are given by who knows them: `ignored` by an ignore file, and `over_limit` (more files than the index takes), both
+ * by the runner (`CodebaseIndex.leftOut`).
+ *
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
+import { FILE_TYPES } from './file-types.ts'
 import { fileExtension } from './symbols.ts'
 
+export { FILE_TYPES, fileTypeOf, type FileGroup, type FileType } from './file-types.ts'
+
+/**
+ * Why the index left a file out:
+ *
+ * - `unknown_type`: no type the index reads (counted by extension);
+ * - `dependency`: in a folder of downloaded libraries;
+ * - `generated`: in a folder of caches or build output, or a minified, map or snapshot file;
+ * - `binary`: a picture, font, archive, compiled or office file, or text by its name with binary content;
+ * - `lock_file`: a package manager's lock file;
+ * - `too_large`: a readable type over `INDEXED_FILE_MAX_BYTES`;
+ * - `ignored`: version control and tool settings, keys, and what an ignore file names;
+ * - `over_limit`: more files than the index takes.
+ */
+export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit'] as const
+export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number]
+export type PathVerdict = 'indexed' | LeftOutReason
+
+/** Folders never indexed, ignored or not, with the reason their files are left out for. */
+const SKIPPED_DIR_REASONS = new Map<string, 'dependency' | 'generated' | 'ignored'>([
+  // libraries a package manager downloads
+  ...(['node_modules', 'bower_components', '.venv', 'venv', 'Pods'] as const).map(d => [d, 'dependency'] as const),
+  // caches and build output of common tools
+  ...([
+    '__pycache__', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.next', '.nuxt', '.svelte-kit', '.turbo',
+    '.cache', '.parcel-cache', '.gradle', 'DerivedData', '.dart_tool',
+  ] as const).map(d => [d, 'generated'] as const),
+  // version control data and the settings of tools
+  ...(['.git', '.hg', '.svn', '.jj', '.idea', '.terraform', '.nexgile', '.claude'] as const).map(d => [d, 'ignored'] as const),
+])
+
 /** Folders never indexed, ignored or not (dependencies, VCS data, caches, build output of common tools). */
-export const ALWAYS_SKIPPED_DIRS = new Set([
-  '.git', '.hg', '.svn', '.jj', 'node_modules', 'bower_components', '__pycache__', '.venv', 'venv',
-  '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.next', '.nuxt', '.svelte-kit', '.turbo',
-  '.cache', '.parcel-cache', '.gradle', '.idea', '.terraform', 'Pods', 'DerivedData', '.dart_tool',
-  '.nexgile', '.claude',
-])
+export const ALWAYS_SKIPPED_DIRS: ReadonlySet<string> = new Set(SKIPPED_DIR_REASONS.keys())
 
-/** Text formats worth indexing. Anything else (images, archives, binaries) is skipped. */
-const INDEXED_EXTENSIONS = new Set([
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'vue', 'svelte', 'astro',
-  'py', 'pyi', 'go', 'rs', 'java', 'kt', 'kts', 'cs', 'swift', 'scala', 'dart', 'groovy',
-  'rb', 'rake', 'php', 'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx', 'm', 'mm',
-  'lua', 'pl', 'pm', 'r', 'jl', 'ex', 'exs', 'erl', 'hrl', 'clj', 'cljs', 'elm', 'hs', 'ml', 'mli',
-  'fs', 'fsx', 'zig', 'nim', 'v', 'sol',
-  'sh', 'bash', 'zsh', 'fish', 'ps1', 'psm1', 'bat', 'cmd',
-  'sql', 'graphql', 'gql', 'proto', 'prisma',
-  'html', 'htm', 'css', 'scss', 'sass', 'less', 'xml', 'xsd', 'svg',
-  'json', 'jsonc', 'json5', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'properties', 'env',
-  'md', 'mdx', 'markdown', 'rst', 'txt', 'adoc', 'tex',
-  'gradle', 'cmake', 'mk', 'tf', 'hcl', 'nix', 'dockerfile',
-])
+/** Text formats worth indexing, from the table. */
+const INDEXED_EXTENSIONS = new Set(FILE_TYPES.filter(t => t.index).flatMap(t => t.extensions))
 
-/** Extensionless files worth indexing. */
-const INDEXED_FILENAMES = new Set([
-  'dockerfile', 'makefile', 'rakefile', 'gemfile', 'procfile', 'justfile', 'cmakelists.txt',
-  'readme', 'license', 'jenkinsfile', 'vagrantfile', 'brewfile',
-])
+/** File names worth indexing whatever their extension, from the table. */
+const INDEXED_FILENAMES = new Set(FILE_TYPES.filter(t => t.index).flatMap(t => t.names ?? []))
 
 /** Generated files that would drown real code in search results. */
-const SKIPPED_FILENAMES = new Set([
+const LOCK_FILENAMES = new Set([
   'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'cargo.lock',
   'poetry.lock', 'composer.lock', 'gemfile.lock', 'go.sum', 'uv.lock', 'pipfile.lock',
 ])
 
+/** Minified files, source maps and test snapshots. */
+const GENERATED_NAME_RE = /\.min\.(?:js|css)$|\.(?:map|snap)$/
+
+/** Settings of version control, editors and package managers: no code, and one in nearly every repository. */
+const TOOL_FILENAMES = new Set([
+  '.gitignore', '.gitattributes', '.gitmodules', '.gitkeep', '.keep', '.mailmap', '.git-blame-ignore-revs', '.hgignore', '.nexgileignore',
+  '.dockerignore', '.npmignore', '.eslintignore', '.prettierignore', '.stylelintignore', '.helmignore', '.vercelignore', '.gcloudignore',
+  '.editorconfig', '.npmrc', '.nvmrc', '.node-version', '.python-version', '.ruby-version', '.tool-versions', '.yarnrc', '.prettierrc',
+  '.eslintrc', '.babelrc', '.browserslistrc', '.ds_store',
+])
+
+/** Environment files (`.env`, `.env.local`) and keys: they hold secrets, so nothing reads them. */
+const SECRET_NAME_RE = /^\.env(?:\.|$)|\.(?:pem|key|crt|cer|der|csr|p8|p12|pfx|jks|keystore|kdbx|gpg|asc)$/
+
+/** What is known not to be text, by extension. */
+const BINARY_EXTENSIONS = new Set([
+  // pictures and drawings
+  'png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'bmp', 'ico', 'icns', 'cur', 'webp', 'avif', 'heic', 'heif', 'tif', 'tiff', 'psd', 'ai', 'eps', 'xcf',
+  'tga', 'dds', 'ktx', 'exr', 'hdr', 'svgz', 'sketch', 'fig', 'xd', 'vsd', 'vsdx',
+  // fonts
+  'ttf', 'otf', 'ttc', 'woff', 'woff2', 'eot', 'pfb',
+  // archives and packages
+  'zip', 'gz', 'tgz', 'tar', 'bz2', 'xz', 'zst', 'lz4', '7z', 'rar', 'jar', 'war', 'ear', 'aar', 'nupkg', 'snupkg', 'vsix', 'whl', 'egg', 'gem',
+  'apk', 'aab', 'ipa', 'dmg', 'iso', 'deb', 'rpm', 'msi', 'cab', 'crx', 'xpi',
+  // compiled files
+  'exe', 'dll', 'so', 'dylib', 'a', 'lib', 'o', 'obj', 'ko', 'pdb', 'class', 'pyc', 'pyo', 'pyd', 'wasm', 'bin', 'elc', 'beam', 'node', 'dex', 'ilk', 'pch',
+  // office documents
+  'pdf', 'doc', 'docx', 'dotx', 'xls', 'xlsx', 'xlsm', 'xlsb', 'ppt', 'pptx', 'pps', 'ppsx', 'odt', 'ods', 'odp', 'one', 'mpp', 'pages', 'numbers',
+  // sound and video
+  'mp3', 'mp4', 'm4a', 'm4v', 'wav', 'ogg', 'oga', 'ogv', 'flac', 'aac', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv', 'mpg', 'mpeg', 'mid',
+  // 3D models and data files of programs
+  'glb', 'fbx', 'blend', 'db', 'sqlite', 'sqlite3', 'mdb', 'accdb', 'mdf', 'ldf', 'pkl', 'parquet', 'npy', 'npz', 'onnx', 'h5', 'swf',
+])
+
+const baseNameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase()
+
+/** The verdict of a file's name alone, without its folders and its size. */
+function classifyName(relPath: string): PathVerdict {
+  const base = baseNameOf(relPath)
+  if (LOCK_FILENAMES.has(base)) return 'lock_file'
+  if (GENERATED_NAME_RE.test(base)) return 'generated'
+  if (INDEXED_FILENAMES.has(base)) return 'indexed'
+  const ext = fileExtension(base)
+  if (INDEXED_EXTENSIONS.has(ext)) return 'indexed'
+  if (TOOL_FILENAMES.has(base) || SECRET_NAME_RE.test(base)) return 'ignored'
+  return BINARY_EXTENSIONS.has(ext) ? 'binary' : 'unknown_type'
+}
+
 /** Whether a file name looks like an indexable text file (before reading it). */
 export function isIndexableFileName(relPath: string): boolean {
-  const base = relPath.slice(relPath.lastIndexOf('/') + 1).toLowerCase()
-  if (SKIPPED_FILENAMES.has(base)) return false
-  if (/\.min\.(js|css)$/.test(base) || /\.(map|snap)$/.test(base)) return false
-  if (INDEXED_FILENAMES.has(base)) return true
-  const ext = fileExtension(base)
-  return INDEXED_EXTENSIONS.has(ext)
+  return classifyName(relPath) === 'indexed'
 }
 
 export function isAlwaysSkippedDir(name: string): boolean {
@@ -58,12 +121,113 @@ export function isAlwaysSkippedDir(name: string): boolean {
 /** Files larger than this are not indexed. */
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
 
+/** The first folder of a path that is never entered; null when none is. */
+function skippedDirOf(relPath: string): string | null {
+  for (let from = 0, to = relPath.indexOf('/'); to >= 0; from = to + 1, to = relPath.indexOf('/', from)) {
+    const dir = relPath.slice(from, to)
+    if (ALWAYS_SKIPPED_DIRS.has(dir)) return dir
+  }
+  return null
+}
+
 /**
- * Whether the index takes the file at `relPath` (forward slashes, relative to the repository root): no folder of its
- * path is always skipped and its name is an indexable text file's. Its size is checked apart (`INDEXED_FILE_MAX_BYTES`).
+ * The verdict on the file at `relPath` (forward slashes, relative to the repository root) of `size` bytes, or null when
+ * the size is not known: `indexed`, or why it is left out (see the file comment).
+ */
+export function classifyPath(relPath: string, size: number | null, maxBytes: number = INDEXED_FILE_MAX_BYTES): PathVerdict {
+  const dir = skippedDirOf(relPath)
+  if (dir !== null) return SKIPPED_DIR_REASONS.get(dir)!
+  const verdict = classifyName(relPath)
+  return verdict === 'indexed' && size !== null && size > maxBytes ? 'too_large' : verdict
+}
+
+/**
+ * Whether the index takes the file at `relPath`: no folder of its path is always skipped and its name is an indexable
+ * text file's. Its size is checked apart (`INDEXED_FILE_MAX_BYTES`).
  */
 export function isIndexedPath(relPath: string): boolean {
-  const parts = relPath.split('/')
-  for (let i = 0; i < parts.length - 1; i++) if (ALWAYS_SKIPPED_DIRS.has(parts[i]!)) return false
-  return isIndexableFileName(relPath)
+  return classifyPath(relPath, null) === 'indexed'
+}
+
+// ── counting what was left out ──────────────────────────────────────────────
+
+/** Files left out for one reason; `label` says which of them (`leftOutLabel`), null when nothing tells them apart. */
+export interface LeftOutGroup<R extends string = LeftOutReason> {
+  reason: R
+  label: string | null
+  files: number
+}
+
+export interface LeftOut<R extends string = LeftOutReason> {
+  /** Every file left out. */
+  files: number
+  /** By reason and label, the largest first; what does not fit is added up per reason under a null label. */
+  groups: LeftOutGroup<R>[]
+}
+
+/** Groups kept in one answer. */
+export const LEFT_OUT_GROUPS = 40
+/** The share of a repository's files of unknown type from which its coverage gets a note beside the figure. */
+export const UNKNOWN_TYPE_NOTE_SHARE = 0.05
+
+const LABEL_EXTENSION_RE = /^[\p{L}\p{N}_+-]{1,24}$/u
+
+/**
+ * What tells the files of one reason apart, never a path: for `unknown_type` the extension with its dot (`.xyz`), or
+ * '' for a name without a usable one; for a reason a folder gives, that folder's name (`node_modules`); else null.
+ */
+export function leftOutLabel(relPath: string, reason: LeftOutReason): string | null {
+  if (reason === 'unknown_type') {
+    const ext = fileExtension(relPath)
+    return LABEL_EXTENSION_RE.test(ext) ? `.${ext}` : ''
+  }
+  return reason === 'dependency' || reason === 'generated' || reason === 'ignored' ? skippedDirOf(relPath) : null
+}
+
+/** Adds up what was left out, by reason and label. */
+export class LeftOutCounter<R extends string = LeftOutReason> {
+  private readonly groups = new Map<string, LeftOutGroup<R>>()
+  private total = 0
+
+  add(reason: R, label: string | null): void {
+    this.total++
+    const key = `${reason}\u0000${label === null ? '' : `=${label}`}`
+    const group = this.groups.get(key)
+    if (group) group.files++
+    else this.groups.set(key, { reason, label, files: 1 })
+  }
+
+  /** The largest groups first; with more than `limit`, the smallest are added up per reason under a null label. */
+  result(limit = LEFT_OUT_GROUPS): LeftOut<R> {
+    const all = [...this.groups.values()].sort(byFiles)
+    if (all.length <= limit) return { files: this.total, groups: all.map(g => ({ ...g })) }
+    // the rows that name something leave room for one row of the rest per reason
+    const reasons = new Set(all.map(g => g.reason)).size
+    const kept: LeftOutGroup<R>[] = []
+    const rest = new Map<R, LeftOutGroup<R>>()
+    for (const g of all) {
+      if (g.label !== null && kept.length < limit - reasons) kept.push({ ...g })
+      else {
+        const r = rest.get(g.reason)
+        if (r) r.files += g.files
+        else rest.set(g.reason, { reason: g.reason, label: null, files: g.files })
+      }
+    }
+    return { files: this.total, groups: [...kept, ...rest.values()].sort(byFiles) }
+  }
+}
+
+function byFiles(a: LeftOutGroup<string>, b: LeftOutGroup<string>): number {
+  if (a.files !== b.files) return b.files - a.files
+  if (a.reason !== b.reason) return a.reason < b.reason ? -1 : 1
+  return (a.label ?? '') < (b.label ?? '') ? -1 : 1
+}
+
+/**
+ * Whether so many of a repository's files are of unknown type that its coverage says less than it seems: more than 5 %
+ * of all its files (`counted` ones and those left out).
+ */
+export function manyUnknownTypes(counted: number, leftOut: LeftOut<string>): boolean {
+  const unknown = leftOut.groups.reduce((n, g) => (g.reason === 'unknown_type' ? n + g.files : n), 0)
+  return unknown > (counted + leftOut.files) * UNKNOWN_TYPE_NOTE_SHARE
 }

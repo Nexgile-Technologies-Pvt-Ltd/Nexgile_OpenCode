@@ -430,6 +430,11 @@
  * the project settings read, add 4,728 bytes minified and 1,039 gzip (428,685 and 100,024 on Linux before them, with
  * RPL-2; 433,413 and 101,063 with them), past 419 KB by 4,357 bytes and past 98 KB gzip by 711. The budget is now 424
  * KB minified and 99 KB gzip.
+ *
+ * CIX-1 (2026-12-22): why files are left out of the code index and of the code coverage (`LEFT_OUT_REASONS`, `leftOut`
+ * of both answers and the route `specs.designDocs.coverageLeftOut`), which the Design page's Code coverage panel and
+ * the Code index dialog show, add 1,187 bytes minified and 291 gzip (433,413 and 101,063 on Linux before them; 434,600
+ * and 101,354 with them), past 424 KB by 424 bytes. The budget is now 425 KB minified and 100 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -445,7 +450,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 424 * 1024, gzipBytes: 99 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 425 * 1024, gzipBytes: 100 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

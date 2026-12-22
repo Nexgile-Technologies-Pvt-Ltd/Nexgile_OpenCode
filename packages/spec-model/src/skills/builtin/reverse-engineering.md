@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative or autonomous, agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents and one feature and one design document per feature, linked to the code, and ends with a report note."
 category: general
-version: 5
+version: 6
 ---
 
 # Reverse engineering
@@ -49,6 +49,7 @@ Call `get_code_coverage` with the project: for each connected repository, how ma
 - **Already covered:** the parts of the product whose folders the coverage shows covered, each with the documents that cover them (the design documents of earlier runs), and the project's other documents that already describe part of the product, by name. Never analyse them again or propose documents for them.
 - **Areas:** the parts of the product that are not covered yet, by what they do (not one per folder when a folder holds one thing), each with its paths and file count. An area is what one run finishes in a few answers: at most about 100 files of code and six features. Count each area's files with your file tools, and split a larger part by what it does into areas of that size: a folder of many modules is several areas, never one. A cooperative run analyses one area: the one the person named, else the first one not covered, however small the others are (the platform refuses a cooperative scope that holds more than one; the person names another area for the next run). An autonomous run analyses every area not covered.
 - **Left out:** what this run does not analyse, and why. In cooperative mode, the other areas not covered yet, left for a later run: save each with `later: true`. And what no run analyses: tests, build and deployment scripts, generated or vendored code, sample data, and the project's own document folders in the repository (`.nexgile/`, its specs and steering files).
+  Say here also which files the search cannot read: `get_code_coverage` names the files it does not count, by reason. For each unknown type write its number and what it means, such as "This repository has 300 .xyz files that I cannot search. I can read them one by one.", and never call the code complete without them. A type the answer says the code graph reads: ask the graph's tools about it. Read files of an unknown type with your file tools when they belong to this run's area, and count them in its size.
 - **Estimated cost:** about 0.02 USD for each file in this run's areas, and at least 2 USD; say that it is an estimate.
 
 Write the scope in your answer with these four headings, and a Mermaid diagram of it in a fenced ```` ```mermaid ```` block: a `flowchart` with one node for each area of this run (its name and file count), what is covered and what is left out in dotted groups, and arrows where one area calls another. The chat draws the diagram under your text.
@@ -108,7 +109,7 @@ At the step `report`, once the person says "continue":
 4. `propose_document` with type `note`, the title "Reverse engineering report <today's date as YYYY-MM-DD>, <the run's areas>" (when the project has a note of that name, add " (2)"), and these sections:
    - `## Documents`: each document the run created or suggested in, by its title, as a link when a tool gave you its address (`search_specs` gives each document's).
    - `## Conflicts and questions`: each comment the run left, the document it is on and what it asks, as a link to its thread (the address `comment_on_document` gave); "None" when there are none.
-   - `## Coverage`: for each repository, the counts `get_code_coverage` gave (files covered of the files counted, by how many documents), as it gave them, and the address of the Code coverage page it gave (never one you make up).
+   - `## Coverage`: for each repository, the counts `get_code_coverage` gave (files covered of the files counted, by how many documents), as it gave them, and the address of the Code coverage page it gave (never one you make up). Then the unknown types it does not count, each with its number of files, and which of them you read one by one: a high share says little when much of the repository is not counted.
    - `## Not covered`: the folders `get_code_coverage` names as not covered, by name, and the areas left for a later run, by name.
 5. Save `{ step: 'done', report: <the note's title> }` with the rest of the state.
 

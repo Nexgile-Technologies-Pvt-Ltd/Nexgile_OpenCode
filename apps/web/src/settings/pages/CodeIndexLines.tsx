@@ -2,7 +2,8 @@
  * The body of the "Code index" dialog (SAG-07 step 5), without its calls: one line per repository in a polite live
  * region, so a screen reader hears a change ("Indexing…", then "Ready, …"), the note that the lines are the last status
  * a stopped or slow workspace reported, and **Rebuild index** per repository for those who may (`mayRebuild`) while
- * the workspace runs. `CodeIndexDialog` reads the status and asks for rebuilds; this part is rendered on its own in
+ * the workspace runs. Under a repository with an index: how many of its files are not in it, by reason (CIX-1), as the
+ * runner counted them. `CodeIndexDialog` reads the status and asks for rebuilds; this part is rendered on its own in
  * `code-index-lines.test.tsx`.
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
@@ -13,6 +14,7 @@ import type { CodeIndexAnswer, Workspace } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { LeftOutList } from '../../specs/code/LeftOutList'
 import { canRebuildNow, codeIndexLine, type CodeIndexText } from './code-index-model'
 
 export interface CodeIndexLinesProps {
@@ -62,6 +64,14 @@ export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebu
                   <span className="break-all font-mono"><span {...nameProps(repo.fullName)} /></span>
                   <span data-code-index-line="">{say(line.main)}</span>
                   {line.notes.map((note) => <span key={note.key} className="text-foreground/70" data-code-index-note="">{say(note)}</span>)}
+                  {repo.leftOut && repo.leftOut.files > 0 && (
+                    <div className="mt-1 flex min-w-0 flex-col gap-1" data-code-index-left-out={repo.leftOut.files}>
+                      <p id={`code-index-left-out-${repo.repositoryId}`} className="text-foreground/70">
+                        {t('specs.codeIndex.notIndexed', { count: repo.leftOut.files, files: format.count(repo.leftOut.files) })}
+                      </p>
+                      <LeftOutList groups={repo.leftOut.groups} labelledBy={`code-index-left-out-${repo.repositoryId}`} />
+                    </div>
+                  )}
                 </div>
                 {manager && running && (
                   <PrimaryButton

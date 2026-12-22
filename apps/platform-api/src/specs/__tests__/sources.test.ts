@@ -214,6 +214,7 @@ describe('the specs module sources', () => {
         'specs.designDocs.component specs.document.read spec_project',
         'specs.designDocs.components specs.document.read spec_project',
         'specs.designDocs.coverage specs.project.view spec_project',
+        'specs.designDocs.coverageLeftOut specs.project.view spec_project',
         'specs.designDocs.links specs.document.read spec_document',
         'specs.designDocs.list specs.document.read spec_project',
         'specs.designDocs.mentionedIn specs.document.read spec_project',

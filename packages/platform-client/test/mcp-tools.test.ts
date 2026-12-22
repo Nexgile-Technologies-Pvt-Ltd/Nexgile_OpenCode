@@ -331,6 +331,7 @@ describe('SPECS_MCP_TOOLS', () => {
       files: 3,
       covered: 2,
       rootFiles: { files: 1, covered: 0 },
+      leftOut: { files: 301, groups: [{ reason: 'unknown_type', label: '.xyz', files: 300 }, { reason: 'project_document', label: null, files: 1 }], manyUnknown: true },
       documents: 1,
       links: 4,
       folders: [
@@ -346,9 +347,13 @@ describe('SPECS_MCP_TOOLS', () => {
     const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repositories: [repository], totals: { files: 3, covered: 2, documents: 1 }, paused: false, url: 'https://app.test/o/acme/specs/NEX/design' }
     expect(output.safeParse(answer).success).toBe(true)
     // a repository that could not be read has no counts, and says why
-    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, documents: null, folders: [], error: 'rate_limited' }
+    const unread = { ...repository, commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], error: 'rate_limited' }
     expect(output.safeParse({ ...answer, repositories: [unread] }).success).toBe(true)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, error: 'nope' }] }).success).toBe(false)
+    // CIX-1: a reason nobody knows, and a row of no files
+    for (const group of [{ reason: 'other', label: null, files: 1 }, { reason: 'binary', label: null, files: 0 }]) {
+      expect(output.safeParse({ ...answer, repositories: [{ ...repository, leftOut: { files: 1, groups: [group], manyUnknown: false } }] }).success).toBe(false)
+    }
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, folders: [{ path: 'a/b/c', depth: 3, files: 1, covered: 0 }] }] }).success).toBe(false)
     expect(output.safeParse({ ...answer, repositories: [{ ...repository, uncovered: Array.from({ length: CODE_COVERAGE_LIMITS.uncovered + 1 }, (_, i) => `f${i}`) }] }).success).toBe(false)
     expect(coveredPercent(2, 3)).toBe(66)
@@ -371,6 +376,7 @@ describe('SPECS_MCP_TOOLS', () => {
       state: 'ready',
       filesIndexed: 1234,
       truncated: false,
+      leftOut: { files: 12, groups: [{ reason: 'too_large', label: '.json', files: 12 }] },
       commit: 'c'.repeat(40),
       pendingPushes: 0,
       lastError: null,

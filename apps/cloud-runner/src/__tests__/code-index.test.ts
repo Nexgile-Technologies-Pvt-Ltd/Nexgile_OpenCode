@@ -2,7 +2,7 @@
  * SAG-07 (#397): the runner's hosted code index against temporary Git repositories (`git init`, a local bare remote,
  * a clone where RUN-03 would put it): the first build and a restart with the persisted index, a refresh with paths,
  * full refreshes (more than 1,000 changed files, a force push), the catch-up to `origin/<default>` at start after
- * pushes made while the runner was stopped, a stale search, and the corner cases of the test plan (names, empty and
+ * pushes made while the runner was stopped, a stale search, what was left out by reason (CIX-1), and the corner cases of the test plan (names, empty and
  * binary repositories, a runner killed during a checkout, limits, links, hooks, other branches).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
@@ -439,6 +439,127 @@ describe('corner cases', () => {
     expect(index.indexes.status()[0]?.state).toBe('ready')
     expect(existsSync(marker)).toBe(false)
   })
+})
+
+describe('what was left out (CIX-1)', () => {
+  const LS_TREE = (args: readonly string[]) => args.includes('ls-tree')
+
+  /** A repository with a file for each reason but the file limit, in names of other scripts too. */
+  const mixed = (work: string) => {
+    write(work, 'src/app.ts', 'export function appStart() {}\n')
+    write(work, 'src/ünï/ファイル.ts', 'export function unicodeFile() {}\n')
+    write(work, 'src/data.txt', Buffer.from([65, 0, 66, 0, 67]))
+    write(work, 'src/huge.ts', `// ${'x'.repeat(600 * 1024)}\n`)
+    write(work, 'rules/a.xyz', 'rule a\n')
+    write(work, 'rules/規則-🙂.xyz', 'rule b\n')
+    write(work, 'bin/run', '#!/bin/sh\n')
+    write(work, 'assets/logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]))
+    write(work, 'bun.lock', '{}\n')
+    write(work, 'node_modules/left-pad/index.js', 'module.exports = 1\n')
+    write(work, '.gitignore', 'local/\n')
+    write(work, '.nexgileignore', 'fixtures/\n/src/old.ts\n')
+    write(work, 'fixtures/a.xyz', 'fixture\n')
+    write(work, 'fixtures/deep/b.ts', 'export const fixture = 1\n')
+    write(work, 'src/old.ts', 'export const old = 1\n')
+    symlinkSync('app.ts', join(work, 'src', 'link.ts'))
+  }
+
+  it("every file of the commit is indexed or has one reason, with the index's own two: ignore files and binary content", async () => {
+    const r = repo('acme/left-out', mixed)
+    const index = make(r)
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    // src/app.ts and src/ünï/ファイル.ts; the link is no file of the repository
+    expect(status.fileCount).toBe(2)
+    expect(status.leftOut).toEqual({
+      files: 13,
+      groups: [
+        { reason: 'ignored', label: null, files: 5 },
+        { reason: 'binary', label: null, files: 2 },
+        { reason: 'unknown_type', label: '.xyz', files: 2 },
+        { reason: 'dependency', label: 'node_modules', files: 1 },
+        { reason: 'lock_file', label: null, files: 1 },
+        { reason: 'too_large', label: null, files: 1 },
+        { reason: 'unknown_type', label: '', files: 1 },
+      ],
+    })
+    const tracked = git(r.work, 'ls-files', '-s').split('\n').filter(line => !line.startsWith('120000')).length
+    expect(status.fileCount + status.leftOut!.files).toBe(tracked)
+    expect(JSON.stringify(status.leftOut)).not.toMatch(/src|rules|fixtures/)
+  })
+
+  it('a push counts again; a restart and a rebuild count the same; a sync with nothing new lists nothing', async () => {
+    const r = repo('acme/recount', mixed)
+    const git0 = spawnCodeIndexGit()
+    let listed = 0
+    const counting: CodeIndexGit = (args, options) => {
+      if (LS_TREE(args)) listed++
+      return git0(args, options)
+    }
+    const index = make(r, { git: counting })
+    await index.catchUp()
+    expect(listed).toBe(1)
+    const first = index.indexes.status()[0]!.leftOut!
+    await index.catchUp()
+    expect(listed).toBe(1)
+
+    write(r.work, 'rules/c.xyz', 'rule c\n')
+    rmSync(join(r.work, 'src', 'data.txt'))
+    write(r.work, '.nexgileignore', '/src/old.ts\n')
+    const status = await index.indexes.refresh({ repository: 'acme/recount', commit: r.push('more') })
+    expect(listed).toBe(2)
+    // fixtures/ is back: a .ts file more in the index, a .xyz file more of unknown type
+    expect(status.fileCount).toBe(3)
+    expect(status.leftOut!.files).toBe(first.files - 1)
+    expect(status.leftOut!.groups.find(g => g.label === '.xyz')).toEqual({ reason: 'unknown_type', label: '.xyz', files: 4 })
+    expect(status.leftOut!.groups.find(g => g.reason === 'binary')).toEqual({ reason: 'binary', label: null, files: 1 })
+
+    const rebuilt = await index.indexes.refresh({ repository: 'acme/recount', commit: status.commit, full: true })
+    expect(rebuilt.leftOut).toEqual(status.leftOut!)
+    await stop(index)
+    const again = make(r)
+    await again.catchUp()
+    expect(again.indexes.status()[0]!.leftOut).toEqual(status.leftOut!)
+  })
+
+  it('past the file limit, the files that did not fit are over_limit', async () => {
+    const r = repo('acme/over', work => {
+      for (let i = 0; i < 12; i++) write(work, `src/f${String(i).padStart(2, '0')}.ts`, `export const n${i} = ${i}\n`)
+      write(work, 'src/a.xyz', 'x\n')
+    })
+    const index = make(r, { limits: { maxFiles: 5 } })
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({
+      fileCount: 5,
+      truncated: true,
+      leftOut: { files: 8, groups: [{ reason: 'over_limit', label: null, files: 7 }, { reason: 'unknown_type', label: '.xyz', files: 1 }] },
+    })
+  })
+
+  it('a listing that fails leaves the counts out and the index ready; an empty tree counts nothing', async () => {
+    const r = repo('acme/no-list', mixed)
+    const git0 = spawnCodeIndexGit()
+    let fail = true
+    const index = make(r, { git: (args, options) => (fail && LS_TREE(args) ? Promise.resolve({ code: 128, stdout: '', stderr: 'fatal', timedOut: false, cut: false }) : git0(args, options)) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 2 })
+    expect(status.lastError).toBeUndefined()
+    expect(status.leftOut).toBeUndefined()
+    fail = false
+    git(r.work, 'rm', '-rq', '.')
+    const emptied = await index.indexes.refresh({ repository: 'acme/no-list', commit: r.push('empty', '--force') }).catch(() => null)
+    expect(emptied).toMatchObject({ state: 'ready', fileCount: 0, leftOut: { files: 0, groups: [] } })
+  })
+
+  it("1,500 files in long paths of another script: Git's output is read whole across its chunks", async () => {
+    const r = repo('acme/wide', work => {
+      for (let i = 0; i < 1500; i++) write(work, `データ/とても長いフォルダーの名前/項目${i}.ts`, 'export const v = 1\n')
+    })
+    const index = make(r)
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 1500, leftOut: { files: 0, groups: [] } })
+  }, 60_000)
 })
 
 describe('metrics', () => {

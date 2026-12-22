@@ -178,6 +178,10 @@ six "continue"s.
   documents that cover them, and the run neither analyses them again nor proposes documents for them. A later run so
   adds to what the earlier ones wrote. A product or steering section that already says what the code shows gets a
   suggestion only for what the new area adds.
+- **What the search cannot read** (CIX-1, skill version 6). `get_code_coverage` also says which files it does not count,
+  by type. The agent names the unknown types in the scope, under **Left out** ("This repository has 300 .xyz files that I
+  cannot search. I can read them one by one."), reads those of the run's area one by one, and names them again in the
+  report's **Coverage**: a high share says little when much of the repository is not counted.
 - **The report.** When every feature of the run is written, the run waits at the step `report` for you to press
   **Create** on its proposals and accept the design documents' sections (their code links count from then on). Then
   "continue" has it read the coverage again and propose a knowledge note, **Reverse engineering report <date>,

@@ -272,6 +272,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.designDocs.component` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-components/:name) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.components` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-components) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.coverage` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-2 |
+| `specs.designDocs.coverageLeftOut` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage/left-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-1 |
 | `specs.designDocs.links` (GET /api/v1/orgs/:orgId/documents/:documentId/links) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.mentionTargets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

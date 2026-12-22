@@ -11,11 +11,16 @@
  * - A read that fails shows the problem and Try again; the kill switch `specs.repo_sync` off for the organisation: the
  *   panel says coverage is paused; on again, it counts.
  * - A project without a repository says how to connect one.
+ * - What is not counted (CIX-1): the image, the dependency folder and the project's own documents are named under the bar
+ *   with their numbers, the route's; Show files, by keyboard, names them. A repository of 40 `.xyz` files says "0 files
+ *   counted, 40 of unknown type", never a percentage; with a share, a note beside it; of more types than fit, the rest is
+ *   one press away; a name in another script and one that looks like HTML show as text; the files of a row that are
+ *   gone, and a read that fails, say so. A person outside the project gets neither the numbers nor the names.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
-import { clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, seedDocument, untilStored } from './support/spec-editor.ts'
 
 const VIEWER = 'coverage-viewer@coverage.test'
@@ -83,6 +88,30 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
   expect(rows).toEqual(['=0/2', ...route.repositories[0]!.folders.map(f => `${f.path}=${f.covered}/${f.files}`)])
   expect(rows).toEqual(['=0/2', 'src=2/7', 'src/a=2/2', 'src/b=0/3', 'src/c=0/1'])
   await expect(card.locator('[data-coverage-uncovered]')).toHaveAttribute('data-coverage-uncovered', 'src/b src/c')
+
+  // what is not counted, as the route says it; Show files, by keyboard, names the files of a row
+  const leftOut = route.repositories[0]!.leftOut!
+  expect(leftOut).toEqual({
+    files: 5,
+    groups: [
+      { reason: 'project_document', label: null, files: 3 },
+      { reason: 'binary', label: null, files: 1 },
+      { reason: 'dependency', label: 'node_modules', files: 1 },
+    ],
+    manyUnknown: false,
+  })
+  await expect(card.locator('[data-coverage-left-out]')).toHaveAttribute('data-coverage-left-out', '5')
+  await expect(card.locator('[data-coverage-left-out]')).toContainText('5 files are not counted:')
+  await expect(card.locator('[data-coverage-many-unknown]')).toHaveCount(0)
+  expect(await card.locator('[data-left-out-row]').evaluateAll(els => els.map(e => e.getAttribute('data-left-out-files')))).toEqual(['3', '1', '1'])
+  const libraries = card.locator('[data-left-out-row="dependency:=node_modules"]')
+  await expect(libraries).toContainText('1 in node_modules (downloaded libraries)')
+  const show = libraries.getByRole('button', { name: 'Show files: 1 in node_modules (downloaded libraries)' })
+  await show.focus()
+  await page.keyboard.press('Enter')
+  await expect(libraries.locator('[data-left-out-names="open"] li')).toHaveText(['node_modules/left-pad/index.js'])
+  await expect(libraries.getByRole('button')).toBeFocused()
+  await expect(libraries.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
   await expectNoSeriousViolations(page)
   await panel(page).screenshot({ path: test.info().outputPath('coverage-area-a.png') })
 
@@ -115,6 +144,86 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
   await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '5/9/2')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await panel(page).screenshot({ path: test.info().outputPath('coverage-320.png') })
+})
+
+test('a repository of files the search cannot read says so instead of a share; its files by name; types past the first six; a failed read; 320 px; nobody outside the project', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const { project, repo } = await setUp(team, fakeGithub, 'CX')
+  const forms = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`forms/screen-${String(i + 1).padStart(2, '0')}.xyz`, `SCREEN ${i + 1}\n`]))
+  await fakeGithub.pushCommit(repo.fullName, forms, 'Only old forms', { replace: true })
+  const client = clientOf(team)
+  const coverage = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories[0]!
+  await expect.poll(async () => (await coverage()).files, { timeout: 90_000, intervals: [2_000] }).toBe(0)
+
+  await openShown(page, team, designPage(team, 'CX'), panel(page))
+  const card = repoCard(page)
+  await expect(card.locator('[data-coverage-summary]')).toHaveText('0 files counted, 40 of unknown type.')
+  await expect(card).not.toContainText('%')
+  await expect(card.locator('[data-coverage-many-unknown]')).toHaveCount(0)
+  const xyz = card.locator('[data-left-out-row="unknown_type:=.xyz"]')
+  await expect(xyz).toContainText('40 .xyz (unknown type)')
+  await xyz.getByRole('button').click()
+  await expect(xyz.locator('[data-left-out-names="open"] li')).toHaveText(Object.keys(forms))
+  await expectNoSeriousViolations(page)
+  await panel(page).screenshot({ path: test.info().outputPath('coverage-only-unknown.png') })
+
+  // the same page on a phone's width, the list open
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await panel(page).screenshot({ path: test.info().outputPath('coverage-only-unknown-320.png') })
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // more types than the list shows at first, a name in another script and one that looks like HTML, a long name
+  const long = `forms/${'very-long-folder-name-'.repeat(8)}/${'x'.repeat(120)}.qqa`
+  const odd: Record<string, string> = { 'src/one.ts': 'export const one = 1\n', 'forms/フォーム 🚀.xyz': 'x', 'forms/<img src=x onerror=alert(1)>.xyz': 'x', [long]: 'x', LISEZMOI: 'x' }
+  for (const type of ['qqb', 'qqc', 'qqd', 'qqe', 'qqf', 'qqg']) odd[`old/a.${type}`] = 'x'
+  await fakeGithub.pushCommit(repo.fullName, odd, 'More old types', { replace: true })
+  await expect.poll(async () => (await coverage()).files, { timeout: 90_000, intervals: [2_000] }).toBe(1)
+  // the page still shows the commit before: the row's files are read at the newest one
+  await xyz.getByRole('button').click()
+  await expect(xyz.locator('[data-left-out-names]')).toHaveCount(0)
+  await xyz.getByRole('button').click()
+  await expect(xyz.locator('[data-left-out-names="open"] li')).toHaveText(['forms/<img src=x onerror=alert(1)>.xyz', 'forms/フォーム 🚀.xyz'])
+  await panel(page).locator('[data-coverage-refresh]').click()
+  await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '0/1/0')
+  await expect(card.locator('[data-coverage-many-unknown]')).toHaveText('Many files of this repository are of a type the search cannot read, so this share says less than it seems.')
+  await expect(card.locator('[data-left-out-row]')).toHaveCount(6)
+  const more = card.locator('[data-left-out-more]')
+  await expect(more).toHaveText('Show 3 more reasons')
+  await more.click()
+  await expect(card.locator('[data-left-out-row]')).toHaveCount(9)
+  await expect(more).toHaveText('Show fewer reasons')
+  await expect(card.locator('[data-left-out-row="unknown_type:="]')).toContainText('1 without an extension (unknown type)')
+  await card.locator('[data-left-out-row="unknown_type:=.qqa"]').getByRole('button').click()
+  await expect(card.locator('[data-left-out-row="unknown_type:=.qqa"] li')).toHaveText([long])
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await panel(page).screenshot({ path: test.info().outputPath('coverage-many-types-320.png') })
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // a read that fails says so in the row; closed and opened again, it reads
+  consoleGuard.allow(/code-coverage\/left-out/)
+  await page.route('**/code-coverage/left-out?**', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Down for the test', requestId: 'req_e2e_503' } }) }))
+  const none = card.locator('[data-left-out-row="unknown_type:="]')
+  await none.getByRole('button').click()
+  await expect(none.locator('[data-left-out-names="error"]')).toBeVisible()
+  await page.unroute('**/code-coverage/left-out?**')
+  await none.getByRole('button').click()
+  await none.getByRole('button').click()
+  await expect(none.locator('[data-left-out-names="open"] li')).toHaveText(['LISEZMOI'])
+
+  // the page loaded again, and a Viewer: the same numbers and names; closed to a person outside a private project
+  await reloadShown(page, team, card.locator('[data-coverage-summary]'))
+  await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '0/1/0')
+  const viewer = team.people[VIEWER]!
+  await openShown(viewer.page, team, designPage(team, 'CX'), repoCard(viewer.page).locator('[data-coverage-summary]'))
+  await repoCard(viewer.page).locator('[data-left-out-row="unknown_type:=.xyz"]').getByRole('button').click()
+  await expect(repoCard(viewer.page).locator('[data-left-out-row="unknown_type:=.xyz"] li')).toHaveCount(2)
+  await client.call('specs.projects.update', { params: { orgId: team.orgId, projectId: project.id }, body: { visibility: 'private' } })
+  const outside = await viewer.page.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/code-coverage/left-out?repositoryId=${repo.id}&reason=unknown_type&label=.xyz`)
+  expect(outside.status()).toBe(404)
+  expect(await outside.text()).not.toContain('.xyz')
 })
 
 test('a failed read offers to try again; the kill switch off says coverage is paused; a project without a repository says how to connect one', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {

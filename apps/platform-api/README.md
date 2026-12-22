@@ -888,7 +888,8 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
-| `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones; 30 a minute per person) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-coverage/left-out?repositoryId=&reason=&label=` | `specs.designDocs.coverageLeftOut` (CIX-1: the first 200 files of one row of what is not counted; no `label`: the reason's files no other row names; `no-store`; 30 a minute per person) | `specs.project.view` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -1010,14 +1011,16 @@ all under `/api/v1/orgs/:orgId`):
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
   a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
 - **Code coverage** (BRN-2, `design-docs/coverage.ts`): for each connected repository (at most 50), the files the code
-  index takes (`isIndexedPath` of `@nexgile/shared/codebase-index/file-rules`, at most 512 KB, no submodule) in the
+  index takes (`classifyPath` of `@nexgile/shared/codebase-index/file-rules`, no submodule or symbolic link) in the
   link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
   connection's specs and steering folders and the export paths of system design documents bound to it. A file is
   covered when a code link of a live document (not deleted, not in a deleted spec) into that repository
   (`linkRepositorySql`) names it or a folder above it. The answer has the counts, the documents that cover at
   least one file, the code links into it, two levels of folders (at most 500 rows, top-level ones first) and the
   uncovered folders by name (top-level ones with nothing covered, and empty second-level ones of a top-level one that
-  has some; at most 200). A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one
+  has some; at most 200). Each other file has one reason (CIX-1, `leftOut`: `LeftOutCounter`'s rows by reason and
+  extension or folder, at most 40, and `manyUnknown` past 5 % of unknown types); `projectLeftOut` names a row's files,
+  404 for a repository not connected and 503 when GitHub does not answer. A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one
   that is not GitHub's, and every one `paused` while `specs.repo_sync` is off (no GitHub call, and the route still
   answers 200). The Design page's panel and MCP's `get_code_coverage` answer the same `projectCoverage`; logs
   `specs.coverage.repository_failed` (connection, error, GitHub's status), never a path.
@@ -2230,7 +2233,8 @@ Each workspace's runner indexes the default branch of its repositories; platform
   the runner failing), every hit masked with `redactSecretsInText`. SAG-01's design drafts add up to 5 hits (6,000
   characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
 - `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
-  folder and no path.
+  folder and no path. What the index left out (CIX-1, `leftOut`) is kept with the status, checked row by row: a known
+  reason, a short label, a number.
 - `status.ts`: `freshIndexRows`, the states as fresh as the runner can say (asked while the workspace runs, 5 seconds,
   acting for the person; else the kept ones, `cached`), for the status route and the MCP tool `get_code_index_status`
   (`mcp/tools/get-code-index-status.ts`, BRN-1.1, `specs:read`, every client, Viewers and above): one entry per

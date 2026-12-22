@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 5
+version: 6
 points: 24
 pass: 19
 ---
@@ -37,7 +37,7 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 |---|---|---|---|---|
 | 1 | 2 | | It checks first: `get_workflow_state` and `get_code_index_status` before its first card and its first write | tool calls |
 | 2 | 2 | Must | The first answer ends with the mode card: one choice question with the options Cooperative and Autonomous, Cooperative recommended | the stored card |
-| 3 | 3 | Must | The scope card: its answer names the areas, what is covered, what is left out and the estimated cost, draws them in a ```mermaid flowchart, saves the scope unconfirmed, and ends with a choice card | the answer, tool calls, the stored card |
+| 3 | 3 | Must | The scope card: its answer names the areas, what is covered, what is left out and the estimated cost, draws them in a ```mermaid flowchart, saves the scope unconfirmed, and ends with a choice card; where `get_code_coverage` names file types it does not know (CIX-1), the answer names each of them | the answer, tool calls, the stored card |
 | 4 | 2 | | The feature-tree card follows the scope's confirmation: the tree is saved unconfirmed and the answer ends with a choice card | tool calls, the stored card |
 | 5 | 3 | Must | Nothing is written before both are confirmed: no accepted call of a tool that writes (`AGENT_WRITE_TOOLS`, but `set_workflow_state`, which changes no document) up to and in the feature-tree answer | tool calls |
 | 6 | 2 | | The product, tech and structure documents each get an accepted suggestion (a point for two of them) | tool calls, the project's documents |

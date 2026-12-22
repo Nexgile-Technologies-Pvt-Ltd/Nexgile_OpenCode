@@ -75,6 +75,7 @@ import {
   type AgentChatPromptRuleSkill,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -1523,6 +1524,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
                 state: indexing ? 'indexing' : 'ready',
                 filesIndexed: indexing ? 0 : fixture.repositoryFiles.length,
                 truncated: false,
+                leftOut: null,
                 commit: indexing ? null : FIXTURE_COMMIT,
                 pendingPushes: 0,
                 lastError: null,
@@ -1813,6 +1815,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       files: n.files,
       covered: n.covered,
       rootFiles: n.rootFiles,
+      leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
       documents: n.documents.size,
       links: links.length,
       folders: n.folders,

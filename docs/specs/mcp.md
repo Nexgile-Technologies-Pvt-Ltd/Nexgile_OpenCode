@@ -444,10 +444,12 @@ documents' code links cover, the same answer as the **Code coverage** panel of t
 ([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
 files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
 a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
-`repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `documents` (the documents
+`repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `leftOut` (CIX-1: the files not counted, with
+`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
-(`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same, folders as code
+(`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
+with a warning when many are of unknown type, and the types the code graph reads named as such), folders as code
 spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
 up). A repository that could not be read has `error` (`paused`, `not_supported`, `github_unavailable`,
 `rate_limited`, `installation_suspended`, `installation_removed`, `repository_removed`) and no counts; while the
@@ -463,7 +465,8 @@ be read, as the project's agent workspace indexes it ([code-index.md](../cloud/c
 `repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
 (`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
 it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `truncated` (only
-the first 20,000 files), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
+the first 20,000 files), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
+them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
 and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
 and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
 Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
@@ -1140,7 +1143,7 @@ retries; pass `organisation` when asked.
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
-| Code coverage | `get_code_coverage`: 50 repositories, 500 folders and 200 uncovered folders a repository |
+| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository |
 | Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
@@ -1240,6 +1243,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TST-4):** `record_test_result`, a write tool (`specs:write`) of a test agent turn alone (`testOnly`):
   the result, comment and evidence of the one execution the turn runs. A test turn's token lists only
   `get_test_case`, `record_test_result` and `file_bug`, bound to that execution. Kill switch `specs.tests_agent`.
+- **2026-12 (CIX-1):** each repository of `get_code_coverage` and `get_code_index_status` has `leftOut`: how many files
+  are not counted, or not indexed, by reason and by extension or folder. A client that ignores it sees no change.
 - **2026-12 (BRN-1.1):** `get_code_index_status`, a read tool of every client (`specs:read`): the code index state
   of each repository connected to a project, and whether all are ready. `get_workflow_state` and `set_workflow_state`
   take the workflow `reverse_engineering` too, with its own state (mode, scope, feature tree, steering documents);

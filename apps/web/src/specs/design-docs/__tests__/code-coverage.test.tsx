@@ -16,6 +16,7 @@ const REPO: RepositoryCoverage = {
   files: 1234,
   covered: 456,
   rootFiles: { files: 2, covered: 1 },
+  leftOut: { files: 0, groups: [], manyUnknown: false },
   documents: 3,
   links: 9,
   folders: [
@@ -30,7 +31,7 @@ const REPO: RepositoryCoverage = {
   error: null,
 }
 const view = (coverage: Partial<CodeCoverage>) =>
-  render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [REPO], totals: { files: 1234, covered: 456, documents: 3 }, paused: false, ...coverage }} />)
+  render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [REPO], totals: { files: 1234, covered: 456, documents: 3 }, paused: false, ...coverage }} readLeftOut={() => Promise.reject(new Error('not read in this test'))} />)
 
 describe('the Code coverage panel', () => {
   test("a repository's counts with the percentage rounded down, its folders and the uncovered ones by name", () => {
@@ -48,7 +49,7 @@ describe('the Code coverage panel', () => {
   })
 
   test('two repositories: each, and the totals; one that could not be read says why', () => {
-    const other: RepositoryCoverage = { ...REPO, repositoryId: '01900000-0000-7000-8000-000000000002', fullName: 'acme/api', commitSha: null, files: null, covered: null, rootFiles: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
+    const other: RepositoryCoverage = { ...REPO, repositoryId: '01900000-0000-7000-8000-000000000002', fullName: 'acme/api', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
     const html = view({ repositories: [REPO, other] })
     expect(html).toContain('data-coverage-error="rate_limited"')
     expect(html).toContain('Not counted: GitHub&#x27;s rate limit was reached. Try Refresh later.')
@@ -69,6 +70,57 @@ describe('the Code coverage panel', () => {
     expect(html).toContain('GitHub listed only part of this repository&#x27;s files')
     expect(html).toContain('Only the first 3 folders are listed, the top-level ones first.')
     expect(html).toContain('and more')
+  })
+
+  test('what is not counted, by reason, each row with Show files named after it; the note beside the figure (CIX-1)', () => {
+    const leftOut: RepositoryCoverage['leftOut'] = {
+      files: 1420,
+      manyUnknown: true,
+      groups: [
+        { reason: 'unknown_type', label: '.xyz', files: 1300 },
+        { reason: 'dependency', label: 'node_modules', files: 100 },
+        { reason: 'too_large', label: null, files: 12 },
+        { reason: 'unknown_type', label: '', files: 3 },
+        { reason: 'project_document', label: null, files: 2 },
+        { reason: 'generated', label: '<b>', files: 1 },
+        { reason: 'lock_file', label: null, files: 1 },
+        { reason: 'binary', label: null, files: 1 },
+      ],
+    }
+    const html = view({ repositories: [{ ...REPO, leftOut }] })
+    expect(html).toContain('1,420 files are not counted:')
+    expect(html).toContain('1,300 .xyz (unknown type)')
+    expect(html).toContain('100 in node_modules (downloaded libraries)')
+    expect(html).toContain('12 over the size limit (512 KB)')
+    expect(html).toContain('3 without an extension (unknown type)')
+    expect(html).toContain('2 of this project&#x27;s own documents')
+    // a name from the repository is text
+    expect(html).toContain('1 in &lt;b&gt; (generated)')
+    expect(html).toContain('aria-label="Show files: 1,300 .xyz (unknown type)"')
+    // six rows, then the rest on demand
+    expect(html).not.toContain('lock file')
+    expect(html).toContain('Show 2 more reasons')
+    expect(html).toContain('Many files of this repository are of a type the search cannot read')
+    const few = view({ repositories: [{ ...REPO, leftOut: { ...leftOut, manyUnknown: false, files: 1, groups: [leftOut.groups[6]!] } }] })
+    expect(few).toContain('1 file is not counted:')
+    expect(few).toContain('1 lock file of a package manager')
+    expect(few).not.toContain('Many files of this repository')
+    expect(few).not.toContain('data-left-out-more')
+    // everything is counted: nothing is said
+    expect(view({})).not.toContain('not counted')
+  })
+
+  test('a repository of only .xyz files: 0 files counted, 40 of unknown type; no percentage and no empty panel (CIX-1)', () => {
+    const html = view({
+      repositories: [{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 }, leftOut: { files: 40, manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }],
+      totals: { files: 0, covered: 0, documents: 0 },
+    })
+    expect(html).toContain('0 files counted, 40 of unknown type.')
+    // no share, so no note about one
+    expect(html).not.toContain('Many files of this repository')
+    expect(html).toContain('40 .xyz (unknown type)')
+    expect(html).not.toContain('%')
+    expect(html).not.toContain('data-coverage-folders')
   })
 
   test('a repository with no code, paused, and no repository', () => {

@@ -12,7 +12,7 @@
  * `checkCodeIndexSearchRequest`): a repository that is not connected, a commit that is not a full hex id, or a value
  * out of range is refused before any process starts. Browser-safe: types and checks only.
  */
-import type { CodebaseIndexStatus, CodebaseSearchResult } from '@nexgile/shared/codebase-index'
+import type { CodebaseIndexStatus, CodebaseSearchResult, LeftOut } from '@nexgile/shared/codebase-index'
 
 export const CODE_INDEX_LIMITS = {
   queryMaxChars: 500,
@@ -56,6 +56,11 @@ export interface CodeIndexRepoStatus extends CodebaseIndexStatus {
   pendingCommit?: string
   /** The last refresh's failure (cleared by the next one that works): a code and a fixed sentence, never a path. */
   lastError?: { code: CodeIndexErrorCode; message: string; at: number }
+  /**
+   * The files of `commit` the index did not take, by reason and by extension or folder name (CIX-1), never a path;
+   * absent until counted, and when Git could not list the commit's files.
+   */
+  leftOut?: LeftOut
 }
 
 export interface CodeIndexRefreshRequest {

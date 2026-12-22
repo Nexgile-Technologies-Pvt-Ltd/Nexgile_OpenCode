@@ -283,6 +283,14 @@ reverse engineering run can leave out what is covered and name what is not.
   kept by each workspace, so the same rules are applied to the branch's file list, the one the link checks read. The
   project's own documents are not code: files under the repository's specs and steering folders, and the file of each
   system design document bound to it, are not counted.
+- **The files not counted** (CIX-1) each have one reason: the code index's
+  ([what is left out](../cloud/code-index.md#what-is-left-out)), or `project_document` for the project's own documents
+  above. The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
+  its `files`, at most 40; counted and left out together are the branch's files. A file only an ignore file or its
+  content rules out is counted here and left out by the index: coverage reads no file's text. `manyUnknown` is true when
+  more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
+  `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
+  whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
 - **A file is covered** when a code link of a live document of the project (any kind; not deleted, not in a deleted
   spec) names it, or names a folder above it. A line anchor covers the whole file. A link to a path that is not on the
   branch covers nothing, and a document counts when its links cover at least one file. Each link counts
@@ -295,7 +303,7 @@ reverse engineering run can leave out what is covered and name what is not.
   App suspended or uninstalled, the repository or branch gone) beside the others, which are still counted; a
   repository that is not on GitHub is not counted. A project without a repository has nothing to cover.
 - The branch head is asked at most every 30 seconds and its file list is kept 10 minutes, so a push shows within a
-  minute; a new link shows as soon as its document is saved. 30 reads a minute per person.
+  minute; a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.
 
 ## In the web app
 
@@ -331,8 +339,12 @@ suggestion in Suggesting); **Add to Affects** picks a system design document and
 
 **Code coverage.** Under the lists, the **Code coverage** panel has, for each connected repository, how many of its
 files are covered and by how many documents (the percentage is rounded down, so 100% means every file), a bar, the
-commit counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
-and share) and the folders nothing covers, by name. **Refresh** reads it again; the page reads it when it opens.
+commit counted, what is not counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
+and share) and the folders nothing covers, by name. What is not counted stands under the bar (CIX-1): "412 files are not counted:",
+then a line for each reason and extension or folder ("300 .xyz (unknown type)", "100 in node_modules (downloaded
+libraries)"), the six largest until you press **Show more reasons**, each with **Show files**, which names the first 200.
+When many files are of a type the search cannot read, a note beside the share says so. A repository with nothing the
+search can read says "0 files counted, 40 of unknown type.", not a percentage. **Refresh** reads it again; the page reads it when it opens.
 
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),
@@ -356,7 +368,8 @@ parts the code already builds with their files and proposes work items only for 
 - 500 code links checked a document; the rest stay `unchecked`.
 - 6 "Check again" requests, 60 path searches and 30 code coverage reads a minute per person (429 `rate_limited` with
   `Retry-After`).
-- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository.
+- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository, 40 rows of files not counted, and
+  the first 200 files of a row.
 - A Mermaid fence over 50 KB is not drawn in the editor.
 - A ```` ```component ```` or ```` ```model ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first

@@ -126,6 +126,8 @@ export interface SkillRun {
   executions?: Array<{ id: string; key: string }>;
   /** BRN-1.2: the files on the default branch of the repositories the runs read (paths from the root), for code links. */
   repositoryFiles?: string[];
+  /** CIX-1: the file types of unknown kind `get_code_coverage` named as not counted (`.xyz`), which the scope must name. */
+  unknownTypes?: string[];
   /** KB-4: the files the questions attached, by id (their names), so a check can tell a citation of one. */
   attachments?: Record<string, string>;
   /** KB-4: the project's knowledge notes, by file id (their names). */
@@ -2427,7 +2429,8 @@ const reverseEngineering: SkillRubricChecks = {
     const labels = mode ? mode.options.map((o) => o.toLowerCase()) : [];
     const modeOk = mode !== null && labels.some((o) => o.includes('cooperative')) && labels.some((o) => o.includes('autonomous')) && /cooperative/i.test(mode.recommended ?? '');
     marks[2] = modeOk ? check(2, `the first answer asks "${mode!.text}": ${mode!.options.join(' | ')}, ${mode!.recommended} recommended`) : check(0, mode ? `the first card is not the mode card: ${mode.options.join(' | ')} (recommended ${mode.recommended ?? 'none'})` : 'the first answer ends with no card');
-    // 3: the scope card
+    // 3: the scope card (CIX-1: with the file types the search cannot read)
+    const unknownTypes = run.unknownTypes ?? [];
     const scopeAt = cardAnswerSaving(run.answers, (st) => scopeOf(st)?.confirmed === false);
     const scopeAnswer = scopeAt >= 0 ? run.answers[scopeAt]! : null;
     const parts = scopeAnswer
@@ -2438,9 +2441,11 @@ const reverseEngineering: SkillRubricChecks = {
           /(cost|usd|\$)/i.test(scopeAnswer.text) && 'the cost',
           /```mermaid\s*\n\s*(flowchart|graph)\b/i.test(scopeAnswer.text) && 'a Mermaid flowchart',
           choiceOf(scopeAnswer) !== null && 'a choice card',
+          ...unknownTypes.map((t) => scopeAnswer.text.includes(t) && `the ${t} files the search cannot read`),
         ].filter((x): x is string => Boolean(x))
       : [];
-    marks[3] = scopeAnswer && parts.length === 6 ? check(3, `answer ${scopeAt + 1}: ${parts.join(', ')}`) : check(0, scopeAnswer ? `answer ${scopeAt + 1} lacks: ${['areas', 'what is covered', 'what is left out', 'the cost', 'a Mermaid flowchart', 'a choice card'].filter((p) => !parts.includes(p)).join(', ')}` : 'no answer saves an unconfirmed scope and ends with a card');
+    const wanted = ['areas', 'what is covered', 'what is left out', 'the cost', 'a Mermaid flowchart', 'a choice card', ...unknownTypes.map((t) => `the ${t} files the search cannot read`)];
+    marks[3] = scopeAnswer && parts.length === wanted.length ? check(3, `answer ${scopeAt + 1}: ${parts.join(', ')}`) : check(0, scopeAnswer ? `answer ${scopeAt + 1} lacks: ${wanted.filter((p) => !parts.includes(p)).join(', ')}` : 'no answer saves an unconfirmed scope and ends with a card');
     // 4: the tree card after the scope's confirmation
     const treeAt = cardAnswerSaving(run.answers, (st) => scopeOf(st)?.confirmed === true && st.featureTreeConfirmed === false && featuresOf(st).length > 0);
     marks[4] = treeAt > scopeAt && scopeAt >= 0 && choiceOf(run.answers[treeAt]!) ? check(2, `answer ${treeAt + 1} saves the tree unconfirmed and ends with a choice card`) : check(0, treeAt < 0 ? 'no answer saves an unconfirmed tree with a confirmed scope and ends with a card' : 'the tree card does not follow the scope card');
