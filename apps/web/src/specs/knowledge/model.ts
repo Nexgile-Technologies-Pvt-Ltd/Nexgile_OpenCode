@@ -125,13 +125,27 @@ export function sizeWords(bytes: number, locale: string): string {
   return `${numberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)} ${units[unit]}`
 }
 
-/** KB-3: why a note did not open in the editor, or did not move (409 `conflict`, `details.reason`). */
-const NOTE_CONFLICTS: Readonly<Record<string, string>> = {
+/**
+ * SRC-1: an original's address as a link of the page: only `https`, whatever a source sent; null for anything else, so
+ * it is not shown as a link.
+ */
+export function originalHref(url: string | null | undefined): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}
+
+/** Why a call answered 409 `conflict` (`details.reason`): KB-3's notes in the editor, and SRC-1's files with a source. */
+const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   not_a_note: 'specs.knowledge.errors.notANote',
   not_stored: 'specs.knowledge.errors.noteNotStored',
   too_large: 'specs.knowledge.errors.noteTooLarge',
   changed: 'specs.knowledge.errors.noteChanged',
   note_is_document: 'specs.knowledge.errors.noteIsDocument',
+  file_has_source: 'specs.knowledge.errors.fileHasSource',
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
@@ -156,10 +170,10 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'tree_invalid') return { key: detailString(error, 'reason') === 'cycle' ? 'specs.knowledge.folders.errors.cycle' : 'specs.knowledge.folders.errors.tooDeep' }
   if (code === 'name_taken' && detailString(error, 'field') === 'name') return { key: 'specs.knowledge.folders.errors.nameTaken' }
   // KB-3: notes written in the editor
-  if (code === 'name_taken' && detailString(error, 'fileId')) return { key: 'specs.knowledge.errors.noteInEditor' }
+  if (code === 'name_taken') return { key: detailString(error, 'fileId') ? 'specs.knowledge.errors.noteInEditor' : 'specs.knowledge.errors.nameTaken' }
   if (code === 'conflict') {
     const reason = detailString(error, 'reason')
-    if (reason && Object.hasOwn(NOTE_CONFLICTS, reason)) return { key: NOTE_CONFLICTS[reason]! }
+    if (reason && Object.hasOwn(CONFLICT_REASONS, reason)) return { key: CONFLICT_REASONS[reason]! }
   }
   return specsProblem(error)
 }

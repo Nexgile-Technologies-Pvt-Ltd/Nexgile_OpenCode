@@ -2880,6 +2880,10 @@ anyone else gets 404, signed out 401.
     Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
     `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
     file changed), `source_deleted`. Tests: `__tests__/knowledge-sources.integration.ts`.
+  - *Agents and search* (`origins.ts`): a search hit, `search_knowledge` and `read_knowledge_file` carry `sourceName`,
+    `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
+    (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
+    out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and

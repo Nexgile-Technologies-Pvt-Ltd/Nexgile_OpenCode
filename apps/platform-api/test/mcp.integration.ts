@@ -794,6 +794,47 @@ describe('knowledge (SAG-02)', () => {
     })
   })
 
+  test('SRC-1: both tools say where the original of a file is: the source, the address and that it is gone; nothing about other files', async () => {
+    const word = `${WORD}origin`
+    const kept = await note(f.project.id, 'Leave policy.md', `# Leave policy\n\nEveryone has 25 ${word} days.\n`)
+    const sourceId = Bun.randomUUIDv7()
+    const url = 'https://docs.example.test/handbook/leave'
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${f.orgA.id}, ${f.project.id}, 'api', 'Company handbook', ${P.dana.userId})`
+    const set = (address: string | null, state: string) => w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'leave', source_url = ${address}, source_state = ${state} where id = ${kept}`
+    await set(url, 'current')
+    await withClient(await clientOf(P.dana), async (c) => {
+      const search = async () => {
+        const found = await call(c, 'search_knowledge', { project: f.project.key, query: word })
+        expect(found.isError).toBeUndefined()
+        return { hit: found.structuredContent.hits.find((h: { fileId: string }) => h.fileId === kept), text: found.content[0]!.text as string }
+      }
+      const found = await search()
+      expect(found.hit).toMatchObject({ sourceName: 'Company handbook', sourceUrl: url, sourceState: 'current' })
+      expect(found.text).toContain(`[A copy from the source Company handbook. The original: ${url}]`)
+      const read = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(read.structuredContent).toMatchObject({ sourceName: 'Company handbook', sourceUrl: url, sourceState: 'current' })
+      expect(read.structuredContent.text).not.toContain('Company handbook')
+      expect(read.content[0]?.text).toContain(`[A copy from the source Company handbook. The original: ${url}]\n\n# Leave policy`)
+
+      await set(url, 'withdrawn')
+      expect((await search()).hit.sourceState).toBe('withdrawn')
+      const gone = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(gone.structuredContent.text).toContain('25')
+      expect(gone.content[0]?.text).toContain('It is no longer there, so it may be out of date.')
+
+      // an address that holds a secret goes no further than the file's own page
+      await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current')
+      for (const answer of [(await search()).hit, (await call(c, 'read_knowledge_file', { fileId: kept })).structuredContent]) {
+        expect(answer.sourceName).toBe('Company handbook')
+        expect(answer).not.toHaveProperty('sourceUrl')
+      }
+
+      for (const answer of [(await call(c, 'read_knowledge_file', { fileId: handbook })).structuredContent, ...(await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })).structuredContent.hits]) {
+        for (const field of ['sourceName', 'sourceUrl', 'sourceState']) expect(answer).not.toHaveProperty(field)
+      }
+    })
+  })
+
   test('read_knowledge_file pages a long note with a cursor; the pages join to the whole text', async () => {
     await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
       const first = await call(c, 'read_knowledge_file', { fileId: long })

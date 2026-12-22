@@ -187,7 +187,7 @@ export async function promptContextOf(tx: OrgTx, who: ContextReader, context: Me
     case 'knowledgeFile': {
       const file = await knowledgeFileText(tx, context.fileId)
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}) } }
     }
     case 'page':
       return { kind: 'page', page: context.page }

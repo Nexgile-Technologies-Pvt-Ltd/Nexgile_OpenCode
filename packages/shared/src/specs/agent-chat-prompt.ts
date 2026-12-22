@@ -34,7 +34,7 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
-import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
@@ -562,6 +562,8 @@ export interface AgentChatPromptKnowledgeFile {
   text: string | null;
   /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
   readingNotes?: readonly string[];
+  /** SRC-1: where its original is, for a file a script or a connection keeps. */
+  origin?: SpecAgentKnowledgeOrigin;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -1182,6 +1184,11 @@ function readingLine(notes: readonly string[] | undefined): string | null {
   return notes && notes.length > 0 ? `[Found while this file was read: ${notes.map(oneLine).join(' ')}]` : null;
 }
 
+/** What a knowledge file's tag begins with, inside it: its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for neither. */
+function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
+  return [readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
+}
+
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
   return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
 }
@@ -1240,7 +1247,7 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
       const k = context.file;
       const attrs = knowledgeFileAttrs(k);
       const lines = ['## The knowledge file the person is looking at', ''];
-      const reading = readingLine(k.readingNotes);
+      const reading = knowledgeFileLines(k);
       const found = reading ? [escapeUntrustedData(reading)] : [];
       if (k.text !== null && k.text.trim()) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, escapeUntrustedData(within(k.text, max)), '</untrusted_knowledge_file>', '');
       else if (reading) lines.push(`<untrusted_knowledge_file ${attrs.join(' ')}>`, ...found, '</untrusted_knowledge_file>', '');
@@ -1427,7 +1434,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: readingLine(k.readingNotes) };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
     }
     case 'member': {
       const m = r.member;

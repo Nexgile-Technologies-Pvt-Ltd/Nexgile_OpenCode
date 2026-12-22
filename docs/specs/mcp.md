@@ -217,7 +217,9 @@ Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for 
 (the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
 `score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
 one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
-have the field. The person's own permissions decide which files are searched, before the search
+have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.md](knowledge-sources.md)) has `sourceName`,
+`sourceState` (`current`, or `withdrawn`: the original is gone at the source) and, when the source gave an address without
+a secret in it, `sourceUrl`; other hits have none of them. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
 
@@ -233,7 +235,8 @@ naming them), `documentId` (KB-4: a note written in the editor is a document, KB
 so; null for an uploaded file or a note not opened in the editor yet), `version`, `status`, `text`, `total` and
 `next`; a file that is not converted yet (or was refused) has no text. DRD-1: `readingNotes` is there only for a file whose
 reading left something out, as in `search_knowledge`, and the first page's text starts with it: the agent does not
-guess what is missing. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+guess what is missing. SRC-1: `sourceName`, `sourceUrl` and `sourceState` as in `search_knowledge`, and a line about the
+original at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -1173,6 +1176,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SRC-1):** `search_knowledge` and `read_knowledge_file` answer an optional `sourceName`, `sourceUrl` and
+  `sourceState` for a file that a source keeps: the source's name, the address of the original and whether it is still
+  there. Their descriptions say so.
 - **2026-12 (RPO-1):** `list_linked_documents` gives each link that names a repository its `repository`, and with the
   argument `repository` answers only the links into it, whichever repository is the document's own.
 - **2026-12 (IMP-10):** `report_security_finding`, a read tool of the Ask the agent chat's client alone: a security

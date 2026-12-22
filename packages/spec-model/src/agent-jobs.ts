@@ -58,6 +58,24 @@ export interface SpecAgentDocument {
   approved: boolean;
 }
 
+/** SRC-1: where a knowledge file's original is: its source's name, its address there, and whether it still is there. */
+export interface SpecAgentKnowledgeOrigin {
+  name: string;
+  /** The original's `https` address; null when the source gave none. */
+  url: string | null;
+  /** The source's last full run did not name it any more. */
+  withdrawn: boolean;
+}
+
+/**
+ * SRC-1: that origin as a line inside the file's own `<untrusted_…>` tag, never outside it: a script chose the name and
+ * the address. The caller makes closing tags in it harmless (`escapeUntrustedData`), as in the rest of the tag.
+ */
+export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | undefined): string | null {
+  if (!origin) return null;
+  return `[A copy from the source ${oneLine(origin.name)}.${origin.withdrawn ? ' It is no longer there, so it may be out of date.' : ''}${origin.url ? ` The original: ${oneLine(origin.url)}` : ''}]`;
+}
+
 /** A knowledge base passage (SAG-02 fills these). */
 export interface SpecAgentKnowledgeSnippet {
   source: string;
@@ -67,6 +85,8 @@ export interface SpecAgentKnowledgeSnippet {
   fileId?: string;
   /** DRD-1: what was found while the file was read (no text, little text), in plain words: the first line inside its tag. */
   readingNotes?: readonly string[];
+  /** SRC-1: where the file's original is: the line after them. */
+  origin?: SpecAgentKnowledgeOrigin;
 }
 
 /**
@@ -103,6 +123,8 @@ export interface SpecAgentSource {
   cut?: boolean;
   /** DRD-1: what was found while a knowledge file was read, in plain words: the first line inside its tag. */
   readingNotes?: readonly string[];
+  /** SRC-1: where a knowledge file's original is: the line after them. */
+  origin?: SpecAgentKnowledgeOrigin;
 }
 
 /** GRN-6.1: what a source's tag says it is. */
@@ -383,6 +405,12 @@ function readingNoteLines(notes: readonly string[] | undefined): string[] {
   return notes && notes.length > 0 ? [escapeUntrustedData(`[Found while this file was read: ${notes.map(oneLine).join(' ')}]`)] : [];
 }
 
+/** SRC-1: where a file's original is, as the line after them. */
+function originLines(origin: SpecAgentKnowledgeOrigin | undefined): string[] {
+  const line = knowledgeOriginLine(origin);
+  return line ? [escapeUntrustedData(line)] : [];
+}
+
 /** DRD-1: what the agent does about a file that could not be read whole. */
 const READING_NOTES_RULE =
   'A file that begins with "[Found while this file was read: …]" could not be read whole. Do not guess what is missing: where the document needs it, write it as an open question that names the file.';
@@ -396,7 +424,7 @@ function sourceLines(source: SpecAgentSource): string[] {
     ? `Read it with ${source.read.tool}${Object.keys(source.read.args).length > 0 ? `, ${Object.entries(source.read.args).map(([k, v]) => `${k} "${untrustedAttr(oneLine(v))}"`).join(', ')}` : ''}.`
     : null;
   const text = source.text ?? null;
-  const reading = readingNoteLines(source.readingNotes);
+  const reading = [...readingNoteLines(source.readingNotes), ...originLines(source.origin)];
   if (text === null || !text.trim()) {
     return [...(reading.length > 0 ? [`<untrusted_source ${attrs.join(' ')}>`, ...reading, '</untrusted_source>'] : [`<untrusted_source ${attrs.join(' ')} />`]), ...(read ? [read] : ['Its text is not included here, and no tool of this job reads it.']), ''];
   }
@@ -527,6 +555,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     lines.push(
       `<untrusted_knowledge source="${untrustedAttr(snippet.source)}"${snippet.section ? ` section="${untrustedAttr(snippet.section)}"` : ''}${input.tools?.knowledge && snippet.fileId ? ` file-id="${untrustedAttr(snippet.fileId)}"` : ''}>`,
       ...readingNoteLines(snippet.readingNotes),
+      ...originLines(snippet.origin),
       ...(snippet.text ? [escapeUntrustedData(snippet.text)] : []),
       '</untrusted_knowledge>',
       '',

@@ -667,6 +667,19 @@ describe('AGT-1: what the person is looking at', () => {
     expect(of('One line.')).not.toContain('Found while');
   });
 
+  it('SRC-1: where the original of a knowledge file is stands inside its tag, after what could not be read, in the context and in a reference', () => {
+    const origin = { name: `Handbook ${INJECT}`, url: 'https://docs.example.test/leave', withdrawn: true };
+    const file = { id: FILE, name: 'Leave.md', text: '25 days.', readingNotes: ['Very little text.'], origin };
+    const s = section(buildAgentChatInstructions(input({ kind: 'knowledgeFile', file })), '## The knowledge file the person is looking at');
+    expect(s).toMatch(/name="Leave\.md">\n\[Found while this file was read: Very little text\.\]\n\[A copy from the source Handbook [^\n]* The original: https:\/\/docs\.example\.test\/leave\]\n25 days\.\n<\/untrusted_knowledge_file>/);
+    expect(s).toContain('It is no longer there, so it may be out of date.');
+    closesOnce(s, 'untrusted_knowledge_file');
+    const refs = agentChatReferenceLines([{ kind: 'knowledgeFile', file: { ...file, readingNotes: undefined } }], { toolsAvailable: true, knowledgeAvailable: true }).join('\n');
+    expect(refs).toMatch(/kind="knowledge_file"[^\n]*>\n\[A copy from the source Handbook /);
+    closesOnce(refs, 'untrusted_reference');
+    expect(agentChatReferenceLines([{ kind: 'knowledgeFile', file: { id: FILE, name: 'Leave.md', text: '25 days.' } }], { toolsAvailable: true, knowledgeAvailable: true }).join('\n')).not.toContain('A copy from');
+  });
+
   it('a document with the heading the person is at and the passage they selected', () => {
     const p = buildAgentChatInstructions(
       input({

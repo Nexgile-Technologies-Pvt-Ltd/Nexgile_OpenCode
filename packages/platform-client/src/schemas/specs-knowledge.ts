@@ -549,6 +549,17 @@ export const KnowledgeSearchQuery = z.strictObject({
 })
 export type KnowledgeSearchQuery = z.input<typeof KnowledgeSearchQuery>
 
+/**
+ * SRC-1: where a file's original is, as a hit and the agents' tools answer it: its source's name, the original's
+ * `https` address (absent when the source gave none, or one that holds a secret) and whether it still is there. All
+ * absent for a file without a source.
+ */
+export const KnowledgeOriginFields = {
+  sourceName: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS).optional(),
+  sourceUrl: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).optional(),
+  sourceState: z.enum(['current', 'withdrawn']).optional(),
+} as const
+
 export const KnowledgeHit = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
@@ -563,6 +574,7 @@ export const KnowledgeHit = z.strictObject({
   score: z.number().min(0),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
+  ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
 

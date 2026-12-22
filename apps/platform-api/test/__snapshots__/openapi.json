@@ -10742,6 +10742,21 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "sourceName": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "sourceUrl": {
+                            "type": "string",
+                            "maxLength": 2048
+                          },
+                          "sourceState": {
+                            "type": "string",
+                            "enum": [
+                              "current",
+                              "withdrawn"
+                            ]
                           }
                         },
                         "required": [

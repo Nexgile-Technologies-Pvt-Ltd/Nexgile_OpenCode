@@ -13,6 +13,7 @@
  *   every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's name, titles and text)
  *   needs one of its words, since a passage rarely holds them all, and the rank puts the closest first.
  * - KB-2: each hit gives its file's folder path (`folderPath`, the folders' names from the top; empty for none).
+ * - SRC-1: a hit in a file with a source gives the source's name, the original's address and state (origins.ts).
  * - DRD-1: a hit in a file with a reading report gives it (`readingReport`), so nobody takes the text for all of it.
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
@@ -27,6 +28,7 @@ import type { Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
 import { fileFolderPaths } from './folders.ts'
+import { originFields, originsOf } from './origins.ts'
 import { readingReportsOf } from './report-store.ts'
 
 export type { KnowledgeHit }
@@ -115,6 +117,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
         // KB-2: where each file is filed (the names of its folders from the top)
         const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
         const reports = await readingReportsOf(tx, rows)
+        const origins = await originsOf(tx, rows.map((r) => r.fileId))
         return rows.map((r) => ({
           fileId: r.fileId,
           name: r.name,
@@ -125,6 +128,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
           snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
           score: Number(r.score),
           ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
+          ...originFields(origins.get(r.fileId)),
         }))
       } finally {
         options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)

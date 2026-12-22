@@ -90,6 +90,20 @@ row-level security keys on it) and a visible "Organisation" project (it would sh
 plan's limit and need members). The hidden project keeps the editor unchanged and puts the rule in one place
 (`apps/platform-api/src/specs/authz.ts`).
 
+## Files a source keeps
+
+A script can push documents in every night, with the address of each original
+([knowledge-sources.md](knowledge-sources.md) is its guide, with a ready script). Such a file shows more on its row:
+
+- **From (the source's name), changed there on (date)**, with **Open the original** in a new tab when the source gave
+  an `https` address.
+- **No longer at the source** when the source's last full run did not name the document any more. The copy stays: people
+  and agents still read it, until someone deletes it.
+- It is not renamed, replaced or moved to another project here, because the next run would undo that: change the
+  original. A file added by hand under its name is refused with "A file with this name comes from a source".
+  Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
+  comes back with the next run while its document is still there.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -178,6 +192,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   agents. The built-in skill of that name writes it from the team's answers, and coding agents using
   `nexgile-work-item` read it before they plan (CAG-3, [skills.md](skills.md#agent-operating-guide)). A project's note
   comes before an organisation note of the same name.
+- **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
+  name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
+  passages in a chat's or a draft's prompt say it inside their data tag.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.

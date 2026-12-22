@@ -25,6 +25,8 @@ taken over: push only what every reader of the project may read.
 
 ## How a run works
 
+[A ready script](#a-ready-script) does all of this for a folder of documents.
+
 1. **Once: make a source**, the place the documents come from.
    `POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources` with `{ "name": "Company handbook" }`. The page
    shows this name on every file. Keep the `source.id` of the answer.
@@ -38,6 +40,251 @@ taken over: push only what every reader of the project may read.
    with every id. Files that are not named are marked **No longer at the source**. They are not deleted.
 
 For the organisation's own files, leave `/spec-projects/:projectId` out of the paths.
+
+## A ready script
+
+Both scripts push a folder with everything under it, and do the same: they make the source on the first run, send what
+changed, and say at the end which documents are gone. The path in the folder is each document's id and its folder on
+the page. Take the one you prefer, and change how it finds documents, ids and addresses to fit your own source.
+
+| Variable | What it holds |
+| --- | --- |
+| `NEXGILE_URL` | The app's address, such as `https://app.example.com`, without a `/` at the end. |
+| `NEXGILE_TOKEN` | The API token. Keep it where your other secrets are, not in the script. |
+| `NEXGILE_ORG` | The organisation's id. |
+| `NEXGILE_PROJECT` | The project's id. Leave it out for the organisation's own files. |
+| `SOURCE_NAME` | The source's name on the page. `Handbook` when it is left out. |
+| `DOCUMENTS_URL` | Where people open the originals, with a `/` at the end, such as `https://docs.example.com/handbook/`. The path in the folder is added to it. Leave it out when they have no address. |
+
+A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there, 0 back again`. It ends with an
+error, and marks nothing as gone, when a document is refused or the folder is empty. Run it again after that: it sends
+only what is still missing.
+
+To run it every night at two, put a line like this in the crontab of a machine that sees the documents, with the
+variables in a file that only its user can read:
+
+```text
+0 2 * * * set -a; . /etc/nexgile-push.env; bash /opt/nexgile/push-folder.sh /srv/handbook
+```
+
+### TypeScript: `push-folder.ts`
+
+```ts
+// Pushes a folder of documents to Nexgile Knowledge. Run it every night: node push-folder.ts ./handbook
+// Needs Node.js 22.18 or later (or Bun), and no package.
+import { createHash } from 'node:crypto'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
+
+const { NEXGILE_URL, NEXGILE_TOKEN, NEXGILE_ORG, NEXGILE_PROJECT, SOURCE_NAME = 'Handbook', DOCUMENTS_URL } = process.env
+const folder = process.argv[2]
+if (!NEXGILE_URL || !NEXGILE_TOKEN || !NEXGILE_ORG || !folder) throw new Error('Set NEXGILE_URL, NEXGILE_TOKEN and NEXGILE_ORG, and name a folder')
+
+const TYPES: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.csv': 'text/csv',
+  '.md': 'text/markdown',
+  '.txt': 'text/plain',
+  '.html': 'text/html',
+}
+
+const org = `${NEXGILE_URL}/api/v1/orgs/${NEXGILE_ORG}`
+const place = NEXGILE_PROJECT ? `${org}/spec-projects/${NEXGILE_PROJECT}` : org
+
+/** One request with the token. Waits and repeats when the answer is 429; any other refusal ends the run. */
+async function api(method: string, url: string, body?: unknown): Promise<any> {
+  for (;;) {
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${NEXGILE_TOKEN}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (res.status === 429) {
+      const seconds = Number(res.headers.get('Retry-After') ?? 60)
+      console.log(`Too many requests: waiting ${seconds} s`)
+      await new Promise((done) => setTimeout(done, seconds * 1000))
+      continue
+    }
+    if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`)
+    return res.status === 204 ? null : res.json()
+  }
+}
+
+// The documents: the path in the folder is the id of each
+const paths = (await readdir(folder, { recursive: true, withFileTypes: true }))
+  .filter((entry) => entry.isFile() && TYPES[extname(entry.name).toLowerCase()])
+  .map((entry) => join(entry.parentPath, entry.name))
+  .sort()
+// An empty folder is more likely a drive that is not there than a source without documents
+if (paths.length === 0) throw new Error(`No documents in ${folder}: nothing was changed`)
+const idOf = (path: string) => relative(folder, path).split(sep).join('/')
+
+// 1. The source: made on the first run, found by its name on every later one
+const { sources } = await api('GET', `${place}/knowledge-sources`)
+const source =
+  sources.find((s: any) => s.name.toLowerCase() === SOURCE_NAME.toLowerCase()) ??
+  (await api('POST', `${place}/knowledge-sources`, { name: SOURCE_NAME })).source
+
+const count = { sent: 0, unchanged: 0 }
+for (let at = 0; at < paths.length; at += 20) {
+  // 2. Say what there is, 20 documents a request
+  const batch = await Promise.all(
+    paths.slice(at, at + 20).map(async (path) => {
+      const bytes = await readFile(path)
+      const id = idOf(path)
+      const parents = dirname(id) === '.' ? [] : dirname(id).split('/')
+      const file = {
+        name: basename(path),
+        contentType: TYPES[extname(path).toLowerCase()],
+        sizeBytes: bytes.byteLength,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        folderPath: parents,
+        source: {
+          sourceId: source.id,
+          externalId: id,
+          modifiedAt: (await stat(path)).mtime.toISOString(),
+          ...(DOCUMENTS_URL ? { url: new URL(id.split('/').map(encodeURIComponent).join('/'), DOCUMENTS_URL).href } : {}),
+        },
+      }
+      return { bytes, file }
+    }),
+  )
+  const answer = await api('POST', `${place}/knowledge`, { files: batch.map((b) => b.file) })
+
+  // 3. Send the bytes that are wanted, and say that each upload is complete
+  for (const upload of answer.uploads) {
+    const { bytes } = batch[answer.files.findIndex((f: any) => f.id === upload.fileId)]
+    const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes })
+    if (!put.ok) throw new Error(`PUT: ${put.status}`)
+    await api('POST', `${org}/knowledge/${upload.fileId}/versions/${upload.version}/complete`)
+    count.sent++
+  }
+  count.unchanged += answer.files.filter((f: any) => f.unchanged).length
+}
+
+// 4. Every document was read, so the ones that are not named are gone
+const seen = await api('POST', `${org}/knowledge-sources/${source.id}/seen`, { externalIds: paths.map(idOf) })
+console.log(`${paths.length} documents: ${count.sent} sent, ${count.unchanged} unchanged, ${seen.withdrawn} no longer there, ${seen.returned} back again`)
+```
+
+### Shell: `push-folder.sh`
+
+```bash
+#!/usr/bin/env bash
+# Pushes a folder of documents to Nexgile Knowledge. Run it every night: bash push-folder.sh ./handbook
+# Needs Linux with bash 4.4 or later, curl and jq.
+set -euo pipefail
+
+: "${NEXGILE_URL:?}" "${NEXGILE_TOKEN:?}" "${NEXGILE_ORG:?}"
+folder=${1:?Name a folder}
+folder=${folder%/}
+source_name=${SOURCE_NAME:-Handbook}
+org="$NEXGILE_URL/api/v1/orgs/$NEXGILE_ORG"
+place="$org${NEXGILE_PROJECT:+/spec-projects/$NEXGILE_PROJECT}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# One request with the token: its answer is in $tmp/answer. Waits and repeats when the answer is 429; any other
+# refusal ends the run. The token goes through a file handle, so it is not in the list of processes.
+api() {
+  local status wait
+  while true; do
+    status=$(curl -sS -o "$tmp/answer" -D "$tmp/headers" -w '%{http_code}' \
+      -K <(printf 'header = "Authorization: Bearer %s"\n' "$NEXGILE_TOKEN") \
+      -X "$1" ${3:+-H 'Content-Type: application/json' --data-binary "@$3"} "$2")
+    case $status in
+      2*) return ;;
+      429)
+        wait=$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "retry-after:" { print $2 }')
+        echo "Too many requests: waiting ${wait:-60} s"
+        sleep "${wait:-60}"
+        ;;
+      *)
+        echo "$1 $2: $status $(cat "$tmp/answer")" >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
+type_of() {
+  case ${1,,} in
+    *.pdf) echo application/pdf ;;
+    *.docx) echo application/vnd.openxmlformats-officedocument.wordprocessingml.document ;;
+    *.pptx) echo application/vnd.openxmlformats-officedocument.presentationml.presentation ;;
+    *.xlsx) echo application/vnd.openxmlformats-officedocument.spreadsheetml.sheet ;;
+    *.csv) echo text/csv ;;
+    *.md) echo text/markdown ;;
+    *.txt) echo text/plain ;;
+    *.html) echo text/html ;;
+  esac
+}
+
+# The documents: the path in the folder is the id of each
+paths=()
+while IFS= read -r -d '' path; do
+  if [ -n "$(type_of "$path")" ]; then paths+=("$path"); fi
+done < <(find "$folder" -type f -print0 | sort -z)
+# An empty folder is more likely a drive that is not there than a source without documents
+if [ ${#paths[@]} -eq 0 ]; then
+  echo "No documents in $folder: nothing was changed" >&2
+  exit 1
+fi
+
+# 1. The source: made on the first run, found by its name on every later one
+source_id() { jq -r --arg name "$source_name" '[.sources[] | select((.name | ascii_downcase) == ($name | ascii_downcase)) | .id][0] // empty' "$tmp/answer"; }
+api GET "$place/knowledge-sources"
+source=$(source_id)
+if [ -z "$source" ]; then
+  jq -n --arg name "$source_name" '{name: $name}' >"$tmp/body"
+  api POST "$place/knowledge-sources" "$tmp/body"
+  source=$(jq -r .source.id "$tmp/answer")
+fi
+
+sent=0
+unchanged=0
+: >"$tmp/all"
+for ((at = 0; at < ${#paths[@]}; at += 20)); do
+  # 2. Say what there is, 20 documents a request
+  batch=("${paths[@]:at:20}")
+  : >"$tmp/files"
+  for path in "${batch[@]}"; do
+    jq -n --arg id "${path#"$folder"/}" --arg type "$(type_of "$path")" --arg source "$source" --arg base "${DOCUMENTS_URL:-}" \
+      --argjson size "$(wc -c <"$path")" --arg sha256 "$(sha256sum <"$path" | cut -d' ' -f1)" \
+      --arg modified "$(date -u -r "$path" +%Y-%m-%dT%H:%M:%SZ)" '
+      ($id | split("/")) as $parts
+      | {
+          name: $parts[-1], contentType: $type, sizeBytes: $size, sha256: $sha256, folderPath: $parts[:-1],
+          source: ({ sourceId: $source, externalId: $id, modifiedAt: $modified }
+            + if $base == "" then {} else { url: ($base + ($parts | map(@uri) | join("/"))) } end)
+        }' >>"$tmp/files"
+  done
+  cat "$tmp/files" >>"$tmp/all"
+  jq -s '{files: .}' "$tmp/files" >"$tmp/body"
+  api POST "$place/knowledge" "$tmp/body"
+  cp "$tmp/answer" "$tmp/push"
+  unchanged=$((unchanged + $(jq '[.files[] | select(.unchanged)] | length' "$tmp/push")))
+
+  # 3. Send the bytes that are wanted, and say that each upload is complete
+  for ((i = 0; i < $(jq '.uploads | length' "$tmp/push"); i++)); do
+    jq --argjson i "$i" '.uploads[$i]' "$tmp/push" >"$tmp/upload"
+    file=$(jq -r .fileId "$tmp/upload")
+    path=${batch[$(jq --arg file "$file" '[.files[].id] | index($file)' "$tmp/push")]}
+    jq -r '.headers | to_entries[] | "\(.key): \(.value)"' "$tmp/upload" >"$tmp/upload-headers"
+    curl -sS --fail -o /dev/null -X PUT -H "@$tmp/upload-headers" --data-binary "@$path" "$(jq -r .url "$tmp/upload")"
+    api POST "$org/knowledge/$file/versions/$(jq .version "$tmp/upload")/complete"
+    sent=$((sent + 1))
+  done
+done
+
+# 4. Every document was read, so the ones that are not named are gone
+jq -s '{externalIds: map(.source.externalId)}' "$tmp/all" >"$tmp/body"
+api POST "$org/knowledge-sources/$source/seen" "$tmp/body"
+echo "${#paths[@]} documents: $sent sent, $unchanged unchanged, $(jq .withdrawn "$tmp/answer") no longer there, $(jq .returned "$tmp/answer") back again"
+```
 
 ## One document of a request
 
@@ -97,6 +344,16 @@ A request is done whole or not at all: after a 4xx answer to a push, none of its
 - 240 upload requests an hour, so one run can ask about 4,800 documents an hour.
 - 50 sources a project, and 50 for the organisation's own files. 10,000 ids in one `seen` request.
 - The limits of all knowledge files hold too ([limits.md](../cloud/limits.md)).
+
+## What people and agents see
+
+- **On the Knowledge page**, a file with a source says "From Company handbook, changed there on 1 Dec 2026, 08:30", with
+  **Open the original**, which opens the address in a new tab without telling that site where the person came from.
+  Only an `https` address is a link. A search result says it too.
+- **Agents** get the source's name and the original's address with each passage and file
+  ([knowledge.md](knowledge.md#what-agents-can-see)), so an answer can point to the original. An address that holds
+  something shaped like a secret, such as a signed link, is left out there and in search results. The file's row on
+  the page still links to it, so better push addresses without one.
 
 ## When documents go away, and changes by hand
 

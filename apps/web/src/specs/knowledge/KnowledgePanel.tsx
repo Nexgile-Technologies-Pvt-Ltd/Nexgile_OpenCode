@@ -11,6 +11,8 @@
  * - an image (KB-1) shows the description its uploader typed, its searchable text with its name; people who may
  *   change files describe it, change it or take it away inline (an empty text takes it away);
  * - DRD-1: a file whose reading left something out says so under its name (ReadingNotes.tsx), and so does a search hit;
+ * - SRC-1: a file a source keeps says where it comes from, with a link to its original (FileSource.tsx), and so does a
+ *   search hit;
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
  * - KB-3: a note opens in the Specs editor (**Open**, for everyone who reads it), where people write it together; a
@@ -43,6 +45,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { FileSource, HitSource } from './FileSource'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
@@ -224,6 +227,7 @@ export function FileRow(p: FileRowProps) {
       <p className="text-label-sm text-foreground/70" data-knowledge-meta="">
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
+      <FileSource name={p.file.name} source={p.file.source} canManage={p.canManage} locale={p.locale} />
       {reason && (
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
           {t(reason.key, reason.values)}
@@ -387,6 +391,7 @@ export function SearchHits({ hits, query }: { hits: readonly KnowledgeHit[]; que
           )}
           <p className="whitespace-pre-line break-words text-label-sm" data-knowledge-hit-snippet="">{h.snippet}</p>
           <ReadingNoteLine name={h.name} report={h.readingReport} />
+          <HitSource hit={h} />
         </li>
       ))}
     </ol>
