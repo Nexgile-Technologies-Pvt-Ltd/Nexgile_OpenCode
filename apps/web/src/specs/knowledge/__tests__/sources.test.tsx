@@ -57,6 +57,7 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       onAnswer={none}
       onToggleNotCopied={none}
       onMoreNotCopied={none}
+      onReadNotCopied={none}
       onRetry={none}
       {...overrides}
     />,

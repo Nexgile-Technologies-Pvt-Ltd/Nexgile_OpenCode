@@ -52,6 +52,7 @@ import {
   insertVersion,
   lockKnowledge,
   nextVersion,
+  placeIs,
   recordAdded,
   requireFile,
   requirePlaceFolder,
@@ -380,13 +381,13 @@ export async function freeName(tx: OrgTx, projectId: string | null, wanted: stri
   if (file?.name === wanted) return wanted
   // the unique index answers at once in a place with many files; only a name that is taken needs the names like it
   const [holder] = await tx.named('knowledge.sources.name')<{ id: string }>`
-    select id from knowledge_files where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and name = ${wanted} and status <> 'deleted'`
+    select id from knowledge_files where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name = ${wanted} and status <> 'deleted'`
   if (!holder || holder.id === file?.id) return wanted
   // every name that `wanted`, or a numbered one, could meet starts with this
   const start = cutTo(numberedName(wanted, 2).replace(/ \(2\)(?:\.[^.]*)?$/, ''), 40)
   const rows = await tx.named('knowledge.sources.names')<{ name: string }>`
     select name from knowledge_files
-    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and status <> 'deleted' and starts_with(name, ${start}::text)
+    where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and status <> 'deleted' and starts_with(name, ${start}::text)
       and (${file?.id ?? null}::uuid is null or id <> ${file?.id ?? null}::uuid)`
   const taken = new Set(rows.map((r) => r.name))
   if (!taken.has(wanted)) return wanted

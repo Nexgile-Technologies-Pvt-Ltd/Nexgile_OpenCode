@@ -165,6 +165,10 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
 
   function toggleNotCopied(source: ConnectedSource) {
     if (rows[source.id]?.notCopied) return setRow(source.id, { notCopied: null })
+    readNotCopied(source)
+  }
+
+  function readNotCopied(source: ConnectedSource) {
     setRow(source.id, { notCopied: { status: 'loading' } })
     void loadNotCopied(source.id)
   }
@@ -246,6 +250,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, client, only }: 
               onAnswer={(value) => void answer(source, value)}
               onToggleNotCopied={() => toggleNotCopied(source)}
               onMoreNotCopied={() => void moreNotCopied(source)}
+              onReadNotCopied={() => readNotCopied(source)}
               onRetry={() => void retry(source)}
             />
           )

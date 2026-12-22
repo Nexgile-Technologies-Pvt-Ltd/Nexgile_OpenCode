@@ -234,10 +234,16 @@ interface NameRow {
   sourceId: string | null
 }
 
+/**
+ * `project_id` is the place `projectId`, as an index can answer it: with `is not distinct from`, finding one name reads
+ * every file of the organisation (SRC-5: 200,000 of them, once for each file).
+ */
+export const placeIs = (tx: OrgTx, projectId: string | null) => (projectId === null ? tx.fragment`project_id is null` : tx.fragment`project_id = ${projectId}`)
+
 async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
   const rows = await tx.named('knowledge.files.by_name')<NameRow>`
     select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
-    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and name = ${name} and status <> 'deleted'
+    where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name = ${name} and status <> 'deleted'
     for update`
   return rows[0] ?? null
 }

@@ -43,6 +43,8 @@ export interface KnowledgeSourceRowProps {
   onAnswer(answer: 'withdraw' | 'keep'): void
   onToggleNotCopied(): void
   onMoreNotCopied(): void
+  /** Reads the list again after it could not be read. */
+  onReadNotCopied(): void
   onRetry(): void
 }
 
@@ -180,7 +182,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
             )}
           </div>
           <div id={`${id}-not-copied`} className={p.notCopied ? 'flex min-w-0 flex-col gap-2' : 'hidden'}>
-            {p.notCopied && <NotCopiedList list={p.notCopied} onMore={p.onMoreNotCopied} />}
+            {p.notCopied && <NotCopiedList list={p.notCopied} onMore={p.onMoreNotCopied} onRead={p.onReadNotCopied} />}
           </div>
         </div>
       )}
@@ -251,10 +253,10 @@ function Question({ id, source, locale, canDecide, busy, confirming, onAskWithdr
   )
 }
 
-function NotCopiedList({ list, onMore }: { list: NotCopiedState; onMore(): void }) {
+function NotCopiedList({ list, onMore, onRead }: { list: NotCopiedState; onMore(): void; onRead(): void }) {
   const { t } = useTranslation()
   if (list.status === 'loading') return <SkeletonRows rows={2} label={t('specs.knowledge.sources.loadingNotCopied')} />
-  if (list.status === 'error') return <SpecsProblemNotice problem={list.problem} />
+  if (list.status === 'error') return <SpecsProblemNotice problem={list.problem} onRetry={onRead} />
   if (list.items.length === 0) return <p className="text-label-sm text-foreground/70">{t('specs.knowledge.sources.noneNotCopied')}</p>
   return (
     <>
