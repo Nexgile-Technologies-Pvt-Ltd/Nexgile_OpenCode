@@ -722,6 +722,10 @@ The base tables:
   commit: a transaction that deletes a held version fails, so a job that removes versions or documents must leave held ones
   out itself (`versions/prune.ts`, `releases/hold.ts`). It also adds `spec_projects.release_policy`,
   `spec_document_versions.upto_update_id` (the last editing update a version covers) and the version kind `baseline`.
+- `0164_sgn1_approval_templates.sql` (SGN-1) adds `approval_policy_templates` on the tenant convention: the approval
+  policies an organisation keeps under a name (unique per organisation, letter case aside), in the two parts a spec
+  stores its policy in, and who last saved each (null once that person is deleted). The template a project's new specs
+  start with is a key of `spec_projects.settings`. Rows go with their organisation. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

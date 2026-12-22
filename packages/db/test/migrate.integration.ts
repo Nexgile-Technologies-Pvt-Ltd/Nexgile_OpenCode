@@ -42,6 +42,7 @@ describe('bun run db:migrate', () => {
       'activity_events',
       'agent_jobs',
       'api_tokens',
+      'approval_policy_templates',
       'audit_anchors',
       'audit_chain_heads',
       'audit_events',

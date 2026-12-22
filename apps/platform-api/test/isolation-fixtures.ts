@@ -14,9 +14,10 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import { createHash } from 'node:crypto'
-import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
@@ -559,6 +560,26 @@ function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { p
       const d = await aProjectDoc(ctx)
       const input = make(d.id, ctx)
       return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SGN-1: an approval template of organisation A (its id), with its name. */
+async function anApprovalTemplate(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const name = `A's approvers ${crypto.randomUUID()}`
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const { id } = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createApprovalTemplate(tx, sctx, { userId: owner, source: 'person' }, { name, policy: DEFAULT_APPROVAL_POLICY }), { userId: owner })
+  return { id, ids: [id, name] }
+}
+
+/** `mixed` only where the request names the template: B's own list and a template B makes are B's. */
+function approvalTemplateFixture(make: (templateId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const t = await anApprovalTemplate(ctx)
+      const input = make(t.id, ctx)
+      return { input, ids: t.ids, ...(input.params.templateId ? { mixed: underB(ctx, input) } : {}) }
     },
   }
 }
@@ -2428,6 +2449,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
   'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
   'specs.orgTerms.delete': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id } })),
+  // SGN-1: A's approval templates (B's caller is not A's member) and the one A's project starts new specs with
+  'specs.approvalTemplates.list': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.approvalTemplates.create': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { name: 'Written by B', policy: DEFAULT_APPROVAL_POLICY } })),
+  'specs.approvalTemplates.update': approvalTemplateFixture((id, ctx) => ({ params: { orgId: A(ctx), templateId: id }, body: { name: 'Written by B' } })),
+  'specs.approvalTemplates.delete': approvalTemplateFixture((id, ctx) => ({ params: { orgId: A(ctx), templateId: id } })),
+  'specs.approvalDefault.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.approvalDefault.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { templateId: null } })),
   'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
@@ -2497,6 +2525,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.traceability.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   // SPC-07: approvals of A's spec; B's owner gets 404 and nothing is approved, reopened, asked or changed in A
   'specs.approvals.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.approvals.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.approvals.updatePolicy': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { required: 1 } })),
   'specs.phases.approve': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { revision: 1 } })),
   'specs.phases.withdrawApproval': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),

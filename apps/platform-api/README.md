@@ -1794,6 +1794,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
+| `GET /approval-candidates` | `specs.approvals.candidates` (the people a policy can name and count: Editors and up) | owners and admins |
 | `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
 | `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
 | `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
@@ -1856,6 +1857,13 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
     `remindAfterDays` days since it opened: since the last approval of the step before, or the review request.
   - The kill switch `specs.approval_steps` refuses new steps (403 `feature_disabled`) and stops the reminders; steps that
     are set go on counting.
+- **Approval templates** (`approval-templates.ts`, `approval_policy_templates`): an organisation keeps at most 50 policies
+  under a name. `GET|POST /approval-templates` and `PATCH|DELETE /approval-templates/:templateId` (`org.read`; `org.update`
+  to write, a person only), `GET|PUT /spec-projects/:projectId/approval-default` (`specs.document.read`;
+  `specs.project.manage`). `createSpec` copies the chosen template into the spec whatever made the spec; a template that
+  changes or goes changes no spec, and one that goes leaves its projects with Standard (`DEFAULT_APPROVAL_POLICY`, no row).
+  409 `name_taken`; 422 `not_enough_approvers` only for a step of named people that needs more than it names. Audit
+  `specs.approval_template.created|updated|deleted` and `specs.approval_default.changed`, ids and counts only.
 - **Notifications** (PLT-12, ids only): `specs.phase.step_opened` to the people of a step when it opens (once),
   `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
   review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the

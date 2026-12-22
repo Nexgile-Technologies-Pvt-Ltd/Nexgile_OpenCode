@@ -213,6 +213,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentModels.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-7 |
+| `specs.approvalDefault.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalDefault.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.create` (POST /api/v1/orgs/:orgId/approval-templates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.delete` (DELETE /api/v1/orgs/:orgId/approval-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.list` (GET /api/v1/orgs/:orgId/approval-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvalTemplates.update` (PATCH /api/v1/orgs/:orgId/approval-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.approvals.candidates` (GET /api/v1/orgs/:orgId/specs/:specId/approval-candidates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.get` (GET /api/v1/orgs/:orgId/specs/:specId/approvals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.approvals.updatePolicy` (PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -732,6 +739,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.share` | request | 1 KiB | — | 413 `payload_too_large` | AGT-6 |
 | A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
+| A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
 | A request body of `specs.feedback.submit` | request | 256 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -1038,6 +1047,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | People named in an approval policy (`approvers`) | spec | 50 | — | 400 `validation_failed` | SPC-07 |
 | Approval steps, and the characters of a step's name | phase of a spec | 10 steps, 60 characters | — | 400 `validation_failed`; a step with fewer people than approvals: 422 `not_enough_approvers` | SGN-1 |
 | Days between two reminders of an open approval step | spec | 1 to 30 | — | 400 `validation_failed` | SGN-1 |
+| Approval templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `approval_templates`) | SGN-1 |
+| Name of an approval template | template | 60 characters | — | 400 `validation_failed` | SGN-1 |
 | Approval note | approval | 2,000 characters | — | 400 `validation_failed` | SPC-07 |
 | Reopen reason | reopen | 500 characters | — | 400 `validation_failed` | SPC-07 |
 | Work items | spec project | 20,000 | — | 422 `limit_reached` (`details.limit`: `work_items_per_project`) | SPC-10 |

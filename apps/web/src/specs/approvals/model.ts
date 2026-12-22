@@ -4,7 +4,8 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { RehearsalState, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
+import type { RehearsalState, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -12,7 +13,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
 export type StepState = 'waiting' | 'current' | 'inReview' | 'approved'
 
-export type StepAction = 'approve' | 'withdraw' | 'finish' | 'reopen' | 'requestReview'
+export type StepAction = 'approve' | 'sendBack' | 'withdraw' | 'finish' | 'reopen' | 'requestReview'
 
 export interface StepView {
   phase: SpecPhase
@@ -35,6 +36,13 @@ export interface StepView {
   revision: number | null
   pendingSuggestions: number
   openComments: number
+  /** SGN-1: the policy's steps of this phase with where each stands (none for a phase of one list). */
+  steps: SpecApprovalStepStatus[]
+  /** The names of the steps before the person's own that are not done yet, while they wait for their turn. */
+  waitsFor: string[]
+  /** The people whose approval was for an earlier text, and the person's own: what they approved then. */
+  outdatedNames: string[]
+  myOutdated: { versionId: string } | null
 }
 
 /** A name to show: the display name, else `someone` ("Someone"). */
@@ -54,6 +62,7 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
   if (status.state !== 'current') return []
   const out: StepAction[] = []
   if (status.mayApprove) out.push('approve')
+  if (status.maySendBack) out.push('sendBack')
   // `required` was lowered to (or below) the open approvals: an approver completes the phase
   if (status.mayFinish) out.push('finish')
   if (status.approvedByMe) out.push('withdraw')
@@ -61,8 +70,8 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
   return out
 }
 
-/** The workflow bar's steps; none for a Quick spec. */
-export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
+/** The workflow bar's steps; none for a Quick spec. `userId`: who looks, for their own approval of an earlier text. */
+export function stepsOf(approvals: SpecApprovals, someone: string, userId?: string): StepView[] {
   if (!approvals.gated) return []
   return approvals.phases.map((status, index) => {
     const reviewers: string[] = []
@@ -72,14 +81,18 @@ export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
         if (!reviewers.includes(name)) reviewers.push(name)
       }
     }
+    const steps = status.state === 'current' ? (status.steps ?? []) : []
+    const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated) : []
+    const mine = userId === undefined ? undefined : outdated.find((a) => a.userId === userId)
+    const turn = steps.some((s) => s.mayApprove) || status.approvedByMe ? -Infinity : Math.min(...steps.filter((s) => s.mine && s.state === 'waiting').map((s) => s.order))
     return {
       phase: status.phase,
       file: SPEC_DOC_FILE_NAMES[status.phase],
       number: index + 1,
       state: stepState(status),
       documentId: status.documentId,
-      count: status.approvals.length,
-      required: approvals.policy.required,
+      count: status.progress?.count ?? status.approvals.length,
+      required: status.progress?.required ?? ruleOfPhase(approvals.policy, status.phase).required,
       names: status.approvals.map((a) => nameOf(a.displayName, someone)),
       approvedAt: status.approvedAt,
       reviewers,
@@ -87,6 +100,10 @@ export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
       revision: status.revision,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      steps,
+      waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
+      outdatedNames: outdated.map((a) => nameOf(a.displayName, someone)),
+      myOutdated: mine ? { versionId: mine.versionId } : null,
     }
   })
 }
@@ -120,8 +137,8 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
     return { key: 'specs.approvals.step.approved' }
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
-  // "1 of 2" while more than one approval is needed
-  const counted = step.required > 1
+  // "1 of 2" while more than one approval is needed; the steps, where there are, say their own numbers
+  const counted = step.required > 1 && step.steps.length === 0
   if (step.state === 'inReview') {
     const names = step.reviewers.join(', ')
     return counted ? { key: 'specs.approvals.step.inReviewCounted', values: { names, done: step.count, required: step.required } } : { key: 'specs.approvals.step.inReview', values: { names } }
@@ -129,7 +146,25 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
   return counted ? { key: 'specs.approvals.step.counted', values: { done: step.count, required: step.required } } : { key: 'specs.approvals.step.current' }
 }
 
-export type HistoryKind = 'approved' | 'withdrawn' | 'approverRemoved' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
+/** One of the policy's steps in the bar: "Legal ✓", "Security: 1 of 2", "Business: waiting". */
+export function groupWords(step: Pick<SpecApprovalStepStatus, 'name' | 'state' | 'count' | 'required'>): Words {
+  if (step.state === 'done') return { key: 'specs.approvals.step.groupDone', values: { step: step.name } }
+  if (step.state === 'waiting') return { key: 'specs.approvals.step.groupWaiting', values: { step: step.name } }
+  return { key: 'specs.approvals.step.groupOpen', values: { step: step.name, done: step.count, required: step.required } }
+}
+
+/** The steps the person may approve in now; more than one: the Approve dialog asks for which. */
+export function stepsToApprove(step: StepView): SpecApprovalStepStatus[] {
+  return step.steps.filter((s) => s.mayApprove)
+}
+
+/** Whether one more approval (in `stepId`, for a phase with steps) completes the phase. */
+export function completesPhase(step: StepView, stepId?: string): boolean {
+  if (step.steps.length === 0) return step.count + 1 >= step.required
+  return step.steps.every((s) => (s.id === stepId ? s.count + 1 : s.count) >= s.required)
+}
+
+export type HistoryKind = 'approved' | 'approvedInStep' | 'sentBack' | 'withdrawn' | 'approverRemoved' | 'policyChanged' | 'textChanged' | 'sentBackWithdrawn' | 'reopenedWithdrawn' | 'reopened' | 'reopenedBySuggestion' | 'requested'
 
 export interface HistoryEntry {
   id: string
@@ -145,6 +180,18 @@ export interface HistoryEntry {
   source: SpecPhaseApproval['source']
   /** The phases a reopen withdrew, or the people asked. */
   also: string[]
+  /** SGN-1: the step an approval was given in, or that sent the phase back. */
+  step?: string
+}
+
+/** What a withdrawal says: the person's own, or why the system took the approval back. */
+const WITHDRAWN_KINDS: Record<WithdrawReason, HistoryKind> = {
+  withdrawn: 'withdrawn',
+  reopened: 'reopenedWithdrawn',
+  approver_removed: 'approverRemoved',
+  policy_changed: 'policyChanged',
+  text_changed: 'textChanged',
+  sent_back: 'sentBackWithdrawn',
 }
 
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
@@ -156,12 +203,12 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
     const actor = nameOf(a.displayName, someone)
-    out.push({ id: `a:${a.id}`, kind: 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [] })
+    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}) })
     if (a.withdrawnAt) {
-      const kind: HistoryKind = a.withdrawReason === 'approver_removed' ? 'approverRemoved' : a.withdrawReason === 'reopened' ? 'reopenedWithdrawn' : 'withdrawn'
+      const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? nameOf(names.get(a.withdrawnBy) ?? (a.withdrawnBy === a.userId ? a.displayName : null), someone) : actor
       // a reopen's own entry says who reopened; its withdrawals are listed under it
-      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'approverRemoved' ? actor : by, text: null, source: 'person', also: [] })
+      if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: [] })
     }
   }
   for (const r of approvals.history.reopens) {
@@ -176,6 +223,9 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
       source: r.source,
       also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
     })
+  }
+  for (const s of approvals.history.sendBacks ?? []) {
+    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: nameOf(s.sentByName, someone), text: null, source: s.source, also: [], step: s.stepName ?? '' })
   }
   for (const q of approvals.history.reviewRequests) {
     out.push({

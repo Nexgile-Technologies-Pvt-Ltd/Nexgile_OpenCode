@@ -456,6 +456,12 @@
  * the policy, `RELEASE_LIMITS`, `RELEASE_ROLES` and five error codes), which the Releases page and its forms read, add
  * 6,631 bytes minified and 1,642 gzip (440,050 and 102,522 on Linux before them, with DSI-4; 446,681 and 104,164 with
  * them), past 430 KB by 6,361 bytes and past 101 KB gzip by 740. The budget is now 437 KB minified and 102 KB gzip.
+ *
+ * SGN-1.2 (2026-12-22): approval templates, a project's choice among them and the people an approval policy can name
+ * (the six `specs.approvalTemplates` and `specs.approvalDefault` routes and `specs.approvals.candidates`), which the
+ * project settings and the Approval settings dialog read, add 2,516 bytes minified and 445 gzip (446,681 and 104,164 on
+ * Linux before them, with SCP-4; 449,197 and 104,609 with them), past 437 KB by 1,709 bytes and past 102 KB gzip by
+ * 161. The budget is now 440 KB minified and 103 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -471,7 +477,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 437 * 1024, gzipBytes: 102 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 440 * 1024, gzipBytes: 103 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

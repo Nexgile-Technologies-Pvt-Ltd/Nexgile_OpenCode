@@ -66,6 +66,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.workspace.reason.owner_left': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
+  'specs.approvals.templates.defaultReadOnly': 'team',
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
   'specs.members.addTitle': 'team',

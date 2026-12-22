@@ -22,6 +22,7 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
@@ -427,6 +428,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     const taken = await liveSlugs(tx, projectId)
     throw new ApiError('conflict', 'A spec with this name exists in the project.', { details: { reason: 'slug_taken', slug, suggestedSlug: nextFreeSpecName(input.name, (s) => taken.has(s)) } })
   }
+  // SGN-1: who approves it, from the template of approval policies the project chose
+  await copyApprovalDefault(tx, projectId, id)
   const documents: SpecDocumentRow[] = []
   // DOC-5: the project's own template of each document, where it has one
   const starter = input.type === 'feature' ? input.template : undefined

@@ -4,6 +4,7 @@
  * which version and why it was withdrawn are here.
  *
  * GET   /api/v1/orgs/:orgId/specs/:specId/approvals                            specs.approvals.get              specs.document.read
+ * GET   /api/v1/orgs/:orgId/specs/:specId/approval-candidates                  specs.approvals.candidates       owners and admins of the project
  * PATCH /api/v1/orgs/:orgId/specs/:specId/approval-policy                      specs.approvals.updatePolicy     owners and admins of the project
  * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve                specs.phases.approve             the policy (30 a minute)
  * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approvals/withdraw     specs.phases.withdrawApproval    the approver (30 a minute)
@@ -328,6 +329,14 @@ export const ApprovalPolicyResult = ApprovalPolicy.extend({
 })
 export type ApprovalPolicyResult = z.infer<typeof ApprovalPolicyResult>
 
+/** SGN-1: the people a policy can name and count: everyone with at least the editor role on the project, by name. */
+export const ApprovalCandidates = z.strictObject({
+  items: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: z.enum(APPROVER_ROLES) })).max(500),
+  /** More people than `items` holds. */
+  more: z.boolean(),
+})
+export type ApprovalCandidates = z.infer<typeof ApprovalCandidates>
+
 export const ReopenPhaseBody = z.strictObject({
   reason: text(APPROVAL_LIMITS.reasonChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }),
 })
@@ -384,6 +393,15 @@ export const SPECS_APPROVAL_ROUTES = {
     params: SpecParams,
     body: UpdateApprovalPolicyBody,
     response: ApprovalPolicyResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.approvals.candidates': defineRoute({
+    id: 'specs.approvals.candidates',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/approval-candidates',
+    params: SpecParams,
+    response: ApprovalCandidates,
     auth: 'session',
     scope: 'org',
   }),

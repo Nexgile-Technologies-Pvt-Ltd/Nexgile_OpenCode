@@ -65,6 +65,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
+  'specs.approval_default.changed': 'specs.project.activity.approvalDefaultChanged',
   'specs.writing_standard.updated': 'specs.project.activity.writingStandardUpdated',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
   // DSI-4: the project's terms (named by nothing: the entry holds no word)

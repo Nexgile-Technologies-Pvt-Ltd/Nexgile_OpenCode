@@ -11,6 +11,9 @@
   "api_tokens": {
     "optional": true
   },
+  "approval_policy_templates": {
+    "optional": true
+  },
   "audit_anchors": {
     "optional": true
   },

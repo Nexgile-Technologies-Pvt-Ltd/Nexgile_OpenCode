@@ -43,8 +43,10 @@ import {
   ApprovalStepRules as ApprovalStepRulesSchema,
   DEFAULT_APPROVAL_POLICY,
   SPECS_APPROVE_SCOPE,
+  type ApprovalCandidates,
   type ApprovalPolicy,
   type ApprovalPolicyResult,
+  type ApproverRole,
   type ApprovalStepRules,
   type PhaseApprovalRule,
   type SPECS_APPROVAL_ROUTES,
@@ -86,6 +88,20 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import {
+  APPROVAL_STEPS_FLAG,
+  basePolicyOf,
+  namedInPolicy,
+  patchedPolicy,
+  POLICY_FIELDS,
+  policyOf,
+  requireOrgMembers,
+  requireStepsFlag,
+  stepRulesOf,
+  withoutPerson,
+  type PolicyPatch,
+} from './approval-policy.ts'
+import { forgetPersonInTemplates } from './approval-templates.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
@@ -128,9 +144,6 @@ export interface ApprovalsEnv {
   flagEnabled?: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
 }
 
-/** SGN-1's kill switch: while off no steps can be set; the policies that have them keep counting by step. */
-export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
-
 /** The context of an `approval` version (SPC-06 counts it). */
 const versionCtx = (env: ApprovalsEnv) => ({
   ...env.events,
@@ -154,35 +167,6 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
 }
 
 // ---- the policy ----
-
-/**
- * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps), or the default for a value that
- * does not parse (never stricter than the stored one allows).
- */
-export function policyOf(raw: unknown, steps?: unknown): ApprovalPolicy {
-  const parsed = ApprovalPolicySchema.safeParse(raw)
-  const base: ApprovalPolicy = parsed.success ? parsed.data : { ...DEFAULT_APPROVAL_POLICY }
-  if (steps === null || steps === undefined) return base
-  const rules = ApprovalStepRulesSchema.safeParse(steps)
-  return rules.success ? { ...base, ...rules.data } : base
-}
-
-const STEP_FIELDS = ['steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'] as const satisfies readonly (keyof ApprovalStepRules)[]
-
-/** The step fields of a policy as `specs.approval_steps` keeps them; null for a policy without any. */
-export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
-  const out = Object.fromEntries(STEP_FIELDS.filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
-  return Object.keys(out).length > 0 ? out : null
-}
-
-/**
- * The policy's own fields, as `specs.approval_policy` keeps them: `requireRehearsal` (RPL-2) only when it is on, so a
- * release before it, which does not know the key, still reads every other policy.
- */
-export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal'> & { requireRehearsal?: true } {
-  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireRehearsal } = policy
-  return { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, ...(requireRehearsal ? { requireRehearsal } : {}) }
-}
 
 type Who = Pick<ApprovalStepRule, 'approverRoles' | 'approvers'>
 
@@ -922,45 +906,6 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
 
 // ---- the policy ----
 
-export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
-
-const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
-const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', ...STEP_FIELDS] as const
-
-/** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
-function withTotals<T extends PhaseApprovalRule>(rule: T): T {
-  if (!rule.steps) return rule
-  return {
-    ...rule,
-    approverRoles: [...new Set(rule.steps.flatMap((s) => s.approverRoles))],
-    approvers: [...new Set(rule.steps.flatMap((s) => s.approvers))].slice(0, APPROVAL_LIMITS.approvers),
-    required: Math.min(APPROVAL_LIMITS.requiredMax, requiredInAll(rule.steps)),
-  }
-}
-
-/** `policy` with the fields of `patch` (`null` takes one away). Pure. 400 when a policy of steps gets a list of its own. */
-export function patchedPolicy(policy: ApprovalPolicy, patch: PolicyPatch): ApprovalPolicy {
-  const next = { ...policy, ...patch } as Record<string, unknown>
-  for (const f of STEP_FIELDS) if (next[f] === null || next[f] === undefined) delete next[f]
-  // what applies without the field is not kept
-  if (next.allowSamePerson === false) delete next.allowSamePerson
-  if (next.earlierApprovals === 'again_if_changed') delete next.earlierApprovals
-  const out = next as unknown as ApprovalPolicy
-  if (out.phases) {
-    const phases = Object.fromEntries(Object.entries(out.phases).filter(([, rule]) => rule !== undefined).map(([phase, rule]) => [phase, withTotals(rule)]))
-    if (Object.keys(phases).length > 0) out.phases = phases
-    else delete out.phases
-  }
-  const own = WHO_FIELDS.find((f) => patch[f] !== undefined)
-  if (out.steps && patch.steps === undefined && own) {
-    throw new ApiError('validation_failed', 'This policy goes by steps: change who approves in each step.', { details: [{ path: own, message: 'is worked out from the steps' }] })
-  }
-  return withTotals(out)
-}
-
-/** The people a rule names, over all its steps. */
-const namedIn = (rule: PhaseApprovalRule) => [...rule.approvers, ...(rule.steps ?? []).flatMap((s) => s.approvers)]
-
 /**
  * Owners and admins change the policy; 422 `not_enough_approvers` when fewer people may approve than a phase (or one of
  * its steps, named in `details`) needs, 409 `rehearsal_no_checks` when it would start asking for a rehearsal of a spec
@@ -972,17 +917,10 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
   const role = await roleOn(tx, actor, spec.projectId)
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
-  if ((patch.steps || patch.phases) && env.flagEnabled && !env.flagEnabled(APPROVAL_STEPS_FLAG, { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: APPROVAL_STEPS_FLAG } })
+  requireStepsFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   const policy = patchedPolicy(spec.approvalPolicy, patch)
   if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
-  const named = [...new Set([...(patch.approvers ?? []), ...(patch.steps ?? []).flatMap((s) => s.approvers), ...Object.values(patch.phases ?? {}).flatMap((rule) => (rule ? namedIn(rule) : []))])]
-  if (named.length > 0) {
-    const members = await tx.named('specs.approvals.org_members')<{ userId: string }>`
-      select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(named)}::uuid[])`
-    const known = new Set(members.map((m) => m.userId))
-    const missing = named.filter((id) => !known.has(id))
-    if (missing.length > 0) throw new ApiError('not_org_member', undefined, { details: { userIds: missing } })
-  }
+  await requireOrgMembers(tx, namedInPolicy(patch))
   const people = await projectPeople(tx, spec.projectId)
   const phases = (isGatedFlow(spec.workflow.flow) ? flowPhases(spec.workflow.flow) : []) as SpecPhase[]
   requireEnoughPeople(policy, phases, people)
@@ -1018,6 +956,16 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
     if (doc) await tellOpenedSteps(env, tx, changed, phase, doc.id, actor, before.progress, now, `policy:${at.getTime()}`)
   }
   return dropped.length > 0 ? { ...policy, dropped } : policy
+}
+
+/** The people a policy can name and count, for those who may change it: the Approval settings say who is missing before they save. */
+export async function approvalCandidates(tx: OrgTx, actor: SpecsChangeActor, specId: string): Promise<ApprovalCandidates> {
+  const spec = await lockSpec(tx, specId, { forUpdate: false })
+  const role = await roleOn(tx, actor, spec.projectId)
+  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
+  const people = (await projectPeople(tx, spec.projectId)).flatMap((p) => (RANK[p.role] >= RANK.editor ? [{ ...p, role: p.role as ApproverRole }] : []))
+  people.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.userId < b.userId ? -1 : 1))
+  return { items: people.slice(0, 500), more: people.length > 500 }
 }
 
 /** 422 `not_enough_approvers` for a rule its people cannot fulfil. */
@@ -1501,6 +1449,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
       const rules = withoutPerson(row.approvalSteps, e.userId)
       if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
     }
+    await forgetPersonInTemplates(tx, e.userId)
     await tx.named('specs.approvals.requests_forget')`
       update spec_review_requests set requested_of = array_remove(requested_of, ${e.userId}::uuid)
       where org_id = ${tx.orgId} and ${e.userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
@@ -1522,20 +1471,6 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   }
 }
 
-/** Stored step rules without a person in any step; null when they do not parse. */
-export function withoutPerson(raw: unknown, userId: string): ApprovalStepRules | null {
-  const parsed = ApprovalStepRulesSchema.safeParse(raw)
-  if (!parsed.success) return null
-  const who = <T extends { approvers: string[] }>(rule: T): T => ({ ...rule, approvers: rule.approvers.filter((id) => id !== userId) })
-  const rule = (r: PhaseApprovalRule): PhaseApprovalRule => ({ ...who(r), ...(r.steps ? { steps: r.steps.map(who) } : {}) })
-  const { steps, phases } = parsed.data
-  return {
-    ...parsed.data,
-    ...(steps ? { steps: steps.map(who) } : {}),
-    ...(phases ? { phases: Object.fromEntries(Object.entries(phases).flatMap(([phase, r]) => (r ? [[phase, rule(r)]] : []))) } : {}),
-  }
-}
-
 // ---- routes ----
 
 type R = typeof SPECS_APPROVAL_ROUTES
@@ -1554,6 +1489,15 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId)
         return out
+      },
+    },
+
+    'specs.approvals.candidates': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return approvalCandidates(orgScope(ctx).tx, approvalActorOf(ctx), params.specId)
       },
     },
 

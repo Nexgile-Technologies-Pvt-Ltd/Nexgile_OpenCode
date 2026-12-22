@@ -1613,6 +1613,31 @@ export const AUDIT_ACTIONS = {
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
+  // SGN-1: templates of approval policies. Never a name of one, or of a step or a person.
+  'specs.approval_default.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, template_id: Uuid.nullable() }),
+    description: "A project chose the approval template its new specs start with (`template_id`; null: Standard). Specs that exist keep their policy.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_id: '01a2273d-97a2-7000-9e62-918f72541c9d' },
+  },
+  'specs.approval_template.created': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, steps: z.number().int().min(1).max(10) }),
+    description: 'An organisation made a template of an approval policy (the most steps a phase has in it).',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', steps: 3 },
+  },
+  'specs.approval_template.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, steps: z.number().int().min(1).max(10) }),
+    description: 'An approval template was renamed or changed; specs that started with it keep their policy.',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', steps: 2 },
+  },
+  'specs.approval_template.deleted': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, projects: Count }),
+    description: 'An approval template was deleted; `projects` that chose it start new specs with Standard again.',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', projects: 1 },
+  },
   // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
   'specs.work_item.created': {
     targetType: 'work_item',

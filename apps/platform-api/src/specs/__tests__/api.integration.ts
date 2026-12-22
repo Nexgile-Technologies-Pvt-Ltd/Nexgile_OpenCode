@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DEFAULT_APPROVAL_POLICY } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
@@ -17,6 +18,7 @@ import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { createApprovalTemplate } from '../approval-templates.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
@@ -674,6 +676,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
   // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
   'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },
+  'specs.approvals.candidates': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approval-candidates`) },
   'specs.approvals.updatePolicy': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/approval-policy`, { blockOnOpenComments: true }) },
   'specs.phases.approve': {
     action: 'phase.approve',
@@ -985,6 +988,21 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.orgTemplates.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates/spec-design`) },
   'specs.orgTemplates.put': { action: 'org.manage', ok: 200, call: (_s, who) => api(who, 'PUT', `${org()}/spec-templates/spec-design`, { markdown: '# {{title}}\n\n## Design\n' }) },
   'specs.orgTemplates.reset': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/spec-templates/spec-design`) },
+  // SGN-1: an organisation's approval templates as its document templates; a project's choice (Standard here, so no later
+  // scene's spec starts with another policy) by those who manage it.
+  'specs.approvalTemplates.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/approval-templates`) },
+  'specs.approvalTemplates.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/approval-templates`, { name: `By ${crypto.randomUUID()}`, policy: DEFAULT_APPROVAL_POLICY }) },
+  'specs.approvalTemplates.update': { action: 'org.manage', ok: 200, call: async (_s, who) => api(who, 'PATCH', `${org()}/approval-templates/${await anApprovalTemplate()}`, { name: `By ${crypto.randomUUID()}` }) },
+  'specs.approvalTemplates.delete': { action: 'org.manage', ok: 204, call: async (_s, who) => api(who, 'DELETE', `${org()}/approval-templates/${await anApprovalTemplate()}`) },
+  'specs.approvalDefault.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/approval-default`) },
+  'specs.approvalDefault.put': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/approval-default`, { templateId: null }) },
+}
+
+/** An approval template of the organisation: a new one for each call, also while Specs is off (and then without an audit entry, which that test counts). */
+async function anApprovalTemplate(): Promise<string> {
+  const { userId } = c.members.A.owner
+  const made = await w.t.db.withOrg(A, (tx) => createApprovalTemplate(tx, { ...sctx, audit: { record: async () => undefined } as unknown as SpecsContext['audit'] }, { userId, source: 'person' }, { name: `Template ${crypto.randomUUID()}`, policy: DEFAULT_APPROVAL_POLICY }), { userId })
+  return made.id
 }
 
 const runs = new Map<string, Promise<string>>()

@@ -6,7 +6,8 @@
  * never deleted, so the history is the whole record (the newest 200 of each kind).
  */
 import { useTranslation } from 'react-i18next'
-import type { ApprovalPolicy, SpecApprovals } from '@nexgile/platform-client'
+import type { ApprovalPolicy, ApprovalStep, SpecApprovals, SpecPhase } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -18,6 +19,11 @@ import { useSpecApprovals } from './store'
 
 const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
   approved: 'specs.approvals.history.approved',
+  approvedInStep: 'specs.approvals.history.approvedInStep',
+  sentBack: 'specs.approvals.history.sentBack',
+  policyChanged: 'specs.approvals.history.policyChanged',
+  textChanged: 'specs.approvals.history.textChanged',
+  sentBackWithdrawn: 'specs.approvals.history.sentBackWithdrawn',
   withdrawn: 'specs.approvals.history.withdrawn',
   approverRemoved: 'specs.approvals.history.approverRemoved',
   reopenedWithdrawn: 'specs.approvals.history.withdrawn',
@@ -32,9 +38,25 @@ const SOURCE_KEYS: Partial<Record<HistoryEntry['source'], string>> = {
   import: 'specs.approvals.history.sourceImport',
 }
 
-/** The policy in one sentence: who may approve and how many approvals a phase needs. */
-export function PolicySummary({ policy }: { policy: ApprovalPolicy }) {
+/** The policy in one sentence: who may approve and how many approvals a phase needs, or its steps in their order. */
+export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy; phases?: readonly SpecPhase[] }) {
   const { t } = useTranslation()
+  const own = phases.filter((phase) => policy.phases?.[phase])
+  if (policy.steps || own.length > 0) {
+    // the phases that go by the same rule share a line
+    const same = own.length > 0 ? phases.filter((phase) => !own.includes(phase)) : []
+    const lines = [...(same.length > 0 || own.length === 0 ? [{ files: same, rule: policy }] : []), ...own.map((phase) => ({ files: [phase], rule: policy.phases![phase]! }))]
+    return (
+      <ul className="flex flex-col gap-1 text-label-sm text-foreground/70" data-policy-summary="">
+        {lines.map(({ files, rule }) => (
+          <li key={files.join() || 'all'} className="break-words">
+            {files.length > 0 && `${files.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ')}: `}
+            {rule.steps ? stepsInWords(rule.steps, t) : t('specs.approvals.panel.list', { count: rule.required })}
+          </li>
+        ))}
+      </ul>
+    )
+  }
   const roles = policy.approverRoles.map((role) => t(ROLE_KEYS[role]))
   return (
     <p className="text-label-sm text-foreground/70" data-policy-summary="">
@@ -43,6 +65,14 @@ export function PolicySummary({ policy }: { policy: ApprovalPolicy }) {
       {policy.requireRehearsal && <> {t('specs.migration.summary.required')}</>}
     </p>
   )
+}
+
+/** "Legal (1), then Security (2) and Privacy (1), then Business (1)": the steps by turn, with the approvals each needs. */
+export function stepsInWords(steps: readonly ApprovalStep[], t: (key: string, values?: Record<string, string | number>) => string): string {
+  const orders = [...new Set(steps.map((s) => s.order))].sort((a, b) => a - b)
+  return orders
+    .map((order) => steps.filter((s) => s.order === order).map((s) => t('specs.approvals.panel.step', { step: s.name, required: s.required })).reduce((a, b) => t('specs.approvals.panel.sameTime', { a, b })))
+    .reduce((before, after) => t('specs.approvals.panel.then', { before, after }))
 }
 
 /** The history list itself (unit tests render it with `react-dom/server`). */
@@ -55,7 +85,7 @@ export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals;
       {entries.map((entry) => (
         <li key={entry.id} className="flex flex-col gap-0.5 py-2 text-label-sm" data-history-kind={entry.kind}>
           <p>
-            {t(ENTRY_KEYS[entry.kind], { actor: entry.actor, file: entry.file, files: entry.also.join(', '), names: entry.also.join(', ') })}
+            {t(ENTRY_KEYS[entry.kind], { actor: entry.actor, file: entry.file, files: entry.also.join(', '), names: entry.also.join(', '), step: entry.step ?? '' })}
             {SOURCE_KEYS[entry.source] && <span className="text-foreground/70"> ({t(SOURCE_KEYS[entry.source]!)})</span>}
           </p>
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
@@ -74,7 +104,7 @@ export function ApprovalsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: 
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />
   return (
     <section aria-label={t('specs.approvals.panel.title')} className="flex flex-col gap-2" data-approvals-panel="">
-      {state.value.gated ? <PolicySummary policy={state.value.policy} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
+      {state.value.gated ? <PolicySummary policy={state.value.policy} phases={state.value.phases.map((p) => p.phase)} /> : <p className="text-label-sm text-foreground/70">{t('specs.approvals.bar.noGates')}</p>}
       <ApprovalsHistory approvals={state.value} now={Date.now()} />
     </section>
   )

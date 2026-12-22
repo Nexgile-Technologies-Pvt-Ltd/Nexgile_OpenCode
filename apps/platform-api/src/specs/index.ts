@@ -7,6 +7,7 @@ import type {
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
+  SPECS_APPROVAL_TEMPLATE_ROUTES,
   SPECS_ATTACHMENT_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
@@ -37,6 +38,7 @@ import { driftHandlers } from '../drift/routes.ts'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
+import { approvalTemplateHandlers } from './approval-templates.ts'
 import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
 import { agentChatHandlers } from './agent-chat/handlers.ts'
@@ -89,6 +91,7 @@ export function specsHandlers(
     typeof SPECS_AGENT_CHAT_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
+    typeof SPECS_APPROVAL_TEMPLATE_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
     typeof SPECS_VERSIONS_ROUTES &
     typeof SPECS_REPO_ROUTES &
@@ -124,6 +127,7 @@ export function specsHandlers(
     ...agentChatHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
+    ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
     ...versionHandlers(deps),
     ...repoSyncHandlers(deps),

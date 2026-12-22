@@ -21,7 +21,8 @@ import {
 import { approvePhase, createWorkflowState, currentPhase, reopenPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
-import { APPROVAL_CALLS, basePolicyOf, patchedPolicy, policyOf, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove, stepRulesOf, withoutPerson } from '../approvals.ts'
+import { basePolicyOf, patchedPolicy, policyOf, stepRulesOf, withoutPerson } from '../approval-policy.ts'
+import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove } from '../approvals.ts'
 
 const ME = '01a2273d-97a2-7000-9e62-0000000000a1'
 const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
@@ -232,10 +233,11 @@ describe('the gate', () => {
 })
 
 describe('the routes, bodies and limits', () => {
-  test('eight organisation routes of a session; a review request answers 201 and takes an Idempotency-Key', () => {
+  test('nine organisation routes of a session; a review request answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_APPROVAL_ROUTES)).toEqual([
       'specs.approvals.get',
       'specs.approvals.updatePolicy',
+      'specs.approvals.candidates',
       'specs.phases.approve',
       'specs.phases.withdrawApproval',
       'specs.phases.finish',
