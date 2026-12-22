@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { load } from 'js-yaml'
 import { chooseEngine, replaceEngine } from '../build/newest-code-graph.ts'
 import { ENGINE_PACKAGE, heldVersion, reproducibleTar, takeEngine } from '../vendor-code-graph.ts'
 
@@ -182,5 +183,23 @@ describe('the builds that ship the engine', () => {
     const image = read('infra', 'runner', 'build-image.sh')
     expect(image.indexOf('bun run code-graph:latest')).toBeGreaterThan(0)
     expect(image.indexOf('bun run code-graph:latest')).toBeLessThan(image.indexOf('exec docker'))
+  })
+
+  it('take it in GitHub Actions too: a release asks once for all its platforms', () => {
+    type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> }
+    type Job = { permissions?: Record<string, string>; outputs?: Record<string, string>; steps: Step[] }
+    const jobs = (file: string) => (load(read('.github', 'workflows', file)) as { jobs: Record<string, Job> }).jobs
+    const token = '${{ secrets.GITHUB_TOKEN }}'
+
+    const { prepare, build } = jobs('release.yml')
+    expect(prepare!.outputs!.nxgraph).toBe('${{ steps.nxgraph.outputs.version }}')
+    expect(prepare!.steps.find(step => step.name === 'Newest nxgraph')!.env).toEqual({ NODE_AUTH_TOKEN: token, NXGRAPH_VERSION: '${{ vars.NXGRAPH_VERSION }}' })
+    expect(build!.steps.find(step => step.run?.includes('scripts/build.ts'))!.env).toMatchObject({ NODE_AUTH_TOKEN: token, NXGRAPH_VERSION: '${{ needs.prepare.outputs.nxgraph }}' })
+
+    const { images } = jobs('cloud-deploy.yml')
+    const newest = images!.steps.findIndex(step => step.run === 'bun run code-graph:latest --required')
+    expect(images!.steps[newest]!.if).toContain("'cloud-runner'")
+    expect(newest).toBeLessThan(images!.steps.findIndex(step => step.name === 'Build'))
+    for (const job of [prepare, build, images]) expect(job!.permissions).toMatchObject({ contents: 'read', packages: 'read' })
   })
 })
