@@ -128,7 +128,7 @@ export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'o
     <section aria-labelledby={`${id}-title`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} data-word-template-settings={loaded.status}>
       <div className="flex flex-col gap-1">
         <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.docFiles.template.title')}</h3>
-        <p className="text-label-sm text-foreground/70">{t('specs.docFiles.template.description')}</p>
+        <p className="text-label-sm text-foreground/70">{t('specs.docFiles.template.description')} {t('specs.docFiles.template.pdf')}</p>
       </div>
       {loaded.status === 'loading' && <SkeletonRows rows={1} />}
       {loaded.status === 'error' && <SpecsProblemNotice problem={loaded.problem} onRetry={() => void load()} />}

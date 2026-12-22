@@ -53,6 +53,7 @@ import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
 import { aRuleChange } from './helpers/feature-rules.ts'
+import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -606,6 +607,20 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
       )
       const input = make({ featureId: f.id, specId: f.specId, ...made }, ctx)
       return { input, ids: [...f.ids, made.ruleId, made.changeId, words.rule, words.criterion], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-5: an urgent fix of A's project, whose pull request is merged, with words only A knows. */
+function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'done' = 'open'): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const text = `Cards of A no longer fail ${crypto.randomUUID()}`
+      const id = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => anUrgentFix(tx, { projectId: p.projectId, ownerId: owner, text, now: ctx.world.clock.now, merged: true, state }), { userId: owner })
+      const input = make({ id, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, id, text], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2571,6 +2586,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
   'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
+  // IMP-5: another organisation's urgent fixes answer not_found, on every route
+  'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),
+  'specs.urgentFixes.export': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { quarter: '2026-Q4' } })),
+  'specs.urgentFixes.settings': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { label: 'b-was-here', workingDays: 9, blockAt: null } })),
+  'specs.urgentFixes.get': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), fixId: f.id } })),
+  'specs.urgentFixes.update': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), fixId: f.id }, body: { version: 1, text: 'Written by B' } })),
+  'specs.urgentFixes.draft': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), fixId: f.id }, body: { version: 1 } })),
+  'specs.urgentFixes.close': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), fixId: f.id }, body: { as: 'withdrawn', version: 1, note: 'Closed by B' } })),
+  'specs.urgentFixes.reopen': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), fixId: f.id }, body: { version: 1 } }), 'done'),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

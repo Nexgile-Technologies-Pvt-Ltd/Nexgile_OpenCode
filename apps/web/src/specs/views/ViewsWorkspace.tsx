@@ -14,7 +14,7 @@
  * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
  *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListTodo, ScanLine } from 'lucide-react'
 import type { MoveWorkItemBody, SavedView, SpecProjectDetail, WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
@@ -110,6 +110,8 @@ export interface ViewsWorkspaceProps {
   kind?: ViewKind
   /** The project's phases with their dates and order (the roadmap's lanes and bands, the phases dialog). */
   phases?: readonly WorkItemPhase[]
+  /** More buttons beside the views, before Export CSV. */
+  headerActions?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
 }
@@ -488,6 +490,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
               <ScanLine aria-hidden="true" className="size-4 shrink-0" />
               {t('specs.agent.check.open')}
             </SecondaryButton>
+            {props.headerActions}
             {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
             <nav aria-label={t('specs.views.kinds.label')}>
               <ul className="flex flex-wrap gap-0.5 rounded-lg border border-border bg-sunken p-0.5">

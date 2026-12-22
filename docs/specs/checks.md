@@ -158,7 +158,8 @@ and each language has 60 criteria both linters must read alike and 20 sentences 
 the headings and patterns of the document's language, and write in it also when the sources, the code or the instruction
 are in English. A design or a task list follows its spec's requirements. The front matter is never the agent's to change:
 an answer without it, or with another language, leaves the document's as it is. In Ask the agent and the built-in skills,
-a new document is in the project's language and a change to a document is in that document's. In a project in English none
+a new document is in the project's language and a change to a document is in that document's. The drift check of a pull
+request writes a section of a German or French document in its language. In a project in English none
 of this is in a prompt.
 
 The sentences of the findings are in English; the words they quote (`MUSS`, `DARF NICHT`, the suggested form) are the

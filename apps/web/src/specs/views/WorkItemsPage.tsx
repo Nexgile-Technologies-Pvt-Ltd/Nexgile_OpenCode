@@ -3,6 +3,7 @@
  * and `/items/roadmap` (steps 4 and 5): the table, board or roadmap with its views, filters, edits and live updates
  * (`ViewsWorkspace`). The people of the project (assignee choices), its phases (read again when one changes: the
  * roadmap's lanes and bands, the board's phase columns) and its specs (the Spec column, spec swimlanes) are read here.
+ * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SpecProjectDetail, WorkItemPhase } from '@nexgile/platform-client'
@@ -15,6 +16,7 @@ import { useProjectStatuses } from '../items/use-statuses'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
+import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
@@ -73,7 +75,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">
-      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} />
+      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={<UrgentFixActions org={org} project={project} client={client} />} />
     </ProjectFrame>
   )
 }

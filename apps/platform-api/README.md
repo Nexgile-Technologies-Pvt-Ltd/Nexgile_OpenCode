@@ -889,6 +889,45 @@ finish, reopening, cancelling, two specs on one rule, a renumbered spec, the cod
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
 `e2e/specs/specs-feature-rules.e2e.ts`.
 
+**Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
+spec, and who owes that spec until when. People read about it in
+[docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/urgent-fixes` `?show=&cursor=&limit=` | `specs.urgentFixes.list` | `specs.project.view` |
+| `POST /spec-projects/:projectId/urgent-fixes` `{ text, pullRequestUrl?, workItemId?, ownerId? }` | `specs.urgentFixes.create` (201) | `specs.workItem.write` |
+| `GET /spec-projects/:projectId/urgent-fixes/export.csv` `?quarter=2026-Q4` | `specs.urgentFixes.export` | `specs.project.view` |
+| `PUT /spec-projects/:projectId/urgent-fixes/settings` `{ label, workingDays, blockAt }` | `specs.urgentFixes.settings` | `specs.project.manage` |
+| `GET /urgent-fixes/:fixId` | `specs.urgentFixes.get` | `specs.project.view` |
+| `PATCH /urgent-fixes/:fixId` `{ version, text?, ownerId?, pullRequestUrl?, dueOn? }` | `specs.urgentFixes.update` | `specs.workItem.write` (`dueOn`: `specs.project.manage`) |
+| `POST /urgent-fixes/:fixId/draft` `{ version }` | `specs.urgentFixes.draft` | `specs.workItem.write` |
+| `POST /urgent-fixes/:fixId/close` `{ as: 'done' \| 'withdrawn', version, … }` | `specs.urgentFixes.close` | `specs.workItem.write` |
+| `POST /urgent-fixes/:fixId/reopen` `{ version }` | `specs.urgentFixes.reopen` | `specs.workItem.write` |
+
+- **Recording.** `service.ts` writes the row and its bug (or marks `workItemId`) in one transaction. A label does the
+  same through the webhooks of both hosts: `src/drift/` calls `label.ts` before it compares a pull request, and
+  `src/drift/urgent.ts` ends that check `neutral` with the date. A pull request is recorded once per project
+  (`urgent_fixes_pull_request_key`).
+- **The pull request.** `specs.urgent_fix.pull_request` reads it from its host after a webhook, a change, or the daily
+  `specs.urgent_fixes.refresh`; once it is merged, `queueDraft` starts the draft.
+- **The draft** is an agent job of the kind `urgent_fix` (`draft.ts`; prompt, reply and edits are pure, in
+  `packages/spec-model/src/urgent-fix.ts`). It runs for the person who owes the spec, writes suggestions on the features
+  that take some, and keeps a report on the row, which outlives the job. A failed one leaves a code: `cost_limit` and
+  `jobs_limit` are the organisation's of a day and start again the next day, `job_cost_limit` is the job's own and does not.
+- **Closing** (`closeUrgentFix`) is refused with 409 `suggestions_open` or `draft_running` while the draft is not
+  decided. `done` names a test case, a test file of the report, or why there is no test.
+- **Reminders** (`reminders.ts`): `specs.urgent_fixes.remind`, hourly from 06:00 UTC, marks a row in the transaction that
+  tells its people, so each goes out once for a date.
+- **Limits, audit, switch.** 5,000 rows an export, and the project's own `blockAt` (422 `limit_reached`,
+  `rows_per_export` and `open_urgent_fixes`); `specs.urgent_fix.recorded|updated|draft_started|closed|reopened|exported|
+  settings_changed` (ids, dates and counts, never its words); kill switch `specs.urgent_fixes`.
+
+Tests: `packages/spec-model/src/__tests__/urgent-fix.test.ts`, `src/specs/__tests__/urgent-fixes.integration.ts` (both
+ways of recording against the fake GitHub and the fake GitLab, the check, the draft from a difference, closing, reminders
+with a moved clock, the export, roles, the switch), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the
+web app's `src/specs/urgent/__tests__/` and `e2e/specs/specs-urgent-fixes.e2e.ts`.
+
 **The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
 answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
 one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's
@@ -2499,7 +2538,7 @@ app's `specs-release.e2e.ts`.
 
 `src/specs/contracts/` holds OpenAPI and AsyncAPI files as documents of a spec (DSI-1,
 [docs/specs/api-contracts.md](../../docs/specs/api-contracts.md)), behind the kill switch `specs.contracts`. Migration
-`0179_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
+`0181_specs_contracts.sql`; routes `SPECS_CONTRACT_ROUTES`. A contract is a row of `spec_documents` of kind `contract`,
 so co-editing, versions, comments, suggestions, search and mentions are the document's own.
 
 - `store.ts` adds, lists, renames and deletes under the lock of the project and the spec; `replace.ts` puts a whole new
@@ -2664,12 +2703,12 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
-## Word files
+## Word files and PDFs
 
-`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the Word file in a process of its
+`src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the file in a process of its
 own (SGN-3, #1072), behind the kill switch `specs.document_files`.
-People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migration
-`0174_sgn3_document_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
+People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-pdf.md). Migrations
+`0174_sgn3_document_files.sql` and `0180_sgn3_pdf_files.sql`; routes `SPECS_DOCUMENT_FILE_ROUTES`, every one for a signed-in person's session only:
 
 | Route | Id | Right |
 |---|---|---|
@@ -2687,13 +2726,21 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
   place comes back after two seconds). What it writes to stderr may quote a document and is dropped.
 - `content.ts` is what the maker gets, for any format. The text of each document becomes `documentTree` of
   `@nexgile/spec-editor`, and one document is held in memory at a time.
-- `word.ts` makes the file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
+- `word.ts` makes the Word file: the package comes from the `docx` library, but the body is written as XML by `word-body.ts`
   into the zip as it goes (the library keeps about 75 MB for each megabyte of text). `word-styles.ts` and
   `word-lists.ts` put our styles and lists beside the template's, `diagrams.ts` draws Mermaid with `beautiful-mermaid`
   and `@resvg/resvg-wasm` in a worker that can be stopped, `pictures.ts` turns WebP and GIF into PNG and makes large ones
   smaller.
-- **A new kind of block in the editor** fails the type check in three places until it has its part: `NODE_USE` of
-  `document-tree.ts`, the writer in `word-body.ts`, and the case in `__tests__/word.test.ts`.
+- `pdf.ts` makes the PDF with Typst, a typesetter compiled to WebAssembly (`@myriaddreamin/typst-ts-web-compiler`):
+  `pdf-body.ts` writes the documents as Typst source, `pdf-look.ts` the page and the type, `pdf-template.ts` takes over
+  what it can of the Word template, and `pdf-finish.ts` adds the properties and the mark of PDF/UA. **Text only ever goes
+  into string literals** (`str` in `typst.ts`), so nothing in a document is read as code, and the compiler has no access
+  to files or the network. Letters no font of ours has refuse the file (`no_font`).
+  [Why Typst](../../docs/specs/word-and-pdf.md#how-a-pdf-is-made-and-why).
+- `items.ts` and `page-layout.ts` (headings, anchors, links, how wide a table is) are the same for both.
+- **A new kind of block in the editor** fails the type check in five places until it has its part: `NODE_USE` of
+  `document-tree.ts`, the writers in `word-body.ts` and `pdf-body.ts`, and the cases in `__tests__/word.test.ts` and
+  `__tests__/pdf.test.ts`.
 - **Hidden bookmarks.** Each document starts at `_nxd<n>` and each block of text at `_nx<n>_<place>_<hash>`, and the
   file's properties name the documents with their revisions (`nexgile.document.<n>`), so comments of a file that comes
   back find their paragraphs.
@@ -2705,8 +2752,10 @@ Audit and activity: `specs.document_file.made` (the format, what it is of, what 
 `specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
 `.failed`, only for a page's documents.
 
-Tests: `word.test.ts` (a case for every kind of block), `word-template.test.ts`, `maker.test.ts` and
-`files.integration.ts` (PostgreSQL and the memory store: rights, shares, failures, limits, the switch, the log).
+Tests: `word.test.ts` and `pdf.test.ts` (a case for every kind of block; the PDF also on `ten-documents.ts`, read back with
+PDFium), `word-template.test.ts`, `maker.test.ts` and `files.integration.ts` (PostgreSQL and the memory store: rights,
+shares, failures, limits, the switch, the log). Two need a program and run where it is: LibreOffice opens a Word file
+(`OFFICE_TESTS=required` fails without it), and veraPDF checks the PDFs in Docker with `PDF_UA_TESTS=required`.
 
 ## Attachments
 

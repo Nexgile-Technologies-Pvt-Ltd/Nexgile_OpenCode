@@ -109,6 +109,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fileId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.urgent_fix.')) {
+        // IMP-5: the project of the fix
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', fixId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.')) {
         // SPC-04: the document the payload names
         const documentId = Bun.randomUUIDv7()

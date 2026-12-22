@@ -754,13 +754,13 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
-- `0179_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
+- `0181_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
   contracts: `spec_documents.kind` may be `contract`, the first documents with both a spec and a name (a file name). Their
   text may take 2 MB, in `spec_documents`, `spec_document_versions` and `spec_sync_states`; every other document stays at
   512 KB. `repository_path` says which file of the connected repository a contract is compared with, `approved_version_id`
   which of its versions was approved last, and `spec_phase_approvals.contracts` what an approval said about its breaking
   changes. The checks of `spec_release_documents` let a release hold a contract. Each new check allows every row the old
-  one did; it is added `not valid` and then validated. Expand only. `0180_specs_contracts_indexes.sql` (no transaction)
+  one did; it is added `not valid` and then validated. Expand only. `0182_specs_contracts_indexes.sql` (no transaction)
   makes the unique index on a spec's documents leave contracts out, keeps a contract's name unique in its spec whatever
   its case, and indexes the two new references.
 - `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
@@ -774,7 +774,7 @@ The base tables:
   with the organisation, file, project and design; people are set to null once they are deleted. `spec_projects` gets
   `standards_kinds`. Expand only.
 - `0174_sgn3_document_files.sql` (SGN-3, [../specs/word-and-pdf.md](../specs/word-and-pdf.md)) adds `spec_document_files`
-  (a Word file someone asked for: what it is made from, how far it is, and the object with the file; deleted after seven
+  (a Word file or a PDF someone asked for: what it is made from, how far it is, and the object with the file; deleted after seven
   days and with its document, spec, project or person) and `org_word_templates` (at most one per organisation: the cleaned
   file's object and what was found in it), on the tenant convention. Expand only.
 - `0177_area_steps.sql` (RPL-4, [../specs/getting-started.md](../specs/getting-started.md#partly-built-partly-new)) adds
@@ -786,6 +786,13 @@ The base tables:
   number, place, whether it can be shown) and the table `knowledge_picture_descriptions` on the tenant convention: at most
   one description of a picture in a file, `proposed` by an agent job or `confirmed` by a person. Rows go with the
   organisation and the file; `job_id` and `decided_by` are set to null. Expand only.
+- `0179_urgent_fixes.sql` (IMP-5, [../specs/urgent-fixes.md](../specs/urgent-fixes.md)) adds `urgent_fixes` on the tenant
+  convention: one row for each fix that went live before its spec, with who owes the spec until when, its pull request
+  (once per project, repository and number), the bug made for it, the agent's draft and how the debt was closed. The
+  project's label, working days and limit are `spec_projects.settings.urgentFixes`. Rows go with their project; a deleted
+  person, work item, repository, agent job or test case leaves the row without it. Expand only.
+- `0180_sgn3_pdf_files.sql` (SGN-3.2, [../specs/word-and-pdf.md](../specs/word-and-pdf.md)) lets a row of
+  `spec_document_files` say `no_font`: a PDF whose text has letters no font of the service has. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

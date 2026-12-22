@@ -117,6 +117,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.document_file.ready':
     case 'specs.document_file.failed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID() }
+    // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
+    case 'specs.urgent_fix.assigned':
+    case 'specs.urgent_fix.draft_ready':
+    case 'specs.urgent_fix.due':
+    case 'specs.urgent_fix.overdue':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixId: crypto.randomUUID(), itemKey: 'NEX-1', dueOn: at(0).slice(0, 10) }
+    case 'specs.urgent_fix.weekly':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', overdue: 2, open: 4 }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

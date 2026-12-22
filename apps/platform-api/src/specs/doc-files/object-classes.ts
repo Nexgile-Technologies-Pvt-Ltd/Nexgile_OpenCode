@@ -1,5 +1,5 @@
 /** PLT-17's object classes of SGN-3: the files made from documents, and an organisation's Word template. */
-import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE } from '@nexgile/platform-client'
+import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE } from '@nexgile/platform-client'
 import type { ObjectClassSpec, ObjectRow } from '../../modules/storage/classes.ts'
 import type { RequestContext } from '../../http/context.ts'
 
@@ -11,7 +11,7 @@ export const SPEC_DOCUMENT_FILE_OBJECT_CLASS: ObjectClassSpec = {
   bucket: 'exports',
   owner: 'SGN-3',
   maxBytes: 500 * 1024 * 1024,
-  contentTypes: [DOCX_CONTENT_TYPE],
+  contentTypes: [DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE],
   uploadedBy: 'server',
   retentionDays: DOCUMENT_FILE_LIMITS.keptDays,
   countsTowardQuota: false,

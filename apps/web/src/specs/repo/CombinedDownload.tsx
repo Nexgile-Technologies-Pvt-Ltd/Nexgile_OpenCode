@@ -19,7 +19,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
-import { WordFileButton } from '../doc-files'
+import { DocumentFileButton } from '../doc-files'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type CombinedDownloadClient = Pick<PlatformClient, 'download'>
@@ -143,7 +143,7 @@ export function SpecsCombinedDownload({ orgId, projectId, projectKey, specIds, r
       </span>
       <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="requirements" specIds={specIds} label={t('specs.repo.combined.requirements')} disabled={!ready || none} {...(client ? { client } : {})} />
       <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="specs" specIds={specIds} label={t('specs.repo.combined.allDocuments')} disabled={!ready || none} {...(client ? { client } : {})} />
-      <WordFileButton orgId={orgId} target={{ of: 'page', projectId, modules: ['requirements', 'specs'], specIds }} disabled={!ready || none} />
+      <DocumentFileButton orgId={orgId} target={{ of: 'page', projectId, modules: ['requirements', 'specs'], specIds }} disabled={!ready || none} />
     </div>
   )
 }

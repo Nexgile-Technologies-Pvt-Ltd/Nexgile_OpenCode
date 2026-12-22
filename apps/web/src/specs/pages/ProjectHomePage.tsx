@@ -18,6 +18,8 @@
  * ACC-4: at the top, the **Get started** checklist for people who may create specs, while one of its five steps is
  * open (`home/ChecklistBlock.tsx`); **Show checklist** in its place brings it back once hidden.
  *
+ * IMP-5: **Urgent fix** above the list, for people who may change work items.
+ *
  * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
  * the agent drawer. This page is the project's Specs tab too, so the button shows once.
@@ -60,6 +62,7 @@ import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace
 import { ContinueView, HomeAsk, NeedsAttentionView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
+import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { canCreateProject, projectAllows } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
@@ -326,6 +329,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         mayCreate={mayCreate}
         actions={(
           <>
+            <UrgentFixButton org={org} project={project} client={client} className={SPECS_CONTROL} />
             <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
             {mayCopy && (
               <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setCopying(true)} data-copy-project-open="">

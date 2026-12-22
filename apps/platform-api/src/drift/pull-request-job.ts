@@ -26,6 +26,10 @@
  * no longer suggest, the row is `completed` `neutral` with `responsible_missing` at once (the check run says so);
  * when the repository started `DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR` checks in the last hour, it is `skipped` with
  * `hourly_limit` (step 6) and no agent job starts.
+ * IMP-5: a pull request recorded as an urgent fix is not compared at all (`urgent.ts`): its row is `completed` at once
+ * with `urgent_fix`, also when it names no work item and when a check already ran, and `urgent` starts a head over after
+ * a fix was recorded, closed or given another date.
+ *
  * A newer head commit cancels the older heads' checks still queued or running (their check runs complete
  * `cancelled`). A re-run on GitHub starts the row of that head commit over with a new check run.
  */
@@ -41,14 +45,18 @@ import { uuidArray } from '../specs/work-items/rules.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { maySuggest, readDriftSettings, responsibleOf, type DriftSettingsRow } from './settings.ts'
+import { isUrgentReason, urgentCheckOf, type UrgentReason } from './urgent.ts'
 
 export const PULL_REQUEST_JOB = 'drift.pull_request'
 export const PULL_REQUEST_MAX_ATTEMPTS = 6
 /** The changed files a check covers (SAG-08's `maxFiles`). */
 export const DRIFT_MAX_FILES = 300
 
-/** `command`: SYNC-6's `/nexgile drift` comment, which starts a finished check of the head over as a re-run does. */
-export type DriftTrigger = 'webhook' | 'rerequested' | 'command'
+/**
+ * `command`: SYNC-6's `/nexgile drift` comment, which starts a finished check of the head over as a re-run does.
+ * `urgent`: IMP-5 read the pull request for an urgent fix, which changes only a check that waits for one or shows one.
+ */
+export type DriftTrigger = 'webhook' | 'rerequested' | 'command' | 'urgent'
 
 export interface PullRequestJobPayload {
   repositoryId: string
@@ -77,6 +85,7 @@ export interface PullRequestData {
   fork: boolean
   /** `base.repo.private`, when GitHub said it. */
   private: boolean | null
+  labels: string[]
 }
 
 /** One linked item of the chosen project. */
@@ -120,7 +129,7 @@ export function parsePullRequestJobPayload(p: Record<string, unknown>): PullRequ
   const { repositoryId, prNumber, headSha, deliveryId, trigger, repositoryPrivate } = p
   if (typeof repositoryId !== 'string' || typeof headSha !== 'string' || !SHA.test(headSha) || typeof deliveryId !== 'string' || deliveryId.length === 0) return null
   if (typeof prNumber !== 'number' || !Number.isInteger(prNumber) || prNumber < 1) return null
-  return { repositoryId, prNumber, headSha, deliveryId: deliveryId.slice(0, 200), trigger: trigger === 'rerequested' || trigger === 'command' ? trigger : 'webhook', repositoryPrivate: repositoryPrivate === true }
+  return { repositoryId, prNumber, headSha, deliveryId: deliveryId.slice(0, 200), trigger: trigger === 'rerequested' || trigger === 'command' || trigger === 'urgent' ? trigger : 'webhook', repositoryPrivate: repositoryPrivate === true }
 }
 
 /** GitHub's pull request answer, the fields this job reads (null when it is not one). */
@@ -144,6 +153,7 @@ export function pullRequestDataOf(raw: unknown): PullRequestData | null {
     // a deleted fork has no head repository: still a fork
     fork: head.repo === null || head.repo?.fork === true || (headRepoId !== undefined && baseRepoId !== undefined && headRepoId !== baseRepoId),
     private: typeof base.repo?.private === 'boolean' ? base.repo.private : null,
+    labels: (Array.isArray(p.labels) ? p.labels : []).map((l: any) => l?.name).filter((l: unknown): l is string => typeof l === 'string'),
   }
 }
 
@@ -165,6 +175,9 @@ export type PullRequestOutcome =
   | 'hourly_limit'
   | 'queued'
   | 'restarted'
+  | 'urgent_pending'
+  | 'urgent_fix'
+  | 'urgent_blocked'
 
 interface RepositoryRow {
   fullName: string
@@ -188,6 +201,7 @@ export function pullRequestDataOfMergeRequest(mr: GitLabDriftMergeRequest): Pull
     baseRef: mr.targetBranch,
     fork: mr.fork,
     private: null,
+    labels: mr.labels,
   }
 }
 
@@ -293,6 +307,17 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
       const projects = await connectedProjects(tx, input.repositoryId)
       if (projects.length === 0) return 'not_connected'
       const projectIds = projects.map((p) => p.projectId)
+      const urgent = env.urgentFixes(tx.orgId)
+        ? await urgentCheckOf(tx, { repositoryId: input.repositoryId, pr: prData, read: input.trigger === 'urgent', deliveryId: input.deliveryId, now: env.now() })
+        : null
+      if (urgent === 'wait') return 'urgent_pending'
+      if (urgent) {
+        const settings = await readDriftSettings(tx, urgent.projectId)
+        if (!settings) return 'not_connected'
+        if (settings.checks === 'off') return 'turned_off'
+        if (prData.fork && (repo.provider === 'gitlab' || !settings.forkPullRequests)) return 'fork'
+        return completeUrgent(env, tx, { input, projectId: urgent.projectId, settings, pr: prData, reason: urgent.reason, repositoryPrivate })
+      }
       const linked = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string }>`
         select w.id, w.project_id as "projectId", p.key || '-' || w.number as key
         from work_item_links l
@@ -326,16 +351,14 @@ async function queueCheck(
 ): Promise<PullRequestOutcome> {
   const { input } = c
   await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
-  const existing = await tx.named('drift.pr_existing')<{ id: string; status: string; staleFrom: string | null }>`
-    select id, status, stale_from as "staleFrom" from drift_checks
-    where org_id = ${tx.orgId} and repository_id = ${input.repositoryId} and pr_number = ${input.prNumber} and head_sha = ${input.headSha}
-    for update`
-  const row = existing[0]
+  const row = await lockCheckOf(tx, input)
   const shown = row ? (row.status === 'stale' ? row.staleFrom : row.status) : null
   // a delivery for a head already checked (a reopen, a ready_for_review, a redelivery) adds nothing; a re-run on
   // GitHub or a `/nexgile drift` comment (SYNC-6) starts a finished check over, and so does a push back to a head whose
   // check a newer one cancelled
   if (row && (shown === 'queued' || shown === 'running' || (input.trigger === 'webhook' && shown !== 'canceled'))) return 'exists'
+  // IMP-5: no urgent fix (any more), so only a check that said there was one starts over
+  if (row && input.trigger === 'urgent' && shown !== 'canceled' && !isUrgentReason(row.reason)) return 'exists'
 
   const responsible = responsibleOf(c.settings)
   const canRun = responsible !== null && (await maySuggest(tx, c.projectId, responsible, env.check))
@@ -370,16 +393,71 @@ async function queueCheck(
   return row ? 'restarted' : 'queued'
 }
 
+interface ExistingCheck {
+  id: string
+  status: string
+  staleFrom: string | null
+  reason: string | null
+  conclusion: string | null
+  jobId: string | null
+}
+
+/** The check of this head commit, locked, or undefined. */
+async function lockCheckOf(tx: OrgTx, input: Pick<PullRequestJobPayload, 'repositoryId' | 'prNumber' | 'headSha'>): Promise<ExistingCheck | undefined> {
+  const rows = await tx.named('drift.pr_existing')<ExistingCheck>`
+    select id, status, stale_from as "staleFrom", reason, conclusion, job_id as "jobId" from drift_checks
+    where org_id = ${tx.orgId} and repository_id = ${input.repositoryId} and pr_number = ${input.prNumber} and head_sha = ${input.headSha}
+    for update`
+  return rows[0]
+}
+
+/**
+ * IMP-5: the check of an urgent fix, `completed` without a comparison, whatever this head's check said or was doing. A
+ * check that says so already is written again only when the fix was read (its date may be another one).
+ */
+async function completeUrgent(
+  env: DriftEnv,
+  tx: OrgTx,
+  c: { input: PullRequestJobPayload; projectId: string; settings: DriftSettingsRow; pr: PullRequestData; reason: UrgentReason; repositoryPrivate: boolean },
+): Promise<PullRequestOutcome> {
+  const { input } = c
+  await cancelOlderHeads(env, tx, input.repositoryId, input.prNumber, input.headSha)
+  const conclusion = c.reason === 'urgent_blocked' && c.settings.conclusionOnDifference === 'failure' ? 'failure' : 'neutral'
+  const row = await lockCheckOf(tx, input)
+  const same = row?.status === 'completed' && row.reason === c.reason && row.conclusion === conclusion
+  if (same && input.trigger === 'webhook') return 'exists'
+  const completedAt = new Date(env.now())
+  const responsible = responsibleOf(c.settings)
+  const id = row?.id ?? Bun.randomUUIDv7()
+  if (row) {
+    if (row.jobId) await jobCanceller(env, tx, row.jobId)
+    // the check run on the host stays the same one, unless a person asked for a re-run, which GitHub starts anew
+    await tx.named('drift.urgent_replace')`
+      update drift_checks set project_id = ${c.projectId}, check_run_id = case when ${input.trigger === 'rerequested'} then null else check_run_id end, job_id = null,
+        status = 'completed', stale_from = null, github_error = null, conclusion = ${conclusion}, reason = ${c.reason}, repository_private = ${c.repositoryPrivate}, counts = null,
+        requested_by = ${responsible}, delivery_id = ${input.deliveryId}, updated_at = now(), completed_at = ${completedAt}, reported_at = null
+      where org_id = ${tx.orgId} and id = ${id}`
+  } else {
+    await tx.named('drift.urgent_insert')`
+      insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, conclusion, reason, repository_private, requested_by, delivery_id, completed_at)
+      values (${id}, ${tx.orgId}, ${c.projectId}, ${input.repositoryId}, ${input.prNumber}, ${input.headSha}, ${c.pr.baseRef.slice(0, 255)}, 'completed', ${conclusion}, ${c.reason},
+        ${c.repositoryPrivate}, ${responsible}, ${input.deliveryId}, ${completedAt})`
+  }
+  await enqueueGitHubWrite(tx, id, 'sync', `${input.trigger}:${input.deliveryId}`)
+  env.logger.info('The drift check of an urgent fix was completed', { event: 'drift.check_urgent', org_id: tx.orgId, drift_check_id: id, repository_id: input.repositoryId, pr_number: input.prNumber, trigger: input.trigger, reason: c.reason })
+  return c.reason
+}
+
 /**
  * The checks this repository started in the last hour (step 6): rows made in it that were to run an agent job
- * (those the limit skipped, or with nobody to attribute them to, never started one). A re-run on GitHub starts its
+ * (those the limit skipped, or with nobody to attribute them to, and those of an urgent fix never started one). A re-run on GitHub starts its
  * row over and does not count again.
  */
 export async function startedInLastHour(tx: OrgTx, repositoryId: string): Promise<number> {
   const rows = await tx.named('drift.pr_started_last_hour')<{ n: number }>`
     select count(*)::int as n from drift_checks
     where org_id = ${tx.orgId} and repository_id = ${repositoryId} and created_at > now() - interval '1 hour'
-      and (reason is null or reason not in ('hourly_limit', 'responsible_missing'))`
+      and (reason is null or reason not in ('hourly_limit', 'responsible_missing', 'urgent_fix', 'urgent_blocked'))`
   return rows[0]?.n ?? 0
 }
 

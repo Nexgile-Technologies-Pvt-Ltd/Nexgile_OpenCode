@@ -72,7 +72,7 @@ import '../sources'
 import '../versions'
 // SPC-13: Download in the document toolbar
 import '../repo'
-// SGN-3: Download as Word in the document toolbar
+// SGN-3: Download as Word or PDF in the document toolbar
 import '../doc-files'
 // EDT-7: Share in the document toolbar
 import '../shares'

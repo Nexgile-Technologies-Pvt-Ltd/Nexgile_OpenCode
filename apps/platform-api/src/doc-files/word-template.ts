@@ -12,10 +12,12 @@
  * It runs in the file maker's own process (`maker.ts`), never in the service.
  */
 import { posix } from 'node:path'
+import { patchDocument, PatchType, TextRun } from 'docx'
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { openPackage, partText, relationships, type Parts, type Relationship } from '../knowledge/convert/office-package.ts'
 import { attribute, child, children, descendants, parseXml, remove, writeXml, type XmlDocument, type XmlElement, type XmlNode } from '../knowledge/convert/xml.ts'
-import { A4, type PageSetup } from './word-body.ts'
+import type { DocFileHead } from './content.ts'
+import { A4, type PageSetup } from './page-layout.ts'
 import type { TemplateLists } from './word-lists.ts'
 import { stylesOfTemplate, type TemplateStyle } from './word-styles.ts'
 import { xmlText } from './xml-text.ts'
@@ -360,4 +362,17 @@ export function readTemplate(file: Uint8Array): WordTemplate {
     evenAndOdd: /<w:evenAndOddHeaders/.test(partText(parts, 'word/settings.xml') ?? ''),
     media,
   }
+}
+
+/** A stored template with this file's words in its header and footer. */
+export async function filledTemplate(head: DocFileHead, stored: Uint8Array): Promise<WordTemplate> {
+  const values = { title: head.title, project: head.project, version: head.version, state: head.state, date: head.date, label: head.label ?? '' }
+  const file = await patchDocument({
+    outputType: 'uint8array',
+    data: stored,
+    patches: Object.fromEntries(Object.entries(values).map(([name, text]) => [name, { type: PatchType.PARAGRAPH, children: [new TextRun(text)] }])),
+    keepOriginalStyles: true,
+    trimPlaceholders: true,
+  })
+  return readTemplate(file)
 }

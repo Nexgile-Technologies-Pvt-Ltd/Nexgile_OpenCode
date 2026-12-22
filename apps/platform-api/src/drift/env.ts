@@ -56,6 +56,8 @@ export interface DriftEnv {
   enabled(orgId: string): boolean
   /** OPS-16's `specs.agent_drafting` for the organisation (the agent part). */
   agentDrafting(orgId: string): boolean
+  /** IMP-5's `specs.urgent_fixes` for the organisation: off, every pull request is checked like any other. */
+  urgentFixes(orgId: string): boolean
   /** SPC-01's check through PLT-04 (whether the responsible person may still suggest). */
   check: SpecsCheck
   github: {
@@ -99,6 +101,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     now: deps.now,
     enabled: (orgId) => deps.flags.isEnabled('specs.drift_checks', { orgId }),
     agentDrafting: (orgId) => deps.flags.isEnabled('specs.agent_drafting', { orgId }),
+    urgentFixes: (orgId) => deps.flags.isEnabled('specs.urgent_fixes', { orgId }),
     check: specsCheckOf(deps),
     github: {
       client: deps.git.client,

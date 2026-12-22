@@ -328,19 +328,19 @@ describe("SYNC-6: a drift check's merge request, its files, its commit status an
     const s = setup()
     const branch = 'feature/lock'
     gitlab.commitFiles(s.projectId, branch, { 'src/app.ts': 'export const A = 1\n', 'src/new.ts': 'export {}\n', 'README.md': null }, 'Lock\n')
-    const mr = gitlab.openMergeRequest(s.projectId, { source: branch, title: 'RS-1 Lock the account', description: 'Body ✓' })
+    const mr = gitlab.openMergeRequest(s.projectId, { source: branch, title: 'RS-1 Lock the account', description: 'Body ✓', labels: ['urgent-fix'] })
     const read = await s.client.driftMergeRequest(mr.iid)
-    expect(read).toEqual({ iid: mr.iid, state: 'opened', draft: false, title: 'RS-1 Lock the account', description: 'Body ✓', sourceBranch: branch, targetBranch: 'main', sha: git(['rev-parse', `refs/heads/${branch}`], { cwd: gitlab.repositoryPath(s.projectId) }).stdout.trim(), fork: false })
+    expect(read).toEqual({ iid: mr.iid, state: 'opened', draft: false, title: 'RS-1 Lock the account', description: 'Body ✓', sourceBranch: branch, targetBranch: 'main', sha: git(['rev-parse', `refs/heads/${branch}`], { cwd: gitlab.repositoryPath(s.projectId) }).stdout.trim(), fork: false, labels: ['urgent-fix'], author: { id: expect.any(String), login: 'a-person' }, mergedAt: null })
     expect(await s.client.driftMergeRequest(99)).toBeNull()
     expect(await s.client.listMergeRequestFiles(mr.iid)).toEqual({
       files: [
-        { path: 'README.md', removed: true },
-        { path: 'src/app.ts', removed: false },
-        { path: 'src/new.ts', removed: false },
+        { path: 'README.md', removed: true, patch: expect.stringMatching(/^@@ [\s\S]*\n-/) },
+        { path: 'src/app.ts', removed: false, patch: expect.stringContaining('+export const A = 1') },
+        { path: 'src/new.ts', removed: false, patch: expect.stringContaining('+export {}') },
       ],
       truncated: false,
     })
-    expect(await s.client.listMergeRequestFiles(mr.iid, 2)).toEqual({ files: [{ path: 'README.md', removed: true }, { path: 'src/app.ts', removed: false }], truncated: true })
+    expect(await s.client.listMergeRequestFiles(mr.iid, 2)).toMatchObject({ files: [{ path: 'README.md', removed: true }, { path: 'src/app.ts', removed: false }], truncated: true })
     const fork = gitlab.openMergeRequest(s.projectId, { source: branch, target: 'develop', title: 'From a fork', sourceProjectId: s.projectId + 1, draft: true })
     expect(await s.client.driftMergeRequest(fork.iid)).toMatchObject({ fork: true, draft: true, targetBranch: 'develop' })
   })

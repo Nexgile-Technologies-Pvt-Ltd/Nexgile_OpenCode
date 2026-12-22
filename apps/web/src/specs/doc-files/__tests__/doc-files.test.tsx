@@ -1,18 +1,18 @@
 /**
- * SGN-3 in the web app: what may go into the Word file of each target, the requests the real platform client sends, the
+ * SGN-3 in the web app: what may go into the file of each target, the requests the real platform client sends, the
  * sentences of every refusal and failure, how often a file is looked at, and what the dialog, the progress and the
  * template section show. What needs a browser (the polling, the download, the upload) is in specs-word-export.e2e.ts.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { DOCUMENT_FILE_FAILURES, DOCUMENT_FILE_LIMITS, WORD_TEMPLATE_LIMITS, WORD_TEMPLATE_REFUSALS, type DocumentFilePart, type SpecDocumentFile, type WordTemplate } from '@nexgile/platform-client'
+import { DOCUMENT_FILE_FAILURES, DOCUMENT_FILE_FORMATS, DOCUMENT_FILE_LIMITS, WORD_TEMPLATE_LIMITS, WORD_TEMPLATE_REFUSALS, type DocumentFileFormat, type DocumentFilePart, type SpecDocumentFile, type WordTemplate } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { refusedFile, templateProblem, WordTemplateFacts } from '../../templates/WordTemplateSettings'
-import { wordFileShown } from '..'
+import { documentFileShown } from '..'
 import { FileChoices } from '../DocumentFileDialog'
 import { FileProgress } from '../FileProgress'
-import { askForFile, FAILURE_KEYS, fileDownloadPath, fileProblem, partsFor, refusedAtOnce, type FileTarget } from '../model'
+import { askForFile, failureKey, fileDownloadPath, fileProblem, partsFor, refusedAtOnce, type FileTarget } from '../model'
 import { SLOWEST_LOOK_MS, waitBefore } from '../useDocumentFile'
 
 const DOCUMENT_ID = '00000000-0000-4000-8000-000000000701'
@@ -55,7 +55,7 @@ function client(answer: () => Response) {
 }
 const json = (value: unknown, status: number) => () => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 const refusal = (status: number, code: string, details?: unknown) => json({ error: { code, message: `${code} (test)`, requestId: 'req_test_1', ...(details ? { details } : {}) } }, status)
-const errorOf = (answer: () => Response, target: FileTarget = SPEC) => askForFile(client(answer).client, ORG_ID, target, { include: [] }, KEY).catch((e: unknown) => e)
+const errorOf = (answer: () => Response, target: FileTarget = SPEC) => askForFile(client(answer).client, ORG_ID, target, { format: 'docx', include: [] }, KEY).catch((e: unknown) => e)
 
 describe('what can be put in', () => {
   test('approvals where there are specs and the person is in the project; sources where there are requirements', () => {
@@ -74,23 +74,23 @@ describe('what can be put in', () => {
 
 test('the toolbar has the button while the switch is on, and never on a knowledge note', () => {
   const on = () => true
-  expect(wordFileShown({ orgId: ORG_ID, kind: 'design' }, on)).toBe(true)
-  expect(wordFileShown({ orgId: ORG_ID, kind: 'design' }, () => false)).toBe(false)
-  expect(wordFileShown({ orgId: ORG_ID, kind: 'knowledge' }, on)).toBe(false)
-  expect(wordFileShown({ orgId: ORG_ID, kind: 'contract' }, on)).toBe(false)
+  expect(documentFileShown({ orgId: ORG_ID, kind: 'design' }, on)).toBe(true)
+  expect(documentFileShown({ orgId: ORG_ID, kind: 'design' }, () => false)).toBe(false)
+  expect(documentFileShown({ orgId: ORG_ID, kind: 'knowledge' }, on)).toBe(false)
+  expect(documentFileShown({ orgId: ORG_ID, kind: 'contract' }, on)).toBe(false)
 })
 
 describe('the request', () => {
   test('names the document, the spec, or the page with its filter, and only what was ticked', async () => {
     const { client: c, sent } = client(json(file(), 202))
-    expect(await askForFile(c, ORG_ID, document('design'), { include: [] }, KEY)).toEqual(file())
-    await askForFile(c, ORG_ID, SPEC, { include: ['comments', 'approvals'] }, KEY)
-    await askForFile(c, ORG_ID, SPECS_PAGE, { include: [], module: 'specs' }, KEY)
-    await askForFile(c, ORG_ID, { ...SPECS_PAGE, specIds: [SPEC_ID] }, { include: [] }, KEY)
+    expect(await askForFile(c, ORG_ID, document('design'), { format: 'docx', include: [] }, KEY)).toEqual(file())
+    await askForFile(c, ORG_ID, SPEC, { format: 'pdf', include: ['comments', 'approvals'] }, KEY)
+    await askForFile(c, ORG_ID, SPECS_PAGE, { format: 'docx', include: [], module: 'specs' }, KEY)
+    await askForFile(c, ORG_ID, { ...SPECS_PAGE, specIds: [SPEC_ID] }, { format: 'docx', include: [] }, KEY)
     const timeZone = expect.any(String)
     expect(sent).toEqual([
       { path: `/api/v1/orgs/${ORG_ID}/documents/${DOCUMENT_ID}/files`, body: { format: 'docx', include: [], timeZone } },
-      { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: ['comments', 'approvals'], timeZone, of: { specId: SPEC_ID } } },
+      { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'pdf', include: ['comments', 'approvals'], timeZone, of: { specId: SPEC_ID } } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: [], timeZone, of: { module: 'specs' } } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: [], timeZone, of: { module: 'requirements', specIds: [SPEC_ID] } } },
     ])
@@ -125,8 +125,8 @@ describe('the request', () => {
 })
 
 describe('the dialog', () => {
-  const dialog = (target: FileTarget, include: readonly DocumentFilePart[] = []) =>
-    render(createElement(FileChoices, { target, include: new Set(include), module: target.of === 'page' ? target.modules[0] : undefined, disabled: false, onInclude: () => {}, onModule: () => {} }))
+  const dialog = (target: FileTarget, include: readonly DocumentFilePart[] = [], format: DocumentFileFormat = 'docx') =>
+    render(createElement(FileChoices, { target, format, include: new Set(include), module: target.of === 'page' ? target.modules[0] : undefined, disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
 
   test('says that names go along once something with names is ticked', () => {
     const markup = dialog(SPEC)
@@ -137,9 +137,21 @@ describe('the dialog', () => {
     for (const part of ['comments', 'suggestions', 'approvals'] as const) expect(dialog(SPEC, [part])).toContain('data-document-file-names')
   })
 
+  test('the file is a Word file until a PDF is chosen, and each says what it does with comments and suggestions', () => {
+    const word = dialog(SPEC)
+    expect(word).toContain('data-document-file-format="docx" checked=""')
+    expect(textOf(word)).toContain('File type Word, to work on it further PDF, to read, print or keep')
+    expect(textOf(word)).toContain('As tracked changes that Word can accept or reject.')
+    const pdf = dialog(SPEC, [], 'pdf')
+    expect(pdf).toContain('data-document-file-format="pdf" checked=""')
+    expect(textOf(pdf)).toContain('Added text is underlined, deleted text is struck through.')
+    expect(textOf(pdf)).toContain('Numbered at their words and listed at the end')
+    expect(textOf(pdf)).not.toContain('tracked changes')
+  })
+
   test('the Specs page picks which documents; the others have one choice, so none is shown', () => {
     expect(textOf(dialog(SPECS_PAGE))).toContain('Which documents Requirements All spec documents')
-    for (const target of [SPEC, document('design'), { of: 'page', projectId: PROJECT_ID, modules: ['product'] } as FileTarget]) expect(dialog(target)).not.toContain('type="radio"')
+    for (const target of [SPEC, document('design'), { of: 'page', projectId: PROJECT_ID, modules: ['product'] } as FileTarget]) expect(dialog(target)).not.toContain('data-document-file-module')
   })
 })
 
@@ -166,7 +178,9 @@ describe('how far a file is', () => {
   test('every failure has its own sentence', () => {
     const sentences = DOCUMENT_FILE_FAILURES.map((failure) => textOf(progress(file({ status: 'failed', failure }))).trim())
     expect(new Set(sentences).size).toBe(DOCUMENT_FILE_FAILURES.length)
-    for (const failure of DOCUMENT_FILE_FAILURES) expect(en(FAILURE_KEYS[failure])).not.toBe(FAILURE_KEYS[failure])
+    for (const failure of DOCUMENT_FILE_FAILURES) for (const format of DOCUMENT_FILE_FORMATS) expect(en(failureKey({ failure, format }))).not.toBe(failureKey({ failure, format }))
+    // a PDF that is not possible may still be a Word file
+    for (const failure of ['no_font', 'too_large'] as const) expect(textOf(progress(file({ format: 'pdf', status: 'failed', failure })))).toContain('ake a Word file')
   })
 })
 

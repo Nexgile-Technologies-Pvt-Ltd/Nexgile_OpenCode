@@ -80,7 +80,7 @@ export interface FakeGithubHelpers {
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
-  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean }): Promise<number>
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
   changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */

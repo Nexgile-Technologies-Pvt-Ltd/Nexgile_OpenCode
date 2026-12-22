@@ -35,6 +35,7 @@ import { recordSpecsEvent } from '../specs/activity.ts'
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, type GitLabCommitState } from '../specs/repo-sync/gitlab-host-client.ts'
 import type { DriftEnv } from './env.ts'
 import { cancelledOutput, outcomeOf, reasonOutput, type CheckOutput } from './output.ts'
+import { isUrgentReason, urgentOutput } from './urgent.ts'
 import { readCheck, shownStatus, type DriftCheckRow } from './store.ts'
 
 export const CHECK_NAME = 'Nexgile drift check'
@@ -95,6 +96,13 @@ interface CheckRunState {
   output?: CheckOutput
 }
 
+/** What a completed check says: its verdict, or why it compared nothing. */
+async function completedOutput(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<CheckOutput> {
+  if (row.reason === null) return verdictOutput(env, tx, row, detailsUrl)
+  if (isUrgentReason(row.reason)) return urgentOutput(tx, row, row.reason, detailsUrl, env.now())
+  return reasonOutput(row.reason, detailsUrl, env.perRepositoryPerHour)
+}
+
 async function stateOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<CheckRunState> {
   const shown = shownStatus(row)
   if (shown === 'queued') return { status: 'queued' }
@@ -102,7 +110,7 @@ async function stateOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl:
   const completedAt = (row.completedAt ?? new Date(env.now())).toISOString()
   if (shown === 'canceled') return { status: 'completed', conclusion: 'cancelled', completed_at: completedAt, output: forGitHub(cancelledOutput(detailsUrl)) }
   const conclusion = row.conclusion ?? 'neutral'
-  const output = row.reason ? reasonOutput(row.reason, detailsUrl, env.perRepositoryPerHour) : await verdictOutput(env, tx, row, detailsUrl)
+  const output = await completedOutput(env, tx, row, detailsUrl)
   return { status: 'completed', conclusion, completed_at: completedAt, output: forGitHub(output) }
 }
 
@@ -194,7 +202,7 @@ async function gitlabStatusOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, deta
   if (shown === 'running') return { state: 'pending', description: 'The drift check is running.', completed: false }
   if (shown === 'canceled') return { state: 'canceled', description: forGitHub(cancelledOutput(detailsUrl)).title, completed: true }
   const conclusion = row.conclusion ?? 'neutral'
-  const output = row.reason ? reasonOutput(row.reason, detailsUrl, env.perRepositoryPerHour) : await verdictOutput(env, tx, row, detailsUrl)
+  const output = await completedOutput(env, tx, row, detailsUrl)
   const state = gitlabStateOf(conclusion, row.reason)
   const title = forGitHub(output).title
   return { state, description: state === 'success' && conclusion === 'neutral' ? `${title} (information only)` : title, completed: true }

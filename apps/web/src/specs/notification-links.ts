@@ -21,7 +21,9 @@
  *   <THM-n>#case`, or the project's themes without a usable key;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
  *   decides without a role on the project; a decided or ending one the project's Standards settings;
- * - Word file types (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
+ * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
+ * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
+ *   or without a usable id, the project's urgent fixes that are overdue;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -34,7 +36,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -74,7 +76,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const findingId = payloadString(item, 'findingId')
     return findingId && isSecurityFindingId(findingId) ? securityFindingPath(org.slug, key, findingId.toLowerCase()) : securityFindingsPath(org.slug, key)
   }
-  // SGN-3: a Word file is ready, or could not be made
+  // SGN-3: a Word file or a PDF is ready, or could not be made
   if (item.type.startsWith('specs.document_file.')) {
     const fileId = payloadString(item, 'fileId')
     return fileId && isDocumentFileId(fileId) ? documentFilePath(org.slug, key, fileId.toLowerCase()) : home
@@ -87,6 +89,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
+  // IMP-5: the fix whose spec is owed; the weekly notice counts them
+  if (item.type.startsWith('specs.urgent_fix.')) {
+    const fixId = payloadString(item, 'fixId')
+    return fixId && isUrgentFixId(fixId) ? urgentFixPath(org.slug, key, fixId.toLowerCase()) : urgentFixesPath(org.slug, key, '?show=overdue')
+  }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')

@@ -1,5 +1,5 @@
 /**
- * Word files of documents (SGN-3), and the organisation's template for their look.
+ * Word files and PDFs of documents (SGN-3), and the organisation's template for their look.
  *
  * POST   /api/v1/orgs/:orgId/documents/:documentId/files                   specs.documentFiles.createForDocument  specs.document.read of the document, a share too (202)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/document-files       specs.documentFiles.create             specs.document.read on the project (202)
@@ -17,10 +17,11 @@ import { Id, Timestamp } from './common.ts'
 import { COMBINED_DOWNLOAD_MODULES, REPO_SYNC_LIMITS } from './specs-repo.ts'
 import { TimeZone } from './workspaces.ts'
 
-export const DOCUMENT_FILE_FORMATS = ['docx'] as const
+export const DOCUMENT_FILE_FORMATS = ['docx', 'pdf'] as const
 export type DocumentFileFormat = (typeof DOCUMENT_FILE_FORMATS)[number]
 
 export const DOCX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+export const PDF_CONTENT_TYPE = 'application/pdf'
 export const DOTX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template'
 
 /** What a file may hold besides the accepted text. */
@@ -53,9 +54,10 @@ export type DocumentFileStatus = (typeof DOCUMENT_FILE_STATUSES)[number]
 
 /**
  * Why a file was not made: what it is of is gone or no longer theirs to read (`gone`), it is over a limit (`too_large`),
- * it took too long (`timeout`), or it failed otherwise (`failed`).
+ * it took too long (`timeout`), a PDF has no font for its letters (`no_font`: a Word file can still be made), or it failed
+ * otherwise (`failed`).
  */
-export const DOCUMENT_FILE_FAILURES = ['gone', 'too_large', 'timeout', 'failed'] as const
+export const DOCUMENT_FILE_FAILURES = ['gone', 'too_large', 'timeout', 'no_font', 'failed'] as const
 export type DocumentFileFailure = (typeof DOCUMENT_FILE_FAILURES)[number]
 
 const Options = {

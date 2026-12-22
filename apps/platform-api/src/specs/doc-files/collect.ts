@@ -127,7 +127,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   let sample = ''
   for (const [i, { document, spec, first }] of entries.entries()) {
     const file = `document-${i + 1}.json`
-    const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, t))
+    const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
     const attached = await pictures.take(userId, 'markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
     content.pictures = attached.pictures
@@ -181,7 +181,7 @@ const stateOf = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): st
 
 const versionLine = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => [t('specs.docFiles.file.revision', { revision: d.revision }), stateOf(d, spec, t)].filter(Boolean).join(' · ')
 
-async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string }> {
+async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], dates: Intl.DateTimeFormat, t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string }> {
   const rest = { pictures: {}, links: {}, videos: [] }
   if (!include.includes('comments') && !include.includes('suggestions')) {
     const [row] = await tx.named('specs.document_files.text')<{ markdown: string; revision: number }>`
@@ -208,7 +208,7 @@ async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document:
       let next = 0
       content.comments = threads.flatMap((thread, i) => {
         const at = ranges[i]!.type === 'range' ? (found[next++] ?? null) : undefined
-        return commentOf(thread, at, blocks, t) ?? []
+        return commentOf(thread, at, blocks, dates, t) ?? []
       })
     }
     return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n') }
@@ -237,11 +237,11 @@ async function openThreads(tx: OrgTx, userId: string, documentId: string): Promi
 }
 
 /** A thread as the file shows it; null when all its comments were deleted. `at`: undefined for one on the whole document, null when its words are gone. */
-function commentOf(thread: ThreadView, at: { from: number; to: number } | null | undefined, blocks: ReturnType<typeof textBlocks>, t: Translate): DocFileComment | null {
+function commentOf(thread: ThreadView, at: { from: number; to: number } | null | undefined, blocks: ReturnType<typeof textBlocks>, dates: Intl.DateTimeFormat, t: Translate): DocFileComment | null {
   const entries = thread.comments.flatMap((c) => {
     if (c.deletedAt) return []
     const text = [c.body.replace(COMMENT_MENTION, '@$1'), ...c.attachments.map((a) => t('specs.docFiles.file.attached', { name: a.name }))].join('\n')
-    return [{ author: commentAuthor(c, t), at: c.createdAt, text }]
+    return [{ author: commentAuthor(c, t), at: c.createdAt, when: dates.format(new Date(c.createdAt)), text }]
   })
   const [first, ...answers] = entries
   if (!first) return null

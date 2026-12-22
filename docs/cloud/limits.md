@@ -606,6 +606,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.update` (PATCH /api/v1/orgs/:orgId/themes/:themeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.draft` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/draft) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.get` (GET /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.reopen` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.urgentFixes.update` (PATCH /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.versions.compare` (GET /api/v1/orgs/:orgId/documents/:documentId/compare) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.download` (GET /api/v1/orgs/:orgId/document-versions/:versionId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
@@ -972,6 +981,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
+| Open urgent fixes, where the project stops new ones | project | the project's own number, 1 to 100; off by default | — | 422 `limit_reached` (`details.limit`: `open_urgent_fixes`) | IMP-5 |
+| Urgent fixes in one export | quarter of a project | 5,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) | IMP-5 |
 | Folders counted or left out by choice | repository of a project | 100 | — | 422 `limit_reached` (`details.limit`: `code_folders`) | CIX-5 |
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |
@@ -1201,13 +1212,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Running exports | spec project and repository | 1 | at once | 409 `export_running` with the running export and who started it | SPC-13 |
 | One export, or one archive | export | 200 specs, 2,000 files, paths of 400 characters | — | 422 `limit_reached` (`details.limit`: `specs_per_export`) or `files_per_export` | SPC-13 |
 | One archive (zip) | archive | 50 MiB | — | 422 `limit_reached` (`details.limit`: `archive_bytes`) | SPC-13 |
-| Word files waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
-| Word files asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
-| Documents in one Word file | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
-| Pictures in one Word file | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
-| Diagrams drawn in one Word file | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
-| Making one Word file | file | 10 min and 1,024 MB of memory, in a process of its own | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
-| A finished Word file | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
+| Word files and PDFs waiting or being made | person | 5 | at once | 422 `limit_reached` (`details.limit`: `document_files_unfinished`) | SGN-3 |
+| Word files and PDFs asked for | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| Documents in one Word file or PDF | file | 200 specs, 2,000 documents, 50 MiB of text | — | 422 `limit_reached` (`details.limit`: `document_file_bytes`) | SGN-3 |
+| Pictures in one Word file or PDF | file | 100 MiB, each at most 50 million pixels and made at most 2,000 pixels long | — | the rest are named only, and counted in `picturesLeftOut` | SGN-3 |
+| Diagrams drawn in one Word file or PDF | file | 500, each 50,000 characters of source and 5 s | — | the rest are shown as their source | SGN-3 |
+| Making one Word file or PDF | file | 10 min and 1,024 MB of memory, in a process of its own (a PDF of about 500 pages) | — | the file is `failed` with `failure: timeout` or `too_large` | SGN-3 |
+| A finished Word file or PDF | file | 7 days | — | deleted (`specs.document_files.sweep`, `storage.sweep`) | SGN-3 |
 | Word template | organisation | 1, 10 MiB; its header and footer hold 5 MiB of pictures | — | 413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`) | SGN-3 |
 | Reading a Word template | upload | 20 s and 512 MB of memory, in a process of its own | — | 422 `word_template_refused` (`details.reason`: `unreadable`) | SGN-3 |
 | The images, prototypes and videos of one export or archive | export | 100 MiB in all (each image at most 10 MiB) | — | 422 `limit_reached` (`details.limit`: `export_asset_bytes`) | SPC-17 |

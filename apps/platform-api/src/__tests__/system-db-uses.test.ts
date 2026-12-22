@@ -76,6 +76,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.sources.from_notes',
       'specs.standards.sweep',
       'specs.theme_cases.due',
+      'specs.urgent_fixes',
       'specs.work_items.count',
       'specs.work_items.seed',
       'sso.certificates',

@@ -61,6 +61,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('security-contacts')
   // DSI-2: every member reads the rules and exceptions; what they may change is in the answer
   if (projectAllows(project, 'project.view')) tabs.push('standards')
+  // IMP-5: every member reads the label, the date and the limit of urgent fixes; project.manage changes them
+  if (projectAllows(project, 'project.view')) tabs.push('urgent-fixes')
   return tabs
 }
 

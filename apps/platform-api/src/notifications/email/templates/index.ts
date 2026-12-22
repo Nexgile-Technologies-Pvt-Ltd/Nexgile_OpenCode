@@ -6,6 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 
@@ -311,6 +312,21 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
   'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
   'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
+  'specs.urgent_fix.assigned': (data, ctx) => urgentFixEmail('assigned', data, ctx),
+  'specs.urgent_fix.draft_ready': (data, ctx) => urgentFixEmail('draft_ready', data, ctx),
+  'specs.urgent_fix.due': (data, ctx) => urgentFixEmail('due', data, ctx),
+  'specs.urgent_fix.overdue': (data, ctx) => urgentFixEmail('overdue', data, ctx),
+  'specs.urgent_fix.weekly': (data, ctx) => {
+    const params = { projectKey: data.projectKey, count: data.overdue, open: data.open }
+    const subject: Msg = { key: `${P}.specs.urgent_fix.weekly.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.urgent_fix.weekly.body`, params }],
+      action: { label: { key: `${P}.specs.urgent_fix.listAction` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes?show=overdue` },
+      reason: reason(ctx),
+    }
+  },
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -472,6 +488,19 @@ function standardExceptionEmail(kind: 'exception_requested' | 'exception_approve
     heading: subject,
     paragraphs: [{ key: `${P}.specs.standards.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.standards.action` }, href: page },
+    reason: reason(ctx),
+  }
+}
+
+/** IMP-5: which urgent fix still owes its spec, by the key of its work item, and the date; never what it says. */
+function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', data: NotificationPayload<'specs.urgent_fix.due'>, ctx: RenderContext): EmailBody {
+  const params = { item: data.itemKey ?? data.projectKey, projectKey: data.projectKey, date: plainDate(data.dueOn) }
+  const subject: Msg = { key: `${P}.specs.urgent_fix.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
     reason: reason(ctx),
   }
 }

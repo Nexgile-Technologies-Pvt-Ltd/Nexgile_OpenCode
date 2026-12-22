@@ -23,6 +23,9 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   feature_disabled: 'specs.drift.featureDisabled',
   cost_limit: 'specs.drift.costLimit',
   jobs_limit: 'specs.drift.jobsLimit',
+  // IMP-5: an urgent fix is not compared; its spec is owed instead
+  urgent_fix: 'specs.drift.urgentFix',
+  urgent_blocked: 'specs.drift.urgentBlocked',
 }
 
 /** SYNC-6: the host's own words when a GitLab merge request's status or note could not be written. */

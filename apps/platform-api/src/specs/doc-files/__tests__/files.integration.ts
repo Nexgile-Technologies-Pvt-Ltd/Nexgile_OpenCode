@@ -29,6 +29,7 @@ import { putShare, removeShare } from '../../shares.ts'
 import { MAKE_JOB, makeFile, SWEEP_JOB } from '../files.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from '../routes.ts'
 import { line, picture, PIXEL, templateFile } from '../../../doc-files/__tests__/template-fixtures.ts'
+import { pdfFile } from '../../../doc-files/__tests__/pdf-files.ts'
 import { wordFile } from '../../../doc-files/__tests__/word-files.ts'
 
 setDefaultTimeout(60_000)
@@ -129,6 +130,7 @@ async function aPicture(projectId: string, documentId: string): Promise<string> 
 
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
 const ofDocument = (who: Person | null, documentId: string, include: DocumentFilePart[] = [], orgId = A) => w.call(who, 'POST', `${org(orgId)}/documents/${documentId}/files`, { format: 'docx', include, timeZone: 'Europe/Berlin' })
+const pdfOf = (who: Person, documentId: string, include: DocumentFilePart[] = []) => w.call(who, 'POST', `${org()}/documents/${documentId}/files`, { format: 'pdf', include, timeZone: 'Europe/Berlin' })
 const ofSet = (who: Person | null, projectId: string, of: CreateDocumentFileSetBody['of'], include: DocumentFilePart[] = [], orgId = A) => w.call(who, 'POST', `${org(orgId)}/spec-projects/${projectId}/document-files`, { format: 'docx', of, include })
 const get = (who: Person | null, fileId: string, orgId = A) => w.call(who, 'GET', `${org(orgId)}/document-files/${fileId}`)
 const download = (who: Person | null, fileId: string, orgId = A) => w.call(who, 'GET', `${org(orgId)}/document-files/${fileId}/download`)
@@ -155,16 +157,21 @@ async function runJobs(kind: string): Promise<Array<Error | null>> {
   return out
 }
 
-/** Makes the file asked for and reads it, as its person downloads it. */
-async function made(who: Person, answer: Answer): Promise<{ file: SpecDocumentFile; word: ReturnType<typeof wordFile> }> {
+/** Makes the file asked for and answers its bytes, as its person downloads it. */
+async function finished(who: Person, answer: Answer): Promise<{ file: SpecDocumentFile; bytes: Uint8Array; contentType: string }> {
   const { id } = fileOf(answer)
   expect(await runJobs(MAKE_JOB)).toEqual([null])
   const file = (await get(who, id)).body as SpecDocumentFile
   expect({ status: file.status, failure: file.failure }).toEqual({ status: 'ready', failure: null })
   expect((await download(who, id)).status).toBe(302)
-  const [row] = await w.t.admin`select object_id as "objectId" from spec_document_files where id = ${id}`
-  const bytes = new Uint8Array(await new Response(await w.deps.objects.read(A, (row as { objectId: string }).objectId)).arrayBuffer())
+  const [row] = (await w.t.admin`select o.id, o.content_type as "contentType" from spec_document_files f join objects o on o.id = f.object_id where f.id = ${id}`) as { id: string; contentType: string }[]
+  const bytes = new Uint8Array(await new Response(await w.deps.objects.read(A, row!.id)).arrayBuffer())
   expect(bytes.length).toBe(file.sizeBytes!)
+  return { file, bytes, contentType: row!.contentType }
+}
+
+async function made(who: Person, answer: Answer): Promise<{ file: SpecDocumentFile; word: ReturnType<typeof wordFile> }> {
+  const { file, bytes } = await finished(who, answer)
   return { file, word: wordFile(bytes) }
 }
 
@@ -248,6 +255,50 @@ describe('a document', () => {
     expect(word.text).toContain('[Picture: Hidden plan]')
     expect(word.text).toContain('[Picture: Far away]')
     expect(word.names.filter((name) => name.endsWith('.rels')).map((name) => word.xml(name)).join()).not.toContain('elsewhere.example')
+  })
+})
+
+describe('a PDF', () => {
+  test('has the same content as the Word file: the text, its picture and links, comments, suggestions and approvals', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Kartenzahlung', { requirements: '# Anforderungen\n\nStart.\n', design: '# Design\n\nThe ledger.\n' })
+    const documentId = spec.docs.requirements!
+    const picture = await aPicture(project.id, documentId)
+    await edit(documentId, `# Anforderungen\n\n## Anforderung 1: Bezahlen\n\nDer Kunde bezahlt die Rechnung mit der Karte und bekommt danach eine Quittung.\n\n![Ein roter Punkt](${picture})\n\nSiehe [den Entwurf](design.md) und [die Bank](https://bank.example/api).\n`)
+    await followLinks(documentId)
+    await createThread(commentsEnv(w.deps), { userId: P.editor.userId, source: 'person' }, A, documentId, { anchor: { type: 'quote', quote: { exact: 'mit der Karte' } }, body: 'Mit welcher?' })
+    expect((await w.call(P.owner, 'POST', `${org()}/documents/${documentId}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'Der Kunde' } }, text: 'Die Kundin' })).status).toBe(201)
+
+    const plain = await finished(P.viewer, await pdfOf(P.viewer, documentId))
+    expect(plain.file).toMatchObject({ format: 'pdf', include: [], fileName: 'kartenzahlung-requirements.pdf', documents: 1 })
+    expect(plain.contentType).toBe('application/pdf')
+    const file = await pdfFile(plain.bytes)
+    expect([file.tagged, file.language]).toEqual([true, 'de-DE'])
+    expect(file.text.replace(/\s+/g, ' ')).toContain('Der Kunde bezahlt die Rechnung mit der Karte und bekommt danach eine Quittung.')
+    expect(file.text).not.toMatch(/Kundin|Mit welcher/)
+    expect(file.all('Figure').map((e) => e.alt)).toEqual(['Ein roter Punkt'])
+    expect(file.pages.flatMap((p) => p.links)).toContain('https://bank.example/api')
+    expect(file.pages.flatMap((p) => p.links).some((l) => String(l).endsWith(`/specs/${project.key}/s/kartenzahlung/design`))).toBe(true)
+
+    const full = await pdfFile((await finished(P.viewer, await pdfOf(P.viewer, documentId, ['comments', 'suggestions', 'approvals', 'sources']))).bytes)
+    const text = full.text.replace(/\s+/g, ' ')
+    expect(text).toContain('Mit welcher?')
+    expect(text).toMatch(/Der KundeDie Kundin(?:\[\d\])? bezahlt/)
+    expect(text).toContain('Nobody has approved this yet.')
+    expect(text).toContain('No requirement names a source.')
+    expect(Math.round(full.pages[0]!.width)).toBe(595)
+
+    const [entry] = await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.document_file.made' order by occurred_at desc limit 1`
+    expect((entry as { details: unknown }).details).toMatchObject({ format: 'pdf', documents: 1 })
+  })
+
+  test('with letters that have no font fails at once and says so; the Word file is made', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Letters', { requirements: '# Requirements\n\nภาษาไทย\n' })
+    const { id } = fileOf(await pdfOf(P.viewer, spec.docs.requirements!))
+    expect(await runJobs(MAKE_JOB)).toEqual([null])
+    expect((await get(P.viewer, id)).body).toMatchObject({ status: 'failed', failure: 'no_font', fileName: null })
+    expect((await made(P.viewer, await ofDocument(P.viewer, spec.docs.requirements!))).word.text).toContain('ภาษาไทย')
   })
 })
 
@@ -339,7 +390,7 @@ describe('whose a file is', () => {
     const post = (body: unknown) => w.call(P.owner, 'POST', `${org()}/spec-projects/${one.id}/document-files`, body)
     expect((await post({ format: 'docx', of: { specId: spec.id } })).status).toBe(404)
     expect((await post({ format: 'docx', of: { specId: crypto.randomUUID() } })).status).toBe(404)
-    for (const body of [{ format: 'pdf', of: { module: 'design' } }, { format: 'docx' }, { format: 'docx', of: { module: 'design' }, include: ['secrets'] }, { format: 'docx', of: { module: 'design' }, timeZone: 'Mars/Base' }]) {
+    for (const body of [{ format: 'rtf', of: { module: 'design' } }, { format: 'docx' }, { format: 'docx', of: { module: 'design' }, include: ['secrets'] }, { format: 'docx', of: { module: 'design' }, timeZone: 'Mars/Base' }]) {
       expect((await post(body)).status).toBe(400)
     }
   })
@@ -487,6 +538,11 @@ describe("the organisation's Word template", () => {
     expect(word.xml(header)).toMatch(/Styled: Requirements.*Version \d/s)
     expect(word.names.some((name) => name.startsWith('word/media/template1'))).toBe(true)
     expect(word.text).not.toContain('Text of the template itself')
+    // a PDF has its page, header and footer
+    const pdf = await pdfFile((await finished(P.viewer, await pdfOf(P.viewer, spec.docs.requirements!))).bytes)
+    expect(Math.round(pdf.pages[0]!.width)).toBe(612)
+    expect(pdf.pages.every((p) => /Styled: Requirements · Version \d/.test(p.outside) && p.outside.includes('House of Ledgers, Ledger'))).toBe(true)
+    expect(pdf.text).not.toContain('Text of the template itself')
 
     // the stored copy has nothing of the upload's own text, and the one before it goes when it is replaced
     const stored = async () => (await w.t.admin`select id, state from objects where org_id = ${A} and class = 'word_template' order by created_at`) as unknown as { id: string; state: string }[]

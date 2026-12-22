@@ -27,6 +27,7 @@ import {
 import { ContinueView, HomeAsk, NeedsAttentionView } from '../home/ProjectHomeBlocks'
 import { forgetRecentHref, readRecent, RECENT_KEPT, RECENT_LABEL_MAX, recentKey, recordRecent, type RecentEntry } from '../home/recent'
 import { en, render, textOf } from './fixtures'
+import { dayWords } from '../urgent/model'
 
 const PLACE = { orgSlug: 'acme', projectKey: 'NEX' }
 const SCOPE = { userId: 'u-1', orgId: 'o-1', projectId: 'p-1' }
@@ -54,7 +55,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, ...overrides }, prompts, checklist: [], areas: null }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ...overrides }, prompts, checklist: [], areas: null }
 }
 
 describe('this browser\'s list of what the person opened', () => {
@@ -306,6 +307,20 @@ describe('the blocks as they render', () => {
     expect(text).toContain(en('specs.project.attention.blockedNoReason'))
     expect(text).toContain(en('specs.project.attention.blockedBecause', { reason: 'Waiting on legal' }))
     expect(html.match(/data-attention-entry="blocked"/g)).toHaveLength(10)
+  })
+
+  test('IMP-5: an urgent fix whose spec is overdue: its bug and line, who owes it until when, linked to its page and counted', () => {
+    const late = (n: number, workItemKey: string | null, ownerName: string | null) => ({ fixId: ID(n), text: 'Card payments <b>failed</b>', workItemKey, ownerName, dueOn: '2026-12-15' })
+    const snapshot = { status: 'ready' as const, error: null, home: home({ urgentFixes: { count: 2, items: [late(60, 'NEX-7', 'Eddie Editor'), late(61, null, null)] } }) }
+    expect(attentionTotal(snapshot.home)).toBe(2)
+    const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['urgentFixes'])
+    expect(html).toContain(`href="/o/acme/specs/NEX/urgent-fixes/${ID(60)}"`)
+    expect(html).not.toContain('<b>failed')
+    const text = textOf(html)
+    expect(text).toContain('NEX-7 Card payments <b>failed</b>')
+    expect(text).toContain(en('specs.project.attention.specOwedBy', { name: 'Eddie Editor', date: dayWords('2026-12-15', 'en') }))
+    expect(text).toContain(en('specs.project.attention.specOwed', { date: dayWords('2026-12-15', 'en') }))
   })
 
   test("AUTO-3: an automation's call waiting for approval: its name, the tool in words, Test run for a test's; the link opens the run; counted in the total", () => {

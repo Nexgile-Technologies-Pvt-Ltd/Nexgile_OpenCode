@@ -11,44 +11,28 @@
  *   it needs (Word's limit is 22 inches), so its words are not broken.
  * - A picture is as large as it was, and never larger than the page. Its alternative text comes with it.
  */
-import { HeadingAnchors, inlineText, isSafeHref, placeFingerprint, type TreeBlock, type TreeChange, type TreeInline, type TreeText } from '@nexgile/spec-editor'
-import type { DocFileChanges, DocFileComment, DocFileWords } from './content.ts'
+import { inlineText, placeFingerprint, type TreeBlock, type TreeChange, type TreeInline, type TreeText } from '@nexgile/spec-editor'
+import type { DocFileComment, DocFileWords } from './content.ts'
 import { designRows } from './design-rows.ts'
-import type { Diagram } from './diagrams.ts'
+import { cutInline, headingAnchors, linkTarget, placesOf, textOfTree, type DocumentParts } from './items.ts'
+import { CELL_PADDING, tableLayout, textWidthOf, WIDEST_PAGE, type PageSetup } from './page-layout.ts'
 import type { Picture } from './pictures.ts'
 import { eastAsianLanguage, isRightToLeft, scriptRuns } from './scripts.ts'
 import { LIST_HANGING, LIST_INDENT, LIST_LEVELS, type WordLists } from './word-lists.ts'
 import { headingStyle, type StyleKey } from './word-styles.ts'
 import { xmlText } from './xml-text.ts'
 
-/** A page in twentieths of a point, with its margins; what a table or a picture has to fit in. */
-export interface PageSetup {
-  width: number
-  height: number
-  margins: { top: number; right: number; bottom: number; left: number; header: number; footer: number; gutter: number }
-}
-
-export const A4: PageSetup = { width: 11906, height: 16838, margins: { top: 1440, right: 1247, bottom: 1304, left: 1247, header: 680, footer: 567, gutter: 0 } }
-/** Word's widest page: 22 inches. */
-const MAX_PAGE = 31_680
 /** English Metric Units: 635 in a twentieth of a point, 9,525 in a pixel at 96 to the inch. */
 const EMU_PER_TWIP = 635
 const EMU_PER_PIXEL = 9525
 
-export interface WordDocumentInput {
+export interface WordDocumentInput extends DocumentParts {
   /** Its number in the file, from 1. */
   index: number
   id: string
   /** How many levels its headings move down. */
   shift: number
   blocks: readonly TreeBlock[]
-  comments: readonly DocFileComment[]
-  changes: DocFileChanges | null
-  pictures: ReadonlyMap<string, Picture>
-  diagrams: ReadonlyMap<string, Diagram>
-  links: Readonly<Record<string, string>>
-  /** Which of its embeds are videos, by address; the others are prototypes. */
-  videos: ReadonlySet<string>
 }
 
 export interface WordBodyParts {
@@ -83,17 +67,6 @@ const TOP: Frame = { indent: 0, quote: false, level: -1, change: undefined }
 
 const EAST_ASIAN_FONTS = { ja: 'Yu Gothic', ko: 'Malgun Gothic', zh: 'Microsoft YaHei' } as const
 const EAST_ASIAN_TAGS = { ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN' } as const
-
-/** What a table's column needs at least, in characters: a word longer than this is broken rather than given more room. */
-const LONGEST_WORD = 24
-/** The width of a character at the type size of a table (10 pt), in twentieths of a point. */
-const CHARACTER = 112
-const CELL_PADDING = 220
-const TABLE_SIZES = [
-  { halfPoints: null, scale: 1 },
-  { halfPoints: 17, scale: 0.85 },
-  { halfPoints: 15, scale: 0.75 },
-] as const
 
 export function bookmarkOfPlace(document: number, place: number, text: string): string {
   return `_nx${document}_${place}_${placeFingerprint(text)}`
@@ -141,7 +114,7 @@ export class WordBody {
   /** One document's blocks. `title` is a heading of its own when its text has none; `line` stands under the title. */
   write(document: WordDocumentInput, opts: { title: string | null; line: string | null; pageBreakBefore: boolean }): string {
     this.document = document
-    this.eastAsian = eastAsianLanguage(textOf(document.blocks)) ?? 'ja'
+    this.eastAsian = eastAsianLanguage(textOfTree(document.blocks)) ?? 'ja'
     this.placeComments(document.comments, placesOf(document.blocks))
     this.findAnchors(document.blocks, opts.title)
     let out = ''
@@ -255,7 +228,6 @@ export class WordBody {
     const starts = opening.map((c) => ({ at: c.from ?? 0, xml: this.commentStart(c) }))
     const ends = closing.map((c) => ({ at: c.to ?? Number.POSITIVE_INFINITY, xml: this.commentEnd(c) }))
     const points = [...starts, ...ends].map((p) => p.at)
-    let at = 0
     const take = (list: { at: number; xml: string }[], until: number) => {
       for (const item of list) {
         if (item.at > until || !item.xml) continue
@@ -263,19 +235,10 @@ export class WordBody {
         item.xml = ''
       }
     }
-    for (const item of inline) {
-      const length = item.type === 'text' ? item.text.length : 1
-      const cuts = item.type === 'text' ? [...new Set(points.filter((p) => p > at && p < at + length).map((p) => p - at))].sort((a, b) => a - b) : []
-      let from = 0
-      for (const to of [...cuts, length]) {
-        take(ends, at + from)
-        take(starts, at + from)
-        const change = opts.change ?? item.change
-        const piece: TreeInline = item.type === 'text' ? { ...item, text: item.text.slice(from, to), ...(opts.bold ? { bold: true as const } : {}) } : item
-        content += this.inline(piece, change)
-        from = to
-      }
-      at += length
+    for (const { at, item } of cutInline(inline, points)) {
+      take(ends, at)
+      take(starts, at)
+      content += this.inline(item.type === 'text' && opts.bold ? { ...item, bold: true } : item, opts.change ?? item.change)
     }
     take(starts, Number.POSITIVE_INFINITY)
     take(ends, Number.POSITIVE_INFINITY)
@@ -332,31 +295,18 @@ export class WordBody {
 
   /** Where a link leads: a place in the file, an address, or nowhere (its text stays). */
   private target(href: string): string | null {
-    if (href.startsWith('#')) {
-      const mark = this.anchors.get(decoded(href.slice(1)).toLowerCase())
-      return mark ? `w:anchor="${mark}"` : null
-    }
-    const known = Object.hasOwn(this.document.links, href) ? this.document.links[href]! : href
-    if (known.startsWith('document:')) {
-      const index = this.indexOfDocument.get(known.slice('document:'.length))
-      return index === undefined ? null : `w:anchor="${documentBookmark(index)}"`
-    }
-    return /^(?:https?|mailto):/i.test(known) && isSafeHref(known) ? `r:id="${this.parts.link(known)}"` : null
+    const to = linkTarget(href, this.document.links)
+    if (to === null) return null
+    if ('address' in to) return `r:id="${this.parts.link(to.address)}"`
+    const index = 'document' in to ? this.indexOfDocument.get(to.document) : undefined
+    const mark = 'anchor' in to ? this.anchors.get(to.anchor) : index === undefined ? undefined : documentBookmark(index)
+    return mark ? `w:anchor="${mark}"` : null
   }
 
   private findAnchors(blocks: readonly TreeBlock[], title: string | null): void {
-    this.anchors = new Map()
-    const slugs = new HeadingAnchors()
     // the headings are numbered as `write` numbers them: the added title first
-    let n = this.headings + (title === null ? 0 : 1)
-    const visit = (list: readonly TreeBlock[]): void => {
-      for (const b of list) {
-        if (b.type === 'heading') this.anchors.set(slugs.next(inlineText(b.inline)), WordBody.headingBookmark(++n))
-        else if (b.type === 'quote') visit(b.blocks)
-        else if (b.type === 'list') b.items.forEach(visit)
-      }
-    }
-    visit(blocks)
+    const first = this.headings + (title === null ? 1 : 2)
+    this.anchors = new Map(headingAnchors(blocks).map((anchor, i) => [anchor, WordBody.headingBookmark(first + i)]))
   }
 
   // ── Pictures ───────────────────────────────────────────────────────────────
@@ -364,7 +314,7 @@ export class WordBody {
   /** What a picture has to fit in, in pixels: the text's width, and most of its height so its paragraph fits too. */
   private room(indent: number): { width: number; height: number } {
     const { page } = this.parts
-    const width = page.width - page.margins.left - page.margins.right - page.margins.gutter - indent
+    const width = textWidthOf(page) - indent
     const height = (page.height - page.margins.top - page.margins.bottom) * 0.85
     return { width: (width * EMU_PER_TWIP) / EMU_PER_PIXEL, height: (height * EMU_PER_TWIP) / EMU_PER_PIXEL }
   }
@@ -536,42 +486,12 @@ export class WordBody {
   private tableOf(rows: readonly { header: boolean; cells: readonly { place: number | null; align: 'left' | 'center' | 'right' | null; inline: readonly TreeInline[] }[] }[], frame: Frame, about?: string): string {
     const columns = Math.max(1, ...rows.map((r) => r.cells.length))
     const { page } = this.parts
-    const room = page.width - page.margins.left - page.margins.right - page.margins.gutter - frame.indent
-    // the least a column needs is its longest word; past that it gets room by how much it holds
-    const least: number[] = Array.from({ length: columns }, () => 3)
-    const holds: number[] = Array.from({ length: columns }, () => 3)
-    for (const row of rows) {
-      row.cells.forEach((cell, c) => {
-        const text = inlineText(cell.inline)
-        for (const word of text.split(/\s+/)) least[c] = Math.max(least[c]!, Math.min(LONGEST_WORD, wide(word)))
-        holds[c] = Math.max(holds[c]!, Math.min(80, wide(text)))
-      })
-    }
-    const needs = (scale: number) => least.reduce((sum, chars) => sum + chars * CHARACTER * scale + CELL_PADDING, 0)
-    let size: (typeof TABLE_SIZES)[number] = TABLE_SIZES.find((s) => needs(s.scale) <= room) ?? TABLE_SIZES[2]
-    let width = room
-    let section: { before: string; after: string } | null = null
-    if (needs(size.scale) > room && frame.indent === 0) {
-      // too wide for the page also in small type: a page on its side, as wide as the table needs
-      const own = page.margins.left + page.margins.right + page.margins.gutter
-      const sideways = Math.max(page.height, page.width)
-      // of two such tables that follow each other, the second needs no page between them
-      const afterOne = this.beforeTable === 'own_page'
-      size = TABLE_SIZES.find((s) => needs(s.scale) + own <= sideways) ?? TABLE_SIZES[1]
-      const pageWidth = Math.min(MAX_PAGE, Math.max(sideways, Math.ceil(needs(size.scale) + own)))
-      width = pageWidth - own
-      const wideHeight = Math.min(Math.max(page.width, Math.round(pageWidth * 0.6)), sideways)
-      section = { before: afterOne ? '' : this.sectionBreak(page), after: this.sectionBreak({ ...page, width: pageWidth, height: wideHeight }) }
-    }
-    const minimum = least.map((chars) => chars * CHARACTER * size.scale + CELL_PADDING)
-    const spare = Math.max(0, width - minimum.reduce((a, b) => a + b, 0))
-    const wants = holds.map((chars, c) => Math.max(0, chars - least[c]!) + 1)
-    const wanted = wants.reduce((a, b) => a + b, 0)
-    const squeeze = Math.min(1, width / minimum.reduce((a, b) => a + b, 0))
-    const widths = minimum.map((w, c) => Math.max(200, Math.floor(w * squeeze + (spare * wants[c]!) / wanted)))
+    const { widths, halfPoints, sheet } = tableLayout(rows.map((r) => r.cells.map((cell) => inlineText(cell.inline))), page, frame.indent, WIDEST_PAGE.docx)
+    // of two tables with a page of their own that follow each other, the second needs no page between them
+    const section = sheet && { before: this.beforeTable === 'own_page' ? '' : this.sectionBreak(page), after: this.sectionBreak(sheet) }
     const rightToLeft = rows.length > 0 && isRightToLeft(rows[0]!.cells.map((cell) => inlineText(cell.inline)).join(' '))
 
-    this.size = size.halfPoints
+    this.size = halfPoints
     const cells = (row: (typeof rows)[number]) =>
       Array.from({ length: columns }, (_, c) => {
         const cell = row.cells[c]
@@ -669,46 +589,3 @@ function sectionProperties(page: PageSetup, start: SectionStart | null): string 
 
 /** Word's time: UTC, without a fraction. */
 export const wordTime = (iso: string): string => new Date(iso).toISOString().replace(/\.\d+Z$/, 'Z')
-
-/** How wide a text is, in characters of the usual width: East Asian ones take two. */
-function wide(text: string): number {
-  let n = 0
-  for (const char of text) n += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(char) ? 2 : 1
-  return n
-}
-
-function decoded(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
-
-/** The place of every text block of a tree, in reading order. */
-export function placesOf(blocks: readonly TreeBlock[]): number[] {
-  return blocks.flatMap((b): number[] => {
-    if (b.type === 'quote') return placesOf(b.blocks)
-    if (b.type === 'list') return b.items.flatMap(placesOf)
-    if (b.type === 'tasks') return b.lines.flatMap((line) => (line.type === 'code' ? placesOf([line.block]) : [line.place]))
-    if (b.type === 'table') return b.rows.flatMap((row) => row.cells.map((cell) => cell.place))
-    return [b.place]
-  })
-}
-
-/** Every word of a tree, to find out which language its East Asian text is in. */
-function textOf(blocks: readonly TreeBlock[]): string {
-  let out = ''
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) value.forEach(visit)
-    else if (value && typeof value === 'object') {
-      for (const [key, inside] of Object.entries(value)) {
-        if (typeof inside === 'string') {
-          if (key === 'text' || key === 'label' || key === 'value') out += `${inside}\n`
-        } else visit(inside)
-      }
-    }
-  }
-  visit(blocks)
-  return out
-}

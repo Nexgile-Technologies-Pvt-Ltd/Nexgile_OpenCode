@@ -423,7 +423,19 @@ export const DescribeDrawingsReport = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 })
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, ClearedReport])
+/**
+ * IMP-5's `urgent_fix` report: which urgent fix the agent wrote down, and counts. What it wrote is kept with the fix
+ * (`specs.urgentFixes.get`), because an audit reads it after this report is cleared.
+ */
+export const UrgentFixJobReport = z.object({
+  kind: z.literal('urgent_fix'),
+  urgentFixId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type UrgentFixJobReport = z.infer<typeof UrgentFixJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

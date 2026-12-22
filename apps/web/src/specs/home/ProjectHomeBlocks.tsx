@@ -40,7 +40,9 @@ import {
   proposalHref,
   suggestionsHref,
   type HomePlace,
+  urgentFixHref,
 } from './home-model'
+import { dayWords } from '../urgent/model'
 import { RECENT_SHOWN, type RecentEntry } from './recent'
 
 export type HomeSnapshot =
@@ -230,7 +232,7 @@ function Entry({ href, label, detail, kind }: { href: string | null; label: stri
   )
 }
 
-/** **Needs attention**: the person's five lists, or that nothing waits for them. */
+/** **Needs attention**: the person's lists, or that nothing waits for them. */
 export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { snapshot: HomeSnapshot; place: HomePlace; now: number; locale: string; onRetry(): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -297,6 +299,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={automationCallHref(c.runId, place)}
             label={c.automationName}
             detail={t(c.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(c.tool, (k: string) => t(k)), when: when(c.createdAt) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="urgentFixes" title={t('specs.project.attention.urgentFixes')} count={n.urgentFixes.count} shown={n.urgentFixes.items.length}>
+        {n.urgentFixes.items.map(f => (
+          <Entry
+            key={f.fixId}
+            kind="urgentFix"
+            href={urgentFixHref(f.fixId, place)}
+            label={f.workItemKey ? `${f.workItemKey} ${f.text}` : f.text}
+            detail={f.ownerName ? t('specs.project.attention.specOwedBy', { name: f.ownerName, date: dayWords(f.dueOn, locale) }) : t('specs.project.attention.specOwed', { date: dayWords(f.dueOn, locale) })}
           />
         ))}
       </AttentionList>

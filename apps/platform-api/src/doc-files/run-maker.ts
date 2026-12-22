@@ -20,7 +20,7 @@ export const MAKER_LIMITS: Record<MakerOperation, { timeoutMs: number; maxRssMb:
   template: { timeoutMs: 20_000, maxRssMb: 512 },
 }
 
-export type MakerFailure = 'timeout' | 'too_large' | 'failed'
+export type MakerFailure = 'timeout' | 'too_large' | 'no_font' | 'failed'
 
 export class MakerFailed extends Error {
   constructor(readonly reason: MakerFailure) {

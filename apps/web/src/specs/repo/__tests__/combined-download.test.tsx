@@ -97,7 +97,7 @@ describe('the pages', () => {
   })
 
   test('off while the filter shows no spec, or while the list is still loading', () => {
-    // the two of Markdown, and Download as Word (SGN-3)
+    // the two of Markdown, and Download as Word or PDF (SGN-3)
     expect(pair([]).match(/disabled=""/g)?.length).toBe(3)
     expect(pair([A], false).match(/disabled=""/g)?.length).toBe(3)
   })

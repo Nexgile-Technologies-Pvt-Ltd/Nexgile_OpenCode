@@ -79,6 +79,7 @@ import {
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
+  URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
@@ -795,6 +796,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
       { what: 'Criteria of one spec linked to rules of its features', key: 'spec', limit: num(FEATURE_RULE_LIMITS.changesPerSpec), window: '—', over: reached('rule_changes_per_spec'), owner: 'IMP-3' },
       { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
+      { what: 'Open urgent fixes, where the project stops new ones', key: 'project', limit: `the project's own number, 1 to ${num(URGENT_FIX_LIMITS.blockAtMax)}; off by default`, window: '—', over: reached('open_urgent_fixes'), owner: 'IMP-5' },
+      { what: 'Urgent fixes in one export', key: 'quarter of a project', limit: num(URGENT_FIX_LIMITS.exportRows), window: '—', over: reached('rows_per_export'), owner: 'IMP-5' },
       { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
       { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
@@ -1044,20 +1047,20 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
   ]
 }
 
-/** SGN-3's Word files: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
+/** SGN-3's Word files and PDFs: what a person may ask for, what fits in one, how it is made, and the organisation's template. */
 function documentFileRows(): Limit[] {
   const row = (what: string, key: string, limit: string, window: string, over: string): Limit => ({ what, key, limit, window, over, owner: 'SGN-3' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const failed = (reason: string) => `the file is \`failed\` with \`failure: ${reason}\``
   const minutes = (operation: 'make' | 'template') => duration(MAKER_LIMITS[operation].timeoutMs / 1000)
   return [
-    row('Word files waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
-    row('Word files asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
-    row('Documents in one Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
-    row('Pictures in one Word file', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
-    row('Diagrams drawn in one Word file', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
-    row('Making one Word file', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own`, '—', `${failed('timeout')} or \`too_large\``),
-    row('A finished Word file', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
+    row('Word files and PDFs waiting or being made', 'person', num(DOCUMENT_FILE_LIMITS.unfinishedPerPerson), 'at once', reached('document_files_unfinished')),
+    row('Word files and PDFs asked for', 'person', num(DOCUMENT_FILE_LIMITS.perHour), '1 hour', RATE_LIMITED),
+    row('Documents in one Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.specs)} specs, ${num(DOCUMENT_FILE_LIMITS.documents)} documents, ${bytes(DOCUMENT_FILE_LIMITS.textBytes)} of text`, '—', reached('document_file_bytes')),
+    row('Pictures in one Word file or PDF', 'file', `${bytes(DOCUMENT_FILE_LIMITS.pictureBytes)}, each at most ${num(PICTURE_LIMITS.pixels / 1_000_000)} million pixels and made at most ${num(PICTURE_LIMITS.side)} pixels long`, '—', 'the rest are named only, and counted in `picturesLeftOut`'),
+    row('Diagrams drawn in one Word file or PDF', 'file', `${num(DIAGRAM_LIMITS.perFile)}, each ${num(DIAGRAM_LIMITS.sourceChars)} characters of source and ${duration(DIAGRAM_LIMITS.timeMs / 1000)}`, '—', 'the rest are shown as their source'),
+    row('Making one Word file or PDF', 'file', `${minutes('make')} and ${num(MAKER_LIMITS.make.maxRssMb)} MB of memory, in a process of its own (a PDF of about 500 pages)`, '—', `${failed('timeout')} or \`too_large\``),
+    row('A finished Word file or PDF', 'file', `${num(DOCUMENT_FILE_LIMITS.keptDays)} days`, '—', 'deleted (`specs.document_files.sweep`, `storage.sweep`)'),
     row('Word template', 'organisation', `1, ${bytes(WORD_TEMPLATE_LIMITS.bytes)}; its header and footer hold ${bytes(TEMPLATE_LIMITS.pictureBytes)} of pictures`, '—', '413 `payload_too_large` or 422 `word_template_refused` (`details.reason`: `too_large`)'),
     row('Reading a Word template', 'upload', `${minutes('template')} and ${num(MAKER_LIMITS.template.maxRssMb)} MB of memory, in a process of its own`, '—', '422 `word_template_refused` (`details.reason`: `unreadable`)'),
   ]

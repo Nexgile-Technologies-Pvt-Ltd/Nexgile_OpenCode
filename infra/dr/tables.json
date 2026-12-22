@@ -563,6 +563,9 @@
   "theme_proposals": {
     "optional": true
   },
+  "urgent_fixes": {
+    "optional": true
+  },
   "usage_daily": {
     "optional": true
   },
