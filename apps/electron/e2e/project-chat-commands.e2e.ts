@@ -325,7 +325,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(slash).toBeVisible()
   await expect(slash.getByRole('option', { name: 'Compact Context' })).toBeVisible()
   await expect(slash.getByText('Modes', { exact: true })).toHaveCount(0)
-  for (const mode of ['/code', '/plan', '/chat', '/debug']) await expect(slash.getByRole('option', { name: new RegExp(`^${mode}\\b`) })).toHaveCount(0)
+  await expect(slash.locator('[data-slash-command^="mode:"]')).toHaveCount(0)
   await shot(window, '13-thread-pane-no-modes')
   await window.keyboard.press('Escape')
   // And the session refuses a switch from anywhere
