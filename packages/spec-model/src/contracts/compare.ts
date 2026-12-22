@@ -140,7 +140,7 @@ export function changeMessage(key: ChangeKey, values: Record<string, string | nu
 export type ComparisonFailure = 'before_unreadable' | 'after_unreadable' | 'other_format';
 
 export type ContractComparison =
-  | { ok: true; breaking: ContractChange[]; notes: ContractChange[]; omitted: number; /** False when the limit was reached: there may be more. */ complete: boolean; routes: { before: number; after: number; added: string[] } }
+  | { ok: true; breaking: ContractChange[]; notes: ContractChange[]; /** Of all changes, also those left out of the two lists. */ counts: { breaking: number; notes: number }; omitted: number; /** False when the limit was reached: there may be more. */ complete: boolean; routes: { before: number; after: number; added: string[] } }
   | { ok: false; failure: ComparisonFailure };
 
 export interface ContractVersion {
@@ -1002,6 +1002,7 @@ export function compareSources(b: ContractSource, a: ContractSource, before: Omi
     ok: true,
     breaking: breaking.slice(0, MAX_CONTRACT_CHANGES),
     notes: notes.slice(0, MAX_CONTRACT_CHANGES),
+    counts: { breaking: breaking.length, notes: notes.length },
     omitted: Math.max(0, breaking.length - MAX_CONTRACT_CHANGES) + Math.max(0, notes.length - MAX_CONTRACT_CHANGES),
     complete: comparer.complete,
     routes: count,

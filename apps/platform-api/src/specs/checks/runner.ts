@@ -4,6 +4,9 @@
  * so a crafted document can neither hold a request for PLT-01's 30 s nor slow the API for everyone else. Results are
  * kept per set of document revisions ({@link ChecksCache}): findings, never document text beyond what a finding
  * quotes, and a revision that changes is simply never asked for again.
+ *
+ * The threads themselves know nothing of the checks ({@link createThreadRunner}): the readings and comparisons of API
+ * contracts (DSI-1, `../contracts/runner.ts`) run on threads of their own the same way.
  */
 import type { SpecCheckFile, SpecChecksOptions, SpecChecksResult } from '@nexgile/spec-model/checks'
 import type { ChecksWorkerRequest } from './worker.ts'
@@ -38,15 +41,21 @@ export interface ChecksRunner {
   close(): void
 }
 
-interface Job {
-  request: ChecksWorkerRequest
-  resolve: (result: SpecChecksResult) => void
+/** Runs requests on worker threads: the request's `id` comes back with `{ ok: true, result }` or `{ ok: false }`. */
+export interface ThreadRunner<Request extends { id: number }, Result> {
+  run(request: Omit<Request, 'id'>): Promise<Result>
+  close(): void
+}
+
+interface Job<Request, Result> {
+  request: Request
+  resolve: (result: Result) => void
   reject: (error: Error) => void
 }
 
-interface Slot {
+interface Slot<Request, Result> {
   worker: Worker | null
-  job: Job | null
+  job: Job<Request, Result> | null
   timer: ReturnType<typeof setTimeout> | null
   startedAt: number
 }
@@ -60,32 +69,43 @@ export interface ChecksRunnerOptions {
 }
 
 export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRunner {
-  const timeoutMs = options.timeoutMs ?? CHECKS_RUN_TIMEOUT_MS
-  const maxQueued = options.maxQueued ?? CHECKS_MAX_QUEUED
-  const createWorker = options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href))
-  const slots: Slot[] = Array.from({ length: options.workers ?? CHECKS_WORKERS }, () => ({ worker: null, job: null, timer: null, startedAt: 0 }))
-  const queue: Job[] = []
+  const threads = createThreadRunner<ChecksWorkerRequest, SpecChecksResult>({
+    timeoutMs: options.timeoutMs ?? CHECKS_RUN_TIMEOUT_MS,
+    maxQueued: options.maxQueued ?? CHECKS_MAX_QUEUED,
+    workers: options.workers ?? CHECKS_WORKERS,
+    createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
+  })
+  return {
+    run: (files, runOptions, test) => threads.run({ files, options: runOptions, ...(test?.fault ? { fault: test.fault } : {}) }),
+    close: threads.close,
+  }
+}
+
+export function createThreadRunner<Request extends { id: number }, Result>(options: Required<ChecksRunnerOptions>): ThreadRunner<Request, Result> {
+  const { timeoutMs, maxQueued, createWorker } = options
+  const slots: Array<Slot<Request, Result>> = Array.from({ length: options.workers }, () => ({ worker: null, job: null, timer: null, startedAt: 0 }))
+  const queue: Array<Job<Request, Result>> = []
   let nextId = 1
   let closed = false
 
-  const finish = (slot: Slot) => {
+  const finish = (slot: Slot<Request, Result>) => {
     if (slot.timer) clearTimeout(slot.timer)
     slot.timer = null
     slot.job = null
     pump()
   }
 
-  const end = (slot: Slot) => {
+  const end = (slot: Slot<Request, Result>) => {
     slot.worker?.terminate()
     slot.worker = null
   }
 
-  const start = (slot: Slot): Worker => {
+  const start = (slot: Slot<Request, Result>): Worker => {
     const worker = createWorker()
     // the threads never keep the process running on their own (shutdown, tests)
     ;(worker as Worker & { unref?: () => void }).unref?.()
     worker.onmessage = (event: MessageEvent) => {
-      const message = event.data as { id: number; ok: boolean; result?: SpecChecksResult; error?: string }
+      const message = event.data as { id: number; ok: boolean; result?: Result; error?: string }
       const job = slot.job
       if (!job || job.request.id !== message.id) return
       if (message.ok) job.resolve(message.result!)
@@ -127,11 +147,11 @@ export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRun
   }
 
   return {
-    run(files, runOptions, test) {
+    run(request) {
       if (closed) return Promise.reject(new ChecksUnavailable('closed'))
       if (queue.length >= maxQueued) return Promise.reject(new ChecksUnavailable('busy'))
-      return new Promise<SpecChecksResult>((resolve, reject) => {
-        queue.push({ request: { id: nextId++, files, options: runOptions, ...(test?.fault ? { fault: test.fault } : {}) }, resolve, reject })
+      return new Promise<Result>((resolve, reject) => {
+        queue.push({ request: { ...request, id: nextId++ } as Request, resolve, reject })
         pump()
       })
     },
@@ -149,12 +169,12 @@ export function createChecksRunner(options: ChecksRunnerOptions = {}): ChecksRun
 }
 
 /** The last results by key (least recently used goes first). */
-export class ChecksCache {
-  private readonly entries = new Map<string, SpecChecksResult>()
+export class ResultCache<Result> {
+  private readonly entries = new Map<string, Result>()
 
-  constructor(private readonly max = CHECKS_CACHE_ENTRIES) {}
+  constructor(private readonly max: number) {}
 
-  get(key: string): SpecChecksResult | undefined {
+  get(key: string): Result | undefined {
     const hit = this.entries.get(key)
     if (hit === undefined) return undefined
     this.entries.delete(key)
@@ -162,7 +182,7 @@ export class ChecksCache {
     return hit
   }
 
-  set(key: string, result: SpecChecksResult): void {
+  set(key: string, result: Result): void {
     this.entries.delete(key)
     this.entries.set(key, result)
     while (this.entries.size > this.max) this.entries.delete(this.entries.keys().next().value!)
@@ -170,5 +190,12 @@ export class ChecksCache {
 
   get size(): number {
     return this.entries.size
+  }
+}
+
+/** The checks' results per set of document revisions. */
+export class ChecksCache extends ResultCache<SpecChecksResult> {
+  constructor(max = CHECKS_CACHE_ENTRIES) {
+    super(max)
   }
 }

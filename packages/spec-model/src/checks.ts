@@ -17,6 +17,10 @@
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
+ * An API contract (DSI-1) is not Markdown and is checked by `contracts/check.ts`; its problems join these findings
+ * through `contracts/findings.ts`, with source `contract` and the contract's file name. `runSpecChecks` leaves out a file
+ * of that kind.
+ *
  * Every line is 1-based. The desktop's `lintEarsRequirements` and `analyzeRequirements` count lines from 0; their
  * lines are moved by one here.
  */
@@ -33,9 +37,9 @@ import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SK
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
-export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'feature';
+export type SpecCheckDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'feature' | 'contract';
 
-export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'feature'];
+export const SPEC_CHECK_DOCUMENT_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'feature', 'contract'];
 
 export interface SpecCheckFile {
   kind: SpecCheckDocumentKind;
@@ -45,9 +49,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'placeholder' | 'frontMatter' | 'secret';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'placeholder' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'placeholder', 'frontMatter', 'secret'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'placeholder', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -56,6 +60,8 @@ export interface SpecCheckFinding {
   severity: SpecCheckSeverity;
   /** The document it is in. */
   file: SpecCheckDocumentKind;
+  /** The file name of an API contract (DSI-1: a spec may have several); absent for every other document. */
+  document?: string;
   /** 1-based line in that document's Markdown. */
   line: number;
   /** In English, as the desktop words it. */
@@ -114,6 +120,28 @@ export interface SpecChecksResult {
   findings: SpecCheckFinding[];
   /** Findings left out past {@link MAX_SPEC_CHECK_FINDINGS}. */
   omitted: number;
+}
+
+/** The credentials the caller's check found, as findings: one a line, however many rules match it (an API token and a Stripe key, say). */
+export function secretFindings(file: SpecCheckDocumentKind, hits: readonly SpecCheckSecretHit[], document?: string): SpecCheckFinding[] {
+  const lines = new Set<number>();
+  const findings: SpecCheckFinding[] = [];
+  for (const hit of hits) {
+    if (lines.has(hit.line)) continue;
+    lines.add(hit.line);
+    findings.push({
+      code: 'SPEC_SECRET',
+      source: 'secret',
+      severity: 'warning',
+      file,
+      ...(document === undefined ? {} : { document }),
+      line: Math.max(1, hit.line),
+      message: `This line looks like a credential (${hit.label}). Remove it: the document is exported to a repository.`,
+      messageKey: 'specs.productDocs.checks.secret',
+      values: { rule: hit.label },
+    });
+  }
+  return findings;
 }
 
 /** The most findings one result lists (a document full of placeholders would otherwise list thousands). */
@@ -228,7 +256,7 @@ const SKILL_ISSUE_WORDS: Record<SkillIssue, { code: string; key: string; message
 /** The checks of a spec's documents, or of one product, steering or skill document. Pure. */
 export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChecksOptions = {}): SpecChecksResult {
   const byKind = new Map<SpecCheckDocumentKind, string>();
-  for (const file of files) if (!byKind.has(file.kind)) byKind.set(file.kind, file.markdown);
+  for (const file of files) if (file.kind !== 'contract' && !byKind.has(file.kind)) byKind.set(file.kind, file.markdown);
   const findings: SpecCheckFinding[] = [];
 
   // The grammar, over the spec's documents together
@@ -378,22 +406,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       }
     }
 
-    const secretLines = new Set<number>();
-    for (const hit of options.secrets?.(markdown) ?? []) {
-      // one warning a line, however many rules match it (an API token and a Stripe key, say)
-      if (secretLines.has(hit.line)) continue;
-      secretLines.add(hit.line);
-      findings.push({
-        code: 'SPEC_SECRET',
-        source: 'secret',
-        severity: 'warning',
-        file: kind,
-        line: Math.max(1, hit.line),
-        message: `This line looks like a credential (${hit.label}). Remove it: the document is exported to a repository.`,
-        messageKey: 'specs.productDocs.checks.secret',
-        values: { rule: hit.label },
-      });
-    }
+    findings.push(...secretFindings(kind, options.secrets?.(markdown) ?? []));
   }
 
   const order = new Map(SPEC_CHECK_DOCUMENT_KINDS.map((kind, i) => [kind, i]));
