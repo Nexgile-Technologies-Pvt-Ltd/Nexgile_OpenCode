@@ -31,6 +31,7 @@ import {
   buildElectronApp,
   cleanBuildArtifacts,
   copyInterceptor,
+  copyCodeGraph,
   copyInterceptorBundle,
   copyLanguageServers,
   copyNodePty,
@@ -176,6 +177,7 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   copyRipgrep(config)
   copyNodePty(config)
   copyLanguageServers(config)
+  copyCodeGraph(config)
   copyInterceptor(config)
   copyInterceptorBundle(config)
   // DSK-08: no source map ships; the staged packages' own maps (the language server, ripgrep's helpers) go too

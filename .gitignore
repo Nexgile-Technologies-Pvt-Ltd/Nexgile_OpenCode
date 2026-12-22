@@ -7,6 +7,8 @@ dist
 # The web app's frames site (WEB-13, apps/web/frames/build.ts)
 dist-frames
 *.tgz
+# The packed CodeGraph engine (scripts/vendor-code-graph.ts)
+!packages/code-graph/vendor/*.tgz
 .build
 apps/electron/release
 # Legacy build output of the removed session-mcp-server; never commit a stale local copy

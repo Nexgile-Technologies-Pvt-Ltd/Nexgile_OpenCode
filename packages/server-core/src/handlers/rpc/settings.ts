@@ -72,6 +72,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.settings.SET_SPEC_DEFAULT_WORKFLOW,
   RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED,
   RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED,
+  RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS,
+  RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED,
   RPC_CHANNELS.memory.GET_OVERVIEW,
   RPC_CHANNELS.memory.SET_SETTINGS,
   RPC_CHANNELS.memory.DELETE_ENTRY,
@@ -708,6 +710,20 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED, async (_ctx, enabled: boolean) => {
     const { setBrowserToolEnabled } = await import('@nexgile/shared/config/storage')
     setBrowserToolEnabled(enabled)
+  })
+
+  // The code graph tools: on/off, shown only where this host can keep code graphs
+  server.handle(RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS, async () => {
+    const { getCodeGraphEnabled, isCodeGraphAvailable } = await import('@nexgile/shared/code-graph')
+    return { available: isCodeGraphAvailable(), enabled: getCodeGraphEnabled() }
+  })
+
+  server.handle(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED, async (_ctx, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean')
+    const { setCodeGraphEnabled } = await import('@nexgile/shared/code-graph')
+    setCodeGraphEnabled(enabled)
+    // Off: a build ends and the graphs are deleted; they are made again when it is turned on and asked about
+    if (!enabled) (await import('../../services/code-graph')).getCodeGraphAccess()?.graphs.clear()
   })
 
   // Computer use: on/off, background-window vs Full control, allowed and blocked apps

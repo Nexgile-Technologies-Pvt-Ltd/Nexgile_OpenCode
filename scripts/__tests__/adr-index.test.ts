@@ -1,6 +1,6 @@
 /**
  * FND-01 (#378): `docs/adr` holds one Architecture Decision Record per platform
- * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, D17, AGT-8's web search (option (c) of D12), and D18, ACC-5's hosted model), an index (`README.md`) and a template (`TEMPLATE.md`).
+ * decision (D1 to D12, D13 to D15, added when staging was set up and moved, D16, TST-4's test accounts, D17, AGT-8's web search (option (c) of D12), D18, ACC-5's hosted model, and D19, the code graph engine), an index (`README.md`) and a template (`TEMPLATE.md`).
  * `checkAdrs` keeps the index and the ADR files consistent; the fixture cases
  * prove that each check reports exactly its own problem when the documents drift.
  */
@@ -231,6 +231,7 @@ const EXPECTED_ADRS = [
   '0016-test-accounts-for-the-test-agent.md',
   '0017-specs-agent-web-search.md',
   '0018-hosted-default-model.md',
+  '0019-code-graph-engine.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -253,9 +254,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D16: ['TST-4.3'],
   D17: ['AGT-8'],
   D18: ['ACC-5'],
+  D19: [],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D18 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D19 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -275,6 +277,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D16: 'The agent workspace treats every `.nexgile/browser.json` as unapproved, so no secret value is typed',
   D17: "The Specs agent's browser stays on RUN-09's per-workspace allow-list (ADR 0012's option (a)), so Ask the agent does not search the web",
   D18: 'The hosted model off for every organisation until prices exist',
+  D19: 'The engine ships in the product and runs in a helper process, on by default, with a setting and a kill switch that turn it off',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -301,7 +304,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the eighteen ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the nineteen ADRs, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

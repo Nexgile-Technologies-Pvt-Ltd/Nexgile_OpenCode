@@ -14,3 +14,5 @@ packages/agent-resources/resources/docs/** text eol=lf
 # The runner security profile (RUN-09): its seccomp files are checked by sha256 and text, and its
 # shell script and AppArmor profile are read on Linux hosts: keep them LF on every checkout.
 infra/runner/security/** text eol=lf
+# The packed code graph engine: bun.lock checks its bytes
+packages/code-graph/vendor/*.tgz binary

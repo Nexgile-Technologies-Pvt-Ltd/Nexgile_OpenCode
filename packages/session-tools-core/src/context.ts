@@ -408,6 +408,12 @@ export interface SessionToolContext {
   securityScan?(args: { scope: string; base?: string | null; commit?: string | null }): Promise<SecurityScanToolResult>;
 
   /**
+   * Ask the code graph of the repository this session works in (`nxgraph_*`). Gives the text for the model, also
+   * when there is no graph yet. Injected by backend (SessionManager).
+   */
+  codeGraph?(tool: CodeGraphToolName, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
    * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
    */
@@ -1933,6 +1939,9 @@ export type RunSlashCommandResult =
 export type BatchStartWorkersToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
+
+/** The code graph tools, by the engine's names. */
+export type CodeGraphToolName = 'nxgraph_explore' | 'nxgraph_callers' | 'nxgraph_callees' | 'nxgraph_impact';
 
 /** What `securityScan` gave: the scan wrapped in `<untrusted_scanner_output>`, or why it refused. */
 export type SecurityScanToolResult =

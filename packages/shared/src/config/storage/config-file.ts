@@ -58,6 +58,7 @@ export interface StoredConfig {
   richToolDescriptions?: boolean;  // Add intent/action metadata to all tool calls (default: true)
   // Tools
   browserToolEnabled?: boolean;  // Enable built-in browser tool (default: true). Disable for Playwright/Puppeteer.
+  codeGraphEnabled?: boolean;  // Settings > App > Code graph: index repositories and offer the nxgraph_* tools (default: true, unset)
   agentBrowser?: 'builtin' | 'chrome';  // Browser the agent drives: the built-in one (default) or the user's Chrome through the extension (issue #75)
   chromeExtensionToken?: string;  // Pairing token the Chrome extension must present (part of the connection code)
   officeAddins?: OfficeAddinsSettings;  // Excel/PowerPoint add-ins bridge (issue #71). Default: off.

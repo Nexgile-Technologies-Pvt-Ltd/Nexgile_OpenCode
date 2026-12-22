@@ -1,0 +1,103 @@
+/**
+ * What Nexgile Code and the CodeGraph helper process (`../host/host.cjs`) say to each other: one JSON object a line.
+ */
+
+/** The engine's tools a chat can use. All of them only read. */
+export const CODE_GRAPH_TOOLS = ['nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact'] as const
+export type CodeGraphTool = (typeof CODE_GRAPH_TOOLS)[number]
+
+export function isCodeGraphTool(name: string): name is CodeGraphTool {
+  return (CODE_GRAPH_TOOLS as readonly string[]).includes(name)
+}
+
+/** `host.cjs build <this as JSON>`. */
+export interface BuildRequest {
+  /** The folder to index (absolute). */
+  root: string
+  /** Where the finished graph goes (absolute): `graph.json` and one `graph-<generation>.db`. */
+  store: string
+  /** `ENGINE_ID`: a graph another engine wrote is built again instead of updated. */
+  engineId: string
+  /** The commit `root` is at, kept in the manifest. */
+  commit?: string | null
+  /** Build from nothing even when a graph could be updated. */
+  force?: boolean
+  /** The process ends itself above this much memory (0: no limit). */
+  maxRssMb?: number
+  /** A repository with more files is not indexed (0: no limit). */
+  maxFiles?: number
+  timeoutMs?: number
+  niceness?: number
+  /** The engine's settings (`NXGRAPH_*` only). */
+  env?: Record<string, string>
+}
+
+/** `graph.json`: the published graph of a store. */
+export interface GraphManifest {
+  engineId: string
+  /** The folder it was indexed from. */
+  root: string
+  commit: string | null
+  /** The database's file name, inside the store. */
+  file: string
+  bytes: number
+  files: number
+  symbols: number
+  links: number
+  /** When the database was written. */
+  builtAt: number
+  /** When the folder was last compared with it (a check that found no change moves only this). */
+  checkedAt: number
+}
+
+export const BUILD_FAILURES = [
+  /** It passed `maxRssMb` and ended itself. */
+  'memory',
+  /** More files than `maxFiles`. */
+  'too_large',
+  'timeout',
+  'disk_full',
+  'not_writable',
+  /** The home folder or a drive's root. */
+  'unsafe_folder',
+  /** The project has something of its own where a build works. */
+  'folder_in_use',
+  'bad_request',
+  'engine_error',
+] as const
+export type BuildFailure = (typeof BUILD_FAILURES)[number]
+
+export type BuildMessage =
+  | { type: 'started'; mode: 'full' | 'update' }
+  | { type: 'progress'; phase: string; current: number; total: number }
+  | { type: 'done'; mode: 'full' | 'update'; changed: boolean; manifest: GraphManifest; durationMs: number; peakRssMb: number }
+  | { type: 'failed'; code: BuildFailure }
+
+/** One question for `host.cjs serve`, on its stdin. */
+export interface AskRequest {
+  id: number
+  /** The graph's database (absolute). */
+  database: string
+  /** The folder the asker works in: source is read from here. */
+  view: string
+  /** `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see. */
+  tool: CodeGraphTool | 'files'
+  args: Record<string, unknown>
+}
+
+export type ServeMessage =
+  | { type: 'ready'; pid: number }
+  | { type: 'answer'; id: number; ok: true; text: string }
+  | { type: 'answer'; id: number; ok: false; text?: string; code?: 'engine_error' }
+  | { type: 'failed'; code: string }
+
+/** One line of the helper's stdout, or null when it is not one of ours. */
+export function parseHostLine<T extends { type: string }>(line: string): T | null {
+  if (!line.startsWith('{')) return null
+  try {
+    const value = JSON.parse(line) as unknown
+    return value && typeof value === 'object' && typeof (value as { type?: unknown }).type === 'string' ? value as T : null
+  } catch {
+    return null
+  }
+}

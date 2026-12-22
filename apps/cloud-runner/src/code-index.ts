@@ -65,6 +65,8 @@ export interface RunnerCodeIndexOptions {
   /** The runner's Git credential and transport settings (`runnerGitTransportArgs`). */
   gitTransportArgs?: () => string[]
   env?: () => NodeJS.ProcessEnv
+  /** A repository's worktree reached a commit of its default branch (the code graph follows it). */
+  onIndexed?: (root: CodeIndexRoot, commit: string) => void
   /** Tests: replaces the spawned `git`, the watcher, the pause, the wait and the walk limits. */
   git?: CodeIndexGit
   watch?: boolean
@@ -89,6 +91,7 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     ...(opts.git ? { git: opts.git } : {}),
     ...(opts.gitTransportArgs ? { gitConfigArgs: opts.gitTransportArgs } : {}),
     ...(opts.env ? { env: opts.env } : {}),
+    ...(opts.onIndexed ? { onIndexed: opts.onIndexed } : {}),
     lowPriority: opts.lowPriority ?? true,
     watch: opts.watch ?? true,
     shouldPause: opts.shouldPause ?? (() => memoryNearLimit()),

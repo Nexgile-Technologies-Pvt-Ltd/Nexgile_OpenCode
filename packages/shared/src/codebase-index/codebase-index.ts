@@ -17,6 +17,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { chunkLines } from './chunker.ts'
 import { extractSymbols, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, tokenize } from './tokenize.ts'
@@ -422,6 +423,7 @@ export class CodebaseIndex {
         needsFullCheck = true
         continue
       }
+      if (rel === CODE_GRAPH_WORK_FOLDER || rel.startsWith(`${CODE_GRAPH_WORK_FOLDER}/`)) continue
       const base = rel.slice(rel.lastIndexOf('/') + 1)
       if (base === '.gitignore' || base === '.nexgileignore' || rel === '.git/info/exclude') {
         this.rules.clear()

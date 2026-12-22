@@ -1,5 +1,5 @@
 {
-	"skill": "cortex-graph",
+	"skill": "code-graph",
 	"cases": [
 		{
 			"id": "trace-flow",

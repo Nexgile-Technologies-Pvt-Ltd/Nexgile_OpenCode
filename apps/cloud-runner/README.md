@@ -778,6 +778,24 @@ with it.
   `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
   files and seconds.
 
+## Code graph
+
+The agent's `nxgraph_explore`, `nxgraph_relations` and `nxgraph_impact` tools read a graph of the repository's symbols
+and the links between them (`src/code-graph.ts`; the work is `@nexgile/server-core/services/code-graph`, the engine
+`@nexgile/code-graph`). [docs/cloud/code-graph.md](../../docs/cloud/code-graph.md) describes the whole feature.
+
+- **Where.** One graph per connected repository, of its default branch, built from the code index's worktree into
+  `${NEXGILE_WORKSPACE_ROOT}/.code-graph`. Every chat and Specs job on the repository asks that one graph; source is read
+  from the chat's own checkout.
+- **When.** Each time the code index brought the worktree to a commit. The first graph is built at once, later ones only
+  while somebody asked within the last 7 days; an older one follows at its next question. A repository that is
+  disconnected loses its graph at the next sync.
+- **How hard.** A helper process per build, one at a time, `nice` 10, with what the cgroup has free less 384 MB. A build
+  waits up to 10 minutes for that memory, ends itself above it, and is stopped when less than 160 MB are left; the kernel
+  is told to end it before anything else (`oom_score_adj`). The reading process ends after 2 minutes without a question.
+- **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
+  offered and the graphs are deleted.
+
 ## Repository trust (RUN-05)
 
 A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
@@ -1831,7 +1849,9 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
 `seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
 `retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
-(12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+(12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
+(`reason`), `code_graph.build` (`repository`, `commit`, `mode`, `result`, `code`, `files`, `symbols`, `links`, `bytes`,
+`seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
@@ -1965,6 +1985,8 @@ adds its metrics there and here.
 | `runner_org_ai_settings_apply_total`, `runner_org_ai_settings_version` | counter, gauge | `result` (`ok`, `failed`) | WEB-17 (`org_ai_settings.apply`; the gauge is the version applied, or restored at a start) |
 | `runner_code_index_build_seconds`, `runner_code_index_refresh_seconds`, `runner_code_index_errors_total` | histograms, counter | `mode` (`incremental`, `full`), `code` | SAG-07 (`code_index.refresh`: builds and rebuilds, moves to a new commit, failed jobs) |
 | `runner_code_index_files` | gauge | | SAG-07: files in the code indexes, read at each export |
+| `runner_code_graph_build_seconds`, `runner_code_graph_errors_total` | histogram, counter | `mode` (`full`, `update`), `code` | Code graph (`code_graph.build`: graphs built or updated, failed builds) |
+| `runner_code_graph_files` | gauge | | Code graph: files in the graphs, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

@@ -1,6 +1,6 @@
 ---
 name: jcl-job-analysis
-description: "Load this before you explain, review, document or change a JCL job or procedure (.jcl/.proc files): what each step runs, the datasets it reads and writes, the conditions between steps, and the risks of changing a dataset or a program. Uses the Cortex code graph's JCL step to program links."
+description: "Load this before you explain, review, document or change a JCL job or procedure (.jcl/.proc files): what each step runs, the datasets it reads and writes, the conditions between steps, and the risks of changing a dataset or a program. Uses the code graph's JCL step to program links."
 paths:
   - "**/*.{jcl,JCL,proc,PROC}"
 ---
@@ -29,7 +29,7 @@ For the job (`//name JOB`) and every step (`//stepname EXEC`), work out:
 
 ## 2. Find the programs and who else uses the data
 
-Use the Cortex code graph. It links a JCL step to the COBOL program or procedure it runs, and a
+Use the code graph. It links a JCL step to the COBOL program or procedure it runs, and a
 step to the datasets its DD statements name.
 
 - `nxgraph_explore` with the job, step and program names (`PAYJOB STEP020 PAYROLL`) returns
@@ -37,10 +37,9 @@ step to the datasets its DD statements name.
 - `nxgraph_callers` on a program lists the jobs and steps that run it, and `nxgraph_impact` on
   it lists what depends on it. These are offered only when the workspace turns them on; when
   they are not in your tools, ask `nxgraph_explore` for "what runs X".
-- No index (not indexed, or no graph tools): `Grep` for `PGM=<name>`, the dataset name
+- No graph (none yet, or no graph tools): `Grep` for `PGM=<name>`, the dataset name
   (`PROD.PAYROLL.EMPLOYEE.MASTER`) and the DD names across `*.jcl`, `*.proc` and the programs'
-  `SELECT … ASSIGN TO` lines. Say the links come from text search, and mention that the person
-  can build the Cortex index from the Cortex panel.
+  `SELECT … ASSIGN TO` lines. Say the links come from text search.
 
 Link each DD name to the program's file: `SELECT EMPLOYEE-FILE ASSIGN TO EMPIN` means the
 program reads the `EMPIN` DD. That tells you which record layout (copybook) the dataset must

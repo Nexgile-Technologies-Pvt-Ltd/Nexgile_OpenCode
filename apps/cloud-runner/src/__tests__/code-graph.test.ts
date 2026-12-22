@@ -1,0 +1,162 @@
+/**
+ * The runner's code graphs (code-graph.ts): one per connected repository, built from the code index's worktree and
+ * asked from a session's checkout; the switch, a disconnected repository, and the metrics. A stand-in helper takes the
+ * engine's place (its own tests are in packages/code-graph and packages/server-core).
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
+import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
+import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
+import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphs } from '../code-graph.ts'
+import { codeIndexPath } from '../code-index.ts'
+import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
+import { onLogEvent, setLogWriters } from '../log.ts'
+import { CODE_GRAPH_ERROR_CODES } from '../telemetry/metrics.ts'
+
+const found = resolveCodeGraphRuntime()
+const HELPER = join(import.meta.dir, '../../../../packages/server-core/src/services/code-graph/__tests__/fake-helper.cjs')
+
+it('counts every reason a build can fail for', () => {
+  expect([...CODE_GRAPH_ERROR_CODES].sort()).toEqual([...CODE_GRAPH_FAILURES].sort())
+})
+
+it('offers nothing where the image has no engine', () => {
+  expect(startRunnerCodeGraphs({ workspaceRoot: '/nowhere', roots: () => [], commitOf: () => '', runtime: { ok: false, reason: 'node_missing' } })).toBeNull()
+  expect(isCodeGraphAvailable()).toBe(false)
+})
+
+describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
+  let workspace: string
+  let roots: CodeIndexRoot[]
+  let commits: Record<string, string>
+  let enabled: boolean
+  let runner: RunnerCodeGraphs
+  let events: Array<{ event: string; fields: Record<string, unknown> }>
+  let stop: Array<() => void>
+
+  /** A connected repository: its checkout, and (unless `noWorktree`) the code index's worktree of it. */
+  const connect = (name: string, options: { noWorktree?: boolean } = {}): CodeIndexRoot => {
+    const root = { repository: name, path: codeIndexPath(workspace, name), defaultBranch: 'main', mountPath: join(workspace, name) }
+    mkdirSync(join(root.mountPath, '.git'), { recursive: true })
+    if (!options.noWorktree) {
+      mkdirSync(root.path, { recursive: true })
+      writeFileSync(join(root.path, '.git'), `gitdir: ${join(root.mountPath, '.git', 'worktrees', 'index')}\n`)
+    }
+    roots.push(root)
+    return root
+  }
+  const builds = (root: CodeIndexRoot): Array<{ commit: string | null }> => {
+    const file = join(root.path, 'builds.log')
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []
+  }
+  const indexed = (root: CodeIndexRoot, commit: string) => {
+    commits[root.repository] = commit
+    runner.indexed(root, commit)
+  }
+  const graphFolders = () => readdirSync(join(workspace, CODE_GRAPH_FOLDER))
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 400 && !check(); i++) await Bun.sleep(25)
+    expect(check()).toBe(true)
+  }
+  const explore = (folder: string) => answerCodeGraph(getCodeGraphAccess()!, { folder, tool: 'nxgraph_explore', args: { query: 'x' }, workspaceRootPath: workspace })
+
+  beforeEach(() => {
+    workspace = realpathSync(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
+    roots = []
+    commits = {}
+    enabled = true
+    events = []
+    stop = [
+      setLogWriters({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
+      onLogEvent((event, fields) => { if (event.startsWith('code_graph.')) events.push({ event, fields }) }),
+    ]
+    runner = startRunnerCodeGraphs({
+      workspaceRoot: workspace,
+      roots: () => roots,
+      commitOf: repository => commits[repository] ?? '',
+      isEnabled: () => enabled,
+      runtime: { ok: true, runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: HELPER } },
+      overrides: { minFreeBytes: 0, limits: () => ({ maxRssMb: 1000, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: {} }), shouldPause: () => false, mustStop: () => false },
+    })!
+  })
+  afterEach(async () => {
+    await runner.dispose()
+    resetDisabledFeatures()
+    for (const end of stop) end()
+    rmSync(workspace, { recursive: true, force: true })
+  })
+
+  it('builds from the index worktree at its commit, and answers a chat from the chat\'s own checkout', async () => {
+    const root = connect('acme-dev/shop')
+    indexed(root, 'c1')
+    await until(() => events.some(e => e.event === 'code_graph.build'))
+    expect(runner.graphs.fileCount()).toBe(10)
+    expect(builds(root)).toEqual([expect.objectContaining({ commit: 'c1' })])
+    // Nothing is written into the checkout people work in
+    expect(readdirSync(root.mountPath)).toEqual(['.git'])
+    const place = getCodeGraphAccess()!.locate(join(root.mountPath))
+    expect(place).toEqual({ root: { path: root.path, label: 'acme-dev/shop', commit: 'c1' }, view: root.mountPath })
+    expect(events.find(e => e.event === 'code_graph.build')?.fields).toMatchObject({ repository: 'acme-dev/shop', commit: 'c1', result: 'ok' })
+    expect(JSON.stringify(events)).not.toContain(workspace)
+    // The same commit again (each sync says so) builds nothing
+    indexed(root, 'c1')
+    await Bun.sleep(50)
+    expect(builds(root)).toHaveLength(1)
+  })
+
+  it('answers a thread\'s worktree from the repository\'s one graph', async () => {
+    const root = connect('acme-dev/shop')
+    const thread = join(workspace, '.worktrees', 'thread-1')
+    mkdirSync(join(thread, 'src'), { recursive: true })
+    writeFileSync(join(thread, '.git'), `gitdir: ${join(root.mountPath, '.git', 'worktrees', 'thread-1')}\n`)
+    expect(getCodeGraphAccess()!.locate(join(thread, 'src'))).toEqual({ root: { path: root.path, label: 'acme-dev/shop' }, view: thread })
+  })
+
+  it('has no graph for a folder that is not a connected repository, and says so while one is being prepared', async () => {
+    connect('acme-dev/shop', { noWorktree: true })
+    const other = join(workspace, 'scratch')
+    mkdirSync(other)
+    expect(getCodeGraphAccess()!.locate(other)).toBeNull()
+    expect(getCodeGraphAccess()!.locate(join(workspace, 'acme-dev/shop'))).toBe('preparing')
+    expect(await explore(join(workspace, 'acme-dev/shop'))).toContain('is being prepared')
+  })
+
+  it('stops and deletes everything when the platform switches it off, and builds again when it is back on', async () => {
+    const root = connect('acme-dev/shop')
+    indexed(root, 'c1')
+    await until(() => runner.graphs.fileCount() === 10)
+    expect(isCodeGraphAvailable()).toBe(true)
+    setDisabledFeatures([CODE_GRAPH_FEATURE])
+    expect(isCodeGraphAvailable()).toBe(false)
+    expect(graphFolders()).toEqual([])
+    indexed(root, 'c2')
+    await Bun.sleep(50)
+    expect(builds(root)).toHaveLength(1)
+    setDisabledFeatures([])
+    expect(isCodeGraphAvailable()).toBe(true)
+    await until(() => builds(root).length === 2)
+    expect(builds(root)[1]).toMatchObject({ commit: 'c2' })
+  })
+
+  it('builds nothing while the workspace\'s own setting is off', async () => {
+    const root = connect('acme-dev/shop')
+    enabled = false
+    indexed(root, 'c1')
+    await Bun.sleep(50)
+    expect(graphFolders()).toEqual([])
+  })
+
+  it('deletes the graph of a repository that was disconnected', async () => {
+    const [shop, billing] = [connect('acme-dev/shop'), connect('acme-dev/billing')]
+    indexed(shop, 'c1')
+    indexed(billing, 'c1')
+    await until(() => runner.graphs.fileCount() === 20)
+    roots = [billing]
+    runner.synced()
+    await until(() => graphFolders().length === 1)
+    expect(runner.graphs.status({ path: billing.path }).state).toBe('ready')
+  })
+})

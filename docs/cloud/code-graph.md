@@ -1,0 +1,130 @@
+# Code graph
+
+Code: the engine package `packages/code-graph/`, the service `packages/server-core/src/services/code-graph/`, the tools
+in `packages/session-tools-core` (`handlers/code-graph.ts`), the runner's part `apps/cloud-runner/src/code-graph.ts`, the
+desktop's `apps/electron/src/main/code-graph.ts`. Decision: [ADR 0019](../adr/0019-code-graph-engine.md).
+
+The agent can ask how code is connected instead of searching for it: what calls a function, what it calls, and what a
+change to it would touch. The answers come from a graph of the repository's symbols and the links between them, built by
+our own engine, [CodeGraph](https://github.com/Nexgile-Technologies-Pvt-Ltd/CodingAgent_CodeGraph) (its package is named
+NxGraph). The engine reads code with parsers, not with a model, and makes no network call: code never leaves the machine
+the graph is built on.
+
+It differs from the [code index](code-index.md), which finds passages of text by words. The two are independent.
+
+## The tools
+
+| Tool | Answers |
+|---|---|
+| `nxgraph_explore` | the source of the symbols named in `query`, how one reaches the other, and what is around them |
+| `nxgraph_callers`, `nxgraph_callees` | every place that uses a symbol, or everything it uses |
+| `nxgraph_impact` | what a change to a symbol reaches, by distance, with a level of risk |
+
+All of them only read, so they run in every mode, also in Plan. They are offered when this machine can run the engine,
+the person has not switched them off, and (in the cloud) `cloud.code_graph` is on; otherwise neither the tools nor the
+part of the prompt about them is there. The built-in skill `code-graph` says when to use which.
+
+An answer is always a normal result. When there is no graph yet, or none can be built, it says so in a sentence and names
+the search and read tools instead: an error would teach the model to stop using the tool. The last line of an answer
+says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
+secrets, are left out of every answer.
+
+## Where a graph is built, and when
+
+| | Desktop and self-hosted server | Cloud workspace |
+|---|---|---|
+| One graph per | repository; its worktrees (threads) share it | connected repository, of its default branch |
+| Built from | the repository's main folder | the code index's worktree (`.index/<owner>__<repo>`), where no session works |
+| Kept in | `<config folder>/code-graph` | `/data/workspace/.code-graph` on the workspace's volume |
+| First build | at the first question | when the repository is first checked out |
+| Update | at a question, when the last comparison is 2 minutes old (and ten times as long as an update takes) | when the default branch moves, while somebody asked within 7 days; otherwise at the next question |
+| Deleted | after 30 days without a question, when the folder is gone, or when switched off | when the repository is disconnected, or when switched off |
+
+Source is always read from the asker's own checkout, so an answer shows a thread's code as it is in that thread. A file
+that differs from the one the graph was built from is marked in the answer. What a thread added is not in the graph until
+it is merged; the agent then reads the file.
+
+A question is answered from the last finished graph, also while a newer one is being built. The first question about a
+repository without a graph waits up to 20 seconds for it, which is enough for a small project.
+
+## Processes and limits
+
+The engine never runs inside the app, the runner's own process or platform-api. `packages/code-graph/host/host.cjs` runs
+as a process of its own, on Node.js 22.5 or later (the desktop uses its own Electron as Node, so nothing is installed):
+
+- **`build`**: one build or update, then it ends. One runs at a time, at low priority. It works on a copy, in
+  `.nxgraph-nexgile` inside the folder it reads (Git ignores it, and it is removed at the end), and publishes the finished
+  database with a rename, so a build that is killed changes nothing.
+- **`serve`**: answers questions from finished graphs, opened read-only, and ends after some minutes without one.
+
+Neither gets the app's keys: the helper's environment has only what a program needs to run. In the cloud the helper also
+runs in the runner's sandbox (bubblewrap), as every command does: no network, its own processes only, the runner's files
+hidden, and only the copy it reads and the graph's folder writable. Where the sandbox cannot start, no graph is built.
+
+| Limit | Desktop | Cloud |
+|---|---|---|
+| Memory of a build | 35% of the computer's, 8 GB at most | what the machine has free, less 384 MB, 8 GB at most |
+| Not started below | 700 MB | 700 MB (it waits up to 10 minutes for it) |
+| Stopped | above its memory, or after 60 minutes | the same, and when less than 160 MB are left for the agent |
+| Files | 2 per MB of its memory above 450 MB | the same |
+| Workers | half the CPUs, 4 at most; one below 3.5 GB or for a repository with more files than MB of its memory | the same |
+| Disk | 1 GB must stay free, plus 2.5 times the graph | the same |
+
+A build that failed is tried again after 10 minutes, then after twice as long each time, a day at most. One that ran out
+of memory waits for a week, or for a quarter more memory. The graph people read stays as it was.
+
+### Memory and time
+
+Measured on 22 December 2026 with the engine of commit `62da4e0`, on 4 CPUs of a cloud VM limited to each size's CPUs and
+to the memory a build gets there when little else runs. A shared CPU is slower, so expect more time in a workspace.
+
+| What was built | Files, symbols, links | Limits | First build | One line changed | Peak memory | Graph |
+|---|---|---|---|---|---|---|
+| `packages/platform-client` | 125, 4,098, 12,387 | 1 CPU, 1.3 GB (`small`) | 18 s | | 0.4 GB | 20 MB |
+| `apps/web` | 1,197, 32,848, 123,066 | 1 CPU, 1.3 GB (`small`) | 2.3 min | 21 s | 1.2 GB | 149 MB |
+| `apps/platform-api` | 1,341, 47,960, 184,847 | 1 CPU, 1.3 GB (`small`) | refused after 2.5 min: `memory` | | | |
+| `apps/platform-api` | the same | 2 CPUs, 3.2 GB (`medium`) | 2.8 min | 35 s | 2.2 GB | 239 MB |
+| `apps/platform-api` | the same | 4 CPUs, 5.6 GB (a computer with 16 GB), two workers | 1.9 min | | 3.0 GB | 239 MB |
+| This whole repository | 9,569, 250,009, 870,542 | 4 CPUs, 5.6 GB, one worker | 18 min | 2.9 min | 4.5 GB | 1.1 GB |
+
+This whole repository gets one worker on the largest workspace (`large`, about 7.3 GB for a build) as well. Two would take
+10.6 minutes there, but at 7.3 GB, so a little more code or a busy agent would end the build; with 5.6 GB two workers ran
+out of memory. The update after one changed line was measured with two workers.
+
+An update that finds nothing changed takes 2 to 4 seconds up to 1,341 files. Below 2.5 GB a build leaves the execution flows out, so
+`nxgraph_impact` names no flows there.
+
+A workspace of the smallest size therefore gets no graph for a large repository: the agent works there as it did before,
+and the build ends within its limits instead of slowing the workspace down. Building large graphs on a machine made for it
+and handing them to the workspaces is the next step for such repositories; the store's format (one database file and a
+manifest) allows it.
+
+## Switching it off
+
+- **A person**: Settings, App, **Look code up in a code graph** (on by default). Off deletes the graphs.
+- **Everyone or one organisation in the cloud**: the kill switch `cloud.code_graph`
+  ([kill-switches.md](../runbooks/kill-switches.md)).
+
+## Logs and metrics
+
+`code_graph.ready` (the engine's version and commit), `code_graph.unavailable` (`reason`: `helper_missing`,
+`node_missing`, `no_memory`), `code_graph.build` (repository, commit, mode, result, code, files, symbols, links, bytes,
+seconds, peak memory) and `code_graph.reader` (the reading process ended by itself). None holds a path, a question or
+code. In the cloud `runner_code_graph_build_seconds`, `runner_code_graph_errors_total{code}` and
+`runner_code_graph_files` are exported ([the runner's README](../../apps/cloud-runner/README.md)).
+
+| `code` | Meaning |
+|---|---|
+| `memory`, `too_large`, `no_memory` | the repository is too large for the memory the machine can give |
+| `interrupted` | stopped because the agent needed the memory |
+| `timeout` | 60 minutes were not enough |
+| `disk_full`, `not_writable` | the disk is full, or the folder cannot be written to |
+| `folder_in_use`, `unsafe_folder` | the repository has its own `.nxgraph-nexgile`; the folder is a home folder or a drive |
+| `engine_error`, `bad_request`, `not_started` | a fault: the next build starts from nothing |
+
+## Updating the engine
+
+The engine is a file in this repository, `packages/code-graph/vendor/nxgraph-<version>-<commit>-<hash>.tgz`, packed from a
+commit of CodeGraph's `main`. `packages/code-graph/src/engine.json` says which. The steps are at the top of
+`scripts/vendor-code-graph.ts`; `bun test ./packages/code-graph` then builds and reads real graphs with it. A version with
+another `extractionVersion` builds every graph again; the old one is not read.

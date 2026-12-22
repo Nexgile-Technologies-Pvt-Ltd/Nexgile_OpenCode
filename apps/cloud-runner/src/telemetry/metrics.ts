@@ -35,6 +35,12 @@ const CLONE_SECONDS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] as const
 const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
 const CODE_INDEX_SECONDS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600] as const
+const CODE_GRAPH_SECONDS = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 2400, 3600] as const
+/** `CODE_GRAPH_FAILURES` of `@nexgile/server-core/services/code-graph` (a test compares them). */
+export const CODE_GRAPH_ERROR_CODES = [
+  'memory', 'too_large', 'timeout', 'disk_full', 'not_writable', 'unsafe_folder', 'folder_in_use', 'bad_request', 'engine_error',
+  'not_started', 'no_memory', 'interrupted',
+] as const
 const KEY_PROXY_SECONDS = [0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1] as const
 const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 
@@ -161,6 +167,10 @@ export const METRICS = {
   runner_code_index_refresh_seconds: { kind: 'histogram', help: 'A code index moved to a new commit (changed paths, or the whole tree after a force push or more than 1,000 changes).', unit: 's', labels: { mode: ['incremental', 'full'] }, buckets: CODE_INDEX_SECONDS },
   runner_code_index_errors_total: { kind: 'counter', help: 'Code index jobs that failed, by code (the previous index kept).', unit: '{job}', labels: { code: ['unknown_repository', 'no_checkout', 'worktree_failed', 'fetch_failed', 'commit_not_found', 'checkout_failed', 'index_failed'] } },
   runner_code_index_files: { kind: 'gauge', help: 'Files in the code indexes of the connected repositories.', unit: '{file}' },
+  // src/code-graph.ts: code_graph.build; the gauge reads the graphs
+  runner_code_graph_build_seconds: { kind: 'histogram', help: 'A repository\'s code graph built from nothing or updated to a new commit.', unit: 's', labels: { mode: ['full', 'update'] }, buckets: CODE_GRAPH_SECONDS },
+  runner_code_graph_errors_total: { kind: 'counter', help: 'Code graph builds that failed, by code (the previous graph kept).', unit: '{build}', labels: { code: CODE_GRAPH_ERROR_CODES } },
+  runner_code_graph_files: { kind: 'gauge', help: 'Files in the code graphs of the connected repositories.', unit: '{file}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -402,6 +412,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
     if (typeof f.seconds !== 'number') return
     if (f.mode === 'build' || f.mode === 'rebuild') m.observe('runner_code_index_build_seconds', undefined, f.seconds)
     else if (f.mode === 'incremental' || f.mode === 'full') m.observe('runner_code_index_refresh_seconds', { mode: f.mode }, f.seconds)
+  },
+  'code_graph.build': (m, f) => {
+    if (f.result === 'failed') m.inc('runner_code_graph_errors_total', { code: f.code })
+    else if (f.result === 'ok' && typeof f.seconds === 'number') m.observe('runner_code_graph_build_seconds', { mode: f.mode }, f.seconds)
   },
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })

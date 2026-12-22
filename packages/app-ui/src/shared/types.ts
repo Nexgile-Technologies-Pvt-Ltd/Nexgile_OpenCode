@@ -1135,6 +1135,10 @@ export interface ElectronAPI {
   getBrowserToolEnabled(): Promise<boolean>
   // Remote agents running JavaScript in the local built-in browser (issue #9; default off)
   setBrowserToolEnabled(enabled: boolean): Promise<void>
+  /** The code graph tools: whether this host can keep code graphs, and whether they are turned on. */
+  getCodeGraphSettings(): Promise<{ available: boolean; enabled: boolean }>
+  /** Off also deletes the graphs that were made. */
+  setCodeGraphEnabled(enabled: boolean): Promise<void>
   getComputerUseSettings(): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
   setComputerUseSettings(patch: Partial<import('@nexgile/shared/computer-use/types').ComputerUseSettings>): Promise<import('@nexgile/shared/computer-use/types').ComputerUseSettings>
   /** Whether computer use can work on this machine; `reason` names what is missing. */

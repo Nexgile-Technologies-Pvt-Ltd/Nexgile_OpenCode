@@ -124,6 +124,7 @@ import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
 import { cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import { stopAllDebugSessions } from './debug'
+import { startCodeGraphs, stopCodeGraphs } from './code-graph'
 import { releaseLanguageClient, stopAllLanguageServers } from './lsp'
 import type { PlatformServices } from '../runtime/platform'
 import { createElectronPlatform } from './platform'
@@ -870,7 +871,10 @@ app.whenReady().then(async () => {
         },
         registerAllRpcHandlers,
         setSessionEventSink: (sm, sink) => sm.setEventSink(withTerminalCleanup(sink)),
-        initializeSessionManager: (sm) => sm.initialize(),
+        initializeSessionManager: async (sm) => {
+          startCodeGraphs()
+          await sm.initialize()
+        },
         initModelRefreshService: () => initModelRefreshService(async (slug: string) => {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')
           const manager = getCredentialManager()
@@ -1276,6 +1280,8 @@ async function performQuitCleanup(): Promise<void> {
   stopAllDebugSessions()
   // Stop the editor's language servers (shutdown request, then kill), at most 2.5 seconds
   await Promise.race([stopAllLanguageServers().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
+  // End a code graph that is being built (its work folder in the repository goes with it), at most 2.5 seconds
+  await Promise.race([stopCodeGraphs().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

@@ -464,9 +464,11 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   onThemePreferencesChange: BROWSER,
   broadcastWorkspaceThemeChange: RUNNER,
   onWorkspaceThemeChange: RUNNER,
-  // tools (5)
+  // tools (7)
   getBrowserToolEnabled: RUNNER,
   setBrowserToolEnabled: RUNNER,
+  getCodeGraphSettings: RUNNER,
+  setCodeGraphEnabled: RUNNER,
   getComputerUseSettings: DESKTOP_ONLY,
   setComputerUseSettings: DESKTOP_ONLY,
   getComputerUseStatus: DESKTOP_ONLY,

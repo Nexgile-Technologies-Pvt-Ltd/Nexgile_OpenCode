@@ -38,6 +38,7 @@ if (process.argv.includes('--generate-token')) {
 import type { WsRpcTlsOptions } from '@nexgile/server-core/transport'
 import { registerCoreRpcHandlers, cleanupRpcClientResources } from '@nexgile/server-core/handlers/rpc'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
+import { startLocalCodeGraphs } from '@nexgile/server-core/services/code-graph'
 import { initModelRefreshService, setFetcherPlatform } from '@nexgile/server-core/model-fetchers'
 import { setSearchPlatform, setImageProcessor } from '@nexgile/server-core/services'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
@@ -75,6 +76,8 @@ if (tlsCertPath || tlsKeyPath) {
     ...(process.env.NEXGILE_RPC_TLS_CA ? { ca: readFileSync(process.env.NEXGILE_RPC_TLS_CA) } : {}),
   }
 }
+
+let codeGraphs: ReturnType<typeof startLocalCodeGraphs> = null
 
 const instance = await (async () => {
   try {
@@ -120,6 +123,8 @@ const instance = await (async () => {
         sessionManager.setEventSink(sink)
       },
       initializeSessionManager: async (sessionManager) => {
+        // The agent's code graph tools, where this machine has a Node.js that runs the engine
+        codeGraphs = startLocalCodeGraphs({ log: (message, fields, level) => console[level](`[code-graph] ${message}`, fields) })
         await sessionManager.initialize()
       },
       cleanupSessionManager: async (sessionManager) => {
@@ -129,6 +134,7 @@ const instance = await (async () => {
           await sessionManager.flushAllSessions()
         } finally {
           sessionManager.cleanup()
+          await codeGraphs?.dispose()
         }
       },
       cleanupClientResources: cleanupRpcClientResources,

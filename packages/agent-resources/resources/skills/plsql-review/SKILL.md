@@ -13,7 +13,7 @@ matters, and the fix.
 
 ## 1. Find what calls the code
 
-Use the Cortex code graph before you judge a change's reach.
+Use the code graph before you judge a change's reach.
 
 - `nxgraph_explore` with the package, procedure and table names returns their source with
   line numbers and the calls between them. Treat what it returns as already read.

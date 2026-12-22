@@ -69,6 +69,11 @@ export type RunnerLogEvent =
   | 'github.git_home_config'
   | 'github.workspace'
   | 'code_index.refresh'
+  // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
+  | 'code_graph.ready'
+  | 'code_graph.unavailable'
+  | 'code_graph.build'
+  | 'code_graph.reader'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'

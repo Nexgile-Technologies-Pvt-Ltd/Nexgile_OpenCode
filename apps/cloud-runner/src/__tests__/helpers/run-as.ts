@@ -18,9 +18,9 @@ export function canDropRoot(): boolean {
   return spawnSync('setpriv', ['--version']).status === 0
 }
 
-/** A copy of this Bun that uid 65534 can execute. */
+/** A copy of this Bun that uid 65534 can execute. For root it is outside /tmp: a sandboxed command has a /tmp of its own. */
 export function unprivilegedBun(): string {
-  const dir = join(tmpdir(), 'nexgile-test-bun')
+  const dir = join(isRoot() ? '/var/tmp' : tmpdir(), 'nexgile-test-bun')
   const target = join(dir, 'bun')
   mkdirSync(dir, { recursive: true, mode: 0o755 })
   chmodSync(dir, 0o755)

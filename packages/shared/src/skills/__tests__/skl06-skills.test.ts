@@ -233,7 +233,7 @@ describe('AC 1: a skill in apps/web/.nexgile/skills is offered only when the age
 describe('built-in skills', () => {
   beforeEach(() => {
     writeSkill(builtinDir, 'wcag-audit', 'paths:\n  - "**/*.{html,tsx}"\n', 'Load this before you audit accessibility.');
-    writeSkill(builtinDir, 'cortex-graph', '', 'Needs the code graph tool.');
+    writeSkill(builtinDir, 'code-graph', '', 'Needs the code graph tool.');
   });
 
   it('load below every other skill, read only, offered by their paths; one needing a tool OpenCode lacks is left out', () => {
