@@ -10,6 +10,7 @@ import { SpecsHomeView } from '../pages/SpecsHomePage'
 import { SpecList } from '../pages/ProjectHomePage'
 import { addableRoles, canCreateProject, canInviteToOrg, memberControls, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
+import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
 const ORG_ROLES: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
 const rights = (role: SpecsRole) => ({ myRole: role, allowed: ALLOWED[role] })
@@ -39,13 +40,7 @@ describe('project roles', () => {
   })
 
   test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks, Templates, Approvals (SGN-1), Statuses, Terms (DSI-4; an Editor changes them), Security contacts (IMP-10; read-only) and Standards (DSI-2); Feedback form from Editor up; Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
-    expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual({
-      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards'],
-      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards'],
-      editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards'],
-      commenter: ['members', 'drift-checks', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards'],
-      viewer: ['members', 'drift-checks', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards'],
-    })
+    expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual(SETTINGS_TABS_BY_ROLE)
   })
 
   test('member rows: role controls with members.manage; only an owner touches the owner role', () => {
