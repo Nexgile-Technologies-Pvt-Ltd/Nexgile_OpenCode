@@ -2656,6 +2656,13 @@ anyone else gets 404, signed out 401.
   rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
+  `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
+  and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and
+  queues the next while files are left. A file's chunks and report are replaced in one transaction, so it is `ready` and
+  searchable all the time; one that changed meanwhile is left alone; one that now fails or is refused keeps its text and
+  gets the note `reconvert_failed`. A converter that does not answer, or an extract service older than the API, changes
+  nothing and makes the job wait ([runbook](../../docs/runbooks/specs-knowledge.md#reading-files-again-after-the-converter-improved)).
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
@@ -2754,7 +2761,7 @@ anyone else gets 404, signed out 401.
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
   `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in

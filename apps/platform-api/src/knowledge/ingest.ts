@@ -182,8 +182,14 @@ function parsePayload(payload: Record<string, unknown>): { fileId: string; versi
   return { fileId, version }
 }
 
+/** Where conversions wait for a place (one instance's uploads, and DRD-1's files read again). */
+export interface ConversionPlaces {
+  /** Resolves when there is a place; call the answer to give it back. */
+  take(): Promise<() => void>
+}
+
 /** A counting semaphore: `ingestConcurrency` places per instance. */
-function places(count: () => number) {
+export function conversionPlaces(count: () => number): ConversionPlaces {
   let used = 0
   const waiting: Array<() => void> = []
   return {
@@ -202,9 +208,9 @@ function places(count: () => number) {
   }
 }
 
-export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
+export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces) {
   const get = typeof deps === 'function' ? deps : () => deps
-  const slots = places(() => get().config.ingestConcurrency)
+  const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
   return async function ingest(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>): Promise<IngestOutcome> {
     const d = get()
@@ -361,9 +367,10 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
 }
 
 /** Registers `knowledge.ingest` and `knowledge.purge` with the worker. */
-export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps)): void {
+export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces): void {
+  const get = typeof deps === 'function' ? deps : () => deps
   if (!registry.has(INGEST_JOB)) {
-    const handler = createIngestHandler(deps)
+    const handler = createIngestHandler(deps, places)
     registry.register(INGEST_JOB, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
       maxAttempts: INGEST_MAX_ATTEMPTS,
@@ -373,7 +380,6 @@ export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | 
     })
   }
   if (!registry.has(PURGE_JOB)) {
-    const get = typeof deps === 'function' ? deps : () => deps
     const purge = createPurgeHandler(() => ({ objects: get().objects }))
     registry.register(PURGE_JOB, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001' },

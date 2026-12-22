@@ -15,17 +15,22 @@
  * - `service` mode: the same file through the extract service gives the same chunks.
  * - DRD-1: each version keeps its reading report and its converter's version; a version stored before them reads as an
  *   empty report; the metric counts each code once a file, and the log names the codes only.
+ * - DRD-1's `knowledge.reconvert`: files an older converter read are read again in batches, once each, with the old text
+ *   searchable until then; a file that now fails or holds a secret keeps its text with a note; a file that changed
+ *   meanwhile is left alone; the kill switch and a converter that does not answer make the job wait; the command.
  * - A file moved while it is converted is searchable where it is now, never where it was.
  * - A rejected upload (checksum) fails the file with `upload_rejected`.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createJobQueue } from '@nexgile/db'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
+import { runAdmin } from '../../admin/cli.ts'
 import { createAuditSink } from '../../audit/sink.ts'
+import { testConfig } from '../../config.ts'
 import { OBJECT_CLASSES } from '../../modules/storage/classes.ts'
 import { createMemoryStore } from '../../modules/storage/local-stores.ts'
 import { createObjectsService, type ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -33,11 +38,12 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import { createExtractService } from '../extract-service.ts'
-import { ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
-import { createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestDeps } from '../ingest.ts'
+import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
+import { conversionPlaces, createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestDeps } from '../ingest.ts'
 import { ownerRefOf, withKnowledgeLimits } from '../object-class.ts'
-import { INGEST_JOB } from '../queue.ts'
+import { INGEST_JOB, RECONVERT_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
+import { createReconvertHandler, planReconvert, RECONVERT_TRIES, type ReconvertDeps } from '../reconvert.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -387,4 +393,280 @@ test('a file moved while it is converted is searchable where it is now', async (
   }
   expect(await createIngestHandler(deps({ extractor: moving }))({ fileId: u.fileId, version: 1 }, jobCtx())).toBe('ready')
   expect((await t.admin`select distinct project_id from knowledge_chunks where file_id = ${u.fileId}`).map((r: { project_id: string | null }) => r.project_id)).toEqual([null])
+})
+
+describe('knowledge.reconvert (DRD-1)', () => {
+  const MD = 'text/markdown'
+  const NOW = new Date('2026-12-22T12:00:00Z')
+  const failedNote = { code: 'reconvert_failed', count: 1, places: [] }
+  type Run = { payload: { after: string; tries: number }; run_at: Date; status: string }
+
+  /** The improved converter: every text gains a line, except where `answers` says otherwise for a file's words. */
+  let answers: Array<[words: string, answer: () => Promise<Awaited<ReturnType<KnowledgeExtractor['extract']>>>]> = []
+  const read: string[] = []
+  const improved: KnowledgeExtractor = {
+    mode: 'process',
+    async extract(bytes) {
+      const body = new TextDecoder().decode(bytes)
+      read.push(body)
+      const special = answers.find(([words]) => body.includes(words))
+      return special ? special[1]() : { markdown: `${body}\n\nRead by the improved converter.`, report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+    },
+  }
+  const counted: string[] = []
+  const reconvertDeps = (o: Partial<ReconvertDeps> = {}): ReconvertDeps => ({
+    objects,
+    extractor: improved,
+    config: { fileMaxBytes: DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes },
+    enabled: () => switchOn,
+    metrics: { files: { inc: (l) => void counted.push(l?.result ?? '') }, notes: { inc: () => undefined } },
+    ...o,
+  })
+  const handler = (o: Partial<ReconvertDeps> = {}, options: { batch?: number; runMs?: number } = {}) => createReconvertHandler(reconvertDeps(o), conversionPlaces(() => 2), options)
+  const ctx = () => ({ ...jobCtx(), now: () => NOW })
+  const runs = async () => (await t.admin`select payload, run_at, status from jobs where kind = ${RECONVERT_JOB} order by created_at, id`) as Run[]
+  const versionOf = async (fileId: string) =>
+    (await t.admin`select v.reading_report as report, v.converter_version as "converterVersion", f.status, f.updated_at::text as "updatedAt" from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version = f.current_version where f.id = ${fileId}`)[0] as { report: unknown; converterVersion: number | null; status: string; updatedAt: string }
+  const textsOf = async (fileId: string) => (await chunksOf(fileId)).map((c) => c.text).join('\n')
+
+  /** A Ready file an older converter read. */
+  async function old(name: string, words: string, o: { projectId?: string | null; contentType?: string; bytes?: Uint8Array } = {}): Promise<string> {
+    const u = await upload(name, o.bytes ?? text(`# ${name}\n\n${words}`), o.contentType ?? MD, { projectId: o.projectId })
+    expect(await createIngestHandler(deps())({ fileId: u.fileId, version: u.version }, jobCtx())).toBe('ready')
+    await t.admin`update knowledge_versions set converter_version = null where file_id = ${u.fileId}`
+    return u.fileId
+  }
+  /** Runs the queued jobs one after the other until none is left; the answers. */
+  async function drain(h = handler({}, { batch: 2 }), first: Record<string, unknown> = {}) {
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    const out = [await h(first, ctx())]
+    for (let i = 0; i < 20; i++) {
+      const [next] = (await t.admin`delete from jobs where id = (select id from jobs where kind = ${RECONVERT_JOB} order by created_at, id limit 1) returning payload`) as Array<{ payload: Record<string, unknown> }>
+      if (!next) return out
+      out.push(await h(next.payload, ctx()))
+    }
+    throw new Error('the job does not end')
+  }
+
+  beforeEach(async () => {
+    // the files of the tests above are not this test's
+    await t.admin`update knowledge_versions set converter_version = ${KNOWLEDGE_CONVERTER_VERSION}`
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    answers = []
+    read.length = 0
+    counted.length = 0
+    switchOn = true
+  })
+
+  test('five files, two a run: each is read again once, in batches; search has the old text and the file stays ready until the new text is stored; a second start finds nothing', async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 5; i++) ids.push(await old(`batch-${i}.md`, `The marigold rule ${i}.`))
+    await t.admin`update knowledge_versions set converter_version = null where file_id = ${ids[3]}`
+    const before = await versionOf(ids[0]!)
+    const during: unknown[] = []
+    answers = [['marigold rule 0', async () => {
+      during.push([(await versionOf(ids[0]!)).status, (await search('marigold')).filter((h) => ids.includes(h.file_id)).length])
+      return { markdown: '# Better\n\nThe marigold rule zero, whole.', report: [{ code: 'little_text', count: 1, places: [] }], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+    }]]
+    const out = await drain()
+    expect(out.map((r) => [r.status, r.converted])).toEqual([['continues', 2], ['continues', 2], ['finished', 1]])
+    expect(during).toEqual([['ready', 5]])
+    expect(await textsOf(ids[0]!)).toBe('The marigold rule zero, whole.')
+    expect(await versionOf(ids[0]!)).toMatchObject({ status: 'ready', converterVersion: KNOWLEDGE_CONVERTER_VERSION, report: [{ code: 'little_text', count: 1, places: [] }], updatedAt: before.updatedAt })
+    for (const id of ids.slice(1)) expect(await textsOf(id)).toContain('Read by the improved converter.')
+    expect((await t.admin`select count(*)::int as n from knowledge_versions where file_id = any(${`{${ids.join(',')}}`}::uuid[])`)[0]?.n).toBe(5)
+    expect(read).toHaveLength(5)
+    expect((await drain()).map((r) => [r.status, r.converted])).toEqual([['finished', 0]])
+    expect(read).toHaveLength(5)
+  }, 60_000)
+
+  test('a file that now fails and one that now holds a secret keep their text with the note, and the job goes on; neither is tried again, and their secrets and names are in no log line', async () => {
+    const [failing, secret, fine] = [await old('fails-now.md', 'The cobalt one.'), await old('holds-a-secret-now.md', 'The crimson one.'), await old('fine.md', 'The ochre one.')]
+    await t.admin`update knowledge_versions set reading_report = '[{"code":"little_text","count":1,"places":[]}]'::jsonb where file_id = ${failing}`
+    answers = [
+      ['cobalt', () => Promise.reject(new ExtractError('timeout'))],
+      ['crimson', async () => ({ markdown: `# Now\n\nvalue: ${AWS_KEY}`, report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION })],
+    ]
+    const from = captured.lines.length
+    expect((await drain(handler())).map((r) => [r.status, r.converted, r.kept])).toEqual([['finished', 1, 2]])
+    expect(counted.toSorted()).toEqual(['converted', 'kept', 'kept'])
+    expect(await textsOf(failing)).toBe('The cobalt one.')
+    expect(await versionOf(failing)).toMatchObject({ status: 'ready', converterVersion: KNOWLEDGE_CONVERTER_VERSION, report: [{ code: 'little_text', count: 1, places: [] }, failedNote] })
+    expect(await textsOf(secret)).toBe('The crimson one.')
+    expect(await versionOf(secret)).toMatchObject({ status: 'ready', report: [failedNote] })
+    expect(await textsOf(fine)).toContain('improved converter')
+    const kept = captured.entries().slice(from).filter((l) => l.event === 'knowledge.reconvert_kept')
+    expect(kept.map((l) => [l.file_id, l.reason, l.rule, l.line]).toSorted()).toEqual([[failing, 'timeout', undefined, undefined], [secret, 'refused', 'secret.aws-access-key', 3]].toSorted())
+    const lines = captured.lines.slice(from).join('\n')
+    for (const hidden of [AWS_KEY, 'fails-now', 'holds-a-secret', 'cobalt']) expect(lines).not.toContain(hidden)
+    await drain(handler())
+    expect(read).toHaveLength(3)
+    // the next converter tries them again, and a reading that works takes the note away
+    await t.admin`update knowledge_versions set converter_version = null where file_id = ${failing}`
+    answers = []
+    await drain(handler())
+    expect(await versionOf(failing)).toMatchObject({ report: [] })
+  }, 60_000)
+
+  test('what changes meanwhile wins: a new version, a delete, a note opened in the editor; a move takes the new text along', async () => {
+    const [newer, deleted, opened, moved] = [await old('newer.md', 'The indigo one.'), await old('deleted.md', 'The jade one.'), await old('opened.md', 'The khaki one.'), await old('moved.md', 'The lilac one.')]
+    const same = async () => ({ markdown: '# Late\n\nToo late.', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION })
+    answers = [
+      ['indigo', async () => {
+        await upload('newer.md', text('# Newer\n\nVersion two.'), MD)
+        return same()
+      }],
+      ['jade', async () => {
+        await t.admin`update knowledge_files set status = 'deleted' where id = ${deleted}`
+        return same()
+      }],
+      ['khaki', async () => {
+        await t.admin`update knowledge_files set kind = 'note', document_id = ${f.documents[0]!.id} where id = ${opened}`
+        return same()
+      }],
+      ['lilac', async () => {
+        await t.admin`update knowledge_files set project_id = null where id = ${moved}`
+        return same()
+      }],
+    ]
+    try {
+      expect((await drain(handler())).map((r) => [r.status, r.converted, r.skipped])).toEqual([['finished', 1, 3]])
+      expect(await versionOf(newer)).toMatchObject({ status: 'processing', converterVersion: null, report: [] })
+      expect(await textsOf(newer)).toBe('The indigo one.')
+      expect(await textsOf(deleted)).toBe('The jade one.')
+      expect(await textsOf(opened)).toBe('The khaki one.')
+      expect(await textsOf(moved)).toBe('Too late.')
+      expect((await t.admin`select distinct project_id from knowledge_chunks where file_id = ${moved}`).map((r: { project_id: string | null }) => r.project_id)).toEqual([null])
+    } finally {
+      await t.admin`update knowledge_files set kind = 'file', document_id = null where id = ${opened}`
+    }
+  }, 60_000)
+
+  test('not taken: an image, a note of the editor, a file that is processing, refused, failed or deleted, one this converter read, another organisation', async () => {
+    const image = await old('shot.png', '', { contentType: 'image/png', bytes: fixture('checkout-screen.png') })
+    const note = await old('editor-note.md', 'The mauve one.')
+    await t.admin`update knowledge_files set kind = 'note', document_id = ${f.documents[0]!.id} where id = ${note}`
+    const others = await Promise.all(['processing', 'refused', 'failed', 'deleted'].map(async (status, i) => {
+      const id = await old(`state-${i}.md`, 'The navy one.')
+      await t.admin`update knowledge_files set status = ${status}, refused_reason = ${status === 'refused' ? 'secret.x:1' : null}, failed_reason = ${status === 'failed' ? 'timeout' : null} where id = ${id}`
+      return id
+    }))
+    const current = await old('current.md', 'The olive one.')
+    await t.admin`update knowledge_versions set converter_version = ${KNOWLEDGE_CONVERTER_VERSION} where file_id = ${current}`
+    try {
+      expect(await planReconvert(t.db, null)).toEqual({ orgs: [], files: 0 })
+      expect(await drain(handler())).toEqual([{ status: 'finished', converted: 0, kept: 0, skipped: 0, postponed: 0 }])
+      expect(read).toEqual([])
+      expect(others.concat(image, note, current)).toHaveLength(7)
+      const taken = await old('taken.md', 'The peach one.')
+      expect(await handler()({}, { ...ctx(), orgId: f.orgB.id })).toMatchObject({ status: 'finished', converted: 0 })
+      expect(await textsOf(taken)).toBe('The peach one.')
+    } finally {
+      await t.admin`update knowledge_files set kind = 'file', document_id = null where id = ${note}`
+    }
+  }, 60_000)
+
+  test('the kill switch off, before the run or during it, makes the job wait at the same place; on again it goes on', async () => {
+    const [one, two] = [await old('switch-1.md', 'The plum one.'), await old('switch-2.md', 'The quartz one.')]
+    switchOn = false
+    expect(await handler()({ after: one, tries: 2 }, ctx())).toMatchObject({ status: 'waiting', converted: 0 })
+    expect((await runs()).map((r) => [r.payload, r.run_at.getTime() - NOW.getTime(), r.status])).toEqual([[{ after: one, tries: 2 }, SWITCH_OFF_WAIT_MS, 'queued']])
+    expect(read).toEqual([])
+    switchOn = true
+    answers = [['plum', async () => {
+      switchOn = false
+      return { markdown: '# One\n\nThe plum one, whole.', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+    }]]
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    expect(await handler()({}, ctx())).toMatchObject({ status: 'continues', converted: 1 })
+    expect((await runs()).map((r) => r.payload)).toEqual([{ after: one, tries: 0 }])
+    switchOn = true
+    expect((await drain(handler(), { after: one, tries: 0 })).map((r) => [r.status, r.converted])).toEqual([['finished', 1]])
+    expect(await textsOf(two)).toContain('improved converter')
+  }, 60_000)
+
+  test('a converter that does not answer, or is older than the API, changes no file: the run stops after three, waits longer each time, and gives up; one file alone is left for the end', async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 5; i++) ids.push(await old(`down-${i}.md`, `The russet ${i}.`))
+    answers = [['russet', () => Promise.reject(new ExtractUnavailable('down'))]]
+    const waits: number[] = []
+    const from = captured.lines.length
+    let payload: Record<string, unknown> = {}
+    for (let i = 1; i < RECONVERT_TRIES; i++) {
+      expect(await handler()(payload, ctx())).toEqual({ status: 'waiting', converted: 0, kept: 0, skipped: 0, postponed: 3 })
+      const [next, ...more] = (await t.admin`delete from jobs where kind = ${RECONVERT_JOB} returning payload, run_at`) as Run[]
+      expect(more).toEqual([])
+      payload = next!.payload
+      waits.push((new Date(next!.run_at).getTime() - NOW.getTime()) / 60_000)
+    }
+    expect(waits).toEqual([10, 20, 40, 80, 160])
+    expect(await handler()(payload, ctx())).toMatchObject({ status: 'gave_up' })
+    expect(await runs()).toEqual([])
+    expect(captured.entries().slice(from).filter((l) => l.event === 'knowledge.reconvert_gave_up')).toHaveLength(1)
+    for (const [i, id] of ids.entries()) expect([await textsOf(id), await versionOf(id)]).toMatchObject([`The russet ${i}.`, { status: 'ready', report: [], converterVersion: null }])
+    // an extract service of the release before: nothing is stored as read by this converter
+    answers = [['russet', async () => ({ markdown: '# Old\n\nold', report: [], converterVersion: null })]]
+    expect(await handler()({}, ctx())).toMatchObject({ status: 'waiting', postponed: 3 })
+    expect(await textsOf(ids[0]!)).toBe('The russet 0.')
+    // one file alone: the others are read, and it is tried again from the start, later
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    let crashes = 1
+    answers = [['russet 1', async () => {
+      if (crashes-- > 0) throw new Error('the converter died')
+      return { markdown: '# Again\n\nAt last.', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+    }]]
+    expect(await handler()({}, ctx())).toEqual({ status: 'waiting', converted: 4, kept: 0, skipped: 0, postponed: 1 })
+    const [later] = await runs()
+    expect(later!.payload.tries).toBe(1)
+    expect(await handler()(later!.payload, ctx())).toMatchObject({ status: 'finished', converted: 1 })
+    expect(await textsOf(ids[1]!)).toBe('At last.')
+  }, 60_000)
+
+  test('a run stops at its time limit and the next goes on; a second run of the instance waits; a job without its payload starts at the first file; a wrong one is refused', async () => {
+    for (let i = 0; i < 3; i++) await old(`slow-${i}.md`, `The sienna ${i}.`)
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    answers = [['sienna', async () => {
+      await gate
+      await Bun.sleep(30)
+      return { markdown: '# S\n\ndone', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }
+    }]]
+    const h = handler({}, { runMs: 20 })
+    const first = h({}, ctx())
+    while (read.length === 0) await Bun.sleep(5)
+    expect(await h({}, ctx())).toMatchObject({ status: 'waiting', converted: 0 })
+    release()
+    expect(await first).toMatchObject({ status: 'continues', converted: 1 })
+    expect((await runs()).map((r) => r.payload.tries)).toEqual([0, 0])
+    expect((await drain(h)).map((r) => [r.status, r.converted])).toEqual([['continues', 1], ['finished', 1]])
+    await expect(h({ after: 'x' }, ctx())).rejects.toThrow('payload needs after and tries')
+    await expect(h({ tries: -1 }, ctx())).rejects.toThrow('payload needs after and tries')
+  }, 60_000)
+
+  test('the command prints how many files, starts one job in each organisation, and starts nothing for all of them without --yes', async () => {
+    const admin = async (...args: string[]) => {
+      const out: string[] = []
+      const err: string[] = []
+      const code = await runAdmin(['knowledge', 'reconvert', ...args], {}, { io: { out: (l) => void out.push(l), err: (l) => void err.push(l) }, db: t.db, config: testConfig(), now: () => NOW })
+      return { code, out, err: err.join('\n') }
+    }
+    const { slug } = f.orgA
+    // the fixture writes the organisation row alone; sign-up also writes the slug the commands look up
+    await t.admin`insert into org_slugs (slug, org_id) values (${slug}, ${A()}) on conflict do nothing`
+    expect(await admin('--all')).toMatchObject({ code: 0, out: ['0 knowledge files in 0 organisations were read by a converter older than version 1'] })
+    await old('for-the-command.md', 'The teal one.')
+    expect((await admin('--org', slug)).out).toEqual(['1 knowledge file was read by a converter older than version 1', 'started: the worker reads them again, 50 files a run (knowledge.reconvert); search finds their old text until then'])
+    expect((await runs()).map((r) => [r.status, r.run_at.getTime()])).toEqual([['queued', NOW.getTime()]])
+    // a second command while it is queued or running
+    expect((await admin('--org', slug)).out[1]).toBe('one organisation has a job for this already; it goes on')
+    expect(await runs()).toHaveLength(1)
+    await t.admin`delete from jobs where kind = ${RECONVERT_JOB}`
+    expect((await admin('--all')).out).toEqual(['1 knowledge file in 1 organisation was read by a converter older than version 1', 'nothing was started; run it again with --yes to read them again'])
+    expect(await runs()).toEqual([])
+    expect((await admin('--all', '--yes')).code).toBe(0)
+    expect(await runs()).toHaveLength(1)
+    const missing = await admin('--org', 'no-such-organisation')
+    expect([missing.code, missing.err]).toEqual([1, 'admin: no organisation has the slug "no-such-organisation"'])
+    expect((await admin('--org', slug, '--all')).code).toBe(2)
+  }, 60_000)
 })

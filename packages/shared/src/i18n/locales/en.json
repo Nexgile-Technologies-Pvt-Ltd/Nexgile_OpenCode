@@ -10224,6 +10224,8 @@
   "specs.knowledge.reading.others_one": "And {{count}} more note.",
   "specs.knowledge.reading.others_other": "And {{count}} more notes.",
   "specs.knowledge.reading.places": "Where: {{places}}.",
+  "specs.knowledge.reading.reconvertFailed": "This file could not be read again after an improvement. Its earlier text is still used.",
+  "specs.knowledge.reading.reconvertFailedTodo": "Check that the file opens, and upload it again to have it read with the improvement.",
   "specs.knowledge.reading.show": "Details",
   "specs.knowledge.reading.showOf": "Show what was found in {{name}}",
   "specs.knowledge.reading.unknown": "Part of this file could not be read.",
