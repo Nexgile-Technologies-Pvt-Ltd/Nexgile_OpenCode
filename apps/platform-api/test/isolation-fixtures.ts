@@ -1737,7 +1737,7 @@ function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string;
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
-      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory' where id = ${s.sourceId}`
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory', withdrawal_id = id, withdrawal_asked_at = now() where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -2914,6 +2914,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
+  'specs.knowledge.sources.notCopied': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
+  'specs.knowledge.sources.retry': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
+  // the question is A's, with the id a member of B sends
+  'specs.knowledge.sources.withdrawal': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { id: s.sourceId, answer: 'withdraw' } }), true),
   'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
   'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),

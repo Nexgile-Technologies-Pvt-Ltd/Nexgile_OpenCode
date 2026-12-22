@@ -132,7 +132,9 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
 - Per organisation, the bytes of `pending`, `verifying` and `ready` objects of the classes that count, at most
   the plan's `storage.bytes.max` (PLT-11 passes its `StorageQuotaPolicy`; on the `default` plan
   `PLATFORM_DEFAULT_STORAGE_BYTES_MAX`, 10 GiB; [usage-and-quotas.md](usage-and-quotas.md)). The check locks the
-  organisation's plan row and `storage_usage` row, so two uploads at the same moment cannot both take the last bytes. A
+  organisation's plan row and `storage_usage` row, so two uploads at the same moment cannot both take the last bytes.
+  The kept number of `storage_usage` decides below 90 % of the limit; from there on the objects are added up for each
+  check, so a refusal is always counted, and an upload to an organisation with many files stays quick (SRC-5). A
   refusal is 402 `quota_exceeded` with `details: { limitKey: 'storage.bytes.max', limit, used, resetsAt: null }`. A rejected or
   deleted object frees its bytes in the same transaction.
 - Route limits: `complete` and `download-url` 60 a minute per person, the object 120, the usage 60.

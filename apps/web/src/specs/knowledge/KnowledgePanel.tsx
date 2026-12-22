@@ -66,7 +66,7 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, TONES, type KnowledgeScope } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -78,13 +78,6 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   name: 'specs.knowledge.pick.name',
   count: 'specs.knowledge.pick.count',
   imageSize: 'specs.knowledge.pick.imageSize',
-}
-
-const TONES: Record<StatusTone, string> = {
-  neutral: 'border-border text-foreground/70',
-  busy: 'border-accent/40 text-foreground',
-  good: 'border-success/40 text-success',
-  bad: 'border-destructive/40 text-destructive',
 }
 
 export function StatusBadge({ status }: { status: KnowledgeFile['status'] }) {

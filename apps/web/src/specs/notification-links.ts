@@ -24,6 +24,8 @@
  * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
+ * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
+ *   organisation's settings for a source of the organisation's own files;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -36,7 +38,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, orgKnowledgePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -51,8 +53,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
   }
   const key = payloadString(item, 'projectKey')
+  // SRC-5: a source of the organisation's own files names no project
+  if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`
   if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
   const home = projectPath(org.slug, key)
+  if (item.type.startsWith('specs.knowledge_source.')) return `${knowledgePath(org.slug, key)}#sources`
   if (item.type.startsWith('specs.work_item.')) {
     const itemKey = payloadString(item, 'itemKey')
     return itemKey && isItemKeyOf(key, itemKey) ? workItemPath(org.slug, key, itemKey) : home

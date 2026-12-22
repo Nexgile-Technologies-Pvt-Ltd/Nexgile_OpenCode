@@ -140,6 +140,16 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("SRC-5: a document source's notice opens the sources of its project's Knowledge page, or of the organisation's; never a URL of the payload", () => {
+    const payload = { sourceId: '01a2273d-97a2-7000-9e62-918f72541cb0', sourceName: 'Team site', projectId: 'p', projectKey: 'NEX' }
+    for (const type of ['specs.knowledge_source.failing', 'specs.knowledge_source.withdrawal']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/knowledge#sources')
+      expect(link(type, { ...payload, projectId: null, projectKey: null })).toBe('/o/acme-dev/settings/knowledge#sources')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+      expect(link(type, { ...payload, sourceName: 'https://evil.test' })).toBe('/o/acme-dev/specs/NEX/knowledge#sources')
+    }
+  })
+
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
     const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
     expect(link('specs.test_bug.assigned', bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')

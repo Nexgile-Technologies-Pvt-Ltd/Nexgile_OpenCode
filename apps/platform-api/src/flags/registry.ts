@@ -547,13 +547,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_sync',
     description:
-      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
+      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now or Try the failed ones again (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync'] },
-    enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry'] },
+    enforcedIn: 'the route gate of Sync now and Try the failed ones again, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',

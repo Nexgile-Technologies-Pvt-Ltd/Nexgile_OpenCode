@@ -94,6 +94,7 @@ describe('the registry', () => {
       'specs.knowledge.sources.seen': 'specs.knowledge_sources',
       // SRC-5: Sync now (the schedule and the jobs of a run check the flag themselves)
       'specs.knowledge.sources.sync': 'specs.knowledge_sync',
+      'specs.knowledge.sources.retry': 'specs.knowledge_sync',
       // SRC-2: what calls a document system (reading the list, pausing and removing a connection are not behind it)
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',
       'specs.knowledgeConnections.update': 'specs.knowledge_connections',
