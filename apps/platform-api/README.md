@@ -2924,6 +2924,13 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
+  answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
+  (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
+  at 300 dots an inch and Tesseract reads it, both as WebAssembly. A page that takes longer than
+  `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, needs more than `KNOWLEDGE_EXTRACT_MAX_RSS_MB` or crashes the engine is answered as
+  `failed`, and a new process reads the rest. `KNOWLEDGE_OCR_LANGUAGES` names the languages; a language without a file
+  stops the start-up.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3165,7 +3172,8 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.

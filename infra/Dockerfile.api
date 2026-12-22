@@ -55,12 +55,22 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
 
+# DRD-5: the packages of text recognition hold several builds of the same thing; only what apps/platform-api/src/knowledge/recognise
+# loads stays (44 MB less; infra/api/smoke-test.sh reads a page in the finished image).
+RUN set -eu; cd node_modules; \
+    rm -rf tesseract.js-core/*.wasm.js tesseract.js-core/*-lstm.* tesseract.js-core/*relaxedsimd* \
+      @tesseract.js-data/*/4.0.0 \
+      @hyzyla/pdfium/dist/*base64* @hyzyla/pdfium/dist/index.cjs @hyzyla/pdfium/dist/index.esm.browser.js \
+      @hyzyla/pdfium/dist/index.esm.cdn.js @hyzyla/pdfium/dist/index.esm.worker.js @hyzyla/pdfium/dist/worker @hyzyla/pdfium/dist/vendor; \
+    test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
+
 # OPS-14: the notices (infra/tests/image-notices.test.ts): LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt,
 # every npm package of the install above with its licence texts, checked against scripts/licenses/policy.json (a
 # denied or unreviewed licence fails the build). The collector needs only its own files and the installed tree.
 FROM deps AS notices
 COPY LICENSE NOTICE TRADEMARK.md /app/
-COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json /app/scripts/licenses/
+COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
+COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
 # Run from /: the root bunfig.toml's preload (the network interceptor, whose source this stage does not have) applies
 # to a run from /app only
 WORKDIR /

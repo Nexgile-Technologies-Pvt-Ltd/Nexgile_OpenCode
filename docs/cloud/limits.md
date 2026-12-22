@@ -1013,6 +1013,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Converting one knowledge file | file | 1 min (`KNOWLEDGE_EXTRACT_TIMEOUT_MS`) | — | the file ends `failed` / `timeout` (it stays downloadable) | SAG-02 |
 | Text of one knowledge file | file | 2,000,000 characters (`KNOWLEDGE_EXTRACT_MAX_CHARS`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
+| Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |

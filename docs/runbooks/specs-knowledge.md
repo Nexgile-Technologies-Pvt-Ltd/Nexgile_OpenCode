@@ -192,6 +192,9 @@ converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versi
   environment holds a database URL, an
   `OBJECT_STORAGE_*` variable or a platform key, copied from platform-api's. Remove them; the service must never hold
   them.
+- The service (or platform-api in `process` mode) refuses to start with `KNOWLEDGE_OCR_LANGUAGES: there is no
+  <code>.traineddata`: a language of scanned pages has no file. Put the file into the folder that
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` names, or take the code out of the list.
 - While the service is down, files wait in Processing and their jobs are retried; the ones that used up their three
   attempts end `convert_error`. Once it answers again, Retry those files: find them with `select id from
   knowledge_files where status = 'failed' and failed_reason = 'convert_error' and updated_at > '<start of the

@@ -1,0 +1,25 @@
+// Stands in for recognise/worker.ts (recognise.test.ts): answers "page <n>" for each page, except those the first
+// argument names, `{"crash":[2],"sleep":[3],"allocate":[4],"flood":[5],"failed":[6],"other":[7],"slow":[8]}`.
+type Trouble = 'crash' | 'sleep' | 'allocate' | 'flood' | 'failed' | 'other' | 'slow'
+const plan = JSON.parse(process.argv[2] ?? '{}') as Partial<Record<Trouble, number[]>>
+const { pages } = JSON.parse(process.argv[4] ?? '') as { pages: number[] }
+await Bun.stdin.arrayBuffer()
+const print = (value: unknown) => Bun.write(Bun.stdout, `${JSON.stringify(value)}\n`)
+const kept: Uint8Array[] = []
+for (const page of pages) {
+  const has = (trouble: Trouble) => plan[trouble]?.includes(page) ?? false
+  if (has('crash')) process.kill(process.pid, 'SIGSEGV')
+  if (has('sleep') || has('crash')) await Bun.sleep(600_000)
+  if (has('slow')) await Bun.sleep(700)
+  while (has('allocate')) {
+    kept.push(new Uint8Array(16 * 1024 * 1024).fill(1))
+    await Bun.sleep(5)
+  }
+  while (has('flood')) await Bun.write(Bun.stdout, 'x'.repeat(100_000))
+  if (has('other')) await print({ page: page + 100, text: 'not asked for', confidence: 90 })
+  if (has('failed')) {
+    await print({ page, failed: 'convert_error' })
+    process.exit(0)
+  }
+  await print({ page, text: `page ${page}`, confidence: 90 })
+}

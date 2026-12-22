@@ -25,13 +25,11 @@
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { Converted } from './convert/pictures.ts'
-import { CANNOT_HIDE_EXIT, type ExtractResult, type HideRequest } from './extractor.ts'
+import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT } from './converter-exits.ts'
+import type { ExtractResult, HideRequest } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
-
-/** Exit code of a file the converter could not read (`convert_error`). */
-export const CONVERT_ERROR_EXIT = 2
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'

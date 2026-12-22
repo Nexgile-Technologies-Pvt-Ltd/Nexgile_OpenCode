@@ -92,7 +92,7 @@ export function checkNotices(options: CheckNoticesOptions): CheckNoticesResult {
     packages = JSON.parse(readFileSync(packagesFile, 'utf8')) as DesktopPackage[]
     for (const pkg of packages) if (!expected.has(`${pkg.name}@${pkg.version}`)) expected.set(`${pkg.name}@${pkg.version}`, `${DESKTOP_PACKAGES_FILE} lists it`)
   }
-  const programs = existsSync(binariesFile) ? (JSON.parse(readFileSync(binariesFile, 'utf8')) as BinaryProgram[]).map(program => program.name) : []
+  const programs = existsSync(binariesFile) ? (JSON.parse(readFileSync(binariesFile, 'utf8')) as BinaryProgram[]).filter(program => !program.inside).map(program => program.name) : []
 
   for (const app of found) {
     checked.push(label(app))

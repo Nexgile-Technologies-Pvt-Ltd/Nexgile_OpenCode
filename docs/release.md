@@ -1442,6 +1442,9 @@ installed from npm (Bun, uv, ripgrep) needs an entry in `scripts/licenses/binari
 }
 ```
 
+What an npm package carries inside without its licence text (the libraries compiled into `tesseract.js-core`) has
+`inside`, the package's name, in place of `versionFrom`: it is listed wherever that package is.
+
 `versionFrom` names the constant the build downloads by (`<file>#<CONSTANT>`), so the
 list always has the version that ships. Copy each licence text from the program's own
 release of that version into `scripts/licenses/texts/` and record where it came from

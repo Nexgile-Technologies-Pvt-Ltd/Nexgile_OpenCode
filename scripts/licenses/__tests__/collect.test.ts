@@ -50,6 +50,21 @@ afterEach(() => {
 })
 
 describe('the image lists', () => {
+  it('lists what a package carries inside beside the package, with its text and its version, and only where the package is', () => {
+    const programs = join(root, 'scripts', 'licenses', 'binaries.json')
+    writeFileSync(join(root, 'scripts', 'licenses', 'inside.txt'), 'The text of the libraries inside')
+    const inside = (name: string, pkg: string, licence: string) => ({ name, inside: pkg, licence, textFile: 'scripts/licenses/inside.txt', sourceUrl: 'https://example.test' })
+    writeFileSync(programs, JSON.stringify([inside('libraries in plain-pkg', 'plain-pkg', 'Zlib'), inside('libraries of another', 'not-here', 'Zlib')]))
+    const result = collectCloudLicences({ root, entry: 'apps/platform-api', check: true, outDir: join(root, 'out') })
+    expect(result.errors).toEqual([])
+    expect(names(result.entries)).toContain('libraries in plain-pkg@1.2.3')
+    expect(names(result.entries).join()).not.toContain('libraries of another')
+    expect(readFileSync(join(root, 'out', 'THIRD_PARTY_LICENSES.txt'), 'utf8')).toContain('The text of the libraries inside')
+    // its licence is checked like a package's
+    writeFileSync(programs, JSON.stringify([inside('libraries in plain-pkg', 'plain-pkg', 'AGPL-3.0')]))
+    expect(collectCloudLicences({ root, entry: 'apps/platform-api', check: true }).policy?.failures.map(f => f.name)).toContain('libraries in plain-pkg')
+  })
+
   it("lists the platform-api's production tree, through workspace packages, never devDependencies", () => {
     const result = collectCloudLicences({ root, entry: 'apps/platform-api' })
     expect(result.errors).toEqual([])
