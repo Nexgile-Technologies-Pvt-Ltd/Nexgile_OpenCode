@@ -141,6 +141,8 @@ import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
+import { registerPicturesJob } from './knowledge/pictures/apply.ts'
+import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -658,6 +660,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
     })
+    // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
+    registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service
@@ -726,6 +730,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }))
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
+    registerDescribeDrawingsKind()
     registerAutomationExportParts()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year

@@ -232,6 +232,8 @@ export const ERROR_CODES = {
   edit_window_closed: { status: 403, i18nKey: 'specs.comments.errors.editWindowClosed' },
   /** The comment holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
+  /** DRD-8: the description of a picture holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },

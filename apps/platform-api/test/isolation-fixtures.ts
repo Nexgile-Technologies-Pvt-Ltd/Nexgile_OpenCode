@@ -1891,6 +1891,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // AGT-8: A's web search setting, read or turned off by B's members: 404 before anything is read
   'orgs.specsWebSearch.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
+  'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
@@ -2766,6 +2768,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.personalData.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.personalData.examples': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.personalData.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'discard', version: 1 } })),
+  // DRD-8: the pictures in A's file, and a description written into it
+  'specs.knowledge.pictures.list': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.pictures.describe': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.pictures.view': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) } })),
+  'specs.knowledge.pictures.confirm': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) }, body: { text: 'Written by B' } })),
+  'specs.knowledge.pictures.forget': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),

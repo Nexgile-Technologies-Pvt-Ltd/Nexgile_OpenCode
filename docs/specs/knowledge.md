@@ -207,7 +207,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.
   An image larger than 3.75 MB or 8,000 pixels on a side is described, not shown. An operator can turn the images off
-  for an organisation (`specs.knowledge_images`): the agent then gets the line only.
+  for an organisation (`specs.knowledge_images`): the agent then gets the line only. It can also look at one picture
+  inside a file, by the number in the file's text, where the organisation allows that
+  ([below](#describe-the-pictures-in-a-file)).
 - **The Agent operating guide.** A note named exactly `Agent operating guide` holds the team's rules for coding
   agents. The built-in skill of that name writes it from the team's answers, and coding agents using
   `nexgile-work-item` read it before they plan (CAG-3, [skills.md](skills.md#agent-operating-guide)). A project's note
@@ -340,9 +342,34 @@ the project's `Decision log` note.
 - **A picture** is not read. `[Picture 2: not read]` stands where it does, and the file says how many there are and where
   ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
   such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
-  in at most 10 seconds.
+  in at most 10 seconds. People and the agent can say what a picture shows ([below](#describe-the-pictures-in-a-file)).
 - **Not read**: charts, drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
   shapes that hang on different paragraphs.
+
+## Describe the pictures in a file
+
+A file with such pictures has a button with their number, for example **2 pictures**. It shows each picture beside what is
+known of it. Only words that a person confirmed become part of the file's text.
+
+- **Write what it shows** is for people who may change the file. The words stand where the picture stands, for example
+  `[Picture 2, described by a person: The clerk checks the receipt]`, and search finds them a few seconds later.
+- **Describe the drawings** asks the agent for a proposal for each picture, up to 20 at a time. Compare each proposal
+  with its picture, correct it, and press **Confirm** or **Reject**. Until then no search finds it, no agent reads it,
+  and people who may only read the file do not see it. Afterwards the text says `described by the agent, confirmed by a
+  person`.
+- **The agent looks only where the organisation allows it.** An owner or admin turns on **The agent may look at pictures
+  in files** under Settings, AI. It is off at first, because the pictures go to the organisation's AI provider. The agent
+  works on the organisation's AI connection, within its limits ([agent-jobs.md](agent-jobs.md)). Without a connection the
+  window says what is missing, and people can still write.
+- **The AI model must see images.** A model at an address of your own (the custom and OpenAI-compatible connections) is
+  taken not to see them: the agent then describes nothing, and the window says so.
+- **A description stays with its picture.** It is kept when a new version of the file holds the same picture, on another
+  page too, and when the file is read again. When the picture is gone from the file, its proposal is deleted and its
+  confirmed description waits for a version that has it.
+- **Shown here and to the agent**: PNG, JPEG, GIF and WebP pictures, and what a PDF holds. Others, such as EMF, can only
+  be described from the open file.
+- What looks like a password or a key is refused in a description. The organisation's rules on personal data hold for it
+  as for a comment ([personal-data.md](personal-data.md)).
 
 ## How a web page is read
 
@@ -403,7 +430,7 @@ to a chat with the agent, show the same words.
 | This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
-| This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | If one of them holds a rule or a process, write it into the file as text. |
+| This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 

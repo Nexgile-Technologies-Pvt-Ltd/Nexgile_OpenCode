@@ -29,9 +29,8 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
-import { chunkMarkdown } from './chunker.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
-import { readAll, replaceChunks, SWITCH_OFF_WAIT_MS, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, type ConversionPlaces, type IngestDeps } from './ingest.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
 import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
@@ -220,30 +219,28 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
       ctx.log.warn('The extract service is older than this API: deploy it first', { event: 'knowledge.reconvert_postponed', ...fields, error: 'older_converter' })
       return 'postponed'
     }
-    const markdown = read.markdown.replace(/\u0000/g, '')
+    const { markdown } = read
     const finding = findSecretsInContent(markdown)[0]
     if (finding) return keep(ctx, orgId, file, { reason: 'refused', rule: finding.rule, line: finding.line ?? 0 })
 
-    const chunks = chunkMarkdown(markdown)
-    const before = await ctx.db.withOrg(
+    const stored = await ctx.db.withOrg(
       orgId,
       async (tx) => {
         const now = await lockUnchanged(tx, file)
         if (!now) return null
-        await replaceChunks(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, chunks })
-        await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report: read.report, converterVersion: read.converterVersion })
+        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId }, read)
         // DSI-6: what only the improved converter reads (a table, a text box) can hold personal data nobody knew of
         if (read.personalData && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
           await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), read.personalData), RECONVERT_JOB)
         }
-        return parseReadingReport(now.report)
+        return { ...done, before: parseReadingReport(now.report) }
       },
       { name: 'knowledge.reconvert.store' },
     )
-    if (!before) return 'skipped'
+    if (!stored) return 'skipped'
     // each code once a file: the ones its first reading did not count
-    for (const note of read.report) if (!before.some((n) => n.code === note.code)) get().metrics?.notes.inc({ code: note.code })
-    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: markdown.length, chunks: chunks.length, reading_notes: read.report.map((n) => n.code) })
+    for (const note of stored.report) if (!stored.before.some((n) => n.code === note.code)) get().metrics?.notes.inc({ code: note.code })
+    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: markdown.length, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
     return 'converted'
   }
 

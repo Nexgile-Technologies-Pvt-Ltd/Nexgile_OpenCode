@@ -534,6 +534,12 @@ export const AUDIT_ACTIONS = {
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
   },
+  'org.describe_pictures_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8).',
+    sample: { enabled: true },
+  },
   'org.personal_data_policy_changed': {
     targetType: ORG,
     details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
@@ -2764,6 +2770,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), described: z.boolean() }),
     description: "An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', described: true },
+  },
+  'specs.knowledge.picture_described': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_agent: z.boolean(), corrected: z.boolean() }),
+    description: "A person confirmed what the agent wrote about a picture in a knowledge file (`by_agent`; `corrected`: with other words), or wrote it (DRD-8). The words are not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_agent: true, corrected: false },
+  },
+  'specs.knowledge.picture_description_removed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_agent: z.boolean(), confirmed: z.boolean() }),
+    description: "A person took away the description of a picture in a knowledge file (`confirmed`), or refused what the agent proposed (DRD-8).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_agent: true, confirmed: false },
   },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',

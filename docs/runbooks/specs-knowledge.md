@@ -101,6 +101,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   - `knowledge.embedded` (one run of the job: `passages`, `without`, `files`, `ended`), `knowledge.embed_without`
     (`file_id`, `passages`: the model gave them no vector) and `knowledge.embed_unavailable` (`reason`, once in ten
     minutes);
+  - `knowledge.pictures_stored` (DRD-8: a file's text has the confirmed descriptions of its pictures; `file_id`,
+    `version`, `described`, `chunks`), `knowledge.pictures_kept` (`reason`: the file could not be read again and keeps its
+    text; the description waits for the next conversion);
   - `knowledge.file_added`, `knowledge.file_deleted`, `knowledge.purge_finished` (`objects`), `knowledge.purge_skipped`;
   - `knowledge.extract_unisolated` (once at start-up: `process` mode outside development and test),
     `knowledge.chunks_count_failed`; the worker's `job_failed` and `job_dead` lines for `knowledge.*` kinds.

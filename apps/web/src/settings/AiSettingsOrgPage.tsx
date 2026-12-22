@@ -19,13 +19,14 @@
  *
  * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
  *   default; owners and admins switch it, everyone else reads it.
+ * - The agent may look at pictures in files (DRD-8, `DescribePicturesPanel.tsx`), off by default.
  * - ACC-5's "Nexgile's model" (`AiHostedModelPanel.tsx`), only while the platform offers it: whether the Specs agent
  *   works on it, and an on/off switch for owners.
  *
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Cable, Globe, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { Cable, Globe, Images, Plus, ShieldCheck, Unplug } from 'lucide-react'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
@@ -47,6 +48,7 @@ import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
+import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
 import {
   aiPageControls,
@@ -238,6 +240,10 @@ export default function AiSettingsOrgPage() {
 
       <SettingsCard icon={Globe} id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
         <SpecsWebSearchPanel canEdit={controls.editPolicy} />
+      </SettingsCard>
+
+      <SettingsCard icon={Images} id="settings-ai-pictures" title={t('web.settings.ai.pictures.title')}>
+        <DescribePicturesPanel canEdit={controls.editPolicy} />
       </SettingsCard>
 
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (

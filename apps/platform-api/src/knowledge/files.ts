@@ -83,6 +83,7 @@ export interface FileRow {
   failedReason: KnowledgeFile['failedReason']
   /** DRD-1: the current version's reading report, as it is stored. */
   readingReport: unknown
+  pictures: number
   /** LNG-2: the languages found in the text, and the one a person chose instead. */
   languages: string[]
   language: string | null
@@ -148,6 +149,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
     readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
+    pictures: r.status === 'ready' && r.documentId === null ? Number(r.pictures) : 0,
     languages: r.status === 'ready' ? r.languages.filter(isTextLanguage) : [],
     language: isTextLanguage(r.language) ? r.language : null,
     createdBy: r.createdBy,
@@ -171,6 +173,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
+      jsonb_array_length(v.pictures) as pictures,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,
@@ -507,6 +510,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
+      jsonb_array_length(v.pictures) as pictures,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,

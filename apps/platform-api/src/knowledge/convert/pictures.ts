@@ -9,14 +9,14 @@
  *   file was converted again.
  */
 import { createHash } from 'node:crypto'
-import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { KNOWLEDGE_PICTURES_MAX, KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { imageInfo } from '../image-info.ts'
 import { PICTURE_END, PICTURE_START } from './marks.ts'
 
 /** Pixels a side, at 96 an inch, that a picture is shown with at least. */
 export const MIN_SIDE = 100
 /** Pictures of one file that are marked in its text; more are only counted. */
-export const PICTURES_MAX = 200
+export const PICTURES_MAX = KNOWLEDGE_PICTURES_MAX
 /** A larger picture is not unpacked: its key is its name in the file. */
 const PICTURE_MAX_BYTES = 64 * 1024 * 1024
 export const EMU_PER_PIXEL = 9525
@@ -41,9 +41,17 @@ export interface Converted {
 }
 
 export const pictureKey = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 32)
+/** What a key looks like. */
+export const PICTURE_KEY = /^[0-9a-f]{32}$/
 export const pictureWords = (number: number): string => `[Picture ${number}: not read]`
 /** What stands for a picture that nobody described, in a text of `placePictures`. */
 export const UNREAD_PICTURES = /\[Picture \d+: not read\]/g
+
+/** The note about pictures that were not read: how many, and where the first ones are. */
+export function pictureNote(count: number, pictures: ReadonlyArray<Pick<FilePicture, 'number' | 'place'>>): KnowledgeReadingNote {
+  const places = pictures.slice(0, KNOWLEDGE_READING_PLACES_MAX).map(({ number, place }) => `picture ${number}${place ? ` ${place}` : ''}`)
+  return { code: 'pictures', count, places }
+}
 
 interface Found {
   key: string
@@ -92,9 +100,8 @@ export class Pictures {
       pictures.push({ key: found.key, number: seen.size, place, at: text.length, viewable: found.viewable })
       text += pictureWords(seen.size)
     }
-    const places = pictures.slice(0, KNOWLEDGE_READING_PLACES_MAX).map(({ number, place }) => `picture ${number}${place ? ` ${place}` : ''}`)
     const rest = markdown.slice(from)
-    return { markdown: rest === '' ? text.trimEnd() : text + rest, pictures, notes: seen.size > 0 ? [{ code: 'pictures', count: seen.size, places }] : [] }
+    return { markdown: rest === '' ? text.trimEnd() : text + rest, pictures, notes: seen.size > 0 ? [pictureNote(seen.size, pictures)] : [] }
   }
 }
 const MARKS = new RegExp(`${PICTURE_START}(\\d+)${PICTURE_END}`, 'g')

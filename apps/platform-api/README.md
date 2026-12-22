@@ -3068,6 +3068,15 @@ anyone else gets 404, signed out 401.
   them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
   and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
   `__tests__/drawing-file.ts` writes one flow chart in every format.
+- **Descriptions of pictures** (DRD-8, `pictures/`). `knowledge_versions.pictures` keeps the pictures of a version, and
+  `knowledge_picture_descriptions` at most one description of each, by the picture's key: `proposed` by the agent or
+  `confirmed` by a person. `specs.knowledge.pictures.*` (`pictures/routes.ts`) lists them, shows one, starts the agent
+  job `describe_drawings` (`pictures/describe-kind.ts`, on SAG-01's pipeline; the prompt is `@nexgile/shared`'s
+  `specs/describe-drawings.ts`), and confirms or takes away. A confirmed one becomes text in `storeConversion`
+  (`ingest.ts`), which every conversion runs, and in the job `knowledge.pictures` (`pictures/apply.ts`), which converts the
+  file again for it. The bytes of a picture come out of the stored file each time (`KnowledgeExtractor.picture`, in the
+  converter process or by the extract service's `POST /v1/picture`; `convert/picture-bytes.ts`), and are kept nowhere.
+  The agent may look only while the organisation allows it (`orgs.describePictures`, `settings.specs.describePictures`).
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is

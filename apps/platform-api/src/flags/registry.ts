@@ -492,6 +492,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of specs.knowledge.document, knowledge/files.ts createNote (each New note, per organisation and person), and agent-chat/proposals.ts createProposedNote (each note the agent proposed, KB-4)',
   },
   {
+    key: 'specs.knowledge_drawings',
+    description:
+      "Descriptions of the pictures in knowledge files (DRD-8): while off, Describe the drawings, confirming, writing and taking away a description answer 403 feature_disabled, a job that waits ends feature_disabled, and view_knowledge_image does not show a picture inside a file (notShown: disabled). What was confirmed stays in the files' text, and converting a file again keeps it. Whether an organisation allows the agent to look at all is its own setting (off at first).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.pictures.describe', 'specs.knowledge.pictures.confirm', 'specs.knowledge.pictures.forget'] },
+    enforcedIn: 'the route gate of the three changes, knowledge/pictures/describe-kind.ts (a job when it is asked for and when it starts) and mcp/tools/view-knowledge-image.ts (each call), each per organisation and person',
+  },
+  {
     key: 'specs.knowledge_folders',
     description:
       "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",

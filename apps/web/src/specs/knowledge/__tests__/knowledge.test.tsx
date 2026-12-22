@@ -49,7 +49,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     documentId: null,
     folderId: null,
     source: null,
-    readingReport: [],
+    readingReport: [], pictures: 0,
     languages: [],
     language: null,
     personalData: null,

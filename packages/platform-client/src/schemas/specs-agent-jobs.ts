@@ -412,7 +412,18 @@ export const GroupFeedbackReport = z.object({
 })
 export type GroupFeedbackReport = z.infer<typeof GroupFeedbackReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ClearedReport])
+/**
+ * DRD-8's `describe_drawings` report (Describe the drawings): the knowledge file and counts. `pictures` is how many the
+ * agent is asked about (at most 20) and `more` how many wait for another run; `proposals` and `skipped` come with its
+ * answer. The proposals themselves are in `specs.knowledge.pictures.list`.
+ */
+export const DescribeDrawingsReport = z.object({
+  kind: z.literal('describe_drawings'),
+  fileId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

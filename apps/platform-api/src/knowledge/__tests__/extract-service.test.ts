@@ -13,7 +13,7 @@ import type { KnowledgeEmbedder } from '../embed/embedder.ts'
 import { serviceEmbedder } from '../embed/service.ts'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
 import { residentBytes } from '../converter-process.ts'
-import { ExtractError, ExtractUnavailable, PAGES_HEADER, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
+import { ExtractError, ExtractUnavailable, PAGES_HEADER, PICTURE_HEADER, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
@@ -168,6 +168,34 @@ describe('answers', () => {
       .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ExtractUnavailable)
   })
+})
+
+describe('a picture of a file (DRD-8)', () => {
+  const PDF = 'application/pdf'
+  const get = (key: string | null, token = TOKEN) => fetch(`${url}/v1/picture`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': PDF, ...(key === null ? {} : { [PICTURE_HEADER]: key }) }, body: fixture('pictures.pdf') })
+
+  test('both extractors give the same picture for its key, and null for one the file does not have', async () => {
+    const { pictures } = await remote().extract(fixture('pictures.pdf'), PDF)
+    expect(pictures).toHaveLength(2)
+    const [here, there, none] = await Promise.all([
+      local.picture(fixture('pictures.pdf'), PDF, pictures![0]!.key),
+      remote().picture(fixture('pictures.pdf'), PDF, pictures![0]!.key),
+      remote().picture(fixture('pictures.pdf'), PDF, 'f'.repeat(32)),
+    ])
+    expect([...here!.subarray(1, 4)].map((c) => String.fromCharCode(c)).join('')).toBe('PNG')
+    expect(there).toEqual(here)
+    expect(none).toBeNull()
+  }, 60_000)
+
+  test('no key or one that is none: 400; another token: 401; a file that cannot be opened is the same error on both sides', async () => {
+    expect((await get(null)).status).toBe(400)
+    expect((await get('../../etc/passwd')).status).toBe(400)
+    expect((await get('a'.repeat(32), `${TOKEN}x`)).status).toBe(401)
+    expect((await get('f'.repeat(32))).status).toBe(204)
+    const broken = fixture('pictures.pdf').slice(0, 40)
+    const errors = await Promise.all([local, remote()].map((e) => e.picture(broken, PDF, 'a'.repeat(32)).catch((err: unknown) => err)))
+    expect(errors.map((e) => (e instanceof ExtractError ? e.reason : e))).toEqual([(errors[0] as ExtractError).reason, (errors[0] as ExtractError).reason])
+  }, 60_000)
 })
 
 describe('scanned pages', () => {

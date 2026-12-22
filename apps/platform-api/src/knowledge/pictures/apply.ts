@@ -1,0 +1,80 @@
+/**
+ * The job `knowledge.pictures` `{ fileId }` (DRD-8): a file's text again, with the descriptions of its pictures as they
+ * are now. A person confirmed one, corrected it or took it away; the file is converted from its stored bytes and its
+ * chunks are replaced in one transaction, so search finds the words within seconds and the file stays `ready`.
+ *
+ * - A file that is being converted already gets them there (`ingest.ts` `storeConversion`): this job leaves it alone.
+ * - A file that cannot be converted any more keeps its text; the description waits for the next conversion. A converter
+ *   that does not answer fails the attempt, and PLT-02 tries it again.
+ */
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import { ExtractError } from '../extractor.ts'
+import { readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { INGEST_MAX_ATTEMPTS, PICTURES_JOB } from '../queue.ts'
+import { pictureFile } from './store.ts'
+
+export interface PicturesDeps extends Pick<IngestDeps, 'extractor'> {
+  objects: Pick<IngestDeps['objects'], 'read'>
+  config: Pick<IngestDeps['config'], 'fileMaxBytes'>
+}
+
+export type PicturesOutcome = 'stored' | 'skipped' | 'kept'
+
+export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps), places: ConversionPlaces) {
+  const get = typeof deps === 'function' ? deps : () => deps
+
+  return async function describe(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal'>): Promise<PicturesOutcome> {
+    const d = get()
+    const { orgId } = ctx
+    const { fileId } = payload
+    if (!orgId || typeof fileId !== 'string') throw new TypeError(`${PICTURES_JOB}: payload needs fileId`)
+    const file = await ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        const now = await pictureFile(tx, fileId)
+        if (now?.status !== 'ready' || now.pictures.length === 0) return null
+        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null }>`
+          select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
+        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId } : null
+      },
+      { name: 'knowledge.pictures.load' },
+    )
+    if (!file) return 'skipped'
+    const release = await places.take()
+    try {
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
+      const read = await d.extractor.extract(bytes, file.contentType, { signal: ctx.signal })
+      const stored = await ctx.db.withOrg(
+        orgId,
+        async (tx) => {
+          const now = await pictureFile(tx, fileId, { lock: true })
+          // deleted, a new version, or on its way through another conversion
+          if (now?.status !== 'ready' || now.version !== file.version || now.pictures.length === 0) return null
+          return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId }, read)
+        },
+        { name: 'knowledge.pictures.apply' },
+      )
+      if (!stored) return 'skipped'
+      ctx.log.info('Descriptions of pictures are in the text of a knowledge file', { event: 'knowledge.pictures_stored', file_id: fileId, version: file.version, described: stored.described, chunks: stored.chunks })
+      return 'stored'
+    } catch (err) {
+      if (!(err instanceof ExtractError)) throw err
+      ctx.log.warn('A knowledge file could not be read again for its pictures and keeps its text', { event: 'knowledge.pictures_kept', file_id: fileId, version: file.version, reason: err.reason })
+      return 'kept'
+    } finally {
+      release()
+    }
+  }
+}
+
+/** Registers `knowledge.pictures`; `places` are the ones uploads are converted in. */
+export function registerPicturesJob(registry: JobRegistry, deps: PicturesDeps | (() => PicturesDeps), places: ConversionPlaces): void {
+  const describe = createPicturesHandler(deps, places)
+  registry.register(PICTURES_JOB, {
+    samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001' },
+    maxAttempts: INGEST_MAX_ATTEMPTS,
+    async handler(payload, ctx) {
+      await describe(payload, ctx)
+    },
+  })
+}

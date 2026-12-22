@@ -9,6 +9,8 @@ import { convertPdf } from '../convert/pdf.ts'
 import { convertPptx } from '../convert/pptx.ts'
 import { convertVsdx } from '../convert/vsdx.ts'
 import { convertXlsx } from '../convert/xlsx.ts'
+import { pictureIn } from '../convert/picture-bytes.ts'
+import { imageInfo } from '../image-info.ts'
 import { anchored, drawioFile, drawnSheet, officeShapes, RETURNS, RETURNS_LINKS, visioFile, wordDrawing, wordPicture, wordRelationships, type MadeDrawing, type MadeLine } from './drawing-file.ts'
 import { group, powerPointFile, title } from './powerpoint-file.ts'
 import { cell, heading, p, run, table, wordFile } from './word-file.ts'
@@ -100,9 +102,10 @@ describe('the arrows of a drawing', () => {
       drawio: () => convertDrawio(drawioFile([{ name: '1', drawing }])).markdown,
     }
     for (const [format, markdown] of Object.entries(read)) {
-      const start = performance.now()
+      // the processor's time: on a busy machine the clock runs on while nothing is read
+      const start = process.cpuUsage()
       const found = steps(await markdown())
-      expect([format, performance.now() - start < 2000]).toEqual([format, true])
+      expect([format, process.cpuUsage(start).user < 2_000_000]).toEqual([format, true])
       expect(found).toContain('Step 0 -> [case 0] -> Step 1')
       expect(found.length).toBeGreaterThan(498)
     }
@@ -208,5 +211,26 @@ describe('the pictures in a file', () => {
     expect(notes).toEqual([{ code: 'pictures', count: 2, places: ['picture 1 on page 1', 'picture 2 on page 2'] }])
     expect(pictures.every(({ viewable }) => viewable)).toBe(true)
     expect((await convertPdf(fixture('scan-2-pages.pdf'))).pictures).toEqual([])
+  })
+
+  test('each picture is found again by its key, in every format', async () => {
+    const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    const word = wordFile({ body: [p(wordPicture('a')), p(wordPicture('b'))].join(''), files: { ...wordRelationships({ a: 'media/image1.png', b: 'media/image2.jpg' }), 'word/media/image1.png': png, 'word/media/image2.jpg': jpg } })
+    const inWord = (await convertDocx(word)).pictures
+    expect(await pictureIn(word, DOCX, inWord[0]!.key)).toEqual(png)
+    expect(await pictureIn(word, DOCX, inWord[1]!.key)).toEqual(jpg)
+    expect(await pictureIn(word, DOCX, 'f'.repeat(32))).toBeNull()
+
+    const image = `<mxCell id="i" value="Till" style="shape=image;image=data:image/png,${Buffer.from(png).toString('base64')};" vertex="1" parent="1"><mxGeometry x="0" y="0" width="300" height="200" as="geometry"/></mxCell>`
+    const drawio = strToU8(drawioFile([{ name: 'Shop', drawing: { boxes: [], lines: [] }, more: image }]))
+    expect(await pictureIn(drawio, 'application/vnd.jgraph.mxfile', inWord[0]!.key)).toEqual(png)
+    expect(await pictureIn(drawio, 'application/vnd.jgraph.mxfile', inWord[1]!.key)).toBeNull()
+
+    const pdf = fixture('pictures.pdf')
+    const inPdf = (await convertPdf(pdf)).pictures
+    const files = await Promise.all(inPdf.map(({ key }) => pictureIn(pdf, 'application/pdf', key)))
+    expect(files.map((file) => file && imageInfo(file)?.contentType)).toEqual(['image/png', 'image/png'])
+    expect(files[0]).not.toEqual(files[1])
+    expect(await pictureIn(pdf, 'application/pdf', 'f'.repeat(32))).toBeNull()
   })
 })

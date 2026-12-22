@@ -15,6 +15,11 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples      specs.knowledge.personalData.examples knowledge.manage (partly covered, read from the file)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.decide   knowledge.manage (hide, leave out, keep with a reason, or do not store; 202)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/quotes                      specs.knowledge.quotes              knowledge.read (TRC-1: the sentences a requirement can name as its source)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pictures                    specs.knowledge.pictures.list        knowledge.read (the pictures nobody read, with their descriptions; DRD-8)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/pictures/describe           specs.knowledge.pictures.describe    knowledge.manage (an agent job proposes descriptions; 202; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.view        knowledge.read (the picture itself)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.confirm     knowledge.manage (confirms, corrects or writes its description)
+ * DELETE /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.forget      knowledge.manage (takes a proposal or a description away; 204)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -80,6 +85,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { ObjectCompleted } from './objects.ts'
+import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
@@ -434,6 +440,8 @@ export const KnowledgeFile = z.strictObject({
    * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.
    */
   readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
+  /** DRD-8: how many pictures the current version holds whose content its text does not (`specs.knowledge.pictures.list`). */
+  pictures: z.number().int().min(0),
   /** LNG-2: the languages found in the text, the most of it first; empty when none was told, and until it is `ready`. */
   languages: z.array(KnowledgeLanguageSchema).max(KNOWLEDGE_LANGUAGES.length),
   /** LNG-2: the language a person chose, which the search reads the whole file in; null: the languages found. */
@@ -809,7 +817,61 @@ export type KnowledgeNoteDocument = z.infer<typeof KnowledgeNoteDocument>
 
 const OrgParams = z.strictObject({ orgId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+/** DRD-8: a picture inside a file is known by the start of its SHA-256. */
+export const KnowledgePictureKey = z.string().regex(/^[0-9a-f]{32}$/)
+
+export const KNOWLEDGE_PICTURE_STATES = ['proposed', 'confirmed'] as const
+
+/** What is known of a picture: the agent's proposal, or what a person confirmed, corrected or wrote. */
+export const KnowledgePictureDescription = z.strictObject({
+  state: z.enum(KNOWLEDGE_PICTURE_STATES),
+  /** The agent described it; false for a description that a person wrote from the start. */
+  byAgent: z.boolean(),
+  text: z.string().min(1).max(2 * KNOWLEDGE_DESCRIPTION_MAX_CHARS),
+  /** Search and agents find a confirmed one once it stands in the file's text, a few seconds later. */
+  inText: z.boolean(),
+  decidedBy: Id.nullable(),
+  decidedAt: Timestamp.nullable(),
+})
+export type KnowledgePictureDescription = z.infer<typeof KnowledgePictureDescription>
+
+export const KnowledgePicture = z.strictObject({
+  key: KnowledgePictureKey,
+  /** Its number in the file, as `[Picture 2: not read]` in the text names it. */
+  number: z.number().int().min(1),
+  /** `on slide 5`; '' when the file has no place to name. */
+  place: z.string().max(KNOWLEDGE_READING_PLACE_MAX_CHARS),
+  /** Whether it can be shown here and to the agent (PNG, JPEG, GIF, WebP, and what a PDF holds). */
+  viewable: z.boolean(),
+  description: KnowledgePictureDescription.nullable(),
+})
+export type KnowledgePicture = z.infer<typeof KnowledgePicture>
+
+/** The pictures of a file that are marked in its text. */
+export const KNOWLEDGE_PICTURES_MAX = 200
+
+/** The pictures in a file's current version whose content is not in its text. Proposals and `agent` are for people who may confirm. */
+export const KnowledgePictures = z.strictObject({
+  pictures: z.array(KnowledgePicture).max(KNOWLEDGE_PICTURES_MAX),
+  agent: z
+    .strictObject({
+      /** The organisation allows the agent to look at pictures in files (`orgs.describePictures`; off at first). */
+      allowed: z.boolean(),
+      /** The kill switches are on. */
+      enabled: z.boolean(),
+      readiness: AgentReadiness,
+      /** The last job that described pictures of this file. */
+      job: AgentJob.nullable(),
+    })
+    .nullable(),
+})
+export type KnowledgePictures = z.infer<typeof KnowledgePictures>
+
+/** The words of a description: what the agent proposed, as it is or corrected, or a person's own. */
+export const KnowledgePictureBody = z.strictObject({ text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS) })
+
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
+const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
 const LinkParams = z.strictObject({ orgId: Id, linkId: Id })
@@ -965,6 +1027,65 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeQuotes,
     auth: 'session_or_token',
     scopes: ['knowledge:read'],
+    scope: 'org',
+  }),
+  'specs.knowledge.pictures.list': defineRoute({
+    id: 'specs.knowledge.pictures.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures',
+    params: FileParams,
+    response: KnowledgePictures,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DRD-8: an agent job looks at the pictures without a description (at most 20) and proposes one for each. 403
+   * `feature_disabled` while the organisation does not allow it, 409 `agent_not_ready` without an AI connection, 409
+   * `job_running` while the file has such a job, 422 `invalid_target` when nothing is left to describe.
+   */
+  'specs.knowledge.pictures.describe': defineRoute({
+    id: 'specs.knowledge.pictures.describe',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/describe',
+    params: FileParams,
+    response: AgentJobAnswer,
+    status: 202,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** DRD-8: the picture, read from the file for this answer; 404 for one that cannot be shown. */
+  'specs.knowledge.pictures.view': defineRoute({
+    id: 'specs.knowledge.pictures.view',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key',
+    params: PictureParams,
+    response: { kind: 'stream', contentTypes: [...KNOWLEDGE_IMAGE_CONTENT_TYPES] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DRD-8: a person confirms the agent's description, corrects it, or writes one. It stands in the file's text a few
+   * seconds later. 422 `secret_in_description` or `personal_data_refused` for words that may not be stored.
+   */
+  'specs.knowledge.pictures.confirm': defineRoute({
+    id: 'specs.knowledge.pictures.confirm',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key',
+    params: PictureParams,
+    body: KnowledgePictureBody,
+    response: z.strictObject({ picture: KnowledgePicture }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.pictures.forget': defineRoute({
+    id: 'specs.knowledge.pictures.forget',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key',
+    params: PictureParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.update': defineRoute({
