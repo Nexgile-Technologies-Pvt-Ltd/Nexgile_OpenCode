@@ -13,6 +13,7 @@
  *     edit the file until the user agrees.
  * Pure: no filesystem access.
  */
+import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage, type VagueKind } from './ears-languages.ts';
 import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
@@ -38,78 +39,29 @@ export interface RequirementsAnalysis {
   earsCount: number;
   findings: RequirementsFinding[];
   counts: Record<FindingCategory, number>;
+  /** LNG-3: the language the document was checked in; absent: English, as nothing says otherwise. */
+  language?: SpecLanguage;
+  /** LNG-3: "2 checks are not available for French yet: …"; absent when the language has them all. */
+  unavailable?: string;
 }
 
 // ---------------------------------------------------------------------------
-// Vocabulary
+// Vocabulary (`ears-languages.ts`: vague words, edge cases, units and stop words of each language)
 // ---------------------------------------------------------------------------
 
-/** Words that make a criterion untestable unless quantified. */
-const VAGUE_TERMS: Array<{ re: RegExp; hint: string }> = [
-  { re: /\b(fast|quick(ly)?|rapid(ly)?|slow(ly)?|responsive|real[- ]time|instant(ly)?|immediately|promptly)\b/i, hint: 'give a time limit, e.g. "within 200 ms"' },
-  { re: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|clean|nice|modern)\b/i, hint: 'state the observable behaviour instead' },
-  { re: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|as needed|as required|if necessary|where possible|if possible)\b/i, hint: 'say exactly what is appropriate or required' },
-  { re: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best)\b/i, hint: 'give a measurable target' },
-  { re: /\b(some|several|many|few|various|numerous|most|a lot of|large|small|big|huge|minimal|maximal)\b/i, hint: 'give a number or a limit' },
-  { re: /\b(often|usually|normally|typically|generally|sometimes|frequently|rarely|periodically)\b/i, hint: 'give the exact condition or interval' },
-  { re: /\b(etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b/i, hint: 'list every case explicitly' },
-  // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
-  { re: /\b(TODO|FIXME)\b/, hint: 'list every case explicitly' },
-  { re: /\b(supports?|handles?|manages?)\b/i, hint: 'describe the concrete response instead of "support/handle/manage"' },
-];
+const STOP = new Map<SpecLanguage, ReadonlySet<string>>();
+function stopWords(language: SpecLanguage): ReadonlySet<string> {
+  let stop = STOP.get(language);
+  if (!stop) STOP.set(language, (stop = new Set(EARS_LANGUAGES[language].stopWords)));
+  return stop;
+}
 
-/** A subject that usually needs an edge case, keyed by what the criteria should mention. */
-const EDGE_CASES: Array<{ id: string; when: RegExp; covered: RegExp; message: string; suggestion: string }> = [
-  {
-    id: 'invalid-input',
-    when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|email|password|name|value)s?\b/i,
-    covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?)\b/i,
-    message: 'takes user input but no criterion says what happens with invalid, empty or oversized input',
-    suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
-  },
-  {
-    id: 'failure',
-    when: /\b(save|saves|sync|send|sends|request|api|server|network|download|upload|fetch|load|loads|connect|payment|email|notification|database|store|stores)\b/i,
-    covered: /\b(fail(s|ed|ure)?|error|errors|timeout|times out|unavailable|offline|retry|retries|lost|cannot|can't|unable)\b/i,
-    message: 'depends on I/O (network, storage or another service) but no criterion covers a failure or timeout',
-    suggestion: 'IF the <operation> fails or times out THEN THE system SHALL <keep the data and show a retry option>',
-  },
-  {
-    id: 'empty-state',
-    when: /\b(list|lists|search|results?|table|feed|history|items?|records?|dashboard|inbox|catalog(ue)?)\b/i,
-    covered: /\b(empty|no (results?|items?|records?|matches)|none|zero|nothing)\b/i,
-    message: 'shows a collection but no criterion covers the empty state',
-    suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
-  },
-  {
-    id: 'limits',
-    when: /\b(limit|limits|maximum|minimum|max|min|size|length|quota|up to|at most|at least|no more than)\b/i,
-    covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long))\b/i,
-    message: 'names a limit or quantity but no criterion says what happens at or beyond it',
-    suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
-  },
-  {
-    id: 'permissions',
-    when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private|access)\b/i,
-    covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (permission|access)|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
-    message: 'involves access rights but no criterion covers a user without permission',
-    suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
-  },
-  {
-    id: 'concurrency',
-    when: /\b(concurrent(ly)?|simultaneous(ly)?|at the same time|multiple users|shared|collaborat\w*|real[- ]time|lock(s|ed)?)\b/i,
-    covered: /\b(conflict(s|ing)?|concurrent(ly)?|simultaneous(ly)?|at the same time|merge|lock(s|ed)?|last write|overwrite)\b/i,
-    message: 'is shared or concurrent but no criterion covers two changes at the same time',
-    suggestion: 'IF two users change the same <item> at the same time THEN THE system SHALL <resolve or report the conflict>',
-  },
-];
-
-const STOP = new Set('a an the to of and or in on for with by is are be when then if while where shall system user users it its that this as at from into'.split(' '));
-
-/** The words of `text` but the stop words: each run of letters a to z and digits, in lower case. */
-function words(text: string): string[] {
+/** The words of `text` but the stop words, in lower case: each run of digits and letters (A to Z in English, any other language's too). */
+function words(text: string, language: SpecLanguage): string[] {
   const out: string[] = [];
-  for (const w of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) if (!STOP.has(w)) out.push(w);
+  const stop = stopWords(language);
+  const found = language === 'en' ? text.toLowerCase().match(/[a-z0-9]+/g) : plainWords(text).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu);
+  for (const w of found ?? []) if (!stop.has(w)) out.push(w);
   return out;
 }
 
@@ -122,30 +74,47 @@ function jaccard(a: string[], b: string[]): number {
   return inter / (A.size + B.size - inter);
 }
 
-function norm(text?: string): string {
-  return words(text ?? '').join(' ');
+function norm(text: string | undefined, language: SpecLanguage): string {
+  return words(text ?? '', language).join(' ');
 }
 
-/** `within 2 seconds` → [{ value: 2, unit: 'second' }]. */
-function quantities(text: string): Array<{ value: number; unit: string }> {
+interface QuantityReader {
+  re: RegExp;
+  units: ReadonlyArray<{ read: RegExp; unit: string; factor: number }>;
+  value: (text: string) => number;
+}
+const QUANTITIES = new Map<SpecLanguage, QuantityReader | null>();
+
+function quantityReader(language: SpecLanguage): QuantityReader | null {
+  let reader = QUANTITIES.get(language);
+  if (reader !== undefined) return reader;
+  const words = EARS_LANGUAGES[language].checks.quantities;
+  if (!words) reader = null;
+  else {
+    const units = words.units.map((u) => u.read).join('|');
+    const number =
+      language === 'en' ? '\\d+(?:\\.\\d+)?' : `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:${words.decimal}\\d+)?|\\d+(?:[${words.decimal}.]\\d+)?`;
+    const thousands = words.thousands ? new RegExp(`[${words.thousands}](?=\\d{3}(?!\\d))`, 'g') : null;
+    reader = {
+      // (`\b` knows only A to Z)
+      re: language === 'en' ? new RegExp(`(${number})\\s*(${units})\\b`, 'gi') : new RegExp(`(?<![\\p{L}\\d.,])(${number})\\s*(${units})(?![\\p{L}\\p{N}])`, 'giu'),
+      units: words.units.map((u) => ({ read: new RegExp(`^(?:${u.read})$`, 'iu'), unit: u.unit, factor: u.factor ?? 1 })),
+      value: (text) => Number((thousands ? text.replace(thousands, '') : text).replace(words.decimal, '.')),
+    };
+  }
+  QUANTITIES.set(language, reader);
+  return reader;
+}
+
+/** `within 2 seconds` → [{ value: 2, unit: 'second' }]; `innerhalb von 1,5 Minuten` → [{ value: 90, unit: 'second' }]. */
+function quantities(text: string, language: SpecLanguage): Array<{ value: number; unit: string }> {
   const out: Array<{ value: number; unit: string }> = [];
-  const re = /(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|min|minutes?|h|hours?|days?|kb|mb|gb|characters?|chars?|items?|attempts?|times|retries|%|percent)\b/gi;
-  for (const m of text.matchAll(re)) {
-    let unit = m[2]!.toLowerCase();
-    let value = Number(m[1]);
-    if (/^(s|secs?|seconds?)$/.test(unit)) unit = 'second';
-    else if (/^(ms|milliseconds?)$/.test(unit)) {
-      unit = 'second';
-      value /= 1000;
-    } else if (/^(min|minutes?)$/.test(unit)) {
-      unit = 'second';
-      value *= 60;
-    } else if (/^(h|hours?)$/.test(unit)) {
-      unit = 'second';
-      value *= 3600;
-    } else if (/^chars?$/.test(unit)) unit = 'characters';
-    else unit = unit.replace(/s$/, '');
-    out.push({ value, unit });
+  const reader = quantityReader(language);
+  if (!reader) return out;
+  for (const m of text.matchAll(reader.re)) {
+    const { unit, factor } = reader.units.find((u) => u.read.test(m[2]!))!;
+    const value = reader.value(m[1]!);
+    out.push({ value: factor < 1 ? value / Math.round(1 / factor) : value * factor, unit });
   }
   return out;
 }
@@ -175,16 +144,18 @@ export interface PreparedCriterion {
   quantities: Array<{ value: number; unit: string }>;
 }
 
-export function prepareCriterion(c: AcceptanceCriterion): PreparedCriterion {
+/** `language` is the document's; a criterion in another one is read in its own. */
+export function prepareCriterion(c: AcceptanceCriterion, document: SpecLanguage = 'en'): PreparedCriterion {
   const e = c.ears;
+  const language = c.language ?? document;
   return {
-    text: norm(c.text),
+    text: norm(c.text, language),
     ears: Boolean(e),
     negative: Boolean(e?.negative),
-    conditionKey: e ? [norm(e.trigger), norm(e.condition), norm(e.state), norm(e.feature)].join('\u0000') : '',
-    condition: new Set(e ? words([e.trigger, e.condition, e.state].join(' ')) : []),
-    response: new Set(e ? words(e.response) : []),
-    quantities: quantities(c.text),
+    conditionKey: e ? [norm(e.trigger, language), norm(e.condition, language), norm(e.state, language), norm(e.feature, language)].join('\u0000') : '',
+    condition: new Set(e ? words([e.trigger, e.condition, e.state].join(' '), language) : []),
+    response: new Set(e ? words(e.response, language) : []),
+    quantities: quantities(c.text, language),
   };
 }
 
@@ -354,9 +325,13 @@ export function inconsistencyPairs(prepared: readonly PreparedCriterion[], optio
  * `allPairs` compares every pair of criteria one by one, as before SPC-08 made it pick the pairs that can give a
  * finding; tests use it to check that the pick leaves no finding out. `earsIssues`: `lintEarsRequirements` of this
  * same parsed document, when the caller has it already (SPC-08's checks), so it is not worked out twice.
+ * `language` (LNG-3): the project's, for a document given as text that does not show its own.
  */
-export function analyzeRequirements(input: string | ParsedRequirementsMd, options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[] } = {}): RequirementsAnalysis {
-  const doc = typeof input === 'string' ? parseRequirementsMd(input) : input;
+export function analyzeRequirements(input: string | ParsedRequirementsMd, options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[]; language?: SpecLanguage } = {}): RequirementsAnalysis {
+  const doc = typeof input === 'string' ? parseRequirementsMd(input, { language: options.language }) : input;
+  // LNG-3: what the checks look for comes from the document's language; the sentences about it are English
+  const documentLanguage = doc.language ?? 'en';
+  const vocabulary = EARS_LANGUAGES[documentLanguage];
   const findings: Omit<RequirementsFinding, 'id'>[] = [];
   const add = (f: Omit<RequirementsFinding, 'id'>) => findings.push(f);
   const allCriteria: Array<{ req: Requirement; c: AcceptanceCriterion }> = doc.requirements.flatMap((req) => req.criteria.map((c) => ({ req, c })));
@@ -385,15 +360,15 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: req.id,
         line: req.line,
         message: `Requirement ${req.id} has no user story.`,
-        suggestion: '**User Story:** As a <role>, I want <capability>, so that <benefit>',
+        suggestion: `**${vocabulary.headings.userStory.text}** ${vocabulary.userStory}`,
       });
-    } else if (!/\bas an?\b.*\bi want\b.*\bso that\b/i.test(req.userStory)) {
+    } else if (vocabulary.checks.userStory && !vocabulary.checks.userStory.test(req.userStory) && !EARS_LANGUAGES.en.checks.userStory!.test(req.userStory)) {
       add({
         category: 'structure',
         severity: 'info',
         requirementId: req.id,
         line: req.line,
-        message: `Requirement ${req.id}'s user story is not in the "As a …, I want …, so that …" form.`,
+        message: `Requirement ${req.id}'s user story is not in the "${documentLanguage === 'en' ? 'As a …, I want …, so that …' : vocabulary.userStory.replace(/<[^>]*>/g, '…')}" form.`,
       });
     }
     if (req.criteria.length === 0) {
@@ -418,8 +393,9 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   for (const { req, c } of allCriteria) {
     if (/<[^>]+>/.test(c.text)) continue;
     const hits = new Set<string>();
-    for (const v of VAGUE_TERMS) {
-      const m = v.re.exec(c.text);
+    const { checks } = EARS_LANGUAGES[c.language ?? documentLanguage];
+    for (const [kind, re] of Object.entries(checks.vague ?? {}) as Array<[VagueKind, RegExp]>) {
+      const m = re.exec(c.text);
       if (m && !hits.has(m[0].toLowerCase())) {
         hits.add(m[0].toLowerCase());
         add({
@@ -429,16 +405,18 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
           criterionId: c.id,
           line: c.line,
           message: `Criterion ${c.id} uses the vague term "${m[0]}".`,
-          suggestion: v.hint,
+          suggestion: VAGUE_HINTS[kind],
         });
       }
     }
     const response = c.ears?.response ?? c.text;
-    if (/^(it|they|this|that|these|those)\b/i.test(response.trim()) || /^(it|they|this)\b/i.test((c.ears?.system ?? '').trim())) {
-      add({ category: 'ambiguity', severity: 'warning', requirementId: req.id, criterionId: c.id, line: c.line, message: `Criterion ${c.id} refers to "it/they/this" without saying what.` });
+    const pronoun = checks.pronoun?.response.exec(response.trim()) ?? checks.pronoun?.subject.exec((c.ears?.system ?? '').trim());
+    if (pronoun) {
+      const said = (c.language ?? documentLanguage) === 'en' ? 'it/they/this' : pronoun[0];
+      add({ category: 'ambiguity', severity: 'warning', requirementId: req.id, criterionId: c.id, line: c.line, message: `Criterion ${c.id} refers to "${said}" without saying what.` });
     }
     // Two behaviours in one criterion are hard to test separately.
-    if (c.ears && /\b(and|also)\s+(?:then\s+)?(?:shall\s+)?(show|display|send|save|store|create|delete|update|notify|redirect|log|return|open|close|start|stop)\b/i.test(c.ears.response)) {
+    if (c.ears && checks.compound?.test(c.ears.response)) {
       add({
         category: 'ambiguity',
         severity: 'info',
@@ -453,7 +431,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   // --- inconsistencies across criteria ---
   // Each pair of criteria is still judged as below, but only the pairs that can give a finding are looked at
   // (`inconsistencyPairs`): a document of 1,600 criteria took 13 s pair by pair (SPC-08's checks run on every edit).
-  const prepared = allCriteria.map(({ c }) => prepareCriterion(c));
+  const prepared = allCriteria.map(({ c }) => prepareCriterion(c, documentLanguage));
   for (const [i, j] of inconsistencyPairs(prepared, { exhaustive: options.allPairs })) {
     const a = allCriteria[i]!.c;
     const b = allCriteria[j]!.c;
@@ -470,13 +448,14 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     if (!looseCondition) continue;
     const overlap = jaccardOfSets(pa.response, pb.response);
     if (a.ears.negative !== b.ears.negative && overlap >= 0.6) {
+      const { shall, shallNot } = EARS_LANGUAGES[b.language ?? documentLanguage].keywords;
       add({
         category: 'inconsistency',
         severity: 'error',
         requirementId: reqId,
         criterionId: b.id,
         line: b.line,
-        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says SHALL and the other SHALL NOT "${b.ears.response}".`,
+        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears.response}".`,
       });
       continue;
     }
@@ -504,7 +483,9 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   const subjects = new Map<string, string>();
   for (const { c } of allCriteria) {
     if (!c.ears) continue;
-    const s = c.ears.system.toLowerCase().replace(/^the\s+/, '');
+    // a criterion in another language names the system in that language
+    if (c.language) continue;
+    const s = c.ears.system.toLowerCase().replace(SUBJECT_ARTICLE[documentLanguage], '');
     if (!subjects.has(s)) subjects.set(s, c.id);
   }
   if (subjects.size > 1 && subjects.size <= 6) {
@@ -521,14 +502,14 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     if (req.criteria.length === 0) continue;
     const subject = [req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' ');
     const criteriaText = req.criteria.map((c) => c.text).join(' ');
-    for (const ec of EDGE_CASES) {
+    for (const [id, ec] of Object.entries(vocabulary.checks.edgeCases ?? {}) as Array<[EdgeCaseId, EdgeCaseWords]>) {
       if (ec.when.test(subject) && !ec.covered.test(criteriaText)) {
         add({
           category: 'missing-edge-case',
           severity: 'warning',
           requirementId: req.id,
           line: req.line,
-          message: `Requirement ${req.id} ${ec.message}.`,
+          message: `Requirement ${req.id} ${EDGE_CASE_MESSAGES[id]}.`,
           suggestion: ec.suggestion,
         });
         withEdgeCase.add(req.id);
@@ -543,7 +524,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: req.id,
         line: req.line,
         message: `Requirement ${req.id} only describes the expected path; add at least one unwanted-behaviour criterion.`,
-        suggestion: 'IF <something goes wrong> THEN THE system SHALL <response>',
+        suggestion: documentLanguage === 'en' ? 'IF <something goes wrong> THEN THE system SHALL <response>' : vocabulary.patterns.unwanted.template,
       });
     }
   }
@@ -553,14 +534,20 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   const numbered: RequirementsFinding[] = findings.map((f, i) => ({ id: `F${i + 1}`, ...f }));
   const counts: Record<FindingCategory, number> = { inconsistency: 0, ambiguity: 0, 'missing-edge-case': 0, structure: 0, ears: 0 };
   for (const f of numbered) counts[f.category]++;
+  const unavailable = unavailableChecksNote(documentLanguage);
   return {
     requirementCount: doc.requirements.length,
     criterionCount: allCriteria.length,
     earsCount: allCriteria.filter(({ c }) => c.ears).length,
     findings: numbered,
     counts,
+    ...(doc.language ? { language: doc.language } : {}),
+    ...(unavailable ? { unavailable } : {}),
   };
 }
+
+/** The article before the system's name, left out when names are compared. */
+const SUBJECT_ARTICLE: Record<SpecLanguage, RegExp> = { en: /^the\s+/, de: /^(?:der|die|das)\s+/, fr: /^(?:(?:le|la|les)\s+|l['’])/ };
 
 const CATEGORY_TITLES: Record<FindingCategory, string> = {
   inconsistency: 'Inconsistencies',
@@ -575,6 +562,7 @@ export function formatRequirementsAnalysis(analysis: RequirementsAnalysis): stri
   const lines = [
     `**${analysis.requirementCount}** requirements, **${analysis.criterionCount}** acceptance criteria (${analysis.earsCount} in EARS form), **${analysis.findings.length}** findings.`,
   ];
+  if (analysis.unavailable) lines.push('', analysis.unavailable);
   if (analysis.findings.length === 0) {
     lines.push('', 'No problems found.');
     return lines.join('\n');

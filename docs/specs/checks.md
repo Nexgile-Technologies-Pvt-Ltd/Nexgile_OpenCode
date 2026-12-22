@@ -81,13 +81,14 @@ and the traceability counts them the same way. A document whose sections follow 
 
 | Check | Documents | Codes | Severity |
 |---|---|---|---|
-| The spec grammar (`lintSpec`), over the spec's documents together | requirements or bugfix, design, tasks | `SPEC101` to `SPEC113`, `EARS001` to `EARS006`, `PBT1xx` | as `lintSpec` gives them |
+| The spec grammar (`lintSpec`), over the spec's documents together | requirements or bugfix, design, tasks | `SPEC101` to `SPEC113`, `EARS001` to `EARS007`, `PBT1xx` | as `lintSpec` gives them |
 | The desktop's EARS linter (`lintEarsRequirements`) | requirements | `EARS_FORM` (not in EARS form), `EARS_CASE` (keywords not in capitals) | error, warning |
 | The desktop's requirements analysis (`analyzeRequirements`) | requirements | `ANALYZE_INCONSISTENCY`, `ANALYZE_AMBIGUITY`, `ANALYZE_MISSING_EDGE_CASE`, `ANALYZE_STRUCTURE` | as the analysis gives them |
 | The bugfix sections (`validateBugfixMd`), on each section's heading | bugfix | `BUGFIX_MISSING`, `BUGFIX_EMPTY`, `BUGFIX_PLACEHOLDERS`, `BUGFIX_NO_STEPS`, `BUGFIX_NO_EARS`, `BUGFIX_INCOMPLETE` | as the validator gives them |
 | The mapping of a spec that moves data (`checkMapping`; [moving data](data-migration.md#the-mapping)) | design | `MIGRATION_TARGET_TWICE`, `MIGRATION_NO_SOURCE`; `MIGRATION_UNDECIDED`, `MIGRATION_SHORTER_TYPE` | error; warning (info for a shorter type whose Wrong values are decided) |
 | Its table of checks that must hold (`checkMigrationChecks`) | requirements | `MIGRATION_CHECK_DIFFERENCE`, `MIGRATION_CHECK_TWICE`, `MIGRATION_CHECKS_MANY` | error |
-| Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>`, outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
+| Front matter that names a language the checks do not know ([below](#languages)) | requirements, bugfix | `SPEC_LANGUAGE_UNKNOWN` | warning |
+| Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>` and those of the other languages (`<Auslöser>`, `<déclencheur>`), outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
 | The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |
@@ -98,6 +99,52 @@ and the traceability counts them the same way. A document whose sections follow 
 
 Lines are 1-based in the document's Markdown. A result lists at most 1,000 findings (`omitted` counts the rest), in
 document order. The analysis's own `ears` findings are the EARS linter's again, so only the linter's are listed.
+
+### Languages
+
+Acceptance criteria are read in English, German and French (LNG-3). One dictionary,
+[`ears-languages.ts`](../../packages/spec-model/src/ears-languages.ts), holds an entry for each language: its keywords,
+the six templates with an example each, the headings of the documents, and the words the analysis looks for (vague
+words, edge cases, units of an amount). In German and French both linters use the same reader
+([`ears-translated.ts`](../../packages/spec-model/src/ears-translated.ts)), so they never disagree; in English they do in
+a few cases ([Two EARS linters](#two-ears-linters)).
+
+| Pattern | English | German | French |
+|---|---|---|---|
+| Event-driven | `WHEN … THEN THE … SHALL …` | `WENN …, MUSS … …` (also `SOBALD`) | `QUAND …, … DOIT …` (also `LORSQUE`, `DÈS QUE`) |
+| State-driven | `WHILE … THE … SHALL …` | `SOLANGE …, MUSS … …` (also `WÄHREND`) | `TANT QUE …, … DOIT …` (also `PENDANT QUE`) |
+| Unwanted behaviour | `IF … THEN THE … SHALL …` | `FALLS …, DANN MUSS … …` | `SI …, ALORS … DOIT …` |
+| Optional feature | `WHERE … THE … SHALL …` | `SOFERN …, MUSS … …` | `LÀ OÙ …, … DOIT …` |
+| Always | `THE … SHALL …` | `… MUSS …` | `… DOIT …` |
+| Must not | `SHALL NOT` | `DARF … NICHT`, `DARF … keine …` | `NE DOIT PAS` |
+
+A requirements document or a bug report is read in one language, the first of these that is known:
+
+1. the `language` of its front matter (`language: de`; a region, `de-AT`, and a name, `Deutsch`, are read too);
+2. the language most of its criteria are written in;
+3. the project's language;
+4. English.
+
+`# Anforderungsdokument`, `### Anforderung 3: …`, `#### Akzeptanzkriterien` and their French forms are read like the
+English headings, also in a document of another language, so an import or a paste keeps its requirements and IDs. IDs
+(`3.1`, `REQ-CHK-003`, `C1`) are the same in every language.
+
+A document may hold criteria of more than one language. Each is read in its own, so the traceability and the tasks keep
+them, and `EARS007` names the lines that are not in the document's language, once for each requirement and language.
+The form of those lines is not judged.
+
+Keywords and headings may be written with or without accents on capitals (`A` for `À`), with `ß`, `ẞ` or `SS`, in
+composed or decomposed letters, with soft hyphens and no-break spaces, and in bold. Keywords in small letters are read
+and named by the check on capitals. The French `le SI` (an information system) is not read as the keyword `SI`.
+
+A check that a language has no words for is left out, never run with English words. The result names them
+(`languages[].unavailable`), and the report says it: "3 checks are not available for French yet: …". Today German and
+French have every check. To add a language, add its entry: the tests in
+[`ears-languages.test.ts`](../../packages/spec-model/src/__tests__/ears-languages.test.ts) fail while a key is missing,
+and each language has 60 criteria both linters must read alike and 20 sentences they must refuse.
+
+The sentences of the findings are in English; the words they quote (`MUSS`, `DARF NICHT`, the suggested form) are the
+document's.
 
 ## Traceability
 

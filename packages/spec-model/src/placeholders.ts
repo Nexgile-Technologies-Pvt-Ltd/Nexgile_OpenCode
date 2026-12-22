@@ -7,7 +7,9 @@
  * Only the exact placeholders of `EARS_PATTERNS` and the starter templates count, outside code spans and fenced code
  * blocks: `<div>` or `<T>` in prose, and anything inside backticks, are text. Pure; the browser's checks worker and
  * the server's checks route both run it.
+ * LNG-3: those of the German and French patterns and templates count too (`ears-languages.ts`).
  */
+import { EARS_LANGUAGES, SPEC_LANGUAGES } from './ears-languages.ts'
 
 /** The placeholders of `EARS_PATTERNS` (`ears.ts`) and of the requirements template (`buildRequirementsTemplate`). */
 export const TEMPLATE_PLACEHOLDERS = [
@@ -23,7 +25,14 @@ export const TEMPLATE_PLACEHOLDERS = [
   '<requirement title>',
 ] as const
 
-export type TemplatePlaceholder = (typeof TEMPLATE_PLACEHOLDERS)[number]
+/** The placeholders of a language's patterns, user story and requirement title. */
+function placeholdersOf(language: (typeof SPEC_LANGUAGES)[number]): string[] {
+  const words = EARS_LANGUAGES[language]
+  return [...Object.values(words.parts), ...(words.userStory.match(/<[^<>]+>/g) ?? []), words.requirementTitle]
+}
+
+/** Every template placeholder, of every language. */
+export const ALL_TEMPLATE_PLACEHOLDERS: readonly string[] = [...new Set<string>([...TEMPLATE_PLACEHOLDERS, ...SPEC_LANGUAGES.flatMap(placeholdersOf)])]
 
 export const SPEC_PLACEHOLDER = 'SPEC_PLACEHOLDER'
 
@@ -34,11 +43,11 @@ export interface PlaceholderFinding {
   line: number
   /** 1-based column of the `<`, in UTF-16 code units. */
   column: number
-  placeholder: TemplatePlaceholder
+  placeholder: string
   message: string
 }
 
-const PLACEHOLDER = new RegExp(TEMPLATE_PLACEHOLDERS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+const PLACEHOLDER = new RegExp(ALL_TEMPLATE_PLACEHOLDERS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 /** Replaces each code span of a line with spaces of its length, so columns stay where they were. */
@@ -89,7 +98,7 @@ export function findTemplatePlaceholders(markdown: string): PlaceholderFinding[]
     }
     const text = withoutCodeSpans(line)
     for (const match of text.matchAll(PLACEHOLDER)) {
-      const placeholder = match[0] as TemplatePlaceholder
+      const placeholder = match[0]
       out.push({
         code: SPEC_PLACEHOLDER,
         severity: 'info',

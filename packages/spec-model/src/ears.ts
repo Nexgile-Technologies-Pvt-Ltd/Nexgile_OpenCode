@@ -16,20 +16,42 @@
  * and the Spec agent's prompt), a parser for single statements and for the
  * whole `requirements.md`, and a linter that flags criteria not in EARS form.
  * Pure: no filesystem access.
+ *
+ * LNG-3: a document can be in German or French too (`ears-languages.ts` has each language's keywords, headings and
+ * patterns). Its headings are read in every language, its criteria in the document's own (`documentLanguage`), by
+ * `ears-translated.ts`; the parser below reads English.
  */
 
+import {
+  criterionLanguage,
+  documentLanguage,
+  EARS_LANGUAGES,
+  englishRequirementHeading,
+  isTranslatedHeading,
+  labelled,
+  mixedLanguageMessage,
+  mixedLanguages,
+  translatedUserStory,
+  writtenLanguage,
+  type EarsPart,
+  type EarsPatternId,
+  type LanguageSource,
+  type SpecLanguage,
+} from './ears-languages.ts';
+import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
 import {
   criterionIdFor,
   DEFAULT_REQUIREMENTS_STANDARD,
   formatStableRequirementId,
   idPrefixFromName,
   isDefaultRequirementsStandard,
+  isStableRequirementId,
   STABLE_CRITERION_ID_SOURCE,
   STABLE_REQUIREMENT_ID_SOURCE,
   type RequirementsStandard,
 } from './requirement-ids.ts';
 
-export type EarsPatternId = 'ubiquitous' | 'event' | 'state' | 'unwanted' | 'optional' | 'complex';
+export type { EarsPatternId } from './ears-languages.ts';
 
 export interface EarsPattern {
   id: EarsPatternId;
@@ -41,70 +63,39 @@ export interface EarsPattern {
   example: string;
 }
 
-export const EARS_PATTERNS: readonly EarsPattern[] = [
-  {
-    id: 'event',
-    name: 'Event-driven',
-    template: 'WHEN <trigger> THEN THE <system> SHALL <response>',
-    description: 'A response to an event or user action.',
-    example: 'WHEN the user submits the sign-in form THEN THE system SHALL validate the email and password',
-  },
-  {
-    id: 'unwanted',
-    name: 'Unwanted behaviour',
-    template: 'IF <unwanted condition> THEN THE <system> SHALL <response>',
-    description: 'Errors, failures and other conditions the system must handle.',
-    example: 'IF the password is wrong three times THEN THE system SHALL lock the account for 15 minutes',
-  },
-  {
-    id: 'state',
-    name: 'State-driven',
-    template: 'WHILE <state> THE <system> SHALL <response>',
-    description: 'Behaviour that holds for as long as a state lasts.',
-    example: 'WHILE a file is uploading THE system SHALL show the upload progress',
-  },
-  {
-    id: 'optional',
-    name: 'Optional feature',
-    template: 'WHERE <feature is included> THE <system> SHALL <response>',
-    description: 'Behaviour that applies only when a feature or configuration is present.',
-    example: 'WHERE two-factor sign-in is enabled THE system SHALL ask for a one-time code',
-  },
-  {
-    id: 'ubiquitous',
-    name: 'Ubiquitous',
-    template: 'THE <system> SHALL <response>',
-    description: 'Behaviour that always holds, with no trigger.',
-    example: 'THE system SHALL store passwords only as salted hashes',
-  },
-  {
-    id: 'complex',
-    name: 'Complex',
-    template: 'WHILE <state> WHEN <trigger> THEN THE <system> SHALL <response>',
-    description: 'A trigger that only matters in a given state.',
-    example: 'WHILE the editor is offline WHEN the user saves THEN THE system SHALL queue the change for sync',
-  },
+/** The patterns in the order they are offered, with what each is for. */
+const PATTERN_WORDS: ReadonlyArray<Pick<EarsPattern, 'id' | 'name' | 'description'>> = [
+  { id: 'event', name: 'Event-driven', description: 'A response to an event or user action.' },
+  { id: 'unwanted', name: 'Unwanted behaviour', description: 'Errors, failures and other conditions the system must handle.' },
+  { id: 'state', name: 'State-driven', description: 'Behaviour that holds for as long as a state lasts.' },
+  { id: 'optional', name: 'Optional feature', description: 'Behaviour that applies only when a feature or configuration is present.' },
+  { id: 'ubiquitous', name: 'Ubiquitous', description: 'Behaviour that always holds, with no trigger.' },
+  { id: 'complex', name: 'Complex', description: 'A trigger that only matters in a given state.' },
 ];
 
-export function getEarsPattern(id: EarsPatternId): EarsPattern {
-  return EARS_PATTERNS.find((p) => p.id === id)!;
+/** The six patterns with a language's templates and examples (their names and descriptions are English). */
+export function earsPatterns(language: SpecLanguage = 'en'): EarsPattern[] {
+  return PATTERN_WORDS.map(({ id, name, description }) => ({ id, name, description, ...EARS_LANGUAGES[language].patterns[id] }));
+}
+
+export const EARS_PATTERNS: readonly EarsPattern[] = earsPatterns('en');
+
+export function getEarsPattern(id: EarsPatternId, language: SpecLanguage = 'en'): EarsPattern {
+  return (language === 'en' ? EARS_PATTERNS : earsPatterns(language)).find((p) => p.id === id)!;
 }
 
 /** Fill a pattern's placeholders. Missing values keep their `<placeholder>`. */
-export function renderEars(
-  id: EarsPatternId,
-  fields: { trigger?: string; state?: string; condition?: string; feature?: string; system?: string; response?: string },
-): string {
-  const p = getEarsPattern(id);
-  const fill = (s: string, key: string, value?: string) => (value?.trim() ? s.replace(key, value.trim()) : s);
-  let out = p.template;
-  out = fill(out, '<trigger>', fields.trigger);
-  out = fill(out, '<state>', fields.state);
-  out = fill(out, '<unwanted condition>', fields.condition);
-  out = fill(out, '<feature is included>', fields.feature);
-  out = fill(out, '<system>', fields.system);
-  out = fill(out, '<response>', fields.response);
-  return out;
+export function renderEars(id: EarsPatternId, fields: Partial<Record<EarsPart, string>>, language: SpecLanguage = 'en'): string {
+  const { template } = getEarsPattern(id, language);
+  const { parts } = EARS_LANGUAGES[language];
+  let out = template;
+  // (a replacer function: `$&` in a person's text is text)
+  for (const part of Object.keys(parts) as EarsPart[]) {
+    const value = fields[part]?.trim();
+    if (value) out = out.replace(parts[part], () => value);
+  }
+  // a German or French criterion can start with the system's name
+  return language === 'en' || out.startsWith('<') ? out : out.charAt(0).toUpperCase() + out.slice(1);
 }
 
 // ---------------------------------------------------------------------------
@@ -131,12 +122,17 @@ export interface EarsStatement {
 
 const KEYWORDS = /\b(WHILE|WHEN|IF|WHERE|THEN)\b/g;
 
+/** Capitals of A to Z only, so each letter keeps its place (`ß` would become two). */
+const asciiCapitals = (text: string) => text.replace(/[a-z]+/g, (letters) => letters.toUpperCase());
+
 /**
  * Parse one acceptance criterion. Returns null when the text is not EARS
  * (no SHALL, or clauses in an order EARS does not allow). Keywords are
  * matched case-insensitively; `isStrictEars` additionally wants them upper-case.
+ * LNG-3: `language` is the one the criterion is written in.
  */
-export function parseEarsStatement(text: string): EarsStatement | null {
+export function parseEarsStatement(text: string, language: SpecLanguage = 'en'): EarsStatement | null {
+  if (language !== 'en') return readTranslatedEars(text, language).statement;
   const s = text.replace(/\s+/g, ' ').trim().replace(/[.;]$/, '');
   const shall = /\bshall\b/i.exec(s);
   if (!shall) return null;
@@ -150,7 +146,7 @@ export function parseEarsStatement(text: string): EarsStatement | null {
   if (!tail) return null;
 
   // Split the head into keyword clauses; what follows the last clause (or THEN) is the subject.
-  const upperHead = head.toUpperCase();
+  const upperHead = asciiCapitals(head);
   const marks: Array<{ kw: string; index: number }> = [];
   for (const m of upperHead.matchAll(KEYWORDS)) {
     // Only count keywords at a clause boundary: start, or after a comma / another clause.
@@ -225,12 +221,13 @@ function splitClauseAndSubject(text: string): { clause: string; subject: string 
   return null;
 }
 
-export function isEarsStatement(text: string): boolean {
-  return parseEarsStatement(text) !== null;
+export function isEarsStatement(text: string, language: SpecLanguage = 'en'): boolean {
+  return parseEarsStatement(text, language) !== null;
 }
 
 /** EARS with upper-case keywords and SHALL, as the templates write them. */
-export function isStrictEars(text: string): boolean {
+export function isStrictEars(text: string, language: SpecLanguage = 'en'): boolean {
+  if (language !== 'en') return readTranslatedEars(text, language).strict;
   const st = parseEarsStatement(text);
   if (!st || !/\bSHALL\b/.test(text)) return false;
   const head = text.slice(0, text.search(/\bSHALL\b/));
@@ -254,6 +251,8 @@ export interface AcceptanceCriterion {
   /** 0-based line in the file. */
   line: number;
   ears: EarsStatement | null;
+  /** LNG-3: the language it is written in, when that is not the document's. */
+  language?: SpecLanguage;
 }
 
 export interface Requirement {
@@ -273,6 +272,14 @@ export interface ParsedRequirementsMd {
   /** `**Term**: definition` entries under a Glossary heading. */
   glossary: Record<string, string>;
   requirements: Requirement[];
+  /** LNG-3: the language the document is read in, and where that comes from; absent: English, as nothing says otherwise. */
+  language?: SpecLanguage;
+  languageSource?: LanguageSource;
+}
+
+export interface ParseRequirementsOptions {
+  /** LNG-3: the project's language, for a document that does not show its own. */
+  language?: SpecLanguage;
 }
 
 const REQ_HEADING_RE = new RegExp(
@@ -287,21 +294,23 @@ const LEADING_STABLE_ID_RE = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_S
 const TERMINOLOGY_HEADING_RE = /^(terminology|glossary)\b/;
 const BEHAVIOUR_HEADING_RE = /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules\b/;
 
-export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
+export function parseRequirementsMd(markdown: string, options: ParseRequirementsOptions = {}): ParsedRequirementsMd {
   const lines = markdown.split(/\r?\n/);
+  // LNG-3: front matter that says the document's language is not part of its introduction
+  const body = writtenLanguage(markdown)?.endLine ?? 0;
   const out: ParsedRequirementsMd = { introduction: '', glossary: {}, requirements: [] };
   let section: 'none' | 'intro' | 'glossary' | 'requirement' | 'criteria' | 'other' = 'none';
   let req: Requirement | undefined;
   const intro: string[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = body; i < lines.length; i++) {
     const line = lines[i]!;
     const h1 = /^#\s+(.+)$/.exec(line);
     if (h1) {
       out.title ??= h1[1]!.trim();
       continue;
     }
-    const reqHead = REQ_HEADING_RE.exec(line);
+    const reqHead = REQ_HEADING_RE.exec(line) ?? translatedRequirementHeading(line);
     if (reqHead && !/^#{2,4}\s+(acceptance criteria|introduction|glossary|requirements)\s*$/i.test(line)) {
       const id = reqHead[1] ?? reqHead[3] ?? reqHead[5]?.toUpperCase() ?? String(out.requirements.length + 1);
       req = { id, title: (reqHead[2] ?? reqHead[4] ?? reqHead[6] ?? '').trim(), line: i, criteria: [], notes: [] };
@@ -312,15 +321,15 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
     const heading = /^#{2,6}\s+(.+?)\s*$/.exec(line);
     if (heading) {
       const name = heading[1]!.toLowerCase();
-      if (name.startsWith('introduction') || name.startsWith('overview')) section = 'intro';
-      else if (TERMINOLOGY_HEADING_RE.test(name)) section = 'glossary';
-      else if (BEHAVIOUR_HEADING_RE.test(name)) {
+      if (name.startsWith('introduction') || name.startsWith('overview') || isTranslatedHeading('introduction', name)) section = 'intro';
+      else if (TERMINOLOGY_HEADING_RE.test(name) || isTranslatedHeading('terminology', name)) section = 'glossary';
+      else if (BEHAVIOUR_HEADING_RE.test(name) || isTranslatedHeading('behaviourRules', name)) {
         // a section of its own after the requirements, not notes of the last one
         req = undefined;
         section = 'other';
       }
-      else if (name.startsWith('acceptance criteria') && req) section = 'criteria';
-      else if (name === 'requirements') section = 'other';
+      else if ((name.startsWith('acceptance criteria') || isTranslatedHeading('criteria', name)) && req) section = 'criteria';
+      else if (name === 'requirements' || isTranslatedHeading('requirements', name)) section = 'other';
       else section = req ? 'requirement' : 'other';
       continue;
     }
@@ -338,9 +347,9 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
       if (section === 'none') intro.push(line.trim());
       continue;
     }
-    const story = STORY_RE.exec(line);
+    const story = STORY_RE.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line);
     if (story) {
-      req.userStory = story[1]!.replace(/\*+$/, '').trim();
+      req.userStory = story;
       continue;
     }
     if (section === 'criteria') {
@@ -354,12 +363,11 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
           id = written[1]!.toUpperCase();
           text = written[2]!.trim();
         }
-        req.criteria.push({ id, text, line: i, ears: parseEarsStatement(text) });
+        req.criteria.push({ id, text, line: i, ears: null });
       } else if (req.criteria.length && /^\s{2,}\S/.test(line)) {
         // Continuation of the previous criterion.
         const last = req.criteria[req.criteria.length - 1]!;
         last.text = `${last.text} ${line.trim()}`;
-        last.ears = parseEarsStatement(last.text);
       } else {
         req.notes.push(line.trim());
       }
@@ -368,7 +376,31 @@ export function parseRequirementsMd(markdown: string): ParsedRequirementsMd {
     req.notes.push(line.trim());
   }
   out.introduction = intro.join('\n');
+  readCriteria(out, markdown, options.language);
   return out;
+}
+
+/** `### Anforderung 3: …` and `### Exigence REQ-CHK-003 : …`, as the English heading reads. */
+function translatedRequirementHeading(line: string): RegExpExecArray | null {
+  const m = /^(#{2,4}\s+)(.*)$/.exec(line);
+  if (!m) return null;
+  const english = englishRequirementHeading(m[2]!);
+  return english === m[2] ? null : REQ_HEADING_RE.exec(m[1] + english);
+}
+
+/** LNG-3: the document's language, and each criterion read in it (or in its own, when it is written in another one). */
+function readCriteria(out: ParsedRequirementsMd, markdown: string, project?: SpecLanguage): void {
+  const criteria = out.requirements.flatMap((r) => r.criteria);
+  const { language, source } = documentLanguage(markdown, criteria.map((c) => c.text), project);
+  if (source !== 'default') {
+    out.language = language;
+    out.languageSource = source;
+  }
+  for (const c of criteria) {
+    const own = criterionLanguage(c.text) ?? language;
+    if (own !== language) c.language = own;
+    c.ears = parseEarsStatement(c.text, own);
+  }
 }
 
 export interface EarsLintIssue {
@@ -376,29 +408,78 @@ export interface EarsLintIssue {
   line: number;
   message: string;
   severity: 'error' | 'warning';
+  /** LNG-3: set on the one warning a requirement gets for its criteria in another language than the document. */
+  language?: SpecLanguage;
 }
 
-/** Criteria that are not EARS, use lower-case keywords, or say should/must/will instead of SHALL. */
+/** LNG-3: "WENN <Auslöser>, MUSS <das System> <Reaktion>", the form a message names in the document's language. */
+function formOf(language: SpecLanguage): string {
+  return language === 'en' ? 'WHEN <trigger> THEN THE system SHALL <response>' : EARS_LANGUAGES[language].patterns.event.template;
+}
+
+/** What is wrong with a German or French criterion, as the end of a sentence about it. */
+function translatedProblem(problem: EarsProblem | null, language: SpecLanguage): string {
+  const { shall, shallNot } = EARS_LANGUAGES[language].keywords;
+  switch (problem?.kind) {
+    case 'no_shall':
+      return problem.word ? `uses "${problem.word}" instead of ${shall[0]}; rewrite it in EARS form` : `is not in EARS form; use`;
+    case 'negation':
+      return `says "${problem.word}", which does not say what the system has to do; write ${shall[0]} or ${shallNot}`;
+    case 'two_shalls':
+      return `states ${problem.count} responses; split it so each criterion states one`;
+    case 'order':
+      return `is not in EARS form: ${problem.detail}; use`;
+    default:
+      return 'is not in EARS form; use';
+  }
+}
+
+/** The keywords a message lists, in the document's language. */
+function keywordsOf(language: SpecLanguage): string {
+  const { keywords } = EARS_LANGUAGES[language];
+  return [keywords.when, keywords.while, keywords.if, keywords.then, keywords.where, keywords.shall].map((k) => k[0]).join(', ');
+}
+
+/**
+ * Criteria that are not EARS, use lower-case keywords, or say should/must/will instead of SHALL. A criterion in
+ * another language than its document is not judged by its form: each requirement gets one warning (`language`) that
+ * names those lines.
+ */
 export function lintEarsRequirements(parsed: ParsedRequirementsMd): EarsLintIssue[] {
   const issues: EarsLintIssue[] = [];
+  const language = parsed.language ?? 'en';
   for (const r of parsed.requirements) {
+    for (const { written, criteria } of mixedLanguages(r.criteria, language)) {
+      issues.push({
+        criterionId: criteria[0]!.id,
+        line: criteria[0]!.line,
+        severity: 'warning',
+        language: written,
+        message: mixedLanguageMessage(isStableRequirementId(r.id) ? r.id : `Requirement ${r.id}`, written, criteria.map((c) => c.line + 1), language),
+      });
+    }
     for (const c of r.criteria) {
+      if (c.language) continue;
       if (!c.ears) {
-        const modal = /\b(should|must|will|can|may)\b/i.exec(c.text);
+        const modal = language === 'en' ? /\b(should|must|will|can|may)\b/i.exec(c.text) : null;
+        const problem =
+          language === 'en'
+            ? modal
+              ? `uses "${modal[1]}" instead of SHALL; rewrite it in EARS form`
+              : 'is not in EARS form; use'
+            : translatedProblem(readTranslatedEars(c.text, language).problem, language);
         issues.push({
           criterionId: c.id,
           line: c.line,
           severity: 'error',
-          message: modal
-            ? `Criterion ${c.id} uses "${modal[1]}" instead of SHALL; rewrite it in EARS form, e.g. "WHEN <trigger> THEN THE system SHALL <response>".`
-            : `Criterion ${c.id} is not in EARS form; use e.g. "WHEN <trigger> THEN THE system SHALL <response>".`,
+          message: `Criterion ${c.id} ${problem}${problem.endsWith('; use') ? ' ' : ', '}e.g. "${formOf(language)}".`,
         });
-      } else if (!isStrictEars(c.text)) {
+      } else if (!isStrictEars(c.text, language)) {
         issues.push({
           criterionId: c.id,
           line: c.line,
           severity: 'warning',
-          message: `Criterion ${c.id}: write the EARS keywords (WHEN, WHILE, IF, THEN, WHERE, SHALL) in capitals.`,
+          message: `Criterion ${c.id}: write the EARS keywords (${language === 'en' ? 'WHEN, WHILE, IF, THEN, WHERE, SHALL' : keywordsOf(language)}) in capitals.`,
         });
       }
     }

@@ -10,6 +10,7 @@ import type { SpecCriterion, SpecDiagnostic, SpecDocument, SpecFileKind, SpecTas
 import { SPEC_BUGFIX_MAX_CRITERIA, SPEC_QUICK_MAX_REQUIREMENTS } from "./constants.ts"
 import { specCriteria, specOwnCriterionId } from "./criteria.ts"
 import { lintEars } from "./ears.ts"
+import { criterionLanguage, mixedLanguageMessage, mixedLanguages } from "../../ears-languages.ts"
 import { specDependencyCycles, specLeafDependencies } from "./graph.ts"
 import { lintPbt } from "./pbt/lint.ts"
 import { nodeTestFolder, nodeTestFolderFix, specIdList, specVerifyCommand } from "./tasks.ts"
@@ -28,6 +29,7 @@ export { specCriteria, specOwnCriterionId } from "./criteria.ts"
  * | EARS004 | clause order is not While → When/If → system → shall |
  * | EARS005 | a vague term |
  * | EARS006 | an Unchanged (U) item without SHALL CONTINUE TO |
+ * | EARS007 | criteria in another language than their document, once for each requirement |
  * | SPEC101 | (error) a duplicate ID |
  * | SPEC102 | (error) an unknown criterion in `_Requirements:_` |
  * | SPEC103 | (error) an unknown task or a cycle in `_Depends:_` |
@@ -125,7 +127,10 @@ export function lintSpec(doc: SpecDocument, options?: SpecLintOptions): SpecDiag
 
 	const criteria = specCriteria(doc)
 	for (const { criterion, file } of criteria) {
-		for (const finding of lintEars(criterion.text, criterion.kind)) {
+		const language = doc[file]?.language ?? "en"
+		// LNG-3: a criterion in another language is named once for its requirement (EARS007), not judged by its form
+		if ((criterionLanguage(criterion.text) ?? language) !== language) continue
+		for (const finding of lintEars(criterion.text, criterion.kind, language)) {
 			add(file, {
 				code: finding.code,
 				severity: "warning",
@@ -134,6 +139,8 @@ export function lintSpec(doc: SpecDocument, options?: SpecLintOptions): SpecDiag
 			})
 		}
 	}
+
+	lintLanguages(doc, add)
 
 	if (doc.bugfix && doc.bugfix.criteria.length > SPEC_BUGFIX_MAX_CRITERIA) {
 		add("bugfix", {
@@ -167,6 +174,31 @@ export function lintSpec(doc: SpecDocument, options?: SpecLintOptions): SpecDiag
 			a.line - b.line ||
 			a.code.localeCompare(b.code),
 	)
+}
+
+/** EARS007: the criteria of a requirement (or of a bug report) that are not in the document's language, with their lines. */
+function lintLanguages(doc: SpecDocument, add: (file: SpecFileKind, diagnostic: SpecDiagnostic) => void): void {
+	const name = (id: string) => (/^\d+$/.test(id) ? `Requirement ${id}` : id)
+	const places = [
+		...(doc.requirements?.requirements ?? []).map((requirement) => ({
+			file: "requirements" as const,
+			where: name(requirement.id),
+			criteria: requirement.criteria,
+		})),
+		...(doc.bugfix ? [{ file: "bugfix" as const, where: "This bug report", criteria: doc.bugfix.criteria }] : []),
+	]
+	for (const { file, where, criteria } of places) {
+		const language = doc[file]!.language ?? "en"
+		for (const { written, criteria: others } of mixedLanguages(criteria, language)) {
+			const lines = others.map((criterion) => criterion.line)
+			add(file, {
+				code: "EARS007",
+				severity: "warning",
+				line: lines[0]!,
+				message: mixedLanguageMessage(where, written, lines, language),
+			})
+		}
+	}
 }
 
 const FILE_ORDER: SpecFileKind[] = ["requirements", "bugfix", "design", "tasks"]

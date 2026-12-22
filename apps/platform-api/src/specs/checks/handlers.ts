@@ -149,6 +149,7 @@ function answer(documents: CheckedDocument[], result: SpecChecksResult) {
     earsIssues: result.earsIssues,
     analysis: result.analysis,
     bugfix: result.bugfix,
+    languages: result.languages,
   }
 }
 
@@ -232,7 +233,7 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
           const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
           return answer(documents, result)
         }
-        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, findings: [], omitted: 0 })
+        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, languages: [], findings: [], omitted: 0 })
         const { documents, result } = await check(ctx, deps, tx, doc.projectId, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
         return answer(documents, result)
       },

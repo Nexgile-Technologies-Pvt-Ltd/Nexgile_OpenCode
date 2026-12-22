@@ -10,7 +10,10 @@
  * keep pointing at it. A stable ID's prefix names the feature (`CHK` for checkout) and may carry a sub-feature's
  * suffix (`REQ-AUTH-PR-001`). The grammar (`grammar/spec/requirements.ts`), `parseRequirementsMd` (`ears.ts`) and the
  * traceability check read both forms, side by side in one document too. Pure and browser-safe.
+ *
+ * LNG-3: the IDs are the same in every language; only the word before a number changes (`### Anforderung 3: …`).
  */
+import { EARS_LANGUAGES, labelled, type SpecLanguage } from './ears-languages.ts';
 
 /** How a project's new requirements documents name requirements: `Requirement 3` or `REQ-<PREFIX>-003`. */
 export const REQUIREMENT_ID_STYLES = ['numbered', 'stable'] as const;
@@ -93,9 +96,9 @@ export function formatStableRequirementId(prefix: string, number: number, width 
   return `REQ-${prefix}-${String(number).padStart(width, '0')}`;
 }
 
-/** The heading text of a requirement: `Requirement 4: Title` or `REQ-CHK-004: Title`. */
-export function requirementHeadingText(id: string, title: string): string {
-  return isStableRequirementId(id) ? `${id}: ${title}` : `Requirement ${id}: ${title}`;
+/** The heading text of a requirement: `Requirement 4: Title` or `REQ-CHK-004: Title`; in French `Exigence 4 : titre`. */
+export function requirementHeadingText(id: string, title: string, language: SpecLanguage = 'en'): string {
+  return labelled(language, isStableRequirementId(id) ? id : `${EARS_LANGUAGES[language].headings.requirement.text} ${id}`, title);
 }
 
 /** The style a document's requirement IDs are written in: stable once any is, numbered once any is, else null. */
@@ -143,7 +146,12 @@ export function nextRequirementId(
   return formatStableRequirementId(prefix, max + 1, width);
 }
 
-const STOP_WORDS = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'or']);
+const STOP_WORDS: Readonly<Record<SpecLanguage, ReadonlySet<string>>> = {
+  en: new Set(['a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'or']),
+  // without accents, as the words are when they are looked up
+  de: new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einer', 'und', 'oder', 'fur', 'mit', 'von', 'vom', 'zu', 'zum', 'zur', 'im', 'in', 'am', 'an', 'auf', 'bei']),
+  fr: new Set(['le', 'la', 'les', 'l', 'un', 'une', 'des', 'de', 'du', 'd', 'et', 'ou', 'a', 'au', 'aux', 'en', 'dans', 'par', 'pour', 'sur', 'avec']),
+};
 const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 
 /**
@@ -151,16 +159,19 @@ const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
  * word its first letter and the next consonants it does not yet have (`Checkout` → `CHK`, `Search` → `SRC`). Only
  * the letters A to Z and digits count (accents are dropped), and a word's leading digits are skipped (`2FA setup` →
  * `FS`); a name with no letter gives `SPEC`. People may change it in the document: the IDs written are what count.
+ * LNG-3: the words left out are those of `language` (`Zahlung und Rechnung` → `ZR`).
  */
-export function idPrefixFromName(name: string): string {
+export function idPrefixFromName(name: string, language: SpecLanguage = 'en'): string {
   const words = name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .map((w) => w.replace(/^\d+/, ''))
     .filter((w) => w.length > 0);
-  const meaningful = words.filter((w) => !STOP_WORDS.has(w.toLowerCase()));
+  const meaningful = words.filter((w) => !STOP_WORDS[language].has(w.toLowerCase()));
   const use = meaningful.length ? meaningful : words;
   if (use.length === 0) return 'SPEC';
   if (use.length > 1) return use.slice(0, 4).map((w) => w[0]).join('');

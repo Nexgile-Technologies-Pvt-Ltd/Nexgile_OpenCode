@@ -53,6 +53,8 @@ export const SpecChecksResult = z.strictObject({
   earsIssues: z.array(z.unknown()),
   analysis: z.unknown(),
   bugfix: z.array(z.unknown()).nullable(),
+  /** LNG-3: the language each document with criteria was read in, and the checks that language has no words for yet. */
+  languages: z.array(z.strictObject({ file: z.enum(['requirements', 'bugfix']), language: z.string().max(8), unavailable: z.array(z.string().max(32)).max(20) })).max(2),
 })
 
 /** The most criteria the traceability route lists (`omitted` counts the rest). */

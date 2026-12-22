@@ -10990,6 +10990,7 @@
   "specs.productDocs.checks.frontMatterComplex": "This front matter is too large or complex to edit here. It is kept as written.",
   "specs.productDocs.checks.frontMatterInvalid": "This front matter is not valid YAML. Agents read what they can of it.",
   "specs.productDocs.checks.invalidName": "The name can hold only letters, digits, dots, dashes and underscores, and cannot end in .md.",
+  "specs.productDocs.checks.languageUnknown": "The language “{{value}}” is none of {{languages}}. The document is checked in {{language}}.",
   "specs.productDocs.checks.line": "line {{line}}",
   "specs.productDocs.checks.lineIn": "{{file}}, line {{line}}",
   "specs.productDocs.checks.none": "No findings.",
