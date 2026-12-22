@@ -13,24 +13,36 @@ export const OFFICE_XML_MAX_BYTES = 256 * 1024 * 1024
 
 export type Parts = Record<string, Uint8Array>
 
+/** Some programs write a part's name with `\\`. */
+const slashed = (name: string): string => name.replaceAll('\\', '/')
+
 /** The XML parts, except those `wanted` answers false for. */
 export function openPackage(bytes: Uint8Array, wanted: (path: string) => boolean = () => true): Parts {
   let total = 0
-  return unzipSync(bytes, {
+  const unpacked = unzipSync(bytes, {
     filter: (file) => {
-      if (!/\.(xml|rels)$/i.test(file.name) || !wanted(file.name)) return false
+      if (!/\.(xml|rels)$/i.test(file.name) || !wanted(slashed(file.name))) return false
       total += file.originalSize
       if (total > OFFICE_XML_MAX_BYTES) throw new Error('the file unpacks to too much XML')
       return true
     },
   })
+  return Object.fromEntries(Object.entries(unpacked).map(([name, part]) => [slashed(name), part]))
+}
+
+/** The name as the package spells it: capital and small letters are the same in it (OPC, 9.1.1). */
+function spelled(parts: Parts, path: string): string {
+  if (Object.hasOwn(parts, path)) return path
+  const small = path.toLowerCase()
+  return Object.keys(parts).find((name) => name.toLowerCase() === small) ?? path
 }
 
 /** UTF-8, or UTF-16 when the part begins with that mark. */
 const decoderOf = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8')
 
 export function partText(parts: Parts, path: string): string | null {
-  const bytes = Object.hasOwn(parts, path) ? parts[path]! : null
+  const name = spelled(parts, path)
+  const bytes = Object.hasOwn(parts, name) ? parts[name]! : null
   return bytes && decoderOf(bytes).decode(bytes)
 }
 
@@ -73,6 +85,7 @@ function findPart(bytes: Uint8Array, path: string): { method: number; packed: Ui
   let end = bytes.length - 22
   while (end >= 0 && u32(end) !== 0x06054b50) end--
   if (end < 0) throw new Error('the file is not a zip package')
+  const wanted = path.toLowerCase()
   let count = u16(end + 10)
   let entry = u32(end + 16)
   if (end >= 20 && u32(end - 20) === 0x07064b50) {
@@ -83,7 +96,7 @@ function findPart(bytes: Uint8Array, path: string): { method: number; packed: Ui
   for (let i = 0; i < count; i++) {
     const [nameLength, extraLength, noteLength] = [u16(entry + 28), u16(entry + 30), u16(entry + 32)]
     const extra = entry + 46 + nameLength
-    if (strFromU8(bytes.subarray(entry + 46, extra)) === path) {
+    if (nameLength === wanted.length && slashed(strFromU8(bytes.subarray(entry + 46, extra))).toLowerCase() === wanted) {
       let [size, start] = [u32(entry + 20), u32(entry + 42)]
       // the 64-bit values stand in an extra field, only those that are too large for their place
       for (let at = extra; at + 4 <= extra + extraLength; at += 4 + u16(at + 2)) {
@@ -128,7 +141,7 @@ export function relationships(parts: Parts, part: string): Relationship[] {
     return {
       id: attribute(r, 'Id'),
       kind: attribute(r, 'Type').split('/').at(-1)!,
-      target: external ? target : target.startsWith('/') ? target.slice(1) : posix.join(dir, target),
+      target: external ? target : spelled(parts, target.startsWith('/') ? target.slice(1) : posix.join(dir, slashed(target))),
       external,
     }
   })

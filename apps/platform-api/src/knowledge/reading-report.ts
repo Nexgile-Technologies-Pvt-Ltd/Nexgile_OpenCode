@@ -17,8 +17,8 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). */
-export const KNOWLEDGE_CONVERTER_VERSION = 8
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). */
+export const KNOWLEDGE_CONVERTER_VERSION = 9
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

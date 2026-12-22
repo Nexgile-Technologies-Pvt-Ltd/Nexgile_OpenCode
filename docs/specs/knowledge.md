@@ -239,7 +239,9 @@ the project's `Decision log` note.
   them are left out.
 - **Page headers, footers and watermarks** stand once at the top: `Page header: DRAFT, superseded by policy 12`. One that
   Word does not show is left out, and so are page numbers.
-- Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
+- **A formula** is read as a line of text, such as `F=(a+b)/100`, in PowerPoint files too. The text of a shape or a text
+  box follows the paragraph it hangs on.
+- Headings, lists, links, fields and footnotes are read as text. A picture is read as its description alone.
 
 ## How a PowerPoint file is read
 

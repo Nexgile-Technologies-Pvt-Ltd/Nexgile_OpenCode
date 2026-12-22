@@ -40,7 +40,7 @@ export const runsOf = (node: XmlElement): XmlElement[] =>
 /** A run's own text; that of a tracked deletion (`w:delText`) too. */
 export const runText = (run: XmlElement): string =>
   children(run)
-    .map((el) => (isWord(el, 't') || isWord(el, 'delText') ? (el.textContent ?? '') : isWord(el, 'tab') || isWord(el, 'br') || isWord(el, 'cr') ? ' ' : isWord(el, 'noBreakHyphen') ? '-' : ''))
+    .map((el) => (isWord(el, 't') || isWord(el, 'delText') ? (el.textContent ?? '') : ['tab', 'ptab', 'br', 'cr'].some((name) => isWord(el, name)) ? ' ' : isWord(el, 'noBreakHyphen') ? '-' : ''))
     .join('')
 
 /** Whether text says something: a space or a sign alone does not. */

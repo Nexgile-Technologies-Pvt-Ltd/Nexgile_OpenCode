@@ -260,6 +260,12 @@ describe('other ways to write the same workbook', () => {
     expect(convertXlsx(withWideSizes(zipSync(parts), 'xl/worksheets/sheet1.xml'), NO_LIMIT).markdown).toBe(`## S\n\n${expected}`)
   })
 
+  test('parts named with a backslash, or in small letters', () => {
+    const parts = Object.entries(unzipSync(excelFile({ sheets: [{ name: 'S', rows }] })))
+    expect(parts.some(([name]) => /[A-Z]/.test(name))).toBe(true)
+    expect(convertXlsx(zipSync(Object.fromEntries(parts.map(([name, part]) => [name.toLowerCase().replaceAll('/', '\\'), part]))), NO_LIMIT).markdown).toBe(`## S\n\n${expected}`)
+  })
+
   test('a long row that arrives in many pieces, and characters cut between two pieces', () => {
     const wide = Array.from({ length: 16_000 }, (_, i) => inline(`${i} é 漢 ${Math.sin(i)}`))
     const line = textOf([wide, wide]).split('\n').at(-1)!

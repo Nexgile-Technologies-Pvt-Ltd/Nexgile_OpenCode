@@ -3,6 +3,7 @@
  * raised numbers, and struck-through text between the marks of `marks.ts`.
  */
 import { STRUCK_END, STRUCK_START } from './marks.ts'
+import { formulaText } from './office-math.ts'
 import { attribute, child, children, descendants, type XmlElement } from './xml.ts'
 
 export const escapeHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -24,6 +25,12 @@ const isStruck = (run: XmlElement) => ['sngStrike', 'dblStrike'].includes(attrib
 
 /** The number of the slide and the date of today: PowerPoint fills them in. */
 const isFilledIn = (run: XmlElement) => run.localName === 'fld' && /^(slidenum|datetime)/.test(attribute(run, 'type'))
+
+/** The formulas of an `a14:m`. */
+const formulas = (el: XmlElement): string =>
+  descendants(el, (e) => e.localName !== 'oMath')
+    .flatMap((e) => (e.localName === 'oMath' ? [formulaText(e)] : []))
+    .join('; ')
 
 const plainText = (text: string) => escapeHtml(text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' '))
 
@@ -47,8 +54,7 @@ function paragraphHtml(paragraph: XmlElement, context: TextContext): string {
   }
   for (const part of shownChildren(paragraph)) {
     if (part.localName === 'br') html += '<br>'
-    // a formula: its letters and numbers in a row
-    else if (part.localName === 'm') html += plainText(descendants(part).flatMap((el) => (el.localName === 't' ? [el.textContent ?? ''] : [])).join(''))
+    else if (part.localName === 'm') html += plainText(formulas(part))
     else if ((part.localName === 'r' || part.localName === 'fld') && !isFilledIn(part)) {
       const text = runHtml(part, context)
       if (text.trim() !== '') strike(isStruck(part))
