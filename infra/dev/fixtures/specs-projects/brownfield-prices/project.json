@@ -1,0 +1,7 @@
+{
+  "name": "Price list",
+  "key": "PRI",
+  "description": "The service that keeps a shop's prices; the code is in the hello-world repository.",
+  "kind": "brownfield",
+  "repository": "hello-world"
+}

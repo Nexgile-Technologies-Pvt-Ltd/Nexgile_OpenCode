@@ -140,6 +140,18 @@ Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `
 (every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
 tenant-isolation and contract suites.
 
+## Security findings
+
+A weakness the Specs agent came across, seen by named people only (IMP-10,
+[docs/specs/security-findings.md](../../docs/specs/security-findings.md)): `src/specs/finding-access.ts` who sees one
+(the project's security contacts, the rule `visibleTo` in SQL, the resolver `spec_security_finding`, which answers 404
+for anyone not on the list), `findings.ts` the agent's report, the changes and the `specs.findings.*` and
+`specs.securityContacts.*` routes (a session only), `finding-match.ts` when two reports are one finding. Tables
+`restricted_findings`, `restricted_finding_people` and `spec_security_contacts` (migration `0159_restricted_findings.sql`).
+Every change and view writes its own audit row by ids; none writes activity, and no other module may read the tables.
+The agent's tool is `src/mcp/tools/report-security-finding.ts`, with the kill switch `specs.security_findings`. Tests:
+`src/specs/__tests__/findings.integration.ts` and `finding-match.test.ts`.
+
 ## Document shares
 
 `src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it
@@ -373,6 +385,23 @@ automation, the MCP client and version, the token's id and name) come from the a
   starter gets `specs.comment.resolved`. Accepting needs no right on comments. Rejecting or withdrawing leaves the
   thread open; a thread no longer open (resolved meanwhile) is left as it is, and while the flag is off nothing is
   resolved. A thread deleted for good sets `answersThreadId` to null.
+- **Sources of a requirement** (TRC-1, `src/specs/requirement-sources.ts`, migration `0151_requirement_sources.sql`,
+  [sources.md](../../docs/specs/sources.md)): `GET`/`POST …/documents/:documentId/sources`, `DELETE …/sources/:sourceId`
+  and `GET …/document-versions/:versionId/sources`. A place of a document (a criterion, a requirement, a heading) names
+  a file's version, a page, a work item, a comment or a person's word, with the words it rests on: they are looked for
+  in the text of the file (422 `source_refused` when they are not there). Adding needs `specs.document.edit`, or
+  `specs.document.suggest` for the person's own waiting suggestion. Reading checks the reader's right on what is named:
+  without it only the place, the kind and the date are answered. The rows follow the text in `materializeInTx`
+  (`src/specs/source-rows.ts`), and every version keeps the list of its time. Kill switch `specs.requirement_sources`.
+  An agent names sources with a suggestion (TRC-1.2): `sources` of `suggest_spec_change` and `propose_document`
+  (`src/mcp/tools/named-sources.ts`: one wrong source refuses the call, nothing is written) and the `sources` block of a
+  Draft or Refine (`parseSpecAgentNamedSources`; a wrong one is left out and counted in the log event
+  `specs.agent_job.sources`). `checkNamedSources` checks files and words as the person, `placeSources` finds the places
+  in the change that writes the suggestion's marks; the rows wait with the suggestion, and its decision activates or
+  deletes them in its transaction (`activateSourcesInTx`, `dropSourcesInTx`). The daily job `specs.sources.from_notes`
+  (`src/specs/sources-from-notes.ts`) links the files that notes of older suggestions cite. Prompts ask for sources only
+  where the person may read a knowledge file (`hasReadableKnowledge`). Tests: `requirement-sources.integration.ts`,
+  `suggestion-sources.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`, `test/mcp-agent-writes.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -868,7 +897,8 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
-| `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones; 30 a minute per person) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-coverage/left-out?repositoryId=&reason=&label=` | `specs.designDocs.coverageLeftOut` (CIX-1: the first 200 files of one row of what is not counted; no `label`: the reason's files no other row names; `no-store`; 30 a minute per person) | `specs.project.view` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -920,6 +950,17 @@ all under `/api/v1/orgs/:orgId`):
   until a check reads the repository. At most 1,000 links a document (hrefs over 2,048 characters are skipped); a
   revision whose links are the same writes nothing, and a code link to the same path keeps its last status. When a
   document is made, moved or deleted, the links that point at its file become document or code links.
+- **Links that name a repository** (RPO-1, `@nexgile/spec-model/code-reference`, `design-docs/link-repository.ts`):
+  `#[[file:owner/name//src/a.ts#L10-L20]]` points into that repository, by its full name in any letter case (a GitLab
+  project's whole path); every other link points into the document's own repository (a system design document's, else
+  the project's first connected one). The name is stored in `link_repository`, the project's connection to it in
+  `link_repository_id` (null while there is none: the link stays `unchecked` and no request is made). `linkRepositoryOf`,
+  and `linkRepositorySql` inside a query, answer the repository of a link for the checks, the push re-checks, moved
+  files, coverage, the drift checks' uncovered files and `list_linked_documents`, so no link is looked up by its path
+  alone. Connecting a repository resolves the links that name it again and queues their check; disconnecting it makes
+  them `unchecked`; one renamed on its host keeps the links stored with its connection. A link that names a repository
+  is a `document` link only when the document's file is in that repository. In the API a link that names a repository
+  has `repository: { name, id }`; another has no such field.
 - **Mentions** (DOC-4, `design-docs/mentions.ts`): with the links, a revision stores in `spec_document_mentions` (migration
   `0085`) the work items, knowledge files, feedback items and themes its links name through the web app's address
   (`/o/<org>/specs/<KEY>/items/<KEY-n>`, `…/feedback/<FB-n>`, `…/feedback/themes/<THM-n>`, `…/knowledge?file=<id>`, any
@@ -936,7 +977,10 @@ all under `/api/v1/orgs/:orgId`):
   the check route (`…:r:<minute>`) and, to run now, by a push (`…:p:<commit>`, below). The recursive tree is read once per head commit and kept 10 minutes per instance
   (20 trees); a path in it is `ok`, else `missing`, or `unchecked` when GitHub truncated the tree; a line anchor reads
   its file once per blob when at most 1 MB and keeps only the line count. Statuses are written by `href`, with the
-  commit; `spec_document_link_checks` keeps the last success and the last try. A failure keeps the statuses and
+  commit; `spec_document_link_checks` keeps the last success and the last try. RPO-1: links that name other connected
+  repositories are checked in the same job, grouped by repository, so each tree is read once per commit; each has its
+  own last success and last try in `spec_document_link_repository_checks` (`check.others` in the links route), a failed
+  one does not stop the others, and the job tries again when any failure is worth it. A failure keeps the statuses and
   records `github_unavailable` (retried with backoff), `rate_limited` (retried at the reset), `installation_suspended`,
   `installation_removed` or `repository_removed` (not retried) or `no_repository`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
@@ -950,7 +994,7 @@ all under `/api/v1/orgs/:orgId`):
   `specs.links.recheck` job (5 attempts) per project connected to the repository, payload `{ projectId, repositoryId,
   commit }`, dedupe `specs-links-recheck:<projectId>:<repositoryId>:<commit>` (a redelivery or a second delivery of the
   commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
-  that is checked against that connection (not deleted, not of a deleted spec), so statuses follow the push without an
+  into that connection (not deleted, not of a deleted spec), so statuses follow the push without an
   edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
   queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
@@ -969,19 +1013,23 @@ all under `/api/v1/orgs/:orgId`):
   `agent` (`sourceRef` `links:<head>`, `headSha`), for the person who connected the repository, else the project's
   creator, the first who still has `document.suggest` and `document.comment`; nothing is written with neither, or with
   `specs.agent_drafting` off for them. Once per document and head commit (`agent:links:<head>` suggestions; one comment
-  per path), so a retried check writes nothing twice. A compare that fails is logged `specs.links.follow_failed` and
+  per path), so a retried check writes nothing twice. RPO-1: only the links into the repository that was read are
+  rewritten or commented; one that names it keeps the name, the note or comment names the repository, and its source
+  is `links:<head>:<connection>`. A compare that fails is logged `specs.links.follow_failed` and
   the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
   a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
 - **Code coverage** (BRN-2, `design-docs/coverage.ts`): for each connected repository (at most 50), the files the code
-  index takes (`isIndexedPath` of `@nexgile/shared/codebase-index/file-rules`, at most 512 KB, no submodule) in the
+  index takes (`classifyPath` of `@nexgile/shared/codebase-index/file-rules`, no submodule or symbolic link) in the
   link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
   connection's specs and steering folders and the export paths of system design documents bound to it. A file is
-  covered when a code link of a live document (not deleted, not in a deleted spec) resolving into that repository
-  (`documentRepositoryOf`'s rule) names it or a folder above it. The answer has the counts, the documents that cover at
+  covered when a code link of a live document (not deleted, not in a deleted spec) into that repository
+  (`linkRepositorySql`) names it or a folder above it. The answer has the counts, the documents that cover at
   least one file, the code links into it, two levels of folders (at most 500 rows, top-level ones first) and the
   uncovered folders by name (top-level ones with nothing covered, and empty second-level ones of a top-level one that
-  has some; at most 200). A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one
+  has some; at most 200). Each other file has one reason (CIX-1, `leftOut`: `LeftOutCounter`'s rows by reason and
+  extension or folder, at most 40, and `manyUnknown` past 5 % of unknown types); `projectLeftOut` names a row's files,
+  404 for a repository not connected and 503 when GitHub does not answer. A repository GitHub cannot read answers why (`failureOf`'s errors), `not_supported` for one
   that is not GitHub's, and every one `paused` while `specs.repo_sync` is off (no GitHub call, and the route still
   answers 200). The Design page's panel and MCP's `get_code_coverage` answer the same `projectCoverage`; logs
   `specs.coverage.repository_failed` (connection, error, GitHub's status), never a path.
@@ -1374,7 +1422,7 @@ the same as a chat that is not there, to project members, admins and other organ
   `failed`). The routes above answer 404 for anything but the caller's own live chat, whatever their role. Once stored
   and checked, `agent_chat.attachments.extract` converts a document with the knowledge module's extractor
   (KNOWLEDGE_EXTRACT_MODE, KNOWLEDGE_INGEST_CONCURRENCY) and keeps its text (at most 2,000,000 characters, `too_large`
-  past it); an image keeps its pixels and must be the type it was uploaded as; text with a credential is refused
+  past it) and its reading report (`reading_report`, DRD-1, as a knowledge file's); an image keeps its pixels and must be the type it was uploaded as; text with a credential is refused
   (`secret_in_attachment:<rule>:<line>`, never the value); a refused or failed file is deleted. **send** takes
   `attachmentIds` (20 at most; ready files of this chat no question took: 404 `attachment_not_found` with
   `details.index`, 409 `attachment_not_ready` or `attachment_sent`) and keeps their chips on the question
@@ -1746,8 +1794,9 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions? }` | `specs.approvals.updatePolicy` | owners and admins (a person) |
-| `POST /phases/:phase/approve` `{ revision, note? }` | `specs.phases.approve` | the policy's approvers |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
+| `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
 | `POST /phases/:phase/finish` | `specs.phases.finish` | the policy's approvers, when `required` was lowered |
 | `POST /phases/:phase/reopen` `{ reason }` | `specs.phases.reopen` | owners, admins and the policy's approvers |
@@ -1763,7 +1812,9 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 - **Approve** locks the spec row and then the document row (`for no key update`), so two approvers are counted one
   after the other: with `required: 2` both are stored and the phase is approved once. Refusals, in order: 409
   `already_approved` (`details.approvalId`), 409 `not_current_phase` (`details.currentPhase`; a Quick spec has no
-  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 422
+  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 409
+  `rehearsal_missing` for the last phase when the policy's `requireRehearsal` is on and the latest rehearsal did not
+  hold (`details.reason`: `no_checks`, `none` or `failed`; [Rehearsals](#rehearsals-of-a-data-migration)), 422
   `limit_reached` when the version cannot be written, 409 `stale_revision` when the document changed after the
   revision the person looked at (`details.revision`: the one to look at again). Nothing is stored on a refusal.
 - **Withdraw** takes back one's own open approval (404 without one); after the phase is approved it is 409
@@ -1782,9 +1833,34 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
   approvers must be members of the organisation (422 `not_org_member`).
 - **Review requests** ask approvers to review the current phase: one a phase every 10 minutes (429 with `Retry-After`),
   1 to 20 people who may approve (400 otherwise). They close when the phase is approved or reopened.
-- **Notifications** (PLT-12, ids only): `specs.review.requested` to the people asked, `specs.phase.approved` to the
+- **Steps** (SGN-1; migrations `0154` and `0155`; the pure rules are `@nexgile/spec-model/approval-steps`). A policy may
+  have `steps` (1 to 10: `id`, `name`, `order`, roles, people and `required`) and a rule of its own for a phase
+  (`phases`), kept in `specs.approval_steps`. A policy without them is one step (`default`) and answers exactly as
+  before: every field about steps is absent. `approval_policy` then holds the steps' people and total (at most 5), which
+  is what an older reader gets.
+  - A phase is approved when every step has its approvals. Steps with the same `order` are open side by side; the next
+    ones when all of them are done. An approval counts in one step (`spec_phase_approvals.step_id`) and a person in one
+    step of a phase, unless `allowSamePerson`. Someone of several open steps is counted where the others can still fill
+    the rest, or in `stepId`.
+  - 409 `step_not_open` for a person whose step is not open, with the sentence and `details.waitingFor` (the names of
+    the open steps); 403 for someone of no step. The refusals of a phase with steps come in this order: the turn, the
+    revision, suggestions and comments. `GET` answers `steps` (state, count, people, `mine`, `mayApprove`), `progress`
+    (the totals) and `maySendBack`; for owners and admins `shortSteps`, the steps nobody can fulfil any more.
+  - An approval of an earlier text (its version's `markdown_sha256` is not the document's) is `outdated` and does not
+    count until given again; `earlierApprovals: 'keep'` lets it count. Its approver is told once.
+  - **Send back** keeps the phase open and writes the reason as a comment on the whole document; with
+    `earlierApprovals: 'withdraw'` the open approvals go at once (`sent_back`), else they stand until the text changes.
+  - A changed policy keeps every open approval that fits a step (`refitApprovals`); the others are withdrawn
+    (`policy_changed`) and answered as `dropped`. 422 `not_enough_approvers` names the step.
+  - `specs.approvals.remind` (the worker, every 6 hours) tells the people of an open step again after each
+    `remindAfterDays` days since it opened: since the last approval of the step before, or the review request.
+  - The kill switch `specs.approval_steps` refuses new steps (403 `feature_disabled`) and stops the reminders; steps that
+    are set go on counting.
+- **Notifications** (PLT-12, ids only): `specs.phase.step_opened` to the people of a step when it opens (once),
+  `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
+  review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the
   spec's creator and the people who asked for review, `specs.phase.reopened` to the approvers of the phases reopened.
-- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested` and
+- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|sent_back|review_requested` and
   `specs.approval_policy.changed` with ids, phases and counts, never a note or a reason; the project event stream
   carries them as `approval.changed`. SPC-10 subscribes to `specs.phase.approved`.
 
@@ -1792,7 +1868,8 @@ Metrics `specs_phase_approvals_total{result}`, `specs_phase_reopens_total{cause}
 `specs.approval.refused` (code and ids) and `specs.approval.locked`. 30 approve, withdraw, finish and reopen calls a
 minute per person. Tests: `src/specs/__tests__/approvals.test.ts` and `approvals.integration.ts` (PostgreSQL and live
 co-editing sockets: locks seen within 2 s, two approvers at once 100 times, approving while two people type 50 times,
-the 512 KB timing).
+the 512 KB timing), and `approval-steps.integration.ts` (steps: order, side by side, a changed text, send back, a changed
+policy, people who leave, two approvals at once in the last step 100 times, reminders, the kill switch).
 
 ## Work items
 
@@ -2165,7 +2242,8 @@ Each workspace's runner indexes the default branch of its repositories; platform
   the runner failing), every hit masked with `redactSecretsInText`. SAG-01's design drafts add up to 5 hits (6,000
   characters) to their prompt (`specs/agent-jobs/code-query.ts` builds the query).
 - `store.ts`: the columns of migration `0047_code_index.sql` on `workspace_repositories`; `keptStatus` keeps no runner
-  folder and no path.
+  folder and no path. What the index left out (CIX-1, `leftOut`) is kept with the status, checked row by row: a known
+  reason, a short label, a number.
 - `status.ts`: `freshIndexRows`, the states as fresh as the runner can say (asked while the workspace runs, 5 seconds,
   acting for the person; else the kept ones, `cached`), for the status route and the MCP tool `get_code_index_status`
   (`mcp/tools/get-code-index-status.ts`, BRN-1.1, `specs:read`, every client, Viewers and above): one entry per
@@ -2546,11 +2624,78 @@ comment and work item attachments, a full quota, paused uploads and storage unre
 `specs-embeds.e2e.ts` (EDT-3: a prototype's isolation from the app, Interact, resize, full screen, a 20 MB video
 playing, a Viewer, Suggesting).
 
+## Rehearsals of a data migration
+
+`src/specs/rehearsals.ts` (RPL-2, #1038; migration `0158_spec_migration_rehearsals.sql`) is the rehearsals of a spec that
+moves data ([docs/specs/data-migration.md](../../docs/specs/data-migration.md)). A spec moves data when its requirements
+document has the table of checks that must hold: there is no column for it (`migrationChecks` of
+`@nexgile/spec-model/data-migration`). `POST /specs` with `template: 'data_migration'` starts a feature spec from the
+three `spec-migration-*` templates.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-migration.ts`, under
+`/api/v1/orgs/:orgId/specs/:specId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /rehearsals?limit&offset` | `specs.rehearsals.list` (3 at a time unless asked, at most 10) | `specs.document.read` |
+| `POST /rehearsals` `{ heldOn, records, durationSeconds, checks or csv, rejected? }` | `specs.rehearsals.create` (201, `Idempotency-Key`) | `specs.document.edit` |
+| `DELETE /rehearsals/:rehearsalId` | `specs.rehearsals.delete` (204) | `specs.document.edit`: their own; owners and admins any |
+
+- **Counts and sums only.** Each check must be one of the document's and each rule one of its criteria, a value is a
+  decimal, and a CSV with any other column is refused (400 `validation_failed`, the reason and the line in `details`), so
+  no text of the caller's own is stored.
+- **Judged when read.** `judgeRehearsal` compares the values with the document as stored, as whole numbers of their last
+  digit. A check without values does not hold; values of a check the document lost come back as `dropped`.
+- **Refusals.** 409 `rehearsal_no_checks` when the document names no check, 422 `limit_reached` past 100 a spec
+  (`rehearsals_per_spec`), 409 `phase_approved` for a delete once the spec's last phase is approved, 503
+  `feature_disabled` for both while `specs.data_migration` is off.
+- **Events**: `specs.rehearsal.added` (how many checks, how many did not hold) and `specs.rehearsal.deleted`, never a
+  name or a value.
+
+## Terms
+
+`src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which
+is the base of every project's ([docs/specs/terms.md](../../docs/specs/terms.md)). What a term does with a text (finding
+words in English, German and French endings, the exceptions, Terminology sections, the prompt's lines, `glossary.md`) is
+`@nexgile/spec-model/terms`, pure and shared with the checks worker of the web app. A term is a `spec_terms` row
+(migration `0162_spec_terms.sql`): `project_id` set for a project's, null for the organisation's, one word per language
+in each list (`term_key`, `termKey`), forced row-level security with the usual `org_isolation`, `platform_roles` and
+`backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-terms.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/terms` | `specs.terms.list` (`enabled`, the project's terms and the organisation's) | `specs.document.read` |
+| `POST /spec-projects/:projectId/terms` | `specs.terms.create` (201, `Idempotency-Key`) | `specs.document.edit` |
+| `PUT /spec-projects/:projectId/terms/:termId` | `specs.terms.update` (the whole term and the `revision` it was made from) | `specs.document.edit` |
+| `DELETE /spec-projects/:projectId/terms/:termId` | `specs.terms.delete` (204) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/term-meanings` | `specs.terms.meanings` (the words the documents' Terminology sections define, 30 a minute) | `specs.document.read` |
+| `GET`, `POST /spec-terms`, `PUT`, `DELETE /spec-terms/:termId` | `specs.orgTerms.list`, `create`, `update`, `delete` | `org.read`, `org.update` |
+
+- **Refusals.** 409 `name_taken` (`details.termId`: the row that has the word), 409 `stale_revision` (nothing is
+  written), 422 `limit_reached` (`terms_per_project`, `terms_per_org`: 500), 400 when the person to ask is not a member
+  of the organisation, 403 `feature_disabled` for every change while `specs.terms` is off. Another organisation's or
+  project's term is 404.
+- **What uses them** (`usableTerms`: agreed terms only, the project's definition in the place of the organisation's,
+  none while the switch is off): the checks (`checks/handlers.ts`), the prompts of agent jobs (`promptTerms`: the terms
+  that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
+  `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
+  `source` `agent`.
+- **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
+  `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
+  fields changed, never a word or a meaning. Logs hold ids only.
+
+Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
+`src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
+
 ## Document templates
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
 project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
-afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 19 template types, their built-in text and
+afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 23 template types, their built-in text and
 `renderTemplate` (`{{title}}`, `{{description}}`, GRN-9's `{{prefix}}`) are `@nexgile/spec-model/templates`, so the
 web app and the desktop read the same list. A template is a `spec_templates` row (migration
 `0090_spec_templates.sql`): `project_id` set for a project's, null for the organisation's, one of each type per project
@@ -2643,16 +2788,62 @@ anyone else gets 404, signed out 401.
   (`ingest-worker.ts`) runs as a child process with only `PATH` and `TMPDIR` (`KNOWLEDGE_EXTRACT_MODE=process`) or in
   the extract service (`extract-service.ts`, `service` mode, at `KNOWLEDGE_EXTRACT_URL` with
   `KNOWLEDGE_EXTRACT_TOKEN`), killed after `KNOWLEDGE_EXTRACT_TIMEOUT_MS` or above `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, and
-  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. The Markdown is checked with `findSecretsInContent` (`refused` with the
-  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
+  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
+  `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
+  `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
+  a count and at most 20 places, never the file's text except the name of a sheet or a Confluence macro. `no_text` is a file without a letter or a
+  digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
+  a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
+  that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
+  version as `readingReport` in the list, the detail and the search's hits (there only when it has a note); agents read
+  it in plain words as `readingNotes` (`readingNoteTexts`) in the Specs tools and inside a file's tag in the prompts of
+  drafts and chats. The Markdown is checked with `findSecretsInContent` (`refused` with the
+  rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap; a table is cut
+  between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
+  `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
+  as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
+  (`convert/docx-changes.ts`, `open_changes`); comments after their paragraph, without names (`convert/docx-comments.ts`,
+  `comments`); page headers, footers and watermarks once at the top (`convert/docx-pages.ts`). Marks are characters no file can hold (`convert/marks.ts`)
+  until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
+  (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
+- **Excel files** (`convert/xlsx.ts`, DRD-3) are read with the functions the sheet artifact's import uses
+  (`packages/shared/src/artifact-types/sheet/xlsx-parts.ts`), not with the `xlsx` package. `convert/xlsx-sheets.ts` unpacks
+  each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
+  a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
+  The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/xlsx-values.ts` writes a number as
+  its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and columns are marked (`hidden_cells`),
+  and notes and threaded comments follow the table of their cell (`comments`). `__tests__/excel-file.ts` writes the made-up
+  files of the tests.
+- **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
+  (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
+  `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
+  (`convert/confluence.ts`). Struck-through text is marked and counted (`struck_text`); parts with `hidden`,
+  `aria-hidden="true"` or an inline `display: none` are left out and counted (`hidden_text`); a macro without content in the
+  page is named in its place and in the note (`macros`). `convert/markdown-writer.ts` writes the Markdown with turndown's
+  rules in one pass, because turndown needs half a minute for a page of 5 MB; a test compares both. Nothing is fetched
+  (`__tests__/converters/no-network.ts` runs the converter without a way out).
+- **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
+  `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
+  and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and
+  queues the next while files are left. A file's chunks and report are replaced in one transaction, so it is `ready` and
+  searchable all the time; one that changed meanwhile is left alone; one that now fails or is refused keeps its text and
+  gets the note `reconvert_failed`. A converter that does not answer, or an extract service older than the API, changes
+  nothing and makes the job wait ([runbook](../../docs/runbooks/specs-knowledge.md#reading-files-again-after-the-converter-improved)).
+- **Languages** (LNG-2, `languages.ts`, `src/text-search/`). Ingest and the index of a note tell each chunk's language and
+  store its words in it (`search_configs`, `search_words`, migration `0160_search_languages.sql`; see [Search](#search)).
+  A file gives `languages` (found) and `language` (chosen, null for none); `PATCH /knowledge/:fileId` `{ language }`
+  (`knowledge.write`, audit `specs.knowledge.file_language_set`) stores the choice and queues `knowledge.language`, which
+  reads the chunks again and changes only those that differ. A later version keeps the choice.
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the
-  `knowledge_search` function (migration `0072_knowledge_search.sql`), `security definer`, because under row-level
-  security PostgreSQL cannot use the GIN index for `@@` (it is not leakproof) and reads every chunk of the
-  organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
+  `knowledge_search_languages` function (migration `0160_search_languages.sql`, after `0072_knowledge_search.sql`),
+  `security definer`, because under row-level security PostgreSQL cannot use the GIN indexes for `@@` (it is not
+  leakproof) and reads every chunk of the organisation; the function applies org_isolation's condition (`org_id = app.org_id`) to every row itself.
   `scripts/knowledge-bench.ts` over 50,000 chunks: p50 9 ms, p95 87 ms on 4 cores (about 130 ms p50 without it).
 - **Agents.** SAG-01's draft and refine jobs quote up to 5 passages (`agent-context.ts`, files linked to the document
   first, each with its file's id) and keep the versions in `agent_jobs.knowledge_used`, and read whole files through the
@@ -2721,6 +2912,39 @@ anyone else gets 404, signed out 401.
   recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
   for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
   and `updateFolder` once a person confirms).
+- **Sources** (SRC-1, `sources.ts`, migrations `0152_knowledge_sources.sql` and `0153_knowledge_sources_index.sql`). A
+  script pushes documents with an API token ([knowledge-sources.md](../../docs/specs/knowledge-sources.md)).
+  `knowledge_sources` holds a place's sources (`kind` `api`: pushed by a script; another kind is a connection's, and
+  every change of it here answers 409 `source_managed`), at most 50 a place, one name each in any case.
+  `knowledge_files` keeps `source_id`, `external_id` (the original's id, unique in its source), `source_url` (`https`
+  only) and `source_state` (`current`, `withdrawn`); `knowledge_versions` keeps `source_version` and
+  `source_modified_at`. Deleting a file or its source clears the file's.
+  - *Tokens*: every knowledge route but the preview, a note's document and the links takes a token with
+    `knowledge:read` (reads, search, download) or `knowledge:write` (changes, and the lists a push needs). A service
+    token has its own role and no person's project roles (`KnowledgeCaller` in `authz.ts`). Audit rows and activity
+    events of a token's change name the token (`changeActor`, `changeAuditActor` in `files.ts`).
+  - *Push* (`pushFiles`): the upload routes with `source: { sourceId, externalId, url?, version?, modifiedAt? }` on every
+    file. The file is found by its id at the source: a new name renames it, `folderPath` files it (missing folders are
+    made; the parts past the fifth level become one name), other bytes add a version. The bytes it has answer
+    `unchanged: true` and no upload; an upload that never came gets a new address for the same version
+    (`ObjectsService.renewUpload`). A name another file has is numbered (`policy (2).pdf`). What did not change is not
+    written: a second run leaves no row. The answer's `files` follow the request; `uploads` only those to send, each
+    completed with `POST /knowledge/:fileId/versions/:version/complete` (`specs.knowledge.completeUpload`).
+  - *Full run*: `POST /knowledge-sources/:sourceId/seen` `{ externalIds }` (at most 10,000) marks the source's files that
+    are not named `withdrawn` and the named ones `current`; nothing is deleted. `DELETE
+    /knowledge-sources/:sourceId/files?externalId=` deletes one.
+  - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
+    `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
+  - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
+    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+  - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
+    Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
+    `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
+    file changed), `source_deleted`. Tests: `__tests__/knowledge-sources.integration.ts`.
+  - *Agents and search* (`origins.ts`): a search hit, `search_knowledge` and `read_knowledge_file` carry `sourceName`,
+    `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
+    (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
+    out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
@@ -2745,7 +2969,7 @@ anyone else gets 404, signed out 401.
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
   `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in
@@ -2787,12 +3011,27 @@ runs the same search as the token's person.
   repairs the last hour; `bun run specs:search:reindex [--project <id>]` (`scripts/specs-search-reindex.ts`,
   `reindex.ts`) rebuilds everything, resumable, and records `specs.search.reindexed`.
 - **Query** (`query.ts`, `marks.ts`; migration `0076_specs_search_query.sql`). The projects the person can view are read
-  first (`viewableProjectCondition`), then the `spec_search` function, `security definer` so the GIN index serves `@@`
+  first (`viewableProjectCondition`), then the `spec_search_languages` function (migration `0160_search_languages.sql`),
+  `security definer` so the GIN indexes serve `@@`
   under row-level security, reads only those projects' chunks of the transaction's organisation, applies the filters
   of the box (`parseSpecsSearchQuery` in platform-client), ranks (item key or spec slug typed alone first, then heading
   or title matches, then `ts_rank_cd`) and makes snippets with `ts_headline` between U+E000 and U+E001, which
   `snippetMarks` turns into plain text and `[start, end)` ranges. `statement_timeout` is 3 s: a slower search answers
   503 `unavailable`, `Retry-After: 5`, `details.reason` `search_timeout`.
+- **Languages** (LNG-2, `src/text-search/`, both searches). `language.ts` tells one of eleven languages from its script and
+  its small words, with no library and no request; `passage.ts` turns that into PostgreSQL configurations for a chunk
+  (200 characters or more: its own language; shorter or unclear: its document's too; nothing told: English and the
+  organisation's others); `words.ts` cuts Chinese, Japanese, Korean and Thai into overlapping pairs of characters, reads
+  full-width letters as plain ones, and takes a question apart (`readQuestion`), which `search_query` (SQL) builds in
+  each configuration; `highlight.ts` marks matches in text without spaces, which `ts_headline` cannot. A chunk that is
+  English alone keeps `search_words` null and is served by the old `tsv`, so an English organisation keeps its plan,
+  its results and their order. `store.ts` keeps the configurations an organisation uses (`organizations.search_configs`).
+  The job `search.languages` (`rebuild.ts`, every 60 s, 45 s a run, `db.system('search.languages')`) reads the chunks from
+  before again; log events `search.languages_read` and `search.languages_failed`, ids and counts only. Kill switch
+  `specs.search_languages`: off, both searches ask every chunk's `tsv` as before. `scripts/search-languages-bench.ts` measures
+  searches while 200,000 chunks are read again. Another language: its code in `KNOWLEDGE_LANGUAGES`
+  (`packages/platform-client`), its small words in `language.ts`, its configuration in `passage.ts`, and a migration that
+  widens the three checks of 0160.
 - **Observability.** `specs_search_index_lag_seconds`, `specs_search_chunks`, `specs_search_results_empty_total{route}`,
   `specs_search_timeouts_total{route}`; log events `specs.search.indexed`, `specs.search.index_failed`,
   `specs.search.verified` and `specs.search.timeout`, never with document text or search words; alerts
@@ -2804,7 +3043,9 @@ the cursor), `snippet-marks.test.ts`, `search-verbs.test.ts`, `alerts.test.ts`, 
 `search-index.integration.ts` (the indexer, deletes and restores, the verify job, the reindex script, index lag) and
 `search.integration.ts` (ranking, stemming and phrases, filters, permissions, pending suggestions, the route's rules and
 limits, hostile queries, the timeout, the MCP tool, and the time of 100 searches over 200,000 chunks with the plan);
-`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`.
+`scripts/__tests__/specs-search-reindex.test.ts`; the isolation fixture in `test/isolation-fixtures.ts`. The languages of
+both searches: `src/text-search/__tests__/`, with `search-languages.integration.ts` against PostgreSQL (both searches in
+seven languages, English unchanged over 300 questions, a file's language corrected, the job, the kill switch).
 
 ## Test cases
 

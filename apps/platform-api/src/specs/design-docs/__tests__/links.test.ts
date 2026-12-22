@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DESIGN_DOC_LIMITS } from '@nexgile/platform-client'
 import { newDesignDocMarkdown } from '@nexgile/spec-model/project-docs'
-import { candidatePaths, linksOfMarkdown, REFERENCE_PATTERN, resolveLink, type FoundLink } from '../links.ts'
+import { candidatePaths, linksOfMarkdown, namedTargets, REFERENCE_PATTERN, repositoryFileKey, resolveLink, type FoundLink } from '../links.ts'
 import { documentFilePath } from '../store.ts'
 
 const hrefs = (md: string, kind: Parameters<typeof linksOfMarkdown>[1] = 'system_design') => linksOfMarkdown(md, kind).map((l) => l.href)
@@ -133,5 +133,64 @@ describe('where a link points', () => {
     expect(documentFilePath(roots, { kind: 'steering', name: 'tech', specSlug: null, exportPath: null })).toBe('steer/tech.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: null })).toBe('steer/design-billing.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: 'docs/billing.md' })).toBe('docs/billing.md')
+  })
+})
+
+describe('RPO-1: a reference that names a repository', () => {
+  const none = new Map<string, string>()
+  const ref = (target: string): FoundLink => ({ href: `#[[file:${target}]]`, referencePath: target })
+
+  test('its path starts at that repository, wherever the document is, and may carry a line anchor', () => {
+    expect(resolveLink(ref('acme/api//src/orders.ts'), BILLING, none)).toEqual({
+      href: '#[[file:acme/api//src/orders.ts]]',
+      kind: 'code',
+      repository: 'acme/api',
+      targetPath: 'src/orders.ts',
+      targetDocumentId: null,
+      lineFrom: null,
+      lineTo: null,
+      status: 'unchecked',
+    })
+    expect(resolveLink(ref('acme/platform/mobile//lib/pay/'), BILLING, none)).toMatchObject({ repository: 'acme/platform/mobile', targetPath: 'lib/pay' })
+    expect(resolveLink(ref('acme/api//src//./orders.ts#L10-L20'), BILLING, none)).toMatchObject({ targetPath: 'src/orders.ts', lineFrom: 10, lineTo: 20 })
+  })
+
+  test('a path that leaves the repository is outside it; the repository itself is no link', () => {
+    for (const p of ['acme/api//../web/a.ts', 'acme/api///etc/passwd', 'acme/api//~/x', 'acme/api//src\\a.ts']) {
+      expect(resolveLink(ref(p), BILLING, none)).toMatchObject({ repository: 'acme/api', targetPath: null, status: 'outside_repo' })
+    }
+    expect(resolveLink(ref('acme/api//'), BILLING, none)).toBeNull()
+  })
+
+  test('without a repository nothing changed: no repository in the answer, no line anchor in a reference, two slashes in a path are one', () => {
+    const plain = resolveLink(ref('src/a.ts'), BILLING, none)!
+    expect(Object.keys(plain)).not.toContain('repository')
+    expect(resolveLink(ref('src//a.ts'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts' })
+    expect(resolveLink(ref('src/a.ts#L10'), BILLING, none)).toMatchObject({ targetPath: 'src/a.ts#L10', lineFrom: null })
+    expect(Object.keys(resolveLink(link('../../acme/api//src/a.ts'), BILLING, none)!)).not.toContain('repository')
+  })
+
+  test("a document's file is the target only in the repository the link names", () => {
+    const docs = new Map([
+      ['docs/billing.md', 'doc-own'],
+      [repositoryFileKey('Acme/API', 'docs/billing.md'), 'doc-api'],
+    ])
+    expect(resolveLink(ref('docs/billing.md'), BILLING, docs)).toMatchObject({ kind: 'document', targetDocumentId: 'doc-own' })
+    expect(resolveLink(ref('acme/api//docs/billing.md'), BILLING, docs)).toMatchObject({ kind: 'document', targetDocumentId: 'doc-api', repository: 'acme/api', status: 'ok' })
+    expect(resolveLink(ref('acme/web//docs/billing.md'), BILLING, docs)).toMatchObject({ kind: 'code', targetDocumentId: null })
+  })
+
+  test('the paths the document map answers for: the own repository by path, the others by name, each once', () => {
+    const links = [link('../../src/a.ts'), ref('acme/api//src/a.ts'), ref('Acme/Api//src/b.ts'), ref('acme/api//src/a.ts#L3'), ref('acme/web//src/a.ts'), ref('acme/web//../x')]
+    expect(candidatePaths(links, BILLING)).toEqual(['src/a.ts'])
+    expect(namedTargets(links)).toEqual([
+      { repository: 'acme/api', paths: ['src/a.ts', 'src/b.ts'] },
+      { repository: 'acme/web', paths: ['src/a.ts'] },
+    ])
+  })
+
+  test('read from the text like any reference, spaces and a second one in the line included', () => {
+    const md = 'Orders in #[[file:acme/api//src/My Orders.ts]] and #[[folder:acme/platform/mobile//lib]]; not `#[[file:acme/api//x.ts]]`.\n'
+    expect(linksOfMarkdown(md, 'feature').map((l) => l.referencePath)).toEqual(['acme/api//src/My Orders.ts', 'acme/platform/mobile//lib'])
   })
 })

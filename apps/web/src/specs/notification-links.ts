@@ -13,6 +13,8 @@
  *   (`TC-<n>`), or the project's test cases;
  * - test run types (TST-3, `specs.test_run.*`): the run, `/o/<slug>/specs/<KEY>/tests/runs/<runId>`, or the project's
  *   test runs without a usable id;
+ * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
+ *   the project's findings without a usable id;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -25,7 +27,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, securityFindingPath, securityFindingsPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, workItemPath } from './paths'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -58,6 +60,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.test_bug.')) {
     const number = /^BUG-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'bugKey') ?? '')?.[1]
     return number ? testBugPath(org.slug, key, Number(number)) : testBugsPath(org.slug, key)
+  }
+  // IMP-10: the finding, which only the people on its list can open
+  if (item.type.startsWith('specs.security_finding.')) {
+    const findingId = payloadString(item, 'findingId')
+    return findingId && isSecurityFindingId(findingId) ? securityFindingPath(org.slug, key, findingId.toLowerCase()) : securityFindingsPath(org.slug, key)
   }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home

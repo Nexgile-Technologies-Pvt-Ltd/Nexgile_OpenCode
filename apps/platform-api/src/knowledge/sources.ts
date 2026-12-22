@@ -1,0 +1,480 @@
+/**
+ * SRC-1 (#890): the sources knowledge files come from, and the push of a script with an API token.
+ *
+ * - A source belongs to a project or to the organisation's own files (`projectId` null), like a folder; a place has at
+ *   most 50 (`KNOWLEDGE_SOURCES_PER_PLACE`, 422 `limit_reached` with `details.limit` `knowledge_sources`), one name
+ *   each, in any case (409 `name_taken`). The API makes sources of kind `api`; a source of another kind is run by its
+ *   connector, and every change of it here answers 409 (`reason: 'source_managed'`).
+ * - `pushFiles` finds a file by its source and the original's id (`externalId`), never by its name. The bytes the file
+ *   has already (same SHA-256 and type) make no version and get no upload address: `unchanged`, or, when they were
+ *   asked for before and never came, a new address for the same version. Other bytes are the next version. The name,
+ *   folder, description, address and version of the original follow the push; what did not change is not written and
+ *   records nothing, so a second run of a script leaves no trace.
+ * - Names are unique in a place (files.ts), and two originals may share one: the second becomes `name (2).pdf`. It
+ *   keeps that name while the first has the plain one, and takes its own when that is free.
+ * - `folderPath` finds or makes the folders (KB-2's limits). The parts past the fifth level become one folder's name.
+ * - `markSeen` takes the ids of a full run: the files it does not name are `withdrawn`, the ones it names `current`.
+ *   Nothing is deleted by it. Deleting a source keeps its files, as files without one.
+ * - Everything takes the organisation's knowledge lock (`lockKnowledge`), so two pushes of one new id make one file.
+ * - Files sent: 600 an hour a source (`SOURCE_FILES_PER_HOUR`), counted on the source's row in the push's own
+ *   transaction (429 `rate_limited` with `Retry-After`; a refused push changes nothing). Unchanged files are free.
+ * - Audit rows and activity events carry ids, kinds and counts, never a source's name, an original's id or an address.
+ */
+import { sqlState, type OrgTx } from '@nexgile/db'
+import {
+  KNOWLEDGE_FOLDER_MAX_DEPTH,
+  KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
+  KNOWLEDGE_NAME_MAX_CHARS,
+  KNOWLEDGE_SOURCES_PER_PLACE,
+  type KnowledgeSeenResult,
+  type KnowledgeSource,
+  type KnowledgeUploadBody,
+  type KnowledgeUploadedFile,
+} from '@nexgile/platform-client'
+import type { AuditDetailsOf } from '../audit/catalogue.ts'
+import { ApiError } from '../http/errors.ts'
+import type { ObjectState } from '../modules/storage/classes.ts'
+import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import { recordSpecsEvent } from '../specs/activity.ts'
+import {
+  changeActor,
+  changeAuditActor,
+  checkLimits,
+  checkUploadFile,
+  deleteFile,
+  fileJson,
+  insertVersion,
+  lockKnowledge,
+  nextVersion,
+  recordAdded,
+  requireFile,
+  requirePlaceFolder,
+  updateFile,
+  usageOf,
+  type KnowledgeActor,
+  type KnowledgeContext,
+  type UploadResult,
+} from './files.ts'
+import { createFolder } from './folders.ts'
+import type { KnowledgeContentType } from './limits.ts'
+import { ownerRefOf } from './object-class.ts'
+
+/** The kind of a source a script pushes to. */
+export const API_SOURCE = 'api'
+/** Step 9: files a source is given an upload address for, an hour. */
+export const SOURCE_FILES_PER_HOUR = 600
+const HOUR_MS = 3_600_000
+
+interface SourceRow {
+  id: string
+  projectId: string | null
+  kind: string
+  name: string
+  state: string
+  lastFullRunAt: Date | null
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+  fileCount: number
+  withdrawnCount: number
+}
+
+const iso = (d: Date) => d.toISOString()
+
+const sourceJson = (r: SourceRow): KnowledgeSource => ({
+  id: r.id,
+  projectId: r.projectId,
+  kind: r.kind,
+  name: r.name,
+  state: r.state,
+  fileCount: Number(r.fileCount),
+  withdrawnCount: Number(r.withdrawnCount),
+  lastFullRunAt: r.lastFullRunAt ? iso(r.lastFullRunAt) : null,
+  createdBy: r.createdBy,
+  createdAt: iso(r.createdAt),
+  updatedAt: iso(r.updatedAt),
+})
+
+/** The sources of the place, or one source of the organisation, with how many files each has. */
+async function readSources(tx: OrgTx, where: { projectId: string | null } | { id: string }): Promise<SourceRow[]> {
+  const id = 'id' in where ? where.id : null
+  const projectId = 'id' in where ? null : where.projectId
+  return tx.named('knowledge.sources.list')<SourceRow>`
+    select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount"
+    from knowledge_sources s
+      cross join lateral (
+        select count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn
+        from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted'
+      ) n
+    where s.org_id = ${tx.orgId}
+      and case when ${id}::uuid is null then s.project_id is not distinct from ${projectId}::uuid else s.id = ${id}::uuid end
+    order by lower(s.name), s.id`
+}
+
+/** The sources of a project (or of the organisation's own files, with null), by name. */
+export async function listSources(tx: OrgTx, projectId: string | null): Promise<KnowledgeSource[]> {
+  return (await readSources(tx, { projectId })).map(sourceJson)
+}
+
+async function requireSource(tx: OrgTx, sourceId: string): Promise<SourceRow> {
+  const [row] = await readSources(tx, { id: sourceId })
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
+/** 409 for a source a connector runs: only the connector changes it and its files. */
+function requireApiSource(kind: string): void {
+  if (kind !== API_SOURCE) throw new ApiError('conflict', 'This source is kept by a connection, not by a script.', { details: { reason: 'source_managed' } })
+}
+
+type SourceVerb = 'specs.knowledge.source_created' | 'specs.knowledge.source_renamed' | 'specs.knowledge.source_checked' | 'specs.knowledge.source_deleted'
+
+/** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
+async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
+  if (source.projectId) {
+    await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
+      projectId: source.projectId,
+      verb,
+      objectType: 'knowledge_source',
+      objectId: source.id,
+      ...changeActor(actor),
+      data,
+      meta: actor.meta,
+    })
+    return
+  }
+  await ctx.audit.record(
+    {
+      action: verb,
+      orgId: tx.orgId,
+      actor: changeAuditActor(actor),
+      target: { type: 'knowledge_source', id: source.id },
+      outcome: 'success',
+      details: data as never,
+      requestId: actor.meta?.requestId ?? null,
+      ip: actor.meta?.ip ?? null,
+      userAgent: actor.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+}
+
+const nameTaken = () => new ApiError('name_taken', 'Another source here has this name.', { details: { field: 'name' } })
+
+/** The unique index answers a name that is taken, as a check before it would. */
+function mapUnique(err: unknown): never {
+  if (sqlState(err) === '23505' || sqlState((err as { cause?: unknown }).cause) === '23505') throw nameTaken()
+  throw err
+}
+
+/** A new source of kind `api` in the place. */
+export async function createSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, body: { name: string }): Promise<KnowledgeSource> {
+  await lockKnowledge(tx)
+  const there = await listSources(tx, projectId)
+  if (there.length >= KNOWLEDGE_SOURCES_PER_PLACE) {
+    ctx.onLimit?.('knowledge_sources')
+    throw new ApiError('limit_reached', `The limit knowledge_sources (${KNOWLEDGE_SOURCES_PER_PLACE}) is reached.`, { details: { limit: 'knowledge_sources', max: KNOWLEDGE_SOURCES_PER_PLACE } })
+  }
+  const id = Bun.randomUUIDv7()
+  await tx.named('knowledge.sources.insert')`
+    insert into knowledge_sources (id, org_id, project_id, kind, name, created_by)
+    values (${id}, ${tx.orgId}, ${projectId}::uuid, ${API_SOURCE}, ${body.name}, ${actor.userId})`.catch(mapUnique)
+  await recordSource(tx, ctx, actor, 'specs.knowledge.source_created', { id, projectId }, { project_id: projectId, kind: API_SOURCE })
+  return sourceJson(await requireSource(tx, id))
+}
+
+/** Rename a source; the same name changes nothing and records nothing. */
+export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: { name: string }): Promise<KnowledgeSource> {
+  await lockKnowledge(tx)
+  const source = await requireSource(tx, sourceId)
+  requireApiSource(source.kind)
+  if (source.name === body.name) return sourceJson(source)
+  await tx.named('knowledge.sources.rename')`
+    update knowledge_sources set name = ${body.name}, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`.catch(mapUnique)
+  await recordSource(tx, ctx, actor, 'specs.knowledge.source_renamed', source, { project_id: source.projectId })
+  return sourceJson(await requireSource(tx, sourceId))
+}
+
+/** Delete a source. Its files stay here with their versions and links, as files without a source. */
+export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string): Promise<void> {
+  await lockKnowledge(tx)
+  const source = await requireSource(tx, sourceId)
+  requireApiSource(source.kind)
+  await tx.named('knowledge.sources.let_go')`
+    update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = null where source_id = ${sourceId} and org_id = ${tx.orgId}`
+  await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
+  await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files: Number(source.fileCount) })
+}
+
+/**
+ * Step 6: a full run of the source found these originals. Its files that are not named become `withdrawn` and the named
+ * ones `current`; an id without a file here is counted (`unknown`) and changes nothing.
+ */
+export async function markSeen(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, externalIds: readonly string[], now: Date): Promise<KnowledgeSeenResult> {
+  await lockKnowledge(tx)
+  const source = await requireSource(tx, sourceId)
+  requireApiSource(source.kind)
+  const ids = [...new Set(externalIds)]
+  const [counts] = await tx.named('knowledge.sources.seen')<{ withdrawn: number; returned: number; known: number }>`
+    with named as materialized (select id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) as t (id)),
+    found as materialized (
+      select f.id, f.source_state, n.id is not null as seen
+      from knowledge_files f left join named n on n.id = f.external_id
+      where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.status <> 'deleted'
+    ),
+    changed as (
+      update knowledge_files f set source_state = case when x.seen then 'current' else 'withdrawn' end
+      from found x
+      where f.id = x.id and f.org_id = ${tx.orgId} and x.source_state is distinct from (case when x.seen then 'current' else 'withdrawn' end)
+      returning x.seen
+    )
+    select (select count(*) from changed where not seen)::int as withdrawn, (select count(*) from changed where seen)::int as returned,
+      (select count(*) from found where seen)::int as known`
+  await tx.named('knowledge.sources.full_run')`update knowledge_sources set last_full_run_at = ${now} where id = ${sourceId} and org_id = ${tx.orgId}`
+  const withdrawn = Number(counts?.withdrawn ?? 0)
+  const returned = Number(counts?.returned ?? 0)
+  if (withdrawn > 0 || returned > 0) await recordSource(tx, ctx, actor, 'specs.knowledge.source_checked', source, { project_id: source.projectId, withdrawn, returned })
+  return { source: sourceJson(await requireSource(tx, sourceId)), withdrawn, returned, unknown: ids.length - Number(counts?.known ?? 0) }
+}
+
+/** Step 6's `DELETE` by the original's id: the file here is deleted as by its own route. 404 when the source has no such file. */
+export async function deleteSourceFile(tx: OrgTx, sourceId: string, externalId: string): Promise<{ fileId: string; projectId: string | null; versions: number }> {
+  const source = await requireSource(tx, sourceId)
+  requireApiSource(source.kind)
+  const [file] = await tx.named('knowledge.sources.file')<{ id: string }>`
+    select id from knowledge_files where org_id = ${tx.orgId} and source_id = ${sourceId} and external_id = ${externalId} and status <> 'deleted'`
+  if (!file) throw new ApiError('not_found')
+  return { fileId: file.id, ...(await deleteFile(tx, file.id)) }
+}
+
+/** `text` cut to `max` UTF-16 units without half a surrogate pair at the end, and without spaces there. */
+const cutTo = (text: string, max: number) => text.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
+
+/** The folders of a path that fit KB-2's levels: the parts past the fifth level become the last folder's name. */
+export function foldersOfPath(path: readonly string[]): string[] {
+  const head = path.slice(0, KNOWLEDGE_FOLDER_MAX_DEPTH - 1)
+  const rest = path.slice(KNOWLEDGE_FOLDER_MAX_DEPTH - 1)
+  return rest.length === 0 ? head : [...head, cutTo(rest.join(' - '), KNOWLEDGE_FOLDER_NAME_MAX_CHARS)]
+}
+
+/** The folder of a path in the place, making the ones that are missing (KB-2's names, limits and events); null for the top. */
+async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, path: readonly string[]): Promise<string | null> {
+  let parentId: string | null = null
+  for (const name of foldersOfPath(path)) {
+    const found: Array<{ id: string }> = await tx.named('knowledge.folders.find')<{ id: string }>`
+      select id from knowledge_folders
+      where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and parent_id is not distinct from ${parentId}::uuid and lower(name) = lower(${name})`
+    parentId = found[0]?.id ?? (await createFolder(tx, ctx, actor, projectId, { name, parentId })).id
+  }
+  return parentId
+}
+
+/** `name` with ` (n)` before its extension, at most 255 characters. */
+export function numberedName(name: string, n: number): string {
+  const dot = name.lastIndexOf('.')
+  const extension = dot > 0 && name.length - dot <= 20 ? name.slice(dot) : ''
+  const suffix = ` (${n})${extension}`
+  return `${cutTo(name.slice(0, name.length - extension.length), KNOWLEDGE_NAME_MAX_CHARS - suffix.length)}${suffix}`
+}
+
+/**
+ * Step 4: the name a pushed file gets in the place: `wanted` while no other file has it, or `wanted` numbered from 2. A
+ * file that is numbered already keeps its number while the plain name is taken, so runs do not swap names.
+ */
+async function freeName(tx: OrgTx, projectId: string | null, wanted: string, file: { id: string; name: string } | null): Promise<string> {
+  if (file?.name === wanted) return wanted
+  // every name that `wanted`, or a numbered one, could meet starts with this
+  const start = cutTo(numberedName(wanted, 2).replace(/ \(2\)(?:\.[^.]*)?$/, ''), 40)
+  const rows = await tx.named('knowledge.sources.names')<{ name: string }>`
+    select name from knowledge_files
+    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and status <> 'deleted' and starts_with(name, ${start}::text)
+      and (${file?.id ?? null}::uuid is null or id <> ${file?.id ?? null}::uuid)`
+  const taken = new Set(rows.map((r) => r.name))
+  if (!taken.has(wanted)) return wanted
+  const own = / \((\d{1,6})\)(?:\.[^.]*)?$/.exec(file?.name ?? '')
+  if (file && own && Number(own[1]) >= 2 && numberedName(wanted, Number(own[1])) === file.name) return file.name
+  let n = 2
+  while (taken.has(numberedName(wanted, n))) n++
+  return numberedName(wanted, n)
+}
+
+interface PushedRow {
+  id: string
+  kind: 'file' | 'note'
+  name: string
+  currentVersion: number
+  sourceUrl: string | null
+  sourceState: string | null
+  /** The current version; null when it is gone (an upload that never came is removed after an hour). */
+  sha256: string | null
+  contentType: string | null
+  objectId: string | null
+  objectState: string | null
+  sourceVersion: string | null
+  sourceModifiedAt: Date | null
+}
+
+/** The live file of the source with the original's id, locked, or null. */
+async function filePushed(tx: OrgTx, sourceId: string, externalId: string): Promise<PushedRow | null> {
+  const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
+    select f.id, f.kind, f.name, f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
+      v.sha256, v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
+      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt"
+    from knowledge_files f
+      left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
+      left join objects o on o.id = v.object_id and o.org_id = v.org_id
+    where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.external_id = ${externalId} and f.status <> 'deleted'
+    for update of f`
+  return row ?? null
+}
+
+type PushFile = KnowledgeUploadBody['files'][number] & { source: NonNullable<KnowledgeUploadBody['files'][number]['source']> }
+
+/** What a push does with one file: nothing to send, the address of its waiting upload again, or bytes to send. */
+type Plan = { file: PushFile; row: PushedRow | null; send: 'nothing' | 'again' | 'bytes' }
+
+function planOf(file: PushFile, row: PushedRow | null): Plan {
+  const same = row !== null && row.sha256 === file.sha256 && row.contentType === file.contentType.trim().toLowerCase()
+  if (same && (row.objectState === 'ready' || row.objectState === 'verifying')) return { file, row, send: 'nothing' }
+  if (same && row.objectState === 'pending') return { file, row, send: 'again' }
+  return { file, row, send: 'bytes' }
+}
+
+/** Counts `files` sent files on the source; 429 with `Retry-After` when they do not fit in its hour. */
+async function countSent(tx: OrgTx, source: { id: string; sentSince: Date | null; sentCount: number }, files: number, now: number, perHour: number): Promise<void> {
+  const open = source.sentSince !== null && source.sentSince.getTime() + HOUR_MS > now
+  const since = open ? source.sentSince! : new Date(now)
+  const before = open ? Number(source.sentCount) : 0
+  if (before + files > perHour) {
+    const retryAfter = Math.max(1, Math.ceil((since.getTime() + HOUR_MS - now) / 1000))
+    throw new ApiError('rate_limited', `A source takes at most ${perHour} files an hour.`, {
+      headers: { 'Retry-After': String(retryAfter), 'RateLimit-Limit': String(perHour), 'RateLimit-Remaining': String(Math.max(0, perHour - before)), 'RateLimit-Reset': String(retryAfter) },
+      details: { retryAfterSeconds: retryAfter },
+    })
+  }
+  await tx.named('knowledge.sources.count_sent')`
+    update knowledge_sources set sent_since = ${since}, sent_count = ${before + files} where id = ${source.id} and org_id = ${tx.orgId}`
+}
+
+export interface PushOptions {
+  now: number
+  /** The folder new files go in, for files without a `folderPath`. */
+  folderId?: string | null
+  /** `SOURCE_FILES_PER_HOUR`, times PLATFORM_RATE_LIMIT_FACTOR in development and test. */
+  filesPerHour?: number
+}
+
+export interface PushResult {
+  files: KnowledgeUploadedFile[]
+  uploads: UploadResult['uploads']
+}
+
+/**
+ * Steps 3 to 5: the upload of files that have a source, in the route's transaction. Every file names a source of the
+ * place (404 otherwise). The answer has each file as it is now, and an upload for each one whose bytes are wanted.
+ */
+export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload' | 'renewUpload'>, actor: KnowledgeActor, projectId: string | null, files: readonly PushFile[], opts: PushOptions): Promise<PushResult> {
+  files.forEach(checkUploadFile)
+  await lockKnowledge(tx)
+  if (opts.folderId) await requirePlaceFolder(tx, projectId, opts.folderId)
+  const plans: Plan[] = []
+  const sources = new Map<string, { id: string; sentSince: Date | null; sentCount: number }>()
+  for (const [i, given] of files.entries()) {
+    const sourceId = given.source.sourceId.toLowerCase()
+    const file = { ...given, source: { ...given.source, sourceId } }
+    if (!sources.has(sourceId)) {
+      const [source] = await tx.named('knowledge.sources.of_push')<{ id: string; kind: string; sentSince: Date | null; sentCount: number }>`
+        select id, kind, sent_since as "sentSince", sent_count as "sentCount" from knowledge_sources
+        where id = ${sourceId} and org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid`
+      if (!source) throw new ApiError('not_found', 'The source is not one of the knowledge sources here.', { details: { field: `files.${i}.source.sourceId` } })
+      requireApiSource(source.kind)
+      sources.set(sourceId, source)
+    }
+    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId)))
+  }
+  for (const source of sources.values()) {
+    const sent = plans.filter((p) => p.send !== 'nothing' && p.file.source.sourceId === source.id).length
+    if (sent > 0) await countSent(tx, source, sent, opts.now, opts.filesPerHour ?? SOURCE_FILES_PER_HOUR)
+  }
+  const added = plans.filter((p) => p.send === 'bytes')
+  // a run that sends nothing passes at a full project too
+  if (added.length > 0) checkLimits(ctx, await usageOf(tx, projectId), { newFiles: added.filter((p) => !p.row).length, addBytes: added.reduce((n, p) => n + p.file.sizeBytes, 0) })
+  const out: PushResult = { files: [], uploads: [] }
+  for (const plan of plans) {
+    const { fileId, upload } = await applyPush(tx, ctx, objects, actor, projectId, plan, opts.folderId ?? null)
+    out.files.push({ ...fileJson(await requireFile(tx, fileId)), unchanged: plan.send === 'nothing' })
+    if (upload) out.uploads.push(upload)
+  }
+  return out
+}
+
+async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload' | 'renewUpload'>, actor: KnowledgeActor, projectId: string | null, { file, row, send }: Plan, folderId: string | null): Promise<{ fileId: string; upload: UploadResult['uploads'][number] | null }> {
+  const { source } = file
+  const name = await freeName(tx, projectId, file.name, row)
+  const folder = file.folderPath === undefined ? undefined : await ensureFolderPath(tx, ctx, actor, projectId, file.folderPath)
+  let fileId = row?.id
+  let upload: UploadResult['uploads'][number] | null = null
+  if (row && send === 'again') {
+    const signed = await objects.renewUpload(tx, row.objectId!)
+    // it completed in between: the bytes are here, and the next run finds them
+    if (signed) upload = { fileId: row.id, objectId: row.objectId!, version: row.currentVersion, ...signed }
+  }
+  if (send === 'bytes') {
+    const next = await nextVersion(tx, actor, projectId, name, 'file', row, file.description ?? null, folder === undefined ? folderId : folder, { sourceId: source.sourceId, externalId: source.externalId, url: source.url ?? null })
+    fileId = next.fileId
+    // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
+    const { object, upload: signed } = await objects.createUpload(tx, {
+      orgId: tx.orgId,
+      class: 'knowledge',
+      fileName: name,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      sha256: file.sha256,
+      createdBy: actor.userId,
+      ownerRef: ownerRefOf(fileId),
+    })
+    const contentType = object.contentType as KnowledgeContentType
+    await insertVersion(tx, {
+      fileId,
+      version: next.version,
+      objectId: object.id,
+      contentType,
+      sizeBytes: file.sizeBytes,
+      sha256: file.sha256,
+      uploadedBy: actor.userId,
+      sourceVersion: source.version ?? null,
+      sourceModifiedAt: source.modifiedAt ? new Date(source.modifiedAt) : null,
+    })
+    await recordAdded(tx, ctx, actor, { fileId, projectId, version: next.version, kind: 'file', sizeBytes: file.sizeBytes, contentType })
+    upload = { fileId, objectId: object.id, version: next.version, ...signed }
+  }
+  if (!row) return { fileId: fileId!, upload }
+  // a file that is here follows its original: name, folder and description as by hand, then what only a source has
+  await updateFile(tx, ctx, actor, row.id, { name, ...(folder === undefined ? {} : { folderId: folder }), ...(file.description === undefined ? {} : { description: file.description }) }, { bySource: true })
+  const url = source.url === undefined ? row.sourceUrl : source.url
+  if (url !== row.sourceUrl || row.sourceState !== 'current') {
+    await tx.named('knowledge.sources.file_origin')`update knowledge_files set source_url = ${url}::text, source_state = 'current' where id = ${row.id} and org_id = ${tx.orgId}`
+  }
+  if (send !== 'bytes') {
+    const version = source.version === undefined ? row.sourceVersion : source.version
+    const modifiedAt = source.modifiedAt === undefined ? row.sourceModifiedAt : source.modifiedAt === null ? null : new Date(source.modifiedAt)
+    if (version !== row.sourceVersion || modifiedAt?.getTime() !== row.sourceModifiedAt?.getTime()) {
+      await tx.named('knowledge.sources.version_origin')`
+        update knowledge_versions set source_version = ${version}::text, source_modified_at = ${modifiedAt}::timestamptz
+        where file_id = ${row.id} and org_id = ${tx.orgId} and version = ${row.currentVersion}`
+    }
+  }
+  return { fileId: row.id, upload }
+}
+
+/** The bytes of a version were sent (what `objects.complete` is for a person): its object goes to PLT-17's checks. */
+export async function completeVersion(tx: OrgTx, objects: Pick<ObjectsService, 'complete' | 'find'>, fileId: string, version: number): Promise<{ id: string; state: ObjectState }> {
+  const [found] = await tx.named('knowledge.versions.object')<{ objectId: string }>`
+    select v.object_id as "objectId" from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
+    where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${version} and f.status <> 'deleted'`
+  const object = found ? await objects.find(tx, found.objectId) : null
+  if (!object?.createdBy) throw new ApiError('not_found')
+  // `complete` is for the one who asked for the upload; whoever manages the file may finish it here
+  return objects.complete(tx, object.id, object.createdBy)
+}

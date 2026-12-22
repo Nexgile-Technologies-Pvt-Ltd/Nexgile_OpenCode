@@ -133,6 +133,8 @@ interface Scene {
   linkId: string | null
   /** WI-3: the first item's Context link to the requirements document, when asked for work items. */
   contextLinkId: string | null
+  /** TRC-1: a source of the requirements document, the owner's, when asked for one. */
+  sourceId: string | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -144,6 +146,8 @@ interface Scene {
   knowledgeFileId: string | null
   /** SAG-02 M3: that note linked to the design document, when asked for one. */
   knowledgeLinkId: string | null
+  /** SRC-1: the source of the scene's file (`knowledge: 'sourced'`), which names it `original-1`. */
+  knowledgeSourceId: string | null
   /** DOC-3: a design category of the project, when asked for one. */
   categoryId: string | null
   /** KB-3: the document of a second note of the project, written in the editor, with the note. */
@@ -164,7 +168,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -229,8 +233,10 @@ async function scene(
         prototypeId: null as string | null,
         knowledgeFileId: null as string | null,
         knowledgeLinkId: null as string | null,
+        knowledgeSourceId: null as string | null,
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
+        sourceId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -250,6 +256,7 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
   if (opts.attachments) {
@@ -266,6 +273,12 @@ async function scene(
     const linkId = Bun.randomUUIDv7()
     await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
     result = { ...result, knowledgeLinkId: linkId }
+  }
+  if (opts.knowledge === 'sourced') {
+    const sourceId = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, 'api', 'Handbook', ${P.owner.userId})`
+    await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
+    result = { ...result, knowledgeSourceId: sourceId }
   }
   // SPJ-2: archived by its owner through the service (what the restore route takes)
   if (opts.archived) await w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, owner, made.projectId), { userId: P.owner.userId })
@@ -346,9 +359,10 @@ async function workItemScene(
 /**
  * SPC-07's starting points, made through the service: `own`: requirements needs 2 approvals and `author` gave one (when
  * they may: what withdraw takes back); `finishable`: the owner approved while 2 were needed, then 1 is (what Finish
- * completes); `approved`: the owner approved requirements (what reopen opens again).
+ * completes); `approved`: the owner approved requirements (what reopen opens again); `stepped`: one step of the owners
+ * and admins is open (SGN-1: what send back sends back).
  */
-type SceneApproval = 'own' | 'finishable' | 'approved'
+type SceneApproval = 'own' | 'finishable' | 'approved' | 'stepped'
 async function approvalScene(s: { specId: string; requirementsId: string }, kind: SceneApproval, author: Person): Promise<void> {
   const env = approvalsEnv(w.deps)
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -359,6 +373,11 @@ async function approvalScene(s: { specId: string; requirementsId: string }, kind
   }
   if (kind === 'approved') {
     await approveAs(P.owner)
+    return
+  }
+  if (kind === 'stepped') {
+    const steps = [{ id: 'legal', name: 'Legal', order: 1, approverRoles: ['owner' as const, 'admin' as const], approvers: [], required: 1 }]
+    await w.t.db.withOrg(A, (tx) => updatePolicyOf(env, tx, owner, s.specId, { steps }), { userId: P.owner.userId })
     return
   }
   await policy(2)
@@ -386,6 +405,8 @@ const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: st
 type Caller = FixturePerson | 'anonymous'
 const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
+const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -394,7 +415,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -492,6 +513,11 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
   // EDT-2's review bar: the project's documents with pending suggestions, for whoever may view the project
+  // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
+  'specs.sources.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources`) },
+  'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
+  'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
+  'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -584,6 +610,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // BRN-2 code coverage reads GitHub too, but answers 200 without it (each repository says why; this project has none)
   'specs.designDocs.coverage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage`) },
+  // CIX-1 names the files it does not count: like the path picker, it needs GitHub
+  'specs.designDocs.coverageLeftOut': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage/left-out?repositoryId=${crypto.randomUUID()}&reason=binary`) },
   // DOC-4 mentions (the rest of their cases: src/specs/design-docs/__tests__/mentions.integration.ts)
   'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
   'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },
@@ -659,6 +687,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.phases.withdrawApproval': { action: 'phase.approve', ok: 200, fresh: { approval: 'own' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approvals/withdraw`) },
   'specs.phases.finish': { action: 'phase.approve', ok: 200, fresh: { approval: 'finishable' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/finish`) },
   'specs.phases.reopen': { action: 'phase.reopen', ok: 200, fresh: { approval: 'approved' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/reopen`, { reason: 'One more look' }) },
+  'specs.phases.sendBack': { action: 'phase.approve', ok: 200, fresh: { approval: 'stepped' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/send-back`, { reason: 'Name the owner' }) },
   'specs.phases.requestReview': {
     action: 'document.edit',
     ok: 201,
@@ -851,6 +880,36 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.knowledge.folders.update': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'PATCH', `${org()}/knowledge-folders/${await aProjectFolder(s)}`, { name: `matrix-${nextKey()}` }) },
   'specs.knowledge.folders.delete': { action: 'workItem.write', ok: 204, call: async (s, who) => api(who, 'DELETE', `${org()}/knowledge-folders/${await aProjectFolder(s)}`) },
+  // SRC-1: sources are read where their files are read and changed by those who change those files (tokens, their own
+  // role, limits and the specs.knowledge_sources switch: src/knowledge/__tests__/knowledge-sources.integration.ts)
+  'specs.knowledge.org.sources.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge-sources`) },
+  'specs.knowledge.org.sources.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge-sources`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.project.sources.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge-sources`) },
+  'specs.knowledge.project.sources.create': {
+    action: 'workItem.write',
+    ok: 201,
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge-sources`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.sources.update': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'PATCH', `${org()}/knowledge-sources/${s.knowledgeSourceId}`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.sources.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: 'sourced' }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}`) },
+  'specs.knowledge.sources.seen': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/seen`, { externalIds: [] }),
+  },
+  'specs.knowledge.sources.deleteFile': {
+    action: 'workItem.write',
+    ok: 204,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}/files?externalId=original-1`),
+  },
+  'specs.knowledge.completeUpload': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/complete`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
   // member lists the documents shared with them
   'specs.shares.list': { action: 'members.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/shares`) },
@@ -1096,7 +1155,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_SOURCES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1114,6 +1173,10 @@ describe('the permission matrix over HTTP', () => {
             // none) and 404 to everyone else, so no project role decides it (src/specs/__tests__/shares.integration.ts)
             id !== 'specs.shares.mineGet' &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
+            // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)
+            !(id in SPECS_FINDING_ROUTES) &&
+            // TRC-1: what a requirement rests on, with its own roles test (src/specs/__tests__/requirement-sources.integration.ts)
+            !(id in SPECS_SOURCES_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),

@@ -413,7 +413,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths'] },
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut'] },
     enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
@@ -493,6 +493,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
   },
   {
+    key: 'specs.knowledge_sources',
+    description:
+      "Documents a script pushes with an API token (SRC-1): while off, making, renaming and checking a source (its seen call) answer 403 feature_disabled, as does an upload whose files have a source. The files that came from a source, their address and their state keep showing, search and the agents read them, and a source and its files can still be deleted. Uploads and notes without a source are not affected.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.project.sources.create', 'specs.knowledge.sources.update', 'specs.knowledge.sources.seen'] },
+    enforcedIn: 'the route gate of the four source changes and knowledge/routes.ts (an upload whose files have a source), each per organisation and person',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
@@ -501,6 +512,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-done-work-items.ts (each call, per organisation and person)',
+  },
+  {
+    key: 'specs.data_migration',
+    description:
+      'Specs that move data (RPL-2): while off, a spec cannot start from the Data migration template (the New spec dialog does not offer it) and rehearsals cannot be entered or deleted (403 feature_disabled). Rehearsals entered before can still be read, the checks of the mapping keep working, and an approval policy that asks for a rehearsal still asks for it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.rehearsals.create', 'specs.rehearsals.delete'] },
+    enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
   },
   {
     key: 'specs.agent_job_tools',
@@ -593,6 +615,47 @@ export const FLAGS = [
     enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
   },
   {
+    key: 'specs.requirement_sources',
+    description:
+      'The sources of a requirement (TRC-1): while off, no source can be added (feature_disabled), the lists of a document and of a version answer none, and the agent is neither asked for sources nor may it name any. Sources that exist are kept and still follow their text, a suggestion takes its own along when it is decided, and one can still be removed.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
+  },
+  {
+    key: 'specs.approval_steps',
+    description:
+      "Approval steps (SGN-1): while off, a spec's approval policy cannot get steps or a rule for a single phase (403 feature_disabled), and nobody is reminded of an open step. The policies that have steps keep counting by step, so turning this off never lets a phase through with fewer approvals; an owner or admin can still take the steps away.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/approvals.ts (updatePolicyOf: a change that sets steps or phases; remindOpenSteps: the reminders of an organisation)',
+  },
+  {
+    key: 'specs.terms',
+    description:
+      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.terms.create',
+        'specs.terms.update',
+        'specs.terms.delete',
+        'specs.terms.meanings',
+        'specs.orgTerms.create',
+        'specs.orgTerms.update',
+        'specs.orgTerms.delete',
+      ],
+    },
+    enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',
@@ -655,6 +718,17 @@ export const FLAGS = [
       ],
     },
     enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
+  },
+  {
+    key: 'specs.search_languages',
+    description:
+      'Search in the language of each passage (LNG-2): while off, the knowledge search and Search in Specs ask every passage in English, as before LNG-2 ("Rechnung" does not find "Rechnungen", and Japanese, Chinese, Korean and Thai words are not found inside a sentence), and passages indexed before LNG-2 are not read again. The languages found and chosen stay, and new text is still read in its language, so everything is found again when it is on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'knowledge/retrieve.ts and specs/search/query.ts (the configurations a question is asked in) and text-search/rebuild.ts (the job search.languages)',
   },
   {
     key: 'specs.tests',
@@ -732,6 +806,17 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.testRuns.agentRun'] },
     enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
+  },
+  {
+    key: 'specs.security_findings',
+    description:
+      "Reporting security weaknesses to named people only (IMP-10): while off, the Specs agent has no report_security_finding tool (a call answers feature_disabled) and is not told of it. Findings reported before stay with their people, who read, share and close them as before, and the project's security contacts can still be changed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
   },
   {
     key: 'specs.hosted_model',

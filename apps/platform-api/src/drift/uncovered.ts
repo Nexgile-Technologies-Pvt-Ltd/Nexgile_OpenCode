@@ -1,7 +1,7 @@
 /**
  * SYNC-6 (a): the changed files of a pull request (or GitLab merge request) that no document of the project covers, by
  * BRN-2's coverage rules (`specs/design-docs/coverage.ts`): a file is covered when a code link of a live document of
- * the project, resolving into this repository, names the file itself or a folder above it. Files the code index does
+ * the project that points into this repository names the file itself or a folder above it. Files the code index does
  * not take (`isIndexedPath`: dependency, VCS and generated folders, binary files) and the project's own documents (the
  * connection's spec and steering folders, each system design document's export path) are not code, and a removed file
  * is not listed.
@@ -64,7 +64,7 @@ export function uncoveredFilesOf(changed: readonly ChangedFile[], links: Reposit
   return { paths: all.slice(0, max).map((p) => redactSecretsInText(p).slice(0, 1000)), total: all.length, truncated }
 }
 
-/** The code links of the project's live documents that resolve into `gitRepositoryId`, or null when it is not connected. */
+/** The code links of the project's live documents that point into `gitRepositoryId`, or null when it is not connected. */
 export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<RepositoryCoverageLinks | null> {
   const project = await readProject(tx, projectId)
   const connection = project.repositories.find((r) => r.gitRepositoryId === gitRepositoryId)

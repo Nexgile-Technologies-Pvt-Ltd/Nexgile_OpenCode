@@ -38,6 +38,7 @@ function repo(n: number, overrides: Partial<CodeIndexRepository> = {}): CodeInde
     chunkCount: 40_000,
     symbolCount: 9_000,
     truncated: false,
+    leftOut: null,
     commit: COMMIT,
     pendingCommit: null,
     pendingPushes: 0,
@@ -114,5 +115,33 @@ describe('the code index lines', () => {
     const html = render({ repositories: [repo(1, { fullName: 'acme/<img src=x onerror=alert(1)>' })] })
     expect(html).not.toContain('<img')
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+
+  test('CIX-1: the files that are not indexed, by reason, as the runner counted them; nothing before it did', () => {
+    const html = render({
+      repositories: [
+        repo(1, {
+          leftOut: {
+            files: 7001,
+            groups: [
+              { reason: 'ignored', label: null, files: 5000 },
+              { reason: 'over_limit', label: null, files: 1500 },
+              { reason: 'unknown_type', label: '.xyz', files: 501 },
+            ],
+          },
+        }),
+        repo(2),
+        repo(3, { leftOut: { files: 0, groups: [] } }),
+        repo(4, { leftOut: { files: 1, groups: [{ reason: 'binary', label: null, files: 1 }] } }),
+      ],
+    })
+    expect(html).toContain('7,001 files are not indexed:')
+    expect(html).toContain('5,000 ignored (tool settings, keys and ignore files)')
+    expect(html).toContain('1,500 over the 20,000 files the index takes')
+    expect(html).toContain('501 .xyz (unknown type)')
+    expect(html).toContain('1 file is not indexed:')
+    expect(html.match(/data-code-index-left-out/g)).toHaveLength(2)
+    // the runner names no file, so the dialog offers none
+    expect(html).not.toContain('Show files')
   })
 })

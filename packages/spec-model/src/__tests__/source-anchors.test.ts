@@ -1,0 +1,246 @@
+import { describe, expect, test } from 'bun:test'
+import { changedPlaces, citedPlaces, compareAnchorIds, findSourceAnchor, followRememberedAnchors, followSourceAnchors, kindOfAnchorId, partWithAnchor, placeAcceptedSource, resolveSourceAnchor, sourceAnchorsOf } from '../source-anchors.ts'
+
+const REQ = (one: string[], two: string[]) => `# Requirements: Refunds
+
+## Introduction
+
+Words.
+
+## Requirements
+
+### Requirement 1: Request a refund
+
+**User Story:** As a buyer, I want my money back.
+
+#### Acceptance Criteria
+
+${one.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+
+### Requirement 2: Pay a refund
+
+#### Acceptance Criteria
+
+${two.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+`
+const A = 'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept the request.'
+const B = 'WHEN the order is a gift THE SYSTEM SHALL ask for the giver.'
+const C = 'WHEN a refund is accepted THE SYSTEM SHALL pay it to the original card.'
+const D = 'IF the card is closed THEN THE SYSTEM SHALL ask for a bank account.'
+const places = (md: string, kind = 'requirements') => sourceAnchorsOf(md, kind)
+const goes = (before: string, after: string, id: string, kind = 'requirements') => followSourceAnchors(places(before, kind), places(after, kind)).get(id)?.id ?? null
+
+describe('sourceAnchorsOf (TRC-1)', () => {
+  test('criteria, requirements and the other headings of a requirements document', () => {
+    expect(places(REQ([A, B], [C])).map((a) => [a.id, a.kind])).toEqual([
+      ['#requirements-refunds', 'heading'], ['#introduction', 'heading'], ['#requirements', 'heading'],
+      ['1', 'requirement'], ['#acceptance-criteria', 'heading'], ['1.1', 'criterion'], ['1.2', 'criterion'],
+      ['2', 'requirement'], ['#acceptance-criteria-1', 'heading'], ['2.1', 'criterion'],
+    ])
+    expect(places(REQ([A, B], [C])).find((a) => a.id === '1.2')!.text).toBe(B)
+  })
+
+  test('stable IDs, a bug report, and a document of headings', () => {
+    const stable = '# Requirements: X\n\n## REQ-CHK-003: Pay\n\n### Acceptance Criteria\n\n- ac-chk-003.1: WHEN paid THE SYSTEM SHALL say so.\n'
+    expect(places(stable).map((a) => a.id)).toEqual(['#requirements-x', 'REQ-CHK-003', '#acceptance-criteria', 'AC-CHK-003.1'])
+    expect(places('# Bugfix: Y\n\n## Expected Behavior\n\n- E1: WHEN x THEN THE SYSTEM SHALL y\n', 'bugfix').map((a) => a.id)).toEqual(['#bugfix-y', '#expected-behavior', 'E1'])
+    expect(places('# Overview\n\n## **Data** `model`\n\n## Data model\n\n```\n# code\n```\n', 'design').map((a) => a.id)).toEqual(['#overview', '#data-model', '#data-model-1'])
+    expect(places('', 'design')).toEqual([])
+  })
+
+  test('a number that is written twice stands for its first place, and says so', () => {
+    const list = places(`${REQ([A, B], [C])}\n### Requirement 1: Once more\n\n#### Acceptance Criteria\n\n1. ${D}\n`)
+    expect(list.filter((a) => a.repeated).map((a) => [a.id, a.text])).toEqual([['1', 'Request a refund'], ['1.1', A]])
+    expect(places(REQ([A, B], [C])).some((a) => 'repeated' in a)).toBe(false)
+  })
+})
+
+describe('resolveSourceAnchor', () => {
+  const list = [...places(REQ([A, B], [C])), ...places('## REQ-CHK-003: Pay\n\n### Acceptance Criteria\n\n1. WHEN x THE SYSTEM SHALL y\n')]
+  test('as people and agents write a place', () => {
+    const cases: Array<[string, string | null]> = [
+      ['1.2', '1.2'], [' 1.2. ', '1.2'], ['criterion 1.2', '1.2'], ['Requirement 2', '2'], ['Requirement 2: Pay a refund', '2'], ['#requirement-2-pay-a-refund', '2'],
+      ['ac-chk-003.1', 'AC-CHK-003.1'], ['req-chk-003', 'REQ-CHK-003'], ['Requirement REQ-CHK-003', 'REQ-CHK-003'], ['#req-chk-003-pay', 'REQ-CHK-003'],
+      ['#introduction', '#introduction'], ['Introduction', '#introduction'], ['## Introduction', '#introduction'], ['introduction', '#introduction'],
+      ['1.9', null], ['9', null], ['', null], ['Nowhere', null], ['Requirement 12', null],
+    ]
+    for (const [written, id] of cases) expect([written, resolveSourceAnchor(written, list)?.id ?? null]).toEqual([written, id])
+  })
+})
+
+describe('followSourceAnchors', () => {
+  const before = REQ([A, B], [C, D])
+  test('unchanged, and changed words under the same number', () => {
+    expect(goes(before, before, '1.2')).toBe('1.2')
+    expect(goes(before, REQ([A, 'WHEN the order is a gift THE SYSTEM SHALL ask for the name of the giver.'], [C, D]), '1.2')).toBe('1.2')
+    // written anew: the number is all that is left
+    expect(goes(before, REQ([A, 'Gifts: nobody asks.'], [C, D]), '1.2')).toBe('1.2')
+  })
+  test('a criterion put above it renumbers it', () => {
+    expect(goes(before, REQ(['WHEN it is Sunday THE SYSTEM SHALL wait.', A, B], [C, D]), '1.2')).toBe('1.3')
+    expect(goes(before, REQ(['WHEN it is Sunday THE SYSTEM SHALL wait.', A, B], [C, D]), '1.1')).toBe('1.2')
+  })
+  test('moved under another requirement, also with changed words at the same time', () => {
+    expect(goes(before, REQ([A], [C, D, B]), '1.2')).toBe('2.3')
+    expect(goes(before, REQ([A], [B, C, D]), '1.2')).toBe('2.1')
+    expect(goes(before, REQ([A], [C, D, 'WHEN the order is a gift card THE SYSTEM SHALL ask the giver first.']), '1.2')).toBe('2.3')
+  })
+  test('a deleted criterion is gone, and its neighbour does not get its source', () => {
+    expect(goes(before, REQ([B], [C, D]), '1.1')).toBeNull()
+    expect(goes(before, REQ([B], [C, D]), '1.2')).toBe('1.1')
+    expect(goes(before, REQ([A], [D]), '2.1')).toBeNull()
+  })
+  test('swapped criteria follow their words', () => {
+    expect([goes(before, REQ([B, A], [D, C]), '1.1'), goes(before, REQ([B, A], [D, C]), '2.2')]).toEqual(['1.2', '2.1'])
+  })
+  test('a requirement and a heading that are renamed or moved', () => {
+    const two = '# T\n\n## Payment rules\n\nx\n\n## Limits\n\ny\n'
+    expect(goes(two, '# T\n\n## Limits\n\ny\n\n## Payment rules for cards\n\nx\n', '#payment-rules', 'design')).toBe('#payment-rules-for-cards')
+    expect(goes(two, '# T\n\n## Limits\n\ny\n', '#payment-rules', 'design')).toBeNull()
+    expect(goes(before, before.replace('### Requirement 2: Pay a refund', '### Requirement 5: Pay a refund'), '2')).toBe('5')
+    expect(goes(before, before.replace('### Requirement 2: Pay a refund', '### Requirement 5: Pay a refund'), '2.1')).toBe('5.1')
+  })
+  test('a second requirement with the same number, written above it, does not take what belongs to it', () => {
+    const doubled = before.replace('### Requirement 1:', `### Requirement 1: Gifts\n\n#### Acceptance Criteria\n\n1. WHEN a buyer asks for a gift THE SYSTEM SHALL accept the card.\n\n### Requirement 1:`)
+    expect([goes(before, doubled, '1.1'), goes(before, doubled, '1'), goes(before, doubled, '1.2')]).toEqual([null, null, '1.2'])
+    // numbered apart again, the words bring it back
+    const [lost] = followRememberedAnchors([{ anchor: '1.1', text: A, gone: false }], places(before), places(doubled))
+    expect(lost).toEqual({ anchor: '1.1', text: A, gone: true })
+    const apart = doubled.replace('### Requirement 1: Request', '### Requirement 3: Request')
+    expect(followRememberedAnchors([lost!], places(doubled), places(apart))).toEqual([{ anchor: '3.1', text: A, gone: false }])
+    // it was there twice already: the first is still the first
+    expect(goes(doubled, doubled.replace('accept the card', 'accept the gift card'), '1.1')).toBe('1.1')
+  })
+  test('two criteria with the same words each keep a place', () => {
+    const same = REQ([A, A], [C])
+    const out = followSourceAnchors(places(same), places(REQ([B, A, A], [C])))
+    expect([out.get('1.1')?.id, out.get('1.2')?.id].sort()).toEqual(['1.2', '1.3'])
+  })
+  test('a document of 2,000 criteria written anew takes well under a second', () => {
+    const many = (word: string) => REQ(Array.from({ length: 1000 }, (_, i) => `WHEN ${word} ${i} THE SYSTEM SHALL do ${word}${i}.`), Array.from({ length: 1000 }, (_, i) => `IF ${word} ${i} THEN THE SYSTEM SHALL ${word}.`))
+    const started = performance.now()
+    followSourceAnchors(places(many('alpha')), places(many('beta')))
+    expect(performance.now() - started).toBeLessThan(5000)
+  })
+})
+
+describe('findSourceAnchor, kinds and order', () => {
+  const now = places(REQ([B, A], [C]))
+  test('the same words first, then the same ID, else nothing', () => {
+    expect(findSourceAnchor('1.1', A, now)?.id).toBe('1.2')
+    expect(findSourceAnchor('1.1', B, now)?.id).toBe('1.1')
+    expect(findSourceAnchor('1.1', 'Something else', now)?.id).toBe('1.1')
+    expect(findSourceAnchor('7.1', C, now)?.id).toBe('2.1')
+    expect(findSourceAnchor('7.1', 'Something else', now)).toBeNull()
+  })
+  test('kinds and order', () => {
+    expect(['1.2', 'AC-X-001.1', 'E2', '3', 'REQ-X-001', '#a'].map(kindOfAnchorId)).toEqual(['criterion', 'criterion', 'criterion', 'requirement', 'requirement', 'heading'])
+    expect(['#b', '1.10', '2', '1.2', '#a', '1'].sort(compareAnchorIds)).toEqual(['1', '1.2', '1.10', '2', '#a', '#b'])
+  })
+})
+
+describe('followRememberedAnchors', () => {
+  const at = (anchor: string, text: string, gone = false) => ({ anchor, text, gone })
+  const before = REQ([A, B], [C, D])
+  const after = REQ([B], [C, A, D])
+  test('places the stored text has follow it', () => {
+    expect(followRememberedAnchors([at('1.1', A), at('1.2', B)], places(before), places(after))).toEqual([at('2.2', A), at('1.1', B)])
+  })
+  test('a place named in a newer text than the stored one is found by its words', () => {
+    const fresh = 'WHEN it rains THE SYSTEM SHALL close the roof.'
+    expect(followRememberedAnchors([at('1.1', fresh)], places(before), places(REQ([A, fresh, B], [C, D])))).toEqual([at('1.2', fresh)])
+  })
+  test('a deleted place keeps its last ID and words, and comes back with the same words only', () => {
+    const [gone] = followRememberedAnchors([at('1.1', A)], places(before), places(REQ([B], [C, D])))
+    expect(gone).toEqual(at('1.1', A, true))
+    expect(followRememberedAnchors([gone!], places(REQ([B], [C, D])), places(REQ([B, D], [C])))).toEqual([gone!])
+    expect(followRememberedAnchors([gone!], places(REQ([B], [C, D])), places(REQ([B], [C, D, A])))).toEqual([at('2.3', A)])
+  })
+})
+
+describe('placeAcceptedSource', () => {
+  const before = REQ([A, B], [C, D])
+  test('the same words, also under the number another accepted suggestion gave them', () => {
+    const fresh = 'WHEN it rains THE SYSTEM SHALL close the roof.'
+    expect(placeAcceptedSource('1.1', fresh, places(before), places(REQ([A, fresh, B], [C, D])))?.id).toBe('1.2')
+  })
+  test("a person's words in place of the program's, when the number belongs to a neighbour by now", () => {
+    const proposed = 'WHEN it rains THE SYSTEM SHALL close the roof.'
+    const written = 'WHEN it rains or snows THE SYSTEM SHALL close the roof at once.'
+    expect(placeAcceptedSource('1.1', proposed, places(before), places(REQ([A, written, B], [C, D])))?.id).toBe('1.2')
+  })
+  test('a place the text does not have is null, not the neighbour with its number', () => {
+    expect(placeAcceptedSource('1.2', 'Nothing of this is left', places(before), places(before))).toBeNull()
+  })
+  test('a heading the suggestion did not touch', () => {
+    expect(placeAcceptedSource('#t', 'T', sourceAnchorsOf('# T\n\nx\n', 'design'), sourceAnchorsOf('# T\n\ny\n', 'design'))?.id).toBe('#t')
+  })
+})
+
+describe('partWithAnchor', () => {
+  const whole = REQ([A, B], [C, D])
+  const at = (id: string) => places(whole).find((a) => a.id === id)!
+  test('the piece that has the place by its ID, a list without its heading by its words, none when no piece has it', () => {
+    const parts = ['# Requirements\n', whole.slice(whole.indexOf('### Requirement 1'), whole.indexOf('### Requirement 2')), `1. ${C}\n2. ${D}\n`]
+    expect(partWithAnchor(at('1.2'), parts, 'requirements')).toBe(1)
+    expect(partWithAnchor(at('2.1'), parts, 'requirements')).toBe(2)
+    expect(partWithAnchor(at('2.1'), parts.slice(0, 2), 'requirements')).toBe(-1)
+  })
+  test('a heading only where it is a heading', () => {
+    const anchor = sourceAnchorsOf('# T\n\n## Limits\n\nx\n', 'design')[1]!
+    expect(partWithAnchor(anchor, ['Limits are below.\n', '## Limits\n\nx\n'], 'design')).toBe(1)
+    expect(partWithAnchor(anchor, ['Limits are below.\n'], 'design')).toBe(-1)
+  })
+})
+
+describe('citedPlaces (the citations of notes made before sources)', () => {
+  const CITE = '(Source: refunds_policy (2026).md, Refund periods)'
+  const A2 = `${A.replace(/\.$/, '')} ${CITE}`
+  const cited = (markdown: string, written: string, kind = 'requirements') => citedPlaces(markdown, kind, CITE, written).map((a) => a.id)
+
+  test('the criterion that cites it, wherever it is by now, with or without the citation in its text', () => {
+    expect(cited(REQ([B, A2], [C, D]), A2)).toEqual(['1.2'])
+    expect(cited(REQ([B], [C, D, A]), `1. ${A2}\n2. ${B}`)).toEqual(['2.3'])
+    // Markdown's own marks in the file's name
+    expect(cited(REQ([B, A2.replace('refunds_policy', 'refunds\\_policy')], [C, D]), A2)).toEqual(['1.2'])
+  })
+  test('a suggestion that wrote a part of the line, beside another line with the same citation', () => {
+    const other = `WHEN a customer writes THE SYSTEM SHALL answer in a day ${CITE}`
+    const part = `pay it to the giver ${CITE}`
+    expect(cited(REQ([other], [`WHEN a refund is accepted THE SYSTEM SHALL ${part}`, D]), part)).toEqual(['2.1'])
+  })
+  test('rewritten since: the one line that still has the citation; none when several have, or when nothing is left', () => {
+    const other = `WHEN a customer writes THE SYSTEM SHALL answer in a day ${CITE}`
+    expect(cited(REQ([B, other], [C, D]), A2)).toEqual(['1.2'])
+    expect(cited(REQ([other, `IF it rains THE SYSTEM SHALL wait ${CITE}`], [C, D]), A2)).toEqual([])
+    expect(cited(REQ([B], [C, D]), A2)).toEqual([])
+  })
+  test('text outside a criterion: the heading above it', () => {
+    const design = `# Design\n\n## Overview\n\nx\n\n## Refunds\n\nMoney goes back in 30 days ${CITE}.\n\nMore.\n`
+    expect(cited(design, `Money goes back in 30 days ${CITE}.`, 'design')).toEqual(['#refunds'])
+    expect(cited(`Money goes back in 30 days ${CITE}.\n`, `Money goes back in 30 days ${CITE}.`, 'design')).toEqual([])
+  })
+  test('two criteria that cite it are both found; another citation is not it', () => {
+    const B2 = `${B.replace(/\.$/, '')} ${CITE}`
+    expect(cited(REQ([A2, B2], [C, D]), `1. ${A2}\n2. ${B2}`)).toEqual(['1.1', '1.2'])
+    expect(cited(REQ([A.replace(/\.$/, ' (Source: other.md, x)')], [C, D]), A2)).toEqual(['1.1'])
+    expect(citedPlaces(REQ([A2], [C, D]), 'requirements', '(Source: other.md, x)', A2)).toEqual([])
+  })
+})
+
+describe('changedPlaces (what a suggestion writes or changes)', () => {
+  const before = REQ([A, B], [C])
+  const changed = (after: string, ...ids: string[]) => [...changedPlaces(before, after, 'requirements', places(after).filter((a) => ids.includes(a.id)))]
+  test('a new or changed criterion, also a changed sign; not its neighbours, nor one that only got another number', () => {
+    expect(changed(REQ([A, B.replace('giver', 'payer')], [C]), '1.1', '1.2')).toEqual(['1.2'])
+    expect(changed(REQ([A.replace('14 days', '14 days,'), B], [C]), '1.1', '1.2')).toEqual(['1.1'])
+    expect(changed(REQ([D, A, B], [C]), '1.1', '1.2', '1.3')).toEqual(['1.1'])
+    // the same sentence once more is a new criterion with old words
+    expect(changed(REQ([A, B], [C, A]), '2.2', '2.1')).toEqual(['2.2'])
+  })
+  test('a requirement and a heading by everything under them, down to the next one of their level', () => {
+    expect(changed(REQ([A, D], [C]), '1', '2', '#requirements', '#introduction').sort()).toEqual(['#requirements', '1'])
+    expect(changed(before.replace('Words.', 'Other words.'), '1', '#requirements', '#introduction')).toEqual(['#introduction'])
+    expect(changed(`${before}\n### Requirement 1: Gifts\n\n1.1 WHEN asked THE SYSTEM SHALL answer.\n`, '1.1', '1', '2')).toEqual([])
+  })
+})

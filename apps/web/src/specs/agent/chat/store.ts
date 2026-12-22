@@ -54,7 +54,7 @@
  *   chat: as set on this page, otherwise as the chat's last question was sent (so it survives a reload). A new chat
  *   starts with it off; set before the first question, it goes with the chat that question starts.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
 import { readSse, type SseEvent } from '../../../notifications/sse'
@@ -107,6 +107,8 @@ export interface DraftFile {
    * `too_large`, `convert_error`) or the box's (`upload`, `disabled`, `quota`, `tooFast`, `chatGone`, `gone`).
    */
   reason: string | null
+  /** DRD-1: what reading it left out, once it is `ready` (no text, little text); absent when there is nothing to say. */
+  readingReport?: KnowledgeReadingNote[]
 }
 
 /** A file as the box takes it: a `File` (picked, dropped or pasted). */
@@ -124,6 +126,9 @@ export function countedFiles(files: readonly DraftFile[]): number {
 export function filesBusy(files: readonly DraftFile[]): boolean {
   return files.some((f) => f.status === 'waiting' || f.status === 'hashing' || f.status === 'uploading' || f.status === 'processing')
 }
+
+/** DRD-1: a file's reading notes, when it has any. */
+const readingOf = (a: AgentChatAttachment): Pick<DraftFile, 'readingReport'> => (a.readingReport?.length > 0 ? { readingReport: a.readingReport } : {})
 
 export interface ChatState {
   /** The chats of the scope, newest first; undefined until the first read answered. */
@@ -571,7 +576,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       // a question took it (another tab), or it was deleted: no longer the box's
       if (!row) return f.status === 'processing' || f.status === 'ready' ? [] : [f]
       if (row.status === 'uploading') return [f]
-      return [{ ...f, status: row.status, reason: row.status === 'refused' || row.status === 'failed' ? reasonCode(row.reason) : null }]
+      return [{ ...f, status: row.status, reason: row.status === 'refused' || row.status === 'failed' ? reasonCode(row.reason) : null, ...readingOf(row) }]
     })
     setFiles(chatId, files)
   }
@@ -627,6 +632,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     status: a.status === 'uploading' ? 'interrupted' : a.status,
     percent: a.status === 'uploading' ? 0 : 100,
     reason: a.status === 'refused' || a.status === 'failed' ? reasonCode(a.reason) : null,
+    ...readingOf(a),
   })
 
   /** AGT-9: the files of a removed waiting message are the box's again. */

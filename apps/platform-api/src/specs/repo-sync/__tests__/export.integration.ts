@@ -29,6 +29,8 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createTerm } from '../../terms.ts'
+import { isExportedGlossary } from '@nexgile/spec-model/terms'
 import { buildArchive } from '../archive.ts'
 import { EXPORT_JOB, runExport, startExport, type ExportEnv } from '../export.ts'
 import { registerRepoSyncJobs, SWEEP_JOB } from '../jobs.ts'
@@ -382,6 +384,49 @@ describe('refusals before anything is written', () => {
 })
 
 describe('downloads', () => {
+  test("DSI-4: with the project documents, the agreed terms go to glossary.md, in the pull request and the download; an import leaves it alone; none with specs.terms off", async () => {
+    const m = await newProject({ steering: true })
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const add = (projectOf: string | null, term: string, state: 'agreed' | 'proposed', codeName: string | null = null) =>
+          createTerm(tx, sctx, actor, projectOf, { term, meaning: `What ${term} means | here.`, allowed: [], avoid: [`not ${term}`], exceptions: [], codeName, language: 'en', state, ownerUserId: null })
+        await add(m.projectId, 'customer', 'agreed', 'Customer')
+        await add(m.projectId, 'shopper', 'proposed')
+        await add(null, `account-${m.key.toLowerCase()}`, 'agreed')
+      },
+      { userId: P.owner.userId },
+    )
+    const flag = { on: true }
+    const withTerms = (): ExportEnv => ({ ...env(), terms: { flagEnabled: () => flag.on } })
+    const exported = async () => {
+      const { exportId } = await startExport(withTerms(), { orgId: A, projectId: m.projectId, actor: { userId: P.editor.userId, source: 'person' }, body: { repositoryId: m.repositoryId, includeProjectDocuments: true, overwriteRepositoryChanges: true } })
+      await runExport(withTerms(), A, exportId)
+      const row = await exportRow(exportId)
+      expect(row.status).toBe('opened')
+      return row
+    }
+    const path = '.nexgile/steering/glossary.md'
+    const row = await exported()
+    const text = host.fileAt(row.branch!, path)!
+    expect(text).toContain('inclusion: always')
+    expect(text).toContain('| customer | What customer means \\| here. |  | not customer | `Customer` |')
+    expect(text).toContain(`account-${m.key.toLowerCase()}`)
+    expect(text).not.toContain('shopper')
+    expect(isExportedGlossary(text)).toBe(true)
+    expect((row.files as unknown as Array<{ path: string; documentId: string | null }>).find((f) => f.path === path)).toMatchObject({ documentId: null, specId: null })
+    // the download of the project holds the same file; a spec's alone does not
+    const archive = (of: { projectId: string } | { specId: string }) => buildArchive({ db: w.t.db, events: { audit: w.deps.auditSink }, terms: { flagEnabled: () => flag.on } }, A, { userId: P.owner.userId, source: 'person' }, of)
+    expect(new TextDecoder().decode(unzipSync((await archive({ projectId: m.projectId })).bytes)[path])).toBe(text)
+    expect(Object.keys(unzipSync((await archive({ specId: m.specId })).bytes))).not.toContain(path)
+    // switched off: neither
+    flag.on = false
+    expect(Object.keys(unzipSync((await archive({ projectId: m.projectId })).bytes))).not.toContain(path)
+    // the organisation's word would be in every later project of this file
+    await w.t.admin`delete from spec_terms where org_id = ${A} and project_id is null`
+  })
+
   test("a spec's archive holds exactly what the export committed: same paths, same bytes", async () => {
     const m = await newProject()
     const { exportId } = await start(m)

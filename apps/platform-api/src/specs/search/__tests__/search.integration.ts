@@ -747,30 +747,33 @@ describe('timings (200,000 chunks)', () => {
     )
 
     // the plan of the function's query as PostgreSQL runs it (a SQL function's body is planned without its parameter
-    // values: a generic plan), for a word of the first measured search
-    const [fn] = (await w.t.admin`select prosrc from pg_proc where proname = 'spec_search'`) as Array<{ prosrc: string }>
-    const params = ['p_query', 'p_projects', 'p_types', 'p_spec_ids', 'p_kinds', 'p_statuses', 'p_assignee', 'p_resolved', 'p_key', 'p_slug_specs', 'p_limit', 'p_offset']
+    // values: a generic plan), for a word of the first measured search. LNG-2: the search calls `spec_search_languages`,
+    // which asks the English passages by `tsv` and the others by `search_words`, each through its own index
+    const [fn] = (await w.t.admin`select prosrc from pg_proc where proname = 'spec_search_languages'`) as Array<{ prosrc: string }>
+    const params = ['p_english', 'p_configs', 'p_queries', 'p_whole', 'p_projects', 'p_types', 'p_spec_ids', 'p_kinds', 'p_statuses', 'p_assignee', 'p_resolved', 'p_key', 'p_slug_specs', 'p_limit', 'p_offset']
     let body = fn!.prosrc
     params.forEach((name, i) => {
       body = body.replace(new RegExp(`\\b${name}\\b`, 'g'), () => `$${i + 1}`)
     })
     const word = words(queries.slice(10).find((q) => !q.includes(':'))!)[0]!
     expect(word).toMatch(/^[a-z]+$/)
+    const asked = (config: string) => `websearch_to_tsquery('${config}', '${word}') || websearch_to_tsquery('simple', '${word}')`
     const ids = projects.map((m) => m.projectId)
     for (const id of [org.id, ...ids]) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     const plan = await w.t.admin.begin(async (tx) => {
       await tx`select set_config('app.org_id', ${org.id}, true)`
       await tx`set local plan_cache_mode = force_generic_plan`
-      await tx.unsafe(`prepare spc14_plan (tsquery, uuid[], text[], uuid[], text[], text[], uuid, boolean, text, uuid[], integer, integer) as ${body}`)
+      await tx.unsafe(`prepare spc14_plan (tsquery, text[], tsquery[], boolean, uuid[], text[], uuid[], text[], text[], uuid, boolean, text, uuid[], integer, integer) as ${body}`)
       // EXECUTE takes no subquery: the word (letters only) and the ids (checked above) are written into the statement
       const rows = (await tx.unsafe(
-        `explain (analyze, buffers) execute spc14_plan(websearch_to_tsquery('english', '${word}') || websearch_to_tsquery('simple', '${word}'), '{${ids.join(',')}}'::uuid[], null, null, null, null, null, null, null, null, 21, 0)`,
+        `explain (analyze, buffers) execute spc14_plan(${asked('english')}, '{english,german}'::text[], array[${asked('english')}, ${asked('german')}], false, '{${ids.join(',')}}'::uuid[], null, null, null, null, null, null, null, null, 21, 0)`,
       )) as Array<Record<string, string>>
       await tx.unsafe('deallocate spc14_plan')
       return rows.map((r) => Object.values(r)[0]).join('\n')
     })
-    console.log(`[spc-14] plan of spec_search for "${word}":\n${plan}`)
+    console.log(`[spc-14] plan of spec_search_languages for "${word}":\n${plan}`)
     expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_tsv')
+    expect(plan).toContain('Bitmap Index Scan on spec_search_chunks_search_words')
     expect(plan).not.toContain('spec_search_chunks_org_id_project_id_idx')
     expect(p(0.95)).toBeLessThan(300)
     await w.t.admin`drop table search_perf_corpus`

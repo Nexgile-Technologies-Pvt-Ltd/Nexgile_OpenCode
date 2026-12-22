@@ -5,7 +5,8 @@
  * `api-service` module, reachable only from platform-api; requested of OPS-02).
  *
  * - `POST /v1/extract` with `Authorization: Bearer <KNOWLEDGE_EXTRACT_TOKEN>` (compared with
- *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200 `{ markdown }`, 422
+ *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200
+ *   `{ markdown, report, converterVersion }` (the reading report and the converter's version, DRD-1), 422
  *   `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
  *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
  * - `GET /healthz`: 200.
@@ -18,7 +19,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { KNOWLEDGE_ENV } from './config.ts'
-import { ExtractError, processExtractor, type KnowledgeExtractor } from './extractor.ts'
+import { ExtractError, processExtractor, type ExtractAnswer, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType } from './limits.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
@@ -75,8 +76,8 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
     const bytes = new Uint8Array(await req.arrayBuffer())
     if (bytes.byteLength > options.maxBytes) return json(413, { error: 'payload_too_large' })
     try {
-      const { markdown } = await options.extractor.extract(bytes, contentType)
-      return json(200, { markdown })
+      const { markdown, report, converterVersion } = await options.extractor.extract(bytes, contentType)
+      return json(200, { markdown, report, converterVersion } satisfies ExtractAnswer)
     } catch (err) {
       if (err instanceof ExtractError) return json(422, { reason: err.reason })
       return json(500, { error: 'internal' })

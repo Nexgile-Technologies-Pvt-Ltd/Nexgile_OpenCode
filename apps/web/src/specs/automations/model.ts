@@ -145,6 +145,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_chat_attachment: 'specs.automations.tool.readChatAttachment',
   list_skills: 'specs.automations.tool.listSkills',
   read_skill: 'specs.automations.tool.readSkill',
+  list_terms: 'specs.automations.tool.listTerms',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
   get_feedback_item: 'specs.automations.tool.getFeedbackItem',

@@ -20,6 +20,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatProposal, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
+import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
@@ -32,6 +33,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { moveFeature } from '../feature-tree.ts'
+import { checkNamedSources, sourcesByPart, type SourceOfText } from '../requirement-sources.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -49,7 +51,21 @@ import { readMessage } from './store.ts'
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
 
-export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }>
+/**
+ * TRC-1: a source of a proposed document as the answer keeps it: its place in the proposed text, and what the agent
+ * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
+ * read that file. It is checked again as the person when they press Create.
+ */
+export interface ProposalSource {
+  anchor: string
+  anchorText: string
+  fileId: string
+  section?: string
+  quote: string
+}
+
+export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }> & { sources?: ProposalSource[] }
+export type NewDocumentProposal = Omit<DocumentProposal, 'id' | 'applied'>
 export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
 export type ItemChangesProposal = Extract<AgentChatProposal, { kind: 'work_item_changes' }>
@@ -278,7 +294,7 @@ export interface ProposalServices {
 }
 
 /** The first document of a new spec, where the agent's text goes: the bug report, the design of design-first, else the requirements. */
-function firstDocumentKind(proposal: DocumentProposal): SpecDocKind {
+export function firstDocumentKind(proposal: Pick<DocumentProposal, 'specType' | 'flow'>): SpecDocKind {
   if (proposal.specType === 'bugfix') return 'bugfix'
   return proposal.flow === 'design-first' ? 'design' : 'requirements'
 }
@@ -366,9 +382,21 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
 }
 
 /**
+ * TRC-1: the sources of a proposed document, checked again as the person who presses Create: a file changed or deleted
+ * since, or no longer theirs to open, is left out (`left`).
+ */
+export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
+  const named = proposal.sources ?? []
+  if (named.length === 0) return { sources: [], left: 0 }
+  const { checked, refused } = await checkNamedSources(tx, { userId }, projectId, named)
+  return { sources: named.flatMap((s, i) => (checked[i] ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: checked[i]! }] : [])), left: refused.length }
+}
+
+/**
  * The agent's Markdown as suggestions in the new document: one whole-block insert per top-level section, at the end of
  * the document in order, as the person's chat agent. A section that cannot be placed is skipped; a refusal of the
- * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest.
+ * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest. TRC-1: `sources` of the
+ * text go with the section that holds their place (`kind`: the document's); `sourcesLeft` counts those that did not.
  */
 export async function suggestSections(
   suggestions: SuggestionsEnv,
@@ -377,22 +405,27 @@ export async function suggestSections(
   documentId: string,
   markdown: string,
   log: (reason: string) => void,
-): Promise<{ ids: string[]; skipped: number }> {
+  named: { kind: SpecDocumentKind; sources: readonly SourceOfText[] } | null = null,
+): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
   const sections = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument)
+  const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []
   let skipped = 0
+  let kept = 0
   for (const [i, section] of sections.entries()) {
     try {
-      const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }) })
-      if ('row' in out) ids.push(out.row.id)
-      else skipped++
+      const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }), sources: sources?.of(i) })
+      if ('row' in out) {
+        ids.push(out.row.id)
+        kept += out.sources.filter((source) => 'id' in source).length
+      } else skipped++
     } catch (err) {
       log(err instanceof ApiError ? err.code : 'error')
       skipped += sections.length - i
       break
     }
   }
-  return { ids, skipped }
+  return { ids, skipped, sourcesLeft: (named?.sources.length ?? 0) - kept }
 }
 
 /**

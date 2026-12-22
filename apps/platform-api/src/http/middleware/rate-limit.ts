@@ -18,6 +18,8 @@ export interface RateLimitRule {
   key: RateLimitKey
   limit: number
   windowSeconds: number
+  /** Counts only these callers' requests (`session`: a person in the app); every caller's when absent. */
+  callers?: 'session'
 }
 
 export interface RateLimitResult {
@@ -203,7 +205,9 @@ export function rateLimitMiddleware(
     let tightest: { rule: RateLimitRule; result: RateLimitResult } | null = null
     let refused: { rule: RateLimitRule; result: RateLimitResult } | null = null
     for (const rule of rules) {
-      const key = `rl|${route.id}|${rule.key}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
+      if (rule.callers === 'session' && principal.kind !== 'user') continue
+      // a rule for some callers counts apart from one for every caller with the same key and window
+      const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
       const result = await store.hit(key, rule.limit, rule.windowSeconds)
       if (!result.allowed) {
         if (!refused || result.resetAt > refused.result.resetAt) refused = { rule, result }

@@ -487,8 +487,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
   GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. "Check again" and the path search answer 403 `feature_disabled`, a queued
-  link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  `feature_disabled` before it calls GitHub. "Check again", the path search and the code coverage's **Show files** answer 403
+  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
   downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
   backlinks, and everything else in Specs.
 - **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
@@ -569,6 +569,29 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.suggestion_answers` (or `set specs.suggestion_answers --deny-org <slug>` for one
   organisation), then `set specs.suggestion_answers --enabled true`; suggestions made while it was off answer no thread.
   Docs: [drift-checks.md](../specs/drift-checks.md#fix-design-from-drift).
+
+### specs.requirement_sources
+
+- **When**: the sources of a requirement (TRC-1) misbehave: a source stands at the wrong criterion, a quote shows to
+  somebody who may not read the file, or naming sources makes the agent's drafts slower or worse.
+- **What people see**: the marks beside criteria and the **Sources** section of the side panel are gone, **Add source**
+  is refused `feature_disabled`, and the agent is not asked where a requirement comes from. **Keeps working**: the
+  documents, suggestions (one that named sources can still be accepted; its sources are kept with it), knowledge
+  files, versions, and removing a source through the API. Sources that exist stay stored and follow their text.
+- **Command and back on**: `kill specs.requirement_sources` (or `set specs.requirement_sources --deny-org <slug>` for
+  one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
+  [sources.md](../specs/sources.md).
+
+### specs.approval_steps
+
+- **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to
+  the wrong people.
+- **What people see**: **Approval settings** cannot save steps or a rule for a single phase ("This feature is turned off
+  for now."), and nobody is reminded of an open step. **Keeps working**: specs that have steps keep counting by step
+  (turning this off never lets a phase through with fewer approvals), approving, sending back, and policies of one list
+  and one number. An Owner or Admin of the project can take a spec's steps away by hand.
+- **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
+  organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
 ### specs.architecture_standards
 
@@ -667,6 +690,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_previews`, then `set specs.knowledge_previews --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.search_languages
+
+- **When**: searching in each text's own language (LNG-2) misbehaves: Search in Specs or the knowledge search got slower
+  or finds the wrong things in organisations that write in other languages than English, or the job `search.languages`,
+  which reads passages from before LNG-2 again, loads the database.
+- **What people see**: no message. Both searches answer as before LNG-2: every text is read with English rules, so
+  "Rechnung" no longer finds "Rechnungen", and Chinese, Japanese and Thai words are found only where they stand alone.
+  The job stops reading older passages. **Keeps working**: both searches, for English exactly as with the switch on; the
+  languages of new and changed text are still told and stored, and a file's language can still be changed, so
+  everything is there when the switch is back on.
+- **Command and back on**: `kill specs.search_languages`, then `set specs.search_languages --enabled true`. The job goes
+  on where it stopped within a minute. Runbook: [specs-search-slow.md](specs-search-slow.md).
+
 ### specs.knowledge_folders
 
 - **When**: knowledge folders (KB-2) misbehave: a folder change loads the database (every change takes the
@@ -679,6 +715,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   working**: the file lists, uploads and notes without a folder, search, downloads and the agents' reads (with
   `folderPath`, and `list_knowledge_folders`).
 - **Command and back on**: `kill specs.knowledge_folders`, then `set specs.knowledge_folders --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.knowledge_sources
+
+- **When**: documents pushed by scripts (SRC-1) misbehave: a script floods a project or replaces files wrongly, pushes
+  load the database (each takes the organisation's knowledge lock), or a full run marks files as withdrawn by mistake.
+- **What people see**: a script's upload whose files have a `source`, and making, renaming and checking a source, answer
+  403 `feature_disabled` (`details.flag`). **Keeps working**: the files that came from a source, with their address and
+  state; search and the agents' reads; uploads and notes of people; deleting a file or a source.
+- **To stop one script only**, revoke its API token instead (Settings, API tokens).
+- **Command and back on**: `kill specs.knowledge_sources`, then `set specs.knowledge_sources --enabled true`. A script
+  that runs every night catches up with its next run.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.knowledge_documents
@@ -705,6 +753,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   and their pull requests, and the other knowledge skills.
 - **Command and back on**: `kill specs.done_work_items` (or `set specs.done_work_items --deny-org <slug>` for one
   organisation), then `set specs.done_work_items --enabled true`. Nothing is stored, so nothing is lost meanwhile.
+
+### specs.data_migration
+
+- **When**: specs that move data (RPL-2) misbehave: a rehearsal is judged wrongly, entering one loads the database, or
+  the Data migration template writes something it should not.
+- **What people see**: the New spec dialog does not offer the Data migration template (a request for it answers 403
+  `feature_disabled`), and rehearsals cannot be entered or deleted. **Keeps working**: every spec made from the
+  template, the rehearsals entered before, the checks of the mapping in the Checks panel, and an approval policy that
+  asks for a rehearsal: it still asks, so nobody approves a migration that no rehearsal proved. An owner or admin of
+  the project turns the rule off in the spec's approval policy when a phase must be approved meanwhile.
+- **Command and back on**: `kill specs.data_migration` (or `set specs.data_migration --deny-org <slug>` for one
+  organisation), then `set specs.data_migration --enabled true`. Nothing is deleted. Runbook:
+  [../specs/data-migration.md](../specs/data-migration.md).
 
 ### specs.feedback_form
 
@@ -783,6 +844,31 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
   comes back, and a person starts the executions that stayed Untested again. Runbook:
   [../specs/tests.md](../specs/tests.md).
+
+### specs.security_findings
+
+- **When**: the agent reports what is no weakness again and again, or somebody sees a finding who should not (then also
+  take them off its list, and look at `specs.finding.viewed` in the organisation's audit log).
+- **What people see**: the Specs agent has no `report_security_finding` tool and is not told of it (a call answers
+  `feature_disabled` and says to describe the weakness nowhere). A turn that runs keeps its instructions until it ends.
+  **Keeps working**: the findings reported before, for the people on their lists, and the project settings' **Security
+  contacts**.
+- **Command and back on**: `kill specs.security_findings`, then `set specs.security_findings --enabled true`; the next
+  answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
+  short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
+
+### specs.terms
+
+- **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the
+  service or the database, a term's text shows up where it should not, or the agent writes with words it should not.
+- **What people see**: **Project settings > Terms** still shows the list and says that terms are turned off; adding,
+  changing and deleting a term answer 403 `feature_disabled`. Documents have no hint for a term, the reading view no
+  underlined terms, agent jobs and chats get no terms, the MCP tools `list_terms` and `propose_terms` are not listed and
+  answer `feature_disabled`, and an export writes no `glossary.md` (one it wrote before stays in the repository).
+  **Keeps working**: every other check, suggestions already made, and documents' own Terminology sections. No term is
+  deleted.
+- **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
+  again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
 
 ### specs.hosted_model
 

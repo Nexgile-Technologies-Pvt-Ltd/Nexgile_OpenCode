@@ -367,7 +367,7 @@ describe('approve', () => {
     expect((await policy(P.editor, spec, { approvers: [P.editor.userId] })).status).toBe(403)
     const set = await policy(P.owner, spec, { approvers: [P.editor.userId, P.commenter.userId] })
     expect(set.status).toBe(200)
-    expect(set.body).toEqual({ approverRoles: ['owner', 'admin'], approvers: [P.editor.userId, P.commenter.userId], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true })
+    expect(set.body).toEqual({ approverRoles: ['owner', 'admin'], approvers: [P.editor.userId, P.commenter.userId], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false })
     expect((await approve(P.commenter, spec, 'requirements')).status).toBe(403)
     const ok = await approve(P.editor, spec, 'requirements')
     expect(ok.status).toBe(200)

@@ -1,19 +1,20 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  *
  * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
  * own with `useAgentContext`). Not on the Agent page itself.
  *
  * Tests (TST-1) shows while the organisation's `specs.tests` is on (OPS-16's flags as the person's tab reads them; on
- * until the platform says off).
+ * until the platform says off). Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
+ * to a security contact, and to a person on a finding's list.
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, FileText, FlaskConical, FolderOpen, History, Layers3, ListTodo, MessageSquareText, Palette, Settings2, Sparkles, Zap } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, FileText, FlaskConical, FolderOpen, History, Layers3, ListTodo, MessageSquareText, Palette, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -22,18 +23,18 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
+import { askPath, automationsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, securityFindingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 
-export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'history' | 'settings'
 
 const TAB_ICONS = {
   specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
   features: Layers3, design: Palette, skills: Sparkles, knowledge: BookOpen, ask: Bot,
-  automations: Zap, history: History, settings: Settings2,
+  automations: Zap, security: ShieldAlert, history: History, settings: Settings2,
 } satisfies Record<ProjectTab, typeof FileText>
 
 export function ProjectFrame({ orgSlug, project, current, title, children }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode }) {
@@ -61,6 +62,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     { id: 'ask', label: t('specs.project.tabs.ask'), href: askPath(orgSlug, project.key) },
     // SAG-04: the project's automations
     { id: 'automations', label: t('specs.project.tabs.automations'), href: automationsPath(orgSlug, project.key) },
+    // IMP-10: for the people who may see one, or whom new ones go to
+    ...(project.securityFindings ? [{ id: 'security' as const, label: t('specs.project.tabs.security'), href: securityFindingsPath(orgSlug, project.key) }] : []),
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
@@ -87,7 +90,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     const tab = active.getBoundingClientRect()
     if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
     else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
-  }, [current, testsOn])
+  }, [current, testsOn, project.securityFindings])
   return (
     <div className={SPECS_PAGE} data-project-page={project.key}>
       <header className="flex min-w-0 flex-col gap-3 sm:gap-4">

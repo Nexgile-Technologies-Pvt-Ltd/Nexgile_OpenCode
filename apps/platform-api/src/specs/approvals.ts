@@ -25,31 +25,61 @@
  * - On an approved document SPC-04 asks `canDecideOnLocked` (registered by `startApprovals`): a person who may reopen
  *   the phase reopens it in the check's own transaction, which commits before the decision; anyone else gets 403.
  *
- * Activity and audit: `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested` and
+ * - Steps (SGN-1; the pure rules are @nexgile/spec-model's `approval-steps`): a policy, or one phase of it, may have
+ *   ordered groups. `standingOf` reads where a phase is: an approval counts in the step it was given in, and only while
+ *   the text is the one it approved (by the versions' hashes), unless the policy says `keep`. Only people of an open
+ *   step approve (409 `step_not_open`); the people of a step that opens are told once (`specs.phase.step_opened`). A
+ *   changed policy keeps the approvals that still fit (`refitApprovals`) and answers which it dropped. A step may send
+ *   the phase back (`sendBackPhaseOf`): the reason is a comment on the document. A phase without steps is one step of
+ *   the policy's own roles, people and number, and behaves as before SGN-1.
+ *
+ * Activity and audit: `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested|sent_back` and
  * `specs.approval_policy.changed`, with ids, phases, codes and counts; never a note or a reason.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   APPROVAL_LIMITS,
   ApprovalPolicy as ApprovalPolicySchema,
+  ApprovalStepRules as ApprovalStepRulesSchema,
   DEFAULT_APPROVAL_POLICY,
   SPECS_APPROVE_SCOPE,
   type ApprovalPolicy,
+  type ApprovalPolicyResult,
+  type ApprovalStepRules,
+  type PhaseApprovalRule,
   type SPECS_APPROVAL_ROUTES,
   type SpecApprovals,
   type SpecPhase,
   type SpecPhaseApproval,
   type SpecPhaseApprovalResult,
   type SpecPhaseReopen,
+  type SpecPhaseSendBack,
+  type SpecPhaseSendBackResult,
   type SpecReviewRequest,
+  type UpdateApprovalPolicyBody,
   type WithdrawReason,
 } from '@nexgile/platform-client'
+import {
+  approvalProgress,
+  DEFAULT_STEP_ID,
+  hasSteps,
+  openStepNames,
+  refitApprovals,
+  requiredInAll,
+  shortSteps,
+  stepsOfPhase,
+  stepToApprove,
+  type ApprovalProgress,
+  type ApprovalStepRule,
+  type GivenApproval,
+} from '@nexgile/spec-model/approval-steps'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText } from '@nexgile/spec-model/starter-text'
 import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
+import type { FlagKey } from '../flags/registry.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -61,12 +91,15 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
-import { runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
+import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
+import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
+import { rehearsalState } from './rehearsals.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
+import { projectWritingStandard } from './templates.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -96,7 +129,12 @@ export interface ApprovalsEnv {
   notifier?: SpecsNotifier
   /** SPC-01's check (the app's authorizer); PLT-04's default registry when absent. */
   check?: SpecsCheck
+  /** OPS-16's switches; every one is on without it (tests). */
+  flagEnabled?: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
 }
+
+/** SGN-1's kill switch: while off no steps can be set; the policies that have them keep counting by step. */
+export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
 
 /** The context of an `approval` version (SPC-06 counts it). */
 const versionCtx = (env: ApprovalsEnv) => ({
@@ -116,28 +154,59 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
     logger: deps.logger,
     notifier: createSpecsNotifier(deps.notifier),
     check: specsCheckOf(deps),
+    flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   }
 }
 
 // ---- the policy ----
 
-/** The stored policy, or the default for a value that does not parse (never stricter than the stored one allows). */
-export function policyOf(raw: unknown): ApprovalPolicy {
+/**
+ * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps), or the default for a value that
+ * does not parse (never stricter than the stored one allows).
+ */
+export function policyOf(raw: unknown, steps?: unknown): ApprovalPolicy {
   const parsed = ApprovalPolicySchema.safeParse(raw)
-  return parsed.success ? parsed.data : { ...DEFAULT_APPROVAL_POLICY }
+  const base: ApprovalPolicy = parsed.success ? parsed.data : { ...DEFAULT_APPROVAL_POLICY }
+  if (steps === null || steps === undefined) return base
+  const rules = ApprovalStepRulesSchema.safeParse(steps)
+  return rules.success ? { ...base, ...rules.data } : base
 }
 
+const STEP_FIELDS = ['steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'] as const satisfies readonly (keyof ApprovalStepRules)[]
+
+/** The step fields of a policy as `specs.approval_steps` keeps them; null for a policy without any. */
+export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
+  const out = Object.fromEntries(STEP_FIELDS.filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
+  return Object.keys(out).length > 0 ? out : null
+}
+
+/**
+ * The policy's own fields, as `specs.approval_policy` keeps them: `requireRehearsal` (RPL-2) only when it is on, so a
+ * release before it, which does not know the key, still reads every other policy.
+ */
+export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal'> & { requireRehearsal?: true } {
+  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireRehearsal } = policy
+  return { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, ...(requireRehearsal ? { requireRehearsal } : {}) }
+}
+
+type Who = Pick<ApprovalStepRule, 'approverRoles' | 'approvers'>
+
 /** Step 2's rule for a role: in `approverRoles`, or named in `approvers` with at least `editor`. Pure. */
-export function roleMayApprove(policy: ApprovalPolicy, userId: string, role: SpecsRole | null): boolean {
+export function roleMayApprove(policy: Who, userId: string, role: SpecsRole | null): boolean {
   if (!role) return false
-  if ((policy.approverRoles as readonly string[]).includes(role)) return true
+  if (policy.approverRoles.includes(role)) return true
   return policy.approvers.includes(userId) && RANK[role] >= RANK.editor
 }
 
+/** Whether a person may approve in any step of `phase` (its turn aside). Pure. */
+export function roleMayApprovePhase(policy: ApprovalPolicy, phase: SpecPhase, userId: string, role: SpecsRole | null): boolean {
+  return stepsOfPhase(policy, phase).some((step) => roleMayApprove(step, userId, role))
+}
+
 /** `mayReopen`'s rule for a role: owners and admins, and anyone who may approve. Pure. */
-export function roleMayReopen(policy: ApprovalPolicy, userId: string, role: SpecsRole | null): boolean {
+export function roleMayReopen(policy: ApprovalPolicy, userId: string, role: SpecsRole | null, phase?: SpecPhase): boolean {
   if (role === 'owner' || role === 'admin') return true
-  return roleMayApprove(policy, userId, role)
+  return phase ? roleMayApprovePhase(policy, phase, userId, role) : roleMayApprove(policy, userId, role)
 }
 
 /** Whether the actor's source may act on approvals: a person; an API token or MCP client with `specs:approve`. */
@@ -159,19 +228,25 @@ async function roleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, projectId: s
 }
 
 /** Step 2: whether `actor` may approve `phase` of `spec` now (the phase is not checked against the flow here). */
-export async function mayApprove(tx: OrgTx, actor: SpecsActor, spec: SpecPolicyRef, _phase: SpecPhase): Promise<boolean> {
+export async function mayApprove(tx: OrgTx, actor: SpecsActor, spec: SpecPolicyRef, phase: SpecPhase): Promise<boolean> {
   if (!sourceMayApprove(actor)) return false
-  return roleMayApprove(spec.approvalPolicy, actor.userId, await roleOn(tx, actor, spec.projectId))
+  return roleMayApprovePhase(spec.approvalPolicy, phase, actor.userId, await roleOn(tx, actor, spec.projectId))
 }
 
 /** Owners, admins and people who may approve the phase. */
-export async function mayReopen(tx: OrgTx, actor: SpecsActor, spec: SpecPolicyRef, _phase: SpecPhase): Promise<boolean> {
+export async function mayReopen(tx: OrgTx, actor: SpecsActor, spec: SpecPolicyRef, phase: SpecPhase): Promise<boolean> {
   if (!sourceMayApprove(actor)) return false
-  return roleMayReopen(spec.approvalPolicy, actor.userId, await roleOn(tx, actor, spec.projectId))
+  return roleMayReopen(spec.approvalPolicy, actor.userId, await roleOn(tx, actor, spec.projectId), phase)
 }
 
-/** The people of the organisation who may approve with `policy` on the project, with their names. */
-export async function approverPeopleOf(tx: OrgTx, projectId: string, policy: ApprovalPolicy): Promise<Array<{ userId: string; displayName: string | null }>> {
+export interface ProjectPerson {
+  userId: string
+  displayName: string | null
+  role: SpecsRole
+}
+
+/** Everyone with a role on the project, by their effective role, with their names. */
+export async function projectPeople(tx: OrgTx, projectId: string): Promise<ProjectPerson[]> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; orgRole: 'owner' | 'admin' | 'editor' | 'viewer'; projectRole: SpecsRole | null }>`
@@ -181,15 +256,17 @@ export async function approverPeopleOf(tx: OrgTx, projectId: string, policy: App
     left join users u on u.id = m.user_id
     left join spec_project_members pm on pm.project_id = ${projectId} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and o.deleted_at is null`
-  return rows
-    .filter((r) => roleMayApprove(policy, r.userId, combineRoles(r.orgRole, r.projectRole, project.visibility)))
-    .map((r) => ({ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null }))
+  return rows.flatMap((r) => {
+    const role = combineRoles(r.orgRole, r.projectRole, project.visibility)
+    return role ? [{ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, role }] : []
+  })
 }
 
-/** Their ids, sorted. */
-export async function approversOf(tx: OrgTx, projectId: string, policy: ApprovalPolicy): Promise<string[]> {
-  return (await approverPeopleOf(tx, projectId, policy)).map((p) => p.userId).sort()
+/** The people who may approve in any of `steps`. */
+function peopleOfSteps(people: readonly ProjectPerson[], steps: readonly Who[]): ProjectPerson[] {
+  return people.filter((p) => steps.some((step) => roleMayApprove(step, p.userId, p.role)))
 }
+const idsOf = (people: readonly ProjectPerson[]) => (step: Who) => people.filter((p) => roleMayApprove(step, p.userId, p.role)).map((p) => p.userId)
 
 // ---- rows ----
 
@@ -205,17 +282,17 @@ interface SpecLocked {
 /** The live spec, its row locked (`for no key update`), or 404. */
 async function lockSpec(tx: OrgTx, specId: string, opts: { forUpdate: boolean } = { forUpdate: true }): Promise<SpecLocked> {
   const rows = opts.forUpdate
-    ? await tx.named('specs.approvals.spec_lock')<{ id: string; projectId: string; slug: string; createdBy: string | null; workflow: unknown; approvalPolicy: unknown; deleted: boolean }>`
-        select id, project_id as "projectId", slug, created_by as "createdBy", workflow, approval_policy as "approvalPolicy", deleted_at is not null as deleted
+    ? await tx.named('specs.approvals.spec_lock')<{ id: string; projectId: string; slug: string; createdBy: string | null; workflow: unknown; approvalPolicy: unknown; approvalSteps: unknown; deleted: boolean }>`
+        select id, project_id as "projectId", slug, created_by as "createdBy", workflow, approval_policy as "approvalPolicy", approval_steps as "approvalSteps", deleted_at is not null as deleted
         from specs where id = ${specId} and org_id = ${tx.orgId} for no key update`
-    : await tx.named('specs.approvals.spec')<{ id: string; projectId: string; slug: string; createdBy: string | null; workflow: unknown; approvalPolicy: unknown; deleted: boolean }>`
-        select id, project_id as "projectId", slug, created_by as "createdBy", workflow, approval_policy as "approvalPolicy", deleted_at is not null as deleted
+    : await tx.named('specs.approvals.spec')<{ id: string; projectId: string; slug: string; createdBy: string | null; workflow: unknown; approvalPolicy: unknown; approvalSteps: unknown; deleted: boolean }>`
+        select id, project_id as "projectId", slug, created_by as "createdBy", workflow, approval_policy as "approvalPolicy", approval_steps as "approvalSteps", deleted_at is not null as deleted
         from specs where id = ${specId} and org_id = ${tx.orgId}`
   const row = rows[0]
   if (!row || row.deleted) throw new ApiError('not_found')
   const workflow = parseWorkflowState(row.workflow)
   if (!workflow) throw new Error(`specs: the workflow of spec ${specId} does not parse`)
-  return { id: row.id, projectId: row.projectId, slug: row.slug, createdBy: row.createdBy, workflow, approvalPolicy: policyOf(row.approvalPolicy) }
+  return { id: row.id, projectId: row.projectId, slug: row.slug, createdBy: row.createdBy, workflow, approvalPolicy: policyOf(row.approvalPolicy, row.approvalSteps) }
 }
 
 interface PhaseDocument {
@@ -249,9 +326,16 @@ interface ApprovalRow {
   withdrawnAt: Date | null
   withdrawnBy: string | null
   withdrawReason: WithdrawReason | null
+  stepId: string
+  stepName: string | null
+  /** The phase's document is not the text the approval was given for (compared by hash). */
+  textChanged: boolean
 }
 
 const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
+  a.step_id as "stepId", a.step_name as "stepName",
+  coalesce((select v.markdown_sha256 is distinct from d.markdown_sha256 from spec_document_versions v
+    join spec_documents d on d.org_id = v.org_id and d.id = v.document_id where v.id = a.version_id and v.org_id = a.org_id), false) as "textChanged",
   a.id, a.phase, a.user_id::text as "userId", u.display_name as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
   a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason"`
 
@@ -264,7 +348,7 @@ async function openApprovals(tx: OrgTx, specId: string, phase?: SpecPhase): Prom
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null)
 
-export function approvalJson(a: ApprovalRow): SpecPhaseApproval {
+export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}): SpecPhaseApproval {
   return {
     id: a.id,
     phase: a.phase,
@@ -278,7 +362,39 @@ export function approvalJson(a: ApprovalRow): SpecPhaseApproval {
     withdrawnAt: iso(a.withdrawnAt),
     withdrawnBy: a.withdrawnBy,
     withdrawReason: a.withdrawReason,
+    // a phase without steps answers as before SGN-1
+    ...(a.stepId !== DEFAULT_STEP_ID && a.stepName ? { step: { id: a.stepId, name: a.stepName } } : {}),
+    ...(opts.outdated ? { outdated: true as const } : {}),
   }
+}
+
+// ---- where a phase stands ----
+
+interface Standing {
+  /** The phase goes by named steps (SGN-1); else it is one step that counts as before. */
+  stepped: boolean
+  steps: ApprovalStepRule[]
+  rows: ApprovalRow[]
+  given: GivenApproval[]
+  progress: ApprovalProgress
+  /** The approvals that count, and the number the phase needs (over all steps). */
+  count: number
+  required: number
+}
+
+/** The standing of a phase from its open approvals (oldest first). */
+export function standingFrom(policy: ApprovalPolicy, phase: SpecPhase, rows: ApprovalRow[]): Standing {
+  const stepped = hasSteps(policy, phase)
+  const steps = stepsOfPhase(policy, phase)
+  // the exact text: an approval of an earlier one does not count in a step, unless the policy keeps it
+  const holdsText = stepped && policy.earlierApprovals !== 'keep'
+  const given = rows.map((r): GivenApproval => ({ id: r.id, userId: r.userId, stepId: r.stepId, ...(holdsText && r.textChanged ? { outdated: true } : {}) }))
+  const progress = approvalProgress(steps, given)
+  return { stepped, steps, rows, given, progress, count: stepped ? progress.count : rows.length, required: progress.required }
+}
+
+async function standingOf(tx: OrgTx, spec: SpecLocked, phase: SpecPhase): Promise<Standing> {
+  return standingFrom(spec.approvalPolicy, phase, await openApprovals(tx, spec.id, phase))
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -321,9 +437,21 @@ export function requireCurrent(workflow: SpecWorkflowState, phase: SpecPhase, no
 
 // ---- approve and Finish ----
 
+/**
+ * RPL-2: 409 `rehearsal_missing` for the spec's last phase while the policy asks for a rehearsal and the latest one did
+ * not hold every check of the requirements as they are now (`details.reason`).
+ */
+async function requireRehearsalHeld(tx: OrgTx, spec: SpecLocked, phase: SpecPhase): Promise<void> {
+  if (!spec.approvalPolicy.requireRehearsal || flowPhases(spec.workflow.flow).at(-1) !== phase) return
+  const state = (await rehearsalState(tx, spec.id)) ?? 'no_checks'
+  if (state !== 'held') throw new ApiError('rehearsal_missing', undefined, { details: { reason: state } })
+}
+
 export interface ApproveInput {
   revision: number
   note?: string | undefined
+  /** SGN-1: the step to approve in, for someone who belongs to more than one open step. */
+  stepId?: string | undefined
 }
 
 interface Completion {
@@ -333,13 +461,77 @@ interface Completion {
 }
 
 /**
- * When the open approvals of `phase` reach `required`: the phase is approved, its document locked at `versionId`, live
- * editors told, open review requests closed, the activity recorded and the owner and requesters notified.
+ * When the open approvals of `phase` reach `required` (each step its own): the phase is approved, its document locked at
+ * `versionId`, live editors told, open review requests closed, the activity recorded and the owner and requesters
+ * notified. Approvals of an earlier text, which did not count, are withdrawn (`text_changed`).
  */
-async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string): Promise<Completion> {
-  const open = await openApprovals(tx, spec.id, phase)
-  if (open.length < spec.approvalPolicy.required) return { approved: false, workflow: spec.workflow, count: open.length }
-  return { approved: true, workflow: await completePhase(env, tx, actor, spec, phase, doc, versionId), count: open.length }
+async function completeIfReady(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, spec: SpecLocked, phase: SpecPhase, doc: PhaseDocument, versionId: string, at: Date): Promise<Completion> {
+  const now = await standingOf(tx, spec, phase)
+  if (!now.progress.complete) return { approved: false, workflow: spec.workflow, count: now.count }
+  await withdrawRows(tx, now.given.filter((a) => a.outdated).map((a) => a.id), null, 'text_changed', at)
+  return { approved: true, workflow: await completePhase(env, tx, actor, spec, phase, doc, versionId), count: now.count }
+}
+
+const listed = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? 'An earlier step') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/**
+ * SGN-1: the step an approval of the actor counts in now. 409 `already_approved`; 409 `step_not_open` naming the steps
+ * the phase waits for, while an earlier step misses approvals or the person's own step has them all; 403 for a step
+ * they do not belong to.
+ */
+async function requireTurn(tx: OrgTx, actor: SpecsActor, spec: SpecLocked, phase: SpecPhase, now: Standing, role: SpecsRole | null, stepId?: string): Promise<ApprovalStepRule> {
+  const { allowSamePerson } = spec.approvalPolicy
+  const belongs = (step: ApprovalStepRule) => roleMayApprove(step, actor.userId, role)
+  if (stepId !== undefined && !now.steps.some((s) => s.id === stepId && belongs(s))) throw new ApiError('forbidden', 'You do not belong to this step of the approval.')
+  const mine = now.given.find((a) => a.userId === actor.userId && !a.outdated)
+  const choices = now.progress.steps.filter((s) => s.state === 'open' && belongs(s.step)).length
+  let leavesRoom: ((step: ApprovalStepRule) => boolean) | undefined
+  if (choices > 1 && stepId === undefined) {
+    // someone of several open steps: counted where the others can still fill the rest
+    const people = idsOf(await projectPeople(tx, spec.projectId))
+    leavesRoom = (step) => shortSteps(now.steps, people, { allowSamePerson, given: [...now.given, { id: 'this', userId: actor.userId, stepId: step.id }] }).length === 0
+  }
+  const step = stepToApprove(now.progress, now.given, actor.userId, belongs, { allowSamePerson, stepId, leavesRoom })
+  if (step) return step
+  const waiting = now.progress.steps.some((s) => s.state === 'waiting' && belongs(s.step) && (stepId === undefined || s.step.id === stepId))
+  if (mine && !(allowSamePerson && waiting)) throw new ApiError('already_approved', undefined, { details: { approvalId: mine.id } })
+  const waitingFor = openStepNames(now.progress)
+  const own = now.progress.steps.find((s) => belongs(s.step) && (stepId === undefined || s.step.id === stepId))
+  const verb = waitingFor.length > 1 ? 'have' : 'has'
+  throw new ApiError(
+    'step_not_open',
+    waiting || waitingFor.length === 0 ? `${listed(waitingFor)} ${verb} to approve ${phase}.md first.` : `${own?.step.name ?? 'This step'} has its approvals: ${phase}.md waits for ${listed(waitingFor)}.`,
+    { details: { waitingFor, ...(own?.step.name ? { step: own.step.name } : {}) } },
+  )
+}
+
+/** The people of the steps that opened since `before`, told once that it is their turn (never the actor, nor someone who approved). */
+async function tellOpenedSteps(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, before: ApprovalProgress | null, now: Standing, cause: string): Promise<void> {
+  if (!env.notifier || !now.stepped) return
+  const wasOpen = new Set((before?.steps ?? []).filter((s) => s.state === 'open').map((s) => s.step.id))
+  const opened = now.progress.steps.filter((s) => s.state === 'open' && !wasOpen.has(s.step.id))
+  if (opened.length === 0) return
+  const people = await projectPeople(tx, spec.projectId)
+  const done = new Set(spec.approvalPolicy.allowSamePerson ? [] : now.given.filter((a) => !a.outdated && a.userId).map((a) => a.userId as string))
+  const told = new Set<string>()
+  for (const { step } of opened) {
+    const recipients = idsOf(people)(step).filter((id) => !done.has(id) && !told.has(id))
+    for (const id of recipients) told.add(id)
+    await notifyPhase(env, tx, 'specs.phase.step_opened', spec, phase, documentId, actor, recipients, `phase.step:${spec.id}:${phase}:${step.id}:${cause}`, { stepName: step.name ?? '' })
+  }
+}
+
+async function requireDecided(tx: OrgTx, policy: ApprovalPolicy, documentId: string): Promise<void> {
+  if (policy.blockOnPendingSuggestions) {
+    const [{ n }] = (await tx.named('specs.approvals.pending_suggestions')<{ n: number }>`
+      select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`) as [{ n: number }]
+    if (n > 0) throw new ApiError('pending_suggestions', undefined, { details: { count: n } })
+  }
+  if (policy.blockOnOpenComments) {
+    const [{ n }] = (await tx.named('specs.approvals.open_comments')<{ n: number }>`
+      select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'open'`) as [{ n: number }]
+    if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
+  }
 }
 
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
@@ -392,7 +584,7 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
     insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, created_at)
     values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, 'import', ${version.versionId}, ${version.revision}, ${new Date(env.now())})
     on conflict do nothing`
-  const count = (await openApprovals(tx, specId, phase)).length
+  const now = await standingOf(tx, spec, phase)
   await recordSpecsEvent(tx, env.events, {
     projectId: spec.projectId,
     verb: 'specs.phase.approval_added',
@@ -402,7 +594,7 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
     documentId: doc.id,
     eventType: 'approval.changed',
     ...eventActor(actor),
-    data: { specId, phase, approvalId, versionId: version.versionId, count, required: spec.approvalPolicy.required },
+    data: { specId, phase, approvalId, versionId: version.versionId, count: now.rows.length, required: now.required },
     meta: actor.meta,
   })
   await completePhase(env, tx, actor, spec, phase, doc, version.versionId)
@@ -411,7 +603,8 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
 }
 
 /**
- * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`; 403
+ * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`,
+ * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal); 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
  */
 export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> {
@@ -424,33 +617,39 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         const spec = await lockSpec(tx, specId)
         await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
         await requireApprover(tx, actor, spec, phase, 'approve')
-        const mine = (await openApprovals(tx, specId, phase)).find((a) => a.userId === actor.userId)
+        const stepped = hasSteps(spec.approvalPolicy, phase)
+        const mine = stepped ? undefined : (await openApprovals(tx, specId, phase)).find((a) => a.userId === actor.userId)
         if (mine) throw new ApiError('already_approved', undefined, { details: { approvalId: mine.id } })
+        if (!stepped && input.stepId !== undefined) throw new ApiError('validation_failed', 'This phase has no approval steps.', { details: [{ path: 'stepId', message: 'names a step of a phase without steps' }] })
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
-        if (spec.approvalPolicy.blockOnPendingSuggestions) {
-          const [{ n }] = (await tx.named('specs.approvals.pending_suggestions')<{ n: number }>`
-            select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${doc.id} and status = 'pending'`) as [{ n: number }]
-          if (n > 0) throw new ApiError('pending_suggestions', undefined, { details: { count: n } })
+        if (!stepped) {
+          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireRehearsalHeld(tx, spec, phase)
         }
-        if (spec.approvalPolicy.blockOnOpenComments) {
-          const [{ n }] = (await tx.named('specs.approvals.open_comments')<{ n: number }>`
-            select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${doc.id} and status = 'open'`) as [{ n: number }]
-          if (n > 0) throw new ApiError('open_comments', undefined, { details: { count: n } })
-        }
-        // the stored updates are materialized first: the version is the text at the revision compared
+        // the stored updates are materialized first: the version is the text at the revision compared, and what the
+        // earlier approvals are compared with
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
+        const before = stepped ? await standingOf(tx, spec, phase) : null
+        const step = before ? await requireTurn(tx, actor, spec, phase, before, await roleOn(tx, actor, spec.projectId), input.stepId) : null
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
+        if (stepped) {
+          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireRehearsalHeld(tx, spec, phase)
+        }
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
+        // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only)
+        const again = (before?.given ?? []).filter((a) => a.outdated && a.userId === actor.userId && (a.stepId === step?.id || !spec.approvalPolicy.allowSamePerson))
+        await withdrawRows(tx, again.map((a) => a.id), actor.userId, 'text_changed', at)
         const inserted = await tx.named('specs.approvals.insert')<{ id: string }>`
-          insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, created_at)
-          values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, ${actor.source}, ${version.versionId}, ${version.revision}, ${input.note ?? null}, ${at})
+          insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, step_id, step_name, created_at)
+          values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, ${actor.source}, ${version.versionId}, ${version.revision}, ${input.note ?? null}, ${step?.id ?? DEFAULT_STEP_ID}, ${step?.name ?? null}, ${at})
           on conflict do nothing
           returning id`
         if (inserted.length === 0) throw new ApiError('already_approved')
-        const count = (await openApprovals(tx, specId, phase)).length
+        const now = await standingOf(tx, spec, phase)
         await recordSpecsEvent(tx, env.events, {
           projectId: spec.projectId,
           verb: 'specs.phase.approval_added',
@@ -460,14 +659,15 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           documentId: doc.id,
           eventType: 'approval.changed',
           ...eventActor(actor),
-          data: { specId, phase, approvalId, versionId: version.versionId, count, required: spec.approvalPolicy.required },
+          data: { specId, phase, approvalId, versionId: version.versionId, count: now.count, required: now.required, ...(step ? { stepId: step.id } : {}) },
           meta: actor.meta,
         })
-        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId)
+        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, at)
+        if (before && !done.approved) await tellOpenedSteps(env, tx, spec, phase, doc.id, actor, before.progress, now, approvalId)
         const [row] = await tx.named('specs.approvals.read')<ApprovalRow>`
           select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id where a.id = ${approvalId} and a.org_id = ${tx.orgId}`
         return {
-          result: { approval: approvalJson(row as ApprovalRow), phase, count: done.count, required: spec.approvalPolicy.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] },
+          result: { approval: approvalJson(row as ApprovalRow), phase, count: done.count, required: now.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] },
           materialized: version.materialized,
         }
       },
@@ -485,7 +685,8 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
 
 /**
  * Finish approval: after `required` was lowered to the open approvals, a person who may approve completes the phase
- * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`.
+ * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, and
+ * `rehearsal_missing` as Approve.
  */
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
   try {
@@ -498,14 +699,20 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
-        const open = await openApprovals(tx, specId, phase)
-        if (open.length < spec.approvalPolicy.required) throw new ApiError('approvals_missing', undefined, { details: { count: open.length, required: spec.approvalPolicy.required } })
-        const last = open[open.length - 1] as ApprovalRow
+        let open = await standingOf(tx, spec, phase)
+        const missing = () => new ApiError('approvals_missing', undefined, { details: { count: open.count, required: open.required } })
+        if (!open.progress.complete) throw missing()
+        await requireRehearsalHeld(tx, spec, phase)
+        const last = open.rows[open.rows.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
-        if (version.revision !== Number(last.revision)) throw new ApiError('stale_revision', 'The document changed after the last approval: approve it again.', { details: { revision: version.revision } })
-        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId)
-        return { approval: null, phase, count: done.count, required: spec.approvalPolicy.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] }
+        if (open.stepped) {
+          // the text stored by now decides which approvals count
+          open = await standingOf(tx, spec, phase)
+          if (!open.progress.complete) throw missing()
+        } else if (version.revision !== Number(last.revision)) throw new ApiError('stale_revision', 'The document changed after the last approval: approve it again.', { details: { revision: version.revision } })
+        const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, new Date(env.now()))
+        return { approval: null, phase, count: done.count, required: open.required, approved: done.approved, workflow: done.workflow as SpecPhaseApprovalResult['workflow'] }
       },
       { userId: actor.userId, name: 'specs.approvals.finish' },
     )
@@ -536,13 +743,15 @@ export async function withdrawApprovalOf(env: ApprovalsEnv, actor: SpecsChangeAc
       // only someone who may approve has an open approval (one who loses the right has theirs withdrawn)
       await requireApprover(tx, actor, spec, phase, 'approve')
       if (spec.workflow.approvals[phase]) throw new ApiError('phase_approved', 'This phase is approved: reopen it to change its approvals.')
-      const open = await openApprovals(tx, specId, phase)
-      const mine = open.find((a) => a.userId === actor.userId)
+      // with steps one person may have several (`allowSamePerson`): all of theirs, one event each
+      const own = (await openApprovals(tx, specId, phase)).filter((a) => a.userId === actor.userId)
+      const mine = own[own.length - 1]
       if (!mine) throw new ApiError('not_found', 'You have no open approval of this phase.')
       const at = new Date(env.now())
-      await withdrawRows(tx, [mine.id], actor.userId, 'withdrawn', at)
+      await withdrawRows(tx, own.map((a) => a.id), actor.userId, 'withdrawn', at)
+      const now = await standingOf(tx, spec, phase)
       const doc = await phaseDocument(tx, specId, phase, false)
-      await recordSpecsEvent(tx, env.events, {
+      for (const approval of own) await recordSpecsEvent(tx, env.events, {
         projectId: spec.projectId,
         verb: 'specs.phase.approval_withdrawn',
         objectType: 'approval',
@@ -551,12 +760,12 @@ export async function withdrawApprovalOf(env: ApprovalsEnv, actor: SpecsChangeAc
         ...(doc ? { documentId: doc.id } : {}),
         eventType: 'approval.changed',
         ...eventActor(actor),
-        data: { specId, phase, approvalId: mine.id, reason: 'withdrawn', count: open.length - 1, required: spec.approvalPolicy.required },
+        data: { specId, phase, approvalId: approval.id, reason: 'withdrawn', count: now.count, required: now.required },
         meta: actor.meta,
       })
       const [row] = await tx.named('specs.approvals.read')<ApprovalRow>`
         select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id where a.id = ${mine.id} and a.org_id = ${tx.orgId}`
-      return { approval: approvalJson(row as ApprovalRow), phase, count: open.length - 1, required: spec.approvalPolicy.required, approved: false, workflow: spec.workflow as SpecPhaseApprovalResult['workflow'] }
+      return { approval: approvalJson(row as ApprovalRow), phase, count: now.count, required: now.required, approved: false, workflow: spec.workflow as SpecPhaseApprovalResult['workflow'] }
     },
     { userId: actor.userId, name: 'specs.approvals.withdraw' },
   )
@@ -570,8 +779,8 @@ export async function withdrawApprovalOf(env: ApprovalsEnv, actor: SpecsChangeAc
 export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContext, scope: { projectId: string } | { userId: string }, at: Date = new Date()): Promise<number> {
   const projectId = 'projectId' in scope ? scope.projectId : null
   const userId = 'userId' in scope ? scope.userId : null
-  const rows = await tx.named('specs.approvals.stale_candidates')<{ id: string; specId: string; projectId: string; phase: SpecPhase; userId: string; workflow: unknown; approvalPolicy: unknown }>`
-    select a.id, a.spec_id::text as "specId", a.project_id::text as "projectId", a.phase, a.user_id::text as "userId", s.workflow, s.approval_policy as "approvalPolicy"
+  const rows = await tx.named('specs.approvals.stale_candidates')<{ id: string; specId: string; projectId: string; phase: SpecPhase; stepId: string; userId: string; workflow: unknown; approvalPolicy: unknown; approvalSteps: unknown }>`
+    select a.id, a.spec_id::text as "specId", a.project_id::text as "projectId", a.phase, a.step_id as "stepId", a.user_id::text as "userId", s.workflow, s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps"
     from spec_phase_approvals a join specs s on s.id = a.spec_id and s.org_id = a.org_id
     where a.org_id = ${tx.orgId} and a.withdrawn_at is null and a.user_id is not null and s.deleted_at is null
       and (${projectId}::uuid is null or a.project_id = ${projectId}::uuid)
@@ -582,13 +791,14 @@ export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContex
   for (const r of rows) {
     const workflow = parseWorkflowState(r.workflow)
     if (!workflow || workflow.approvals[r.phase]) continue
-    const policy = policyOf(r.approvalPolicy)
+    const policy = policyOf(r.approvalPolicy, r.approvalSteps)
     const key = `${r.projectId}:${r.userId}`
     if (!roles.has(key)) roles.set(key, await roleOn(tx, { userId: r.userId }, r.projectId))
-    if (roleMayApprove(policy, r.userId, roles.get(key) ?? null)) continue
+    // the step it was given in: its people decide, not another step's
+    const step = stepsOfPhase(policy, r.phase).find((s) => s.id === r.stepId)
+    if (step && roleMayApprove(step, r.userId, roles.get(key) ?? null)) continue
     await withdrawRows(tx, [r.id], null, 'approver_removed', at)
-    const [{ n }] = (await tx.named('specs.approvals.count')<{ n: number }>`
-      select count(*)::int as n from spec_phase_approvals where org_id = ${tx.orgId} and spec_id = ${r.specId} and phase = ${r.phase} and withdrawn_at is null`) as [{ n: number }]
+    const now = standingFrom(policy, r.phase, await openApprovals(tx, r.specId, r.phase))
     await recordSpecsEvent(tx, events, {
       projectId: r.projectId,
       verb: 'specs.phase.approval_withdrawn',
@@ -598,7 +808,7 @@ export async function withdrawStaleApprovals(tx: OrgTx, events: SpecsEventContex
       eventType: 'approval.changed',
       source: 'system',
       actorUserId: null,
-      data: { specId: r.specId, phase: r.phase, approvalId: r.id, reason: 'approver_removed', count: n, required: policy.required },
+      data: { specId: r.specId, phase: r.phase, approvalId: r.id, reason: 'approver_removed', count: now.count, required: now.required },
     })
     withdrawn++
   }
@@ -717,28 +927,86 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
 
 // ---- the policy ----
 
-export type PolicyPatch = Partial<ApprovalPolicy>
+export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
-/** Owners and admins change the policy; 422 `not_enough_approvers` when fewer people may approve than `required`. */
-export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, patch: PolicyPatch): Promise<ApprovalPolicy> {
+const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
+const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', ...STEP_FIELDS] as const
+
+/** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
+function withTotals<T extends PhaseApprovalRule>(rule: T): T {
+  if (!rule.steps) return rule
+  return {
+    ...rule,
+    approverRoles: [...new Set(rule.steps.flatMap((s) => s.approverRoles))],
+    approvers: [...new Set(rule.steps.flatMap((s) => s.approvers))].slice(0, APPROVAL_LIMITS.approvers),
+    required: Math.min(APPROVAL_LIMITS.requiredMax, requiredInAll(rule.steps)),
+  }
+}
+
+/** `policy` with the fields of `patch` (`null` takes one away). Pure. 400 when a policy of steps gets a list of its own. */
+export function patchedPolicy(policy: ApprovalPolicy, patch: PolicyPatch): ApprovalPolicy {
+  const next = { ...policy, ...patch } as Record<string, unknown>
+  for (const f of STEP_FIELDS) if (next[f] === null || next[f] === undefined) delete next[f]
+  // what applies without the field is not kept
+  if (next.allowSamePerson === false) delete next.allowSamePerson
+  if (next.earlierApprovals === 'again_if_changed') delete next.earlierApprovals
+  const out = next as unknown as ApprovalPolicy
+  if (out.phases) {
+    const phases = Object.fromEntries(Object.entries(out.phases).filter(([, rule]) => rule !== undefined).map(([phase, rule]) => [phase, withTotals(rule)]))
+    if (Object.keys(phases).length > 0) out.phases = phases
+    else delete out.phases
+  }
+  const own = WHO_FIELDS.find((f) => patch[f] !== undefined)
+  if (out.steps && patch.steps === undefined && own) {
+    throw new ApiError('validation_failed', 'This policy goes by steps: change who approves in each step.', { details: [{ path: own, message: 'is worked out from the steps' }] })
+  }
+  return withTotals(out)
+}
+
+/** The people a rule names, over all its steps. */
+const namedIn = (rule: PhaseApprovalRule) => [...rule.approvers, ...(rule.steps ?? []).flatMap((s) => s.approvers)]
+
+/**
+ * Owners and admins change the policy; 422 `not_enough_approvers` when fewer people may approve than a phase (or one of
+ * its steps, named in `details`) needs, 409 `rehearsal_no_checks` when it would start asking for a rehearsal of a spec
+ * that moves no data (RPL-2). Open approvals that still fit stay, in a step of the changed policy; the others
+ * are withdrawn and answered as `dropped`.
+ */
+export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, patch: PolicyPatch): Promise<ApprovalPolicyResult> {
   const spec = await lockSpec(tx, specId)
   await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
   const role = await roleOn(tx, actor, spec.projectId)
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
-  const policy: ApprovalPolicy = { ...spec.approvalPolicy, ...patch }
-  if (patch.approvers && patch.approvers.length > 0) {
+  if ((patch.steps || patch.phases) && env.flagEnabled && !env.flagEnabled(APPROVAL_STEPS_FLAG, { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: APPROVAL_STEPS_FLAG } })
+  const policy = patchedPolicy(spec.approvalPolicy, patch)
+  if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
+  const named = [...new Set([...(patch.approvers ?? []), ...(patch.steps ?? []).flatMap((s) => s.approvers), ...Object.values(patch.phases ?? {}).flatMap((rule) => (rule ? namedIn(rule) : []))])]
+  if (named.length > 0) {
     const members = await tx.named('specs.approvals.org_members')<{ userId: string }>`
-      select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(patch.approvers)}::uuid[])`
+      select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(named)}::uuid[])`
     const known = new Set(members.map((m) => m.userId))
-    const missing = patch.approvers.filter((id) => !known.has(id))
+    const missing = named.filter((id) => !known.has(id))
     if (missing.length > 0) throw new ApiError('not_org_member', undefined, { details: { userIds: missing } })
   }
-  const approvers = await approversOf(tx, spec.projectId, policy)
-  if (policy.required > approvers.length) throw new ApiError('not_enough_approvers', undefined, { details: { approvers: approvers.length, required: policy.required } })
+  const people = await projectPeople(tx, spec.projectId)
+  const phases = (isGatedFlow(spec.workflow.flow) ? flowPhases(spec.workflow.flow) : []) as SpecPhase[]
+  requireEnoughPeople(policy, phases, people)
   const at = new Date(env.now())
-  await tx.named('specs.approvals.policy')`update specs set approval_policy = ${policy}::jsonb, updated_at = ${at} where id = ${specId} and org_id = ${tx.orgId}`
-  const withdrawn = await withdrawStaleApprovals(tx, env.events, { projectId: spec.projectId }, at)
-  const fields = (['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions'] as const).filter((f) => f in patch)
+  await tx.named('specs.approvals.policy')`
+    update specs set approval_policy = ${basePolicyOf(policy)}::jsonb, approval_steps = ${stepRulesOf(policy)}::jsonb, updated_at = ${at}
+    where id = ${specId} and org_id = ${tx.orgId}`
+  const changed: SpecLocked = { ...spec, approvalPolicy: policy }
+  const dropped: NonNullable<ApprovalPolicyResult['dropped']> = []
+  const opened: Array<{ phase: SpecPhase; before: Standing; now: Standing }> = []
+  for (const phase of phases) {
+    if (isPhaseApproved(spec.workflow, phase)) continue
+    const before = await standingOf(tx, spec, phase)
+    if (before.rows.length === 0) continue
+    dropped.push(...(await refitPhase(env, tx, changed, phase, before, people, at)))
+    opened.push({ phase, before, now: await standingOf(tx, changed, phase) })
+  }
+  const withdrawn = dropped.length + (await withdrawStaleApprovals(tx, env.events, { projectId: spec.projectId }, at))
+  const fields = POLICY_FIELDS.filter((f) => f in patch)
   await recordSpecsEvent(tx, env.events, {
     projectId: spec.projectId,
     verb: 'specs.approval_policy.changed',
@@ -747,16 +1015,252 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
     specId,
     eventType: 'approval.changed',
     ...eventActor(actor),
-    data: { specId, fields: [...fields], approverRoles: [...policy.approverRoles], approvers: policy.approvers.length, required: policy.required, withdrawn },
+    data: { specId, fields: [...fields], approverRoles: [...policy.approverRoles], approvers: policy.approvers.length, required: policy.required, withdrawn, ...(policy.steps ? { steps: policy.steps.length } : {}) },
     meta: actor.meta,
   })
-  return policy
+  for (const { phase, before, now } of opened) {
+    const doc = now.stepped ? await phaseDocument(tx, specId, phase, false) : null
+    if (doc) await tellOpenedSteps(env, tx, changed, phase, doc.id, actor, before.progress, now, `policy:${at.getTime()}`)
+  }
+  return dropped.length > 0 ? { ...policy, dropped } : policy
+}
+
+/** 422 `not_enough_approvers` for a rule its people cannot fulfil. */
+function requireEnoughPeople(policy: ApprovalPolicy, phases: readonly SpecPhase[], people: readonly ProjectPerson[]): void {
+  // the policy's own list counts even where every phase has a rule of its own: the next reader may use it
+  if (!policy.steps) {
+    const approvers = peopleOfSteps(people, [policy]).length
+    if (policy.required > approvers) throw new ApiError('not_enough_approvers', undefined, { details: { approvers, required: policy.required } })
+  }
+  for (const phase of phases) {
+    if (!policy.steps && !policy.phases?.[phase]) continue
+    const short = shortSteps(stepsOfPhase(policy, phase), idsOf(people), { allowSamePerson: policy.allowSamePerson })[0]
+    if (!short) continue
+    const enough = short.people >= short.required
+    throw new ApiError(
+      'not_enough_approvers',
+      enough && short.name ? `${short.name} needs people who are not needed in another step too: one person counts in one step only.` : undefined,
+      { details: { approvers: short.people, required: short.required, phase, ...(short.name ? { step: short.name, stepId: short.stepId } : {}), ...(enough ? { shared: true } : {}) } },
+    )
+  }
+}
+
+/** The open approvals of a phase under a changed policy (`refitApprovals`): moved to their step, or withdrawn and named. */
+async function refitPhase(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase: SpecPhase, before: Standing, people: readonly ProjectPerson[], at: Date): Promise<NonNullable<ApprovalPolicyResult['dropped']>> {
+  const steps = stepsOfPhase(spec.approvalPolicy, phase)
+  const roles = new Map(people.map((p) => [p.userId, p.role]))
+  const { kept, dropped } = refitApprovals(steps, before.given, (userId, step) => roleMayApprove(step, userId, roles.get(userId) ?? null), { allowSamePerson: spec.approvalPolicy.allowSamePerson })
+  const gone = before.rows.filter((r) => dropped.includes(r.id))
+  for (const r of gone) {
+    const stillApprover = r.userId !== null && steps.some((step) => roleMayApprove(step, r.userId!, roles.get(r.userId!) ?? null))
+    const reason: WithdrawReason = stillApprover || r.userId === null ? 'policy_changed' : 'approver_removed'
+    await withdrawRows(tx, [r.id], null, reason, at)
+  }
+  for (const [id, stepId] of kept) {
+    const row = before.rows.find((r) => r.id === id)!
+    const step = steps.find((s) => s.id === stepId)!
+    if (row.stepId === stepId && row.stepName === step.name) continue
+    await tx.named('specs.approvals.move_step')`update spec_phase_approvals set step_id = ${stepId}, step_name = ${step.name} where id = ${id} and org_id = ${tx.orgId}`
+  }
+  const now = gone.length > 0 ? await standingOf(tx, spec, phase) : null
+  for (const r of gone) {
+    const [stored] = await tx.named('specs.approvals.withdraw_reason')<{ reason: WithdrawReason }>`select withdraw_reason as reason from spec_phase_approvals where id = ${r.id} and org_id = ${tx.orgId}`
+    await recordSpecsEvent(tx, env.events, {
+      projectId: spec.projectId,
+      verb: 'specs.phase.approval_withdrawn',
+      objectType: 'approval',
+      objectId: spec.id,
+      specId: spec.id,
+      eventType: 'approval.changed',
+      source: 'system',
+      actorUserId: null,
+      data: { specId: spec.id, phase, approvalId: r.id, reason: stored!.reason, count: now!.count, required: now!.required },
+    })
+  }
+  return gone.map((r) => ({ approvalId: r.id, phase, userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, stepName: r.stepName }))
+}
+
+// ---- send back ----
+
+/**
+ * SGN-1: a step sends the phase back while it is open. The reason becomes a comment on the whole document; the phase
+ * stays open and nobody loses their turn. Approvals given before are withdrawn at once with `earlierApprovals:
+ * 'withdraw'`; else they count while the text stays the same (`again_if_changed`) or go on counting (`keep`). 409
+ * `step_not_open` for someone whose step is not open, and for a phase without steps.
+ */
+export async function sendBackPhaseOf(env: ApprovalsEnv, comments: CommentsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, reason: string): Promise<SpecPhaseSendBackResult> {
+  try {
+    const mentions = checkBody(comments, reason, { spec_id: specId })
+    await checkCommentRate(comments, actor)
+    return await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const spec = await lockSpec(tx, specId)
+        await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
+        await requireApprover(tx, actor, spec, phase, 'approve')
+        requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
+        const doc = await phaseDocument(tx, specId, phase, true)
+        if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
+        const now = await standingOf(tx, spec, phase)
+        if (!now.stepped) throw new ApiError('step_not_open', 'This phase has no approval steps: write a comment on the document instead.', { details: { waitingFor: [] } })
+        const role = await roleOn(tx, actor, spec.projectId)
+        const step = now.progress.steps.find((s) => s.state === 'open' && roleMayApprove(s.step, actor.userId, role))?.step
+        if (!step) {
+          const waitingFor = openStepNames(now.progress)
+          throw new ApiError('step_not_open', waitingFor.length > 0 ? `${phase}.md waits for ${listed(waitingFor)}: only their people can send it back now.` : `${phase}.md has all its approvals.`, { details: { waitingFor } })
+        }
+        const thread = await insertThread(comments, tx, actor, doc.id, { anchor: { type: 'document' }, body: reason, mentions })
+        const at = new Date(env.now())
+        const withdrawn = spec.approvalPolicy.earlierApprovals === 'withdraw' ? now.rows : []
+        await withdrawRows(tx, withdrawn.map((r) => r.id), actor.userId, 'sent_back', at)
+        const id = Bun.randomUUIDv7()
+        await tx.named('specs.approvals.send_back_insert')`
+          insert into spec_phase_reopens (id, org_id, project_id, spec_id, phase, reopened_by, source, cause, step_name, thread_id, phases, created_at)
+          values (${id}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, ${actor.source}, 'sent_back', ${step.name}, ${thread.id}, ${phaseArray([])}::text[], ${at})`
+        await recordSpecsEvent(tx, env.events, {
+          projectId: spec.projectId,
+          verb: 'specs.phase.sent_back',
+          objectType: 'approval',
+          objectId: specId,
+          specId,
+          documentId: doc.id,
+          eventType: 'approval.changed',
+          ...eventActor(actor),
+          data: { specId, phase, sendBackId: id, stepId: step.id, threadId: thread.id, withdrawn: withdrawn.length },
+          meta: actor.meta,
+        })
+        const requesters = await tx.named('specs.approvals.open_requesters')<{ requestedBy: string | null }>`
+          select requested_by::text as "requestedBy" from spec_review_requests where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and closed_at is null`
+        const recipients = [spec.createdBy, ...now.rows.map((r) => r.userId), ...requesters.map((r) => r.requestedBy)].filter((x): x is string => !!x)
+        await notifyPhase(env, tx, 'specs.phase.sent_back', spec, phase, doc.id, actor, recipients, `phase.sent_back:${id}`, { stepName: step.name ?? '' })
+        env.metrics.reopens.inc({ cause: 'sent_back' })
+        const [sendBack] = await readSendBacks(tx, specId, id)
+        return { sendBack: sendBack!, withdrawn: withdrawn.length, workflow: spec.workflow as SpecPhaseSendBackResult['workflow'] }
+      },
+      { userId: actor.userId, name: 'specs.approvals.send_back' },
+    )
+  } catch (err) {
+    if (err instanceof ApiError) throw refused(env, err, specId, phase)
+    throw err
+  }
+}
+
+async function readSendBacks(tx: OrgTx, specId: string, id: string | null = null): Promise<SpecPhaseSendBack[]> {
+  const rows = await tx.named('specs.approvals.send_backs')<{ id: string; phase: SpecPhase; sentBy: string | null; sentByName: string | null; source: SpecPhaseSendBack['source']; stepName: string | null; threadId: string | null; createdAt: Date }>`
+    select r.id, r.phase, r.reopened_by::text as "sentBy", left(u.display_name, 200) as "sentByName", r.source, r.step_name as "stepName", r.thread_id::text as "threadId", r.created_at as "createdAt"
+    from spec_phase_reopens r left join users u on u.id = r.reopened_by
+    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause = 'sent_back' and (${id}::uuid is null or r.id = ${id}::uuid)
+    order by r.created_at desc, r.id desc limit 200`
+  return rows.map((r) => ({ ...r, createdAt: iso(r.createdAt) as string }))
+}
+
+/**
+ * SGN-1: approvals of an open phase with steps whose text changed since: each approver is told once that theirs has to
+ * be given again (after a new revision of the document commits). Returns how many were told.
+ */
+export async function tellOutdatedApprovers(env: ApprovalsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<number> {
+  if (!e.specId || !env.notifier) return 0
+  const specId = e.specId
+  return env.db.withOrg(
+    e.orgId,
+    async (tx) => {
+      const [doc] = await tx.named('specs.approvals.outdated_document')<{ kind: string }>`
+        select d.kind from spec_documents d
+        where d.org_id = ${tx.orgId} and d.id = ${e.documentId} and d.deleted_at is null and exists (
+          select 1 from spec_phase_approvals a
+          where a.org_id = d.org_id and a.spec_id = ${specId} and a.phase = d.kind and a.withdrawn_at is null and a.changed_told_at is null and a.step_id <> ${DEFAULT_STEP_ID})`
+      if (!doc || !PHASE.test(doc.kind)) return 0
+      const phase = doc.kind as SpecPhase
+      const spec = await lockSpec(tx, specId)
+      if (isPhaseApproved(spec.workflow, phase)) return 0
+      const now = await standingOf(tx, spec, phase)
+      const outdated = now.rows.filter((r) => r.userId && now.given.some((a) => a.id === r.id && a.outdated))
+      let told = 0
+      for (const r of outdated) {
+        const marked = await tx.named('specs.approvals.outdated_told')<{ id: string }>`
+          update spec_phase_approvals set changed_told_at = ${new Date(env.now())} where id = ${r.id} and org_id = ${tx.orgId} and changed_told_at is null returning id`
+        if (marked.length === 0) continue
+        await notifyPhase(env, tx, 'specs.phase.approval_outdated', spec, phase, e.documentId, null, [r.userId!], `phase.outdated:${r.id}`, { stepName: r.stepName ?? '' })
+        told++
+      }
+      return told
+    },
+    { name: 'specs.approvals.outdated' },
+  )
+}
+
+/**
+ * SGN-1: when the steps that are open now opened: at the newest approval of the steps before them, or, for the first
+ * ones, at the newest open review request (only the author knows when the text is ready). Null when nobody is waited
+ * for yet: no request, or the phase was sent back since.
+ */
+function openedAt(now: Standing, requestedAt: Date | null, sentBackAt: Date | null): Date | null {
+  const openOrder = now.progress.steps.find((s) => s.state === 'open')?.step.order
+  if (openOrder === undefined) return null
+  const before = new Set(now.steps.filter((s) => s.order < openOrder).map((s) => s.id))
+  const counted = new Set(now.given.filter((a) => !a.outdated && before.has(a.stepId)).map((a) => a.id))
+  const times = [...now.rows.filter((r) => counted.has(r.id)).map((r) => r.createdAt), ...(requestedAt ? [requestedAt] : [])].map((d) => new Date(d).getTime())
+  if (times.length === 0) return null
+  const at = Math.max(...times)
+  return sentBackAt && new Date(sentBackAt).getTime() >= at ? null : new Date(at)
+}
+
+const DAY_MS = 86_400_000
+
+/**
+ * SGN-1: the people of a spec's open steps, reminded after each `remindAfterDays` days it stays their turn (never
+ * someone who gave their approval). Returns how many people were asked to be told; the notifier's dedupe key makes a
+ * second run of the same day tell nobody twice.
+ */
+export async function remindOpenSteps(env: ApprovalsEnv, orgId: string, specId: string): Promise<number> {
+  if (!env.notifier || !(env.flagEnabled?.(APPROVAL_STEPS_FLAG, { orgId }) ?? true)) return 0
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const [live] = await tx.named('specs.approvals.remind_spec')<{ id: string }>`
+        select s.id from specs s join spec_projects p on p.id = s.project_id and p.org_id = s.org_id
+        where s.id = ${specId} and s.org_id = ${tx.orgId} and s.deleted_at is null and p.archived_at is null`
+      if (!live) return 0
+      const spec = await lockSpec(tx, specId)
+      const days = spec.approvalPolicy.remindAfterDays
+      const phase = isGatedFlow(spec.workflow.flow) ? (currentPhase(spec.workflow) as SpecPhase | null) : null
+      if (!days || !phase || !hasSteps(spec.approvalPolicy, phase)) return 0
+      const doc = await phaseDocument(tx, specId, phase, false)
+      if (!doc) return 0
+      const now = await standingOf(tx, spec, phase)
+      const [last] = (await tx.named('specs.approvals.remind_since')<{ requestedAt: Date | null; sentBackAt: Date | null }>`
+        select (select max(created_at) from spec_review_requests where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and closed_at is null) as "requestedAt",
+          (select max(created_at) from spec_phase_reopens where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and cause = 'sent_back') as "sentBackAt"`) as [{ requestedAt: Date | null; sentBackAt: Date | null }]
+      const since = openedAt(now, last.requestedAt, last.sentBackAt)
+      if (!since) return 0
+      const round = Math.floor((env.now() - since.getTime()) / (days * DAY_MS))
+      if (round < 1) return 0
+      const people = idsOf(await projectPeople(tx, spec.projectId))
+      const anywhere = new Set(spec.approvalPolicy.allowSamePerson ? [] : now.given.filter((a) => !a.outdated && a.userId).map((a) => a.userId as string))
+      const told = new Set<string>()
+      for (const { step, state } of now.progress.steps) {
+        if (state !== 'open') continue
+        const here = new Set(now.given.filter((a) => !a.outdated && a.stepId === step.id).map((a) => a.userId))
+        const recipients = people(step).filter((id) => !anywhere.has(id) && !here.has(id) && !told.has(id))
+        for (const id of recipients) told.add(id)
+        await notifyPhase(env, tx, 'specs.phase.step_reminder', spec, phase, doc.id, null, recipients, `phase.remind:${spec.id}:${phase}:${step.id}:${since.getTime()}:${round}`, { stepName: step.name ?? '' })
+      }
+      return told.size
+    },
+    { name: 'specs.approvals.remind' },
+  )
 }
 
 // ---- review requests ----
 
+/** The steps whose people can be asked now: the open ones (a phase whose steps are all done waits for Finish approval: all). */
+function askable(now: Standing): ApprovalStepRule[] {
+  const open = now.stepped ? now.progress.steps.filter((s) => s.state === 'open').map((s) => s.step) : []
+  return open.length > 0 ? open : now.steps
+}
+
 /**
- * Editors and up ask people who may approve the current phase to review it (step 7). One request per phase in 10
+ * Editors and up ask people who may approve the current phase to review it (step 7; with steps, the open ones). One request per phase in 10
  * minutes (429 `rate_limited` with `Retry-After`); 400 when a person named may not approve it.
  */
 export async function requestReviewOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, userIds: readonly string[]): Promise<SpecReviewRequest> {
@@ -770,7 +1274,7 @@ export async function requestReviewOf(env: ApprovalsEnv, actor: SpecsChangeActor
       requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
       const doc = await phaseDocument(tx, specId, phase, false)
       if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
-      const approvers = new Set(await approversOf(tx, spec.projectId, spec.approvalPolicy))
+      const approvers = new Set(peopleOfSteps(await projectPeople(tx, spec.projectId), askable(await standingOf(tx, spec, phase))).map((p) => p.userId))
       const notApprovers = userIds.filter((id) => !approvers.has(id))
       if (notApprovers.length > 0) throw new ApiError('validation_failed', 'Each person asked must be able to approve this phase.', { details: [{ path: 'userIds', message: 'names people who may not approve this phase', userIds: notApprovers }] })
       const now = env.now()
@@ -837,22 +1341,22 @@ function parseUuidArray(text: string | string[]): string[] {
 }
 
 type PhaseNotice = 'specs.review.requested' | 'specs.phase.approved' | 'specs.phase.reopened'
+type StepNotice = 'specs.phase.step_opened' | 'specs.phase.sent_back' | 'specs.phase.approval_outdated' | 'specs.phase.step_reminder'
 
-async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, recipients: readonly string[], dedupeKey: string): Promise<void> {
+function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, recipients: readonly string[], dedupeKey: string): Promise<void>
+function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: StepNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null, recipients: readonly string[], dedupeKey: string, step: { stepName: string }): Promise<void>
+/** Tells people about a phase, never the one who acted (`actor` null: nobody in particular did). */
+async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | StepNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null, recipients: readonly string[], dedupeKey: string, step?: { stepName: string }): Promise<void> {
   if (!env.notifier) return
-  const ids = [...new Set(recipients)].filter((id) => id !== actor.userId)
+  const ids = [...new Set(recipients)].filter((id) => id !== actor?.userId)
   if (ids.length === 0) return
   const [project] = await tx.named('specs.approvals.project_key')<{ key: string }>`select key from spec_projects where id = ${spec.projectId} and org_id = ${tx.orgId}`
-  const [who] = await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}`
+  const [who] = actor ? await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}` : []
   if (!project) return
-  await env.notifier.notify(tx, {
-    type,
-    orgId: tx.orgId,
-    recipients: ids,
-    payload: { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null },
-    actorId: actor.userId,
-    dedupeKey,
-  })
+  const payload = { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null }
+  const common = { orgId: tx.orgId, recipients: ids, ...(actor ? { actorId: actor.userId } : {}), dedupeKey }
+  if (step) await env.notifier.notify(tx, { ...common, type: type as StepNotice, payload: { ...payload, stepName: step.stepName } })
+  else await env.notifier.notify(tx, { ...common, type: type as PhaseNotice, payload })
 }
 
 // ---- reads ----
@@ -869,7 +1373,11 @@ async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<b
     where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${phase} and d.deleted_at is null and d.revision = 1`
   if (!doc) return false
   if (findTemplatePlaceholders(doc.markdown).length > 0) return true
-  return !hasOwnText(doc.markdown, [buildStarterDocument(phase as SpecDocKind, doc.title, undefined, doc.type)])
+  const kind = phase as SpecDocKind
+  const starters = [buildStarterDocument(kind, doc.title, undefined, doc.type)]
+  // RPL-2: a spec that moves data starts with criteria and tasks of its own, numbered as the project writes them
+  if (doc.type === 'feature') starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard: await projectWritingStandard(tx, doc.projectId), starter: 'data_migration' }))
+  return !hasOwnText(doc.markdown, starters)
 }
 
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
@@ -879,8 +1387,11 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const gated = isGatedFlow(workflow.flow)
   const cur = currentPhase(workflow)
   const role = await roleOn(tx, actor, spec.projectId)
-  const canApprove = sourceMayApprove(actor) && roleMayApprove(spec.approvalPolicy, actor.userId, role)
-  const canReopen = sourceMayApprove(actor) && roleMayReopen(spec.approvalPolicy, actor.userId, role)
+  const may = sourceMayApprove(actor)
+  const { allowSamePerson } = spec.approvalPolicy
+  const belongs = (step: Who) => may && roleMayApprove(step, actor.userId, role)
+  const people = await projectPeople(tx, spec.projectId)
+  const managesPolicy = actor.source === 'person' && (role === 'owner' || role === 'admin')
   const open = await openApprovals(tx, specId)
   const openRequests = await readRequests(tx, specId, { open: true })
   const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; revision: number }>`
@@ -892,12 +1403,19 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
   const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
+  const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
+  const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
-    ? (flowPhases(workflow.flow) as SpecPhase[]).map((phase) => {
-        const approvals = open.filter((a) => a.phase === phase).map(approvalJson)
+    ? flow.map((phase) => {
         const approvedAt = workflow.approvals[phase]?.approvedAt ?? null
         const state = approvedAt ? ('approved' as const) : phase === cur ? ('current' as const) : ('waiting' as const)
-        const approvedByMe = approvals.some((a) => a.userId === actor.userId)
+        const now = standings.get(phase)!
+        // an approved phase holds the text its approvals approved
+        const outdated = new Set(approvedAt ? [] : now.given.filter((a) => a.outdated).map((a) => a.id))
+        const approvals = now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id) }))
+        const mine = approvals.filter((a) => a.userId === actor.userId)
+        const canApprove = now.steps.some(belongs)
+        const turn = now.stepped && state === 'current' ? stepToApprove(now.progress, now.given, actor.userId, belongs, { allowSamePerson }) : null
         const doc = docs.find((d) => d.kind === phase)
         const count = doc ? counts.find((c) => c.documentId === doc.id) : undefined
         return {
@@ -907,38 +1425,67 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           documentId: doc?.id ?? null,
           approvals,
           reviewRequests: openRequests.filter((r) => r.phase === phase),
-          mayApprove: state === 'current' && canApprove && !approvedByMe,
-          mayReopen: canReopen && (state === 'approved' || approvals.length > 0),
-          approvedByMe,
-          mayFinish: state === 'current' && canApprove && approvals.length > 0 && approvals.length >= spec.approvalPolicy.required,
+          mayApprove: now.stepped ? turn !== null : state === 'current' && canApprove && mine.length === 0,
+          mayReopen: may && roleMayReopen(spec.approvalPolicy, actor.userId, role, phase) && (state === 'approved' || approvals.length > 0),
+          approvedByMe: mine.length > 0,
+          mayFinish: state === 'current' && canApprove && approvals.length > 0 && now.progress.complete,
           revision: doc ? doc.revision : null,
           ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
+          ...(now.stepped
+            ? {
+                progress: { count: now.count, required: now.required },
+                steps: now.progress.steps.map((s) => ({
+                  id: s.step.id,
+                  name: s.step.name ?? '',
+                  order: s.step.order,
+                  // an approved phase is done, whatever its policy became since
+                  state: approvedAt ? ('done' as const) : state === 'waiting' ? ('waiting' as const) : s.state,
+                  count: s.count,
+                  required: s.step.required,
+                  people: idsOf(people)(s.step).length,
+                  mine: roleMayApprove(s.step, actor.userId, role),
+                  mayApprove: turn !== null && s.state === 'open' && belongs(s.step) && !now.given.some((a) => !a.outdated && a.userId === actor.userId && a.stepId === s.step.id),
+                })),
+                maySendBack: state === 'current' && now.progress.steps.some((s) => s.state === 'open' && belongs(s.step)),
+              }
+            : {}),
         }
       })
     : []
   const historyApprovals = await tx.named('specs.approvals.history')<ApprovalRow>`
     select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit 200`
-  const people = await approverPeopleOf(tx, spec.projectId, spec.approvalPolicy)
+  // the people Request review offers: of the current phase, with steps of its open ones
+  const current = cur ? standings.get(cur as SpecPhase) : undefined
+  const approvers = peopleOfSteps(people, current ? askable(current) : [spec.approvalPolicy])
+  const short = managesPolicy
+    ? flow.flatMap((phase) => {
+        const now = standings.get(phase)!
+        if (!now.stepped || workflow.approvals[phase]) return []
+        return shortSteps(now.steps, idsOf(people), { allowSamePerson, given: now.given }).map((s) => ({ phase, id: s.stepId, name: s.name ?? '', people: s.people, required: s.required }))
+      })
+    : []
+  const sendBacks = await readSendBacks(tx, specId)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; createdAt: Date }>`
     select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
-    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} order by r.created_at desc, r.id desc limit 200`
+    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit 200`
   return {
     specId,
     gated,
     policy: spec.approvalPolicy,
     workflow: workflow as SpecApprovals['workflow'],
     currentPhase: (cur as SpecPhase | null) ?? null,
+    rehearsal: gated ? await rehearsalState(tx, specId) : null,
     phases,
-    mayManagePolicy: actor.source === 'person' && (role === 'owner' || role === 'admin'),
+    mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && RANK[role] >= RANK.editor,
-    approverCount: people.length,
-    approvers: people.sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
+    approverCount: approvers.length,
+    approvers: approvers.map(({ userId, displayName }) => ({ userId, displayName })).sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
     history: {
-      approvals: historyApprovals.map(approvalJson),
+      approvals: historyApprovals.map((a) => approvalJson(a)),
       reopens: reopens.map((r) => ({
         id: r.id,
         phase: r.phase,
@@ -951,7 +1498,9 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         createdAt: iso(r.createdAt) as string,
       })),
       reviewRequests: await readRequests(tx, specId),
+      ...(sendBacks.length > 0 ? { sendBacks } : {}),
     },
+    ...(short.length > 0 ? { shortSteps: short } : {}),
   }
 }
 
@@ -971,6 +1520,13 @@ export function startApprovals(env: ApprovalsEnv): () => void {
     await tx.named('specs.approvals.policy_forget')`
       update specs set approval_policy = jsonb_set(approval_policy, '{approvers}', (approval_policy -> 'approvers') - ${e.userId}::text)
       where org_id = ${tx.orgId} and jsonb_exists(approval_policy -> 'approvers', ${e.userId}::text)`
+    const stepped = await tx.named('specs.approvals.steps_naming')<{ id: string; approvalSteps: unknown }>`
+      select id, approval_steps as "approvalSteps" from specs
+      where org_id = ${tx.orgId} and approval_steps is not null and strpos(approval_steps::text, ${e.userId}) > 0 for no key update`
+    for (const row of stepped) {
+      const rules = withoutPerson(row.approvalSteps, e.userId)
+      if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
+    }
     await tx.named('specs.approvals.requests_forget')`
       update spec_review_requests set requested_of = array_remove(requested_of, ${e.userId}::uuid)
       where org_id = ${tx.orgId} and ${e.userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
@@ -981,10 +1537,28 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
   })
+  onDocumentMaterialized('specs.approvals.outdated', async (e) => {
+    await tellOutdatedApprovers(env, e)
+  })
   return () => {
     offCheck()
     offRemoved()
     offRoleChanged()
+    offDocumentMaterialized('specs.approvals.outdated')
+  }
+}
+
+/** Stored step rules without a person in any step; null when they do not parse. */
+export function withoutPerson(raw: unknown, userId: string): ApprovalStepRules | null {
+  const parsed = ApprovalStepRulesSchema.safeParse(raw)
+  if (!parsed.success) return null
+  const who = <T extends { approvers: string[] }>(rule: T): T => ({ ...rule, approvers: rule.approvers.filter((id) => id !== userId) })
+  const rule = (r: PhaseApprovalRule): PhaseApprovalRule => ({ ...who(r), ...(r.steps ? { steps: r.steps.map(who) } : {}) })
+  const { steps, phases } = parsed.data
+  return {
+    ...parsed.data,
+    ...(steps ? { steps: steps.map(who) } : {}),
+    ...(phases ? { phases: Object.fromEntries(Object.entries(phases).flatMap(([phase, r]) => (r ? [[phase, rule(r)]] : []))) } : {}),
   }
 }
 
@@ -1024,7 +1598,16 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: APPROVAL_CALLS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return approvePhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, { revision: body.revision, note: body.note })
+        return approvePhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, { revision: body.revision, note: body.note, stepId: body.stepId })
+      },
+    },
+
+    'specs.phases.sendBack': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
+      rateLimit: APPROVAL_CALLS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return sendBackPhaseOf(env(), commentsEnv(deps), approvalActorOf(ctx), params.orgId, params.specId, params.phase, body.reason.trim())
       },
     },
 

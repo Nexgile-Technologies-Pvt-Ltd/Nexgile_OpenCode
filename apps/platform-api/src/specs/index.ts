@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -14,6 +14,7 @@ import type {
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
+  SPECS_FINDING_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
@@ -21,10 +22,13 @@ import type {
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
   SPECS_SHARE_ROUTES,
+  SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
+  SPECS_SOURCES_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_TERM_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_VIEW_ROUTES,
@@ -44,6 +48,7 @@ import { commentHandlers } from './comments.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
+import { findingHandlers } from './findings.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
@@ -53,11 +58,14 @@ import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
+import { rehearsalHandlers } from './rehearsals.ts'
+import { requirementSourceHandlers } from './requirement-sources.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { termHandlers } from './terms.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -70,6 +78,7 @@ export function specsHandlers(
     typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
+    typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
@@ -88,7 +97,10 @@ export function specsHandlers(
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
-    typeof SPECS_SHARE_ROUTES
+    typeof SPECS_TERM_ROUTES &
+    typeof SPECS_SHARE_ROUTES &
+    typeof SPECS_MIGRATION_ROUTES &
+    typeof SPECS_FINDING_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -101,6 +113,7 @@ export function specsHandlers(
     ...activityHandlers(),
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
+    ...requirementSourceHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
@@ -119,7 +132,10 @@ export function specsHandlers(
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...templateHandlers(deps),
+    ...termHandlers(deps),
     ...shareHandlers(deps),
+    ...rehearsalHandlers(deps),
+    ...findingHandlers(deps),
   })
 }
 

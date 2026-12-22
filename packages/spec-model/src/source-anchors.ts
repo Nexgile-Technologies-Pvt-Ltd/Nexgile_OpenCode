@@ -1,0 +1,398 @@
+/**
+ * TRC-1: what a source of a requirement is attached to (its anchor), and how it follows the text.
+ *
+ * An anchor names a place of a spec document:
+ * - an acceptance criterion by its ID (`1.2`, `AC-CHK-003.1`; `E2` in a bug report);
+ * - a requirement by its ID (`3`, `REQ-CHK-003`);
+ * - any other heading by its slug after a `#` (`#payment-rules`), as GitHub makes it (`-1` after a slug seen before).
+ *
+ * The IDs are what is written, and an editor renumbers a list: a criterion put above `1.2` makes it `1.3`, and one
+ * dragged under another requirement becomes `2.4`. `followSourceAnchors` compares two texts of a document and says where
+ * each anchor went, so a source stays with its sentence and never moves to a neighbour that took its number. Pure and
+ * browser-safe.
+ */
+
+import { headingOf, specLines } from './grammar/spec/lines.ts';
+import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
+import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
+
+export type SourceAnchorKind = 'criterion' | 'requirement' | 'heading';
+
+/** The characters an anchor may have (a heading's slug may be long). */
+export const SOURCE_ANCHOR_MAX_CHARS = 200;
+/** The words of an anchor's place that are kept to find it again. */
+export const SOURCE_ANCHOR_TEXT_MAX_CHARS = 1_000;
+
+export interface SourceAnchor {
+  /** `1.2`, `REQ-CHK-003`, `#payment-rules`. */
+  id: string;
+  kind: SourceAnchorKind;
+  /** The criterion's sentence, the requirement's title or the heading's text. */
+  text: string;
+  /** 1-based lines of the text it stands on (the whole requirement for a requirement). */
+  line: number;
+  endLine: number;
+  /** The text gives this ID to a later place too: the ID alone does not say which one is meant. */
+  repeated?: true;
+}
+
+/** A heading's slug (github-slugger's rule, as `HeadingAnchors` of the editor package makes it), without the `-1` of a repeated one. */
+function slugOf(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replace(/ /g, '-');
+}
+
+/** A heading's text without its emphasis and code marks. */
+const plainHeading = (text: string) => text.replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
+
+const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_CHARS).join('');
+
+/**
+ * Every place of a document a source can be attached to, in the order of the text. `kind` is the document's kind;
+ * requirements and bug reports have criteria, every kind has headings. An ID written twice counts once, the first,
+ * which is then marked `repeated`.
+ */
+export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] {
+  const out: SourceAnchor[] = [];
+  const seen = new Map<string, SourceAnchor>();
+  const add = (a: SourceAnchor) => {
+    if (a.id.length > SOURCE_ANCHOR_MAX_CHARS) return;
+    const first = seen.get(a.id);
+    if (first) {
+      first.repeated = true;
+      return;
+    }
+    const anchor = { ...a, text: cut(a.text) };
+    seen.set(a.id, anchor);
+    out.push(anchor);
+  };
+  const requirementLines = new Set<number>();
+  if (kind === 'requirements') {
+    const parsed = parseRequirements(markdown);
+    for (const r of parsed.requirements) {
+      requirementLines.add(r.line);
+      add({ id: r.id, kind: 'requirement', text: r.title, line: r.line, endLine: r.endLine });
+      for (const c of r.criteria) add({ id: normalizeCriterionId(c.id), kind: 'criterion', text: c.text, line: c.line, endLine: c.endLine });
+    }
+  } else if (kind === 'bugfix') {
+    for (const c of parseBugfix(markdown).criteria) add({ id: c.id, kind: 'criterion', text: c.text, line: c.line, endLine: c.endLine });
+  }
+  const slugs = new Map<string, number>();
+  for (const line of specLines(markdown)) {
+    const heading = headingOf(line);
+    if (!heading) continue;
+    const text = plainHeading(heading.text);
+    const base = slugOf(text);
+    if (!base) continue;
+    let slug = base;
+    while (slugs.has(slug)) {
+      const count = slugs.get(base)! + 1;
+      slugs.set(base, count);
+      slug = `${base}-${count}`;
+    }
+    slugs.set(slug, 0);
+    // a requirement's own heading is the requirement
+    if (requirementLines.has(line.number)) continue;
+    add({ id: `#${slug}`, kind: 'heading', text, line: line.number, endLine: line.number });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+/**
+ * The anchor a person or an agent means by `written`: an ID in any case (`ac-chk-003.1`), `Requirement 3`, a heading's
+ * slug with or without its `#`, or a heading's own words. Null when the document has no such place.
+ */
+export function resolveSourceAnchor(written: string, anchors: readonly SourceAnchor[]): SourceAnchor | null {
+  const text = written.replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const byId = (id: string) => anchors.find((a) => a.id === id) ?? null;
+  const id = normalizeCriterionId(text.replace(/^(?:criterion|requirement)\s+(?=\S)/i, '').replace(/[.:]$/, ''));
+  const stable = parseStableRequirementId(id);
+  const exact = byId(stable ? id.toUpperCase() : id) ?? byId(id.toUpperCase());
+  if (exact) return exact;
+  // a requirement named by its whole heading, `Requirement 3: Payment` or `#requirement-3-payment`
+  const heading = /^#?requirement[\s-]+(\d+|req-[a-z0-9-]+-\d+)(?![\w.])/i.exec(text) ?? /^#?(req-[a-z0-9-]*?-\d{1,6})(?![\w.])/i.exec(text);
+  const requirement = heading ? byId(heading[1]!.toUpperCase()) : null;
+  if (requirement) return requirement;
+  const bare = plainHeading(text.replace(/^#+\s*/, ''));
+  return byId(text.toLowerCase()) ?? byId(`#${bare.toLowerCase()}`) ?? byId(`#${slugOf(bare)}`) ?? null;
+}
+
+/** The words of a place, for comparing: lower case, without Markdown marks, punctuation kept inside numbers. */
+function wordsOf(text: string): string[] {
+  return text.normalize('NFKC').toLowerCase().match(/\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu) ?? [];
+}
+
+const sameWords = (a: string) => wordsOf(a).join(' ');
+
+/** How much two lists of words share, from 0 to 1 (Dice, counting repeated words). */
+function overlap(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const counts = new Map<string, number>();
+  for (const w of a) counts.set(w, (counts.get(w) ?? 0) + 1);
+  let shared = 0;
+  for (const w of b) {
+    const n = counts.get(w) ?? 0;
+    if (n > 0) {
+      shared++;
+      counts.set(w, n - 1);
+    }
+  }
+  return (2 * shared) / (a.length + b.length);
+}
+
+/** Whether `b` has the ID of `a` only because the ID is now written twice. */
+const doubled = (a: SourceAnchor, b: SourceAnchor) => a.id === b.id && b.repeated === true && a.repeated !== true;
+
+/** Two places that share this much of their words are the same one, edited. */
+const SAME_PLACE = 0.5;
+/** Pairs of places compared word by word at most (a document rewritten from end to end keeps its IDs instead). */
+const COMPARED_PAIRS_MAX = 40_000;
+
+/**
+ * Where each place of `before` is in `after`: its new anchor, or null when its text is gone. In order: the same ID with
+ * the same words; the same words under another ID (moved or renumbered); a place that shares half of its words or more
+ * (moved and edited at once), the closest first, the same ID before another; then the same ID with other words (written
+ * anew). A place of `after` is given to one place of `before` only, so a deleted `1.2` is gone although the old `1.3`
+ * now has its number. An ID that `after` has twice and `before` had once is no sign of the same place: a second `1.1`
+ * written above the first one does not take what belongs to it.
+ */
+export function followSourceAnchors(before: readonly SourceAnchor[], after: readonly SourceAnchor[]): Map<string, SourceAnchor | null> {
+  const found = new Map<string, SourceAnchor | null>();
+  for (const kind of ['criterion', 'requirement', 'heading'] as const) {
+    const old = before.filter((a) => a.kind === kind);
+    const now = after.filter((a) => a.kind === kind);
+    const taken = new Set<string>();
+    const take = (from: SourceAnchor, to: SourceAnchor) => {
+      found.set(from.id, to);
+      taken.add(to.id);
+    };
+    const nowById = new Map(now.map((a) => [a.id, a]));
+    const words = new Map<SourceAnchor, string>();
+    const key = (a: SourceAnchor) => {
+      let k = words.get(a);
+      if (k === undefined) words.set(a, (k = sameWords(a.text)));
+      return k;
+    };
+    for (const a of old) {
+      const b = nowById.get(a.id);
+      if (b && key(a) === key(b)) take(a, b);
+    }
+    const byWords = new Map<string, SourceAnchor[]>();
+    for (const b of now) if (!taken.has(b.id) && key(b)) byWords.set(key(b), [...(byWords.get(key(b)) ?? []), b]);
+    for (const a of old) {
+      if (found.has(a.id)) continue;
+      const same = (byWords.get(key(a)) ?? []).filter((b) => !taken.has(b.id));
+      if (same[0]) take(a, same[0]);
+    }
+    const lost = old.filter((a) => !found.has(a.id));
+    const free = now.filter((b) => !taken.has(b.id));
+    if (lost.length * free.length <= COMPARED_PAIRS_MAX) {
+      const freeWords = free.map((b) => wordsOf(b.text));
+      const pairs: Array<{ a: SourceAnchor; b: SourceAnchor; score: number }> = [];
+      for (const a of lost) {
+        const own = wordsOf(a.text);
+        free.forEach((b, i) => {
+          if (doubled(a, b)) return;
+          const score = overlap(own, freeWords[i]!);
+          if (score >= SAME_PLACE) pairs.push({ a, b, score: score + (a.id === b.id ? 0.25 : 0) });
+        });
+      }
+      pairs.sort((x, y) => y.score - x.score);
+      for (const { a, b } of pairs) if (!found.has(a.id) && !taken.has(b.id)) take(a, b);
+    }
+    for (const a of lost) {
+      if (found.has(a.id)) continue;
+      const b = nowById.get(a.id);
+      if (b && !taken.has(b.id) && !doubled(a, b)) take(a, b);
+      else found.set(a.id, null);
+    }
+  }
+  return found;
+}
+
+/**
+ * Where one remembered place (`id` and the words it had) is in `anchors`: the place with the same words, its own ID
+ * first; else the ID as it is now, when its words are close or nothing else is; null when the document has neither. For
+ * a place that was not in the document before: a new criterion of an accepted suggestion, one that comes back.
+ */
+export function findSourceAnchor(id: string, text: string, anchors: readonly SourceAnchor[]): SourceAnchor | null {
+  const own = anchors.find((a) => a.id === id) ?? null;
+  const want = sameWords(text);
+  if (want) {
+    if (own && sameWords(own.text) === want) return own;
+    const kind = own?.kind ?? kindOfAnchorId(id);
+    const same = anchors.find((a) => a.kind === kind && sameWords(a.text) === want);
+    if (same) return same;
+  }
+  return own;
+}
+
+/** The kind an anchor's ID is written as. */
+export function kindOfAnchorId(id: string): SourceAnchorKind {
+  if (id.startsWith('#')) return 'heading';
+  return /^\d+$/.test(id) || parseStableRequirementId(id) ? 'requirement' : 'criterion';
+}
+
+/** Anchors in the order of a document: by numbers inside the ID (`1.2` before `1.10`), headings last. */
+export function compareAnchorIds(a: string, b: string): number {
+  const ha = a.startsWith('#') ? 1 : 0;
+  const hb = b.startsWith('#') ? 1 : 0;
+  if (ha !== hb) return ha - hb;
+  const parts = (s: string) => s.split(/(\d+)/);
+  const pa = parts(a);
+  const pb = parts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? '';
+    const y = pb[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const n = Number(x) - Number(y);
+      if (n !== 0) return n;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/** A place a source remembers: its ID and words when they were last read, and whether the document had lost it by then. */
+export interface RememberedAnchor {
+  anchor: string;
+  text: string;
+  gone: boolean;
+}
+
+/**
+ * Where remembered places are after a document changed from `before` to `after` (`followSourceAnchors`, for the places
+ * rows keep). A place whose words `before` does not have (named in a newer text than the stored one) is looked for by
+ * its words. A place that was lost comes back only with the same words (an undo, a cut and paste), never as the
+ * neighbour that took its number. A lost place keeps its last ID and words.
+ */
+export function followRememberedAnchors(remembered: readonly RememberedAnchor[], before: readonly SourceAnchor[], after: readonly SourceAnchor[]): RememberedAnchor[] {
+  const beforeById = new Map(before.map((a) => [a.id, a]));
+  const moved = followSourceAnchors(before, after);
+  return remembered.map((r) => {
+    const own = beforeById.get(r.anchor);
+    const words = sameWords(r.text);
+    let now: SourceAnchor | null;
+    if (r.gone) now = words ? (after.find((a) => a.kind === kindOfAnchorId(r.anchor) && sameWords(a.text) === words) ?? null) : null;
+    else if (own && sameWords(own.text) === words) now = moved.get(own.id) ?? null;
+    else now = findSourceAnchor(r.anchor, r.text, after);
+    return now ? { anchor: now.id, text: now.text, gone: false } : { ...r, gone: true };
+  });
+}
+
+/**
+ * The place of a source once the suggestion it was named with is accepted: `before` is the text without the
+ * suggestion, `after` the one with it, and `id` and `text` the place as it was when the source was named. In order: the
+ * same words; of the places the suggestion wrote, the one that shares most words, else its own ID; its own ID when half
+ * of its words are still there. Null when the text has no such place (never a neighbour that took its number).
+ */
+export function placeAcceptedSource(id: string, text: string, before: readonly SourceAnchor[], after: readonly SourceAnchor[]): SourceAnchor | null {
+  const want = sameWords(text);
+  const found = findSourceAnchor(id, text, after);
+  if (found && sameWords(found.text) === want) return found;
+  const kind = kindOfAnchorId(id);
+  const known = new Set(before.filter((a) => a.kind === kind).map((a) => sameWords(a.text)));
+  const written = after.filter((a) => a.kind === kind && !known.has(sameWords(a.text)));
+  const words = wordsOf(text);
+  let best: { anchor: SourceAnchor; score: number } | null = null;
+  for (const anchor of written) {
+    const score = overlap(words, wordsOf(anchor.text)) + (anchor.id === id ? 0.25 : 0);
+    if (!best || score > best.score) best = { anchor, score };
+  }
+  if (best && best.score > 0) return best.anchor;
+  const own = after.find((a) => a.id === id) ?? null;
+  return own && overlap(words, wordsOf(own.text)) >= SAME_PLACE ? own : null;
+}
+
+/**
+ * Which of `parts` (pieces of a document's Markdown, each a suggestion of its own) holds a place of the whole text, or
+ * -1 for none. A piece may be a list without the heading that numbers it, so a criterion is found by its words when no
+ * piece has it by its ID.
+ */
+export function partWithAnchor(anchor: Pick<SourceAnchor, 'id' | 'kind' | 'text'>, parts: readonly string[], kind: string): number {
+  const want = sameWords(anchor.text);
+  const same = parts.map((part) => sourceAnchorsOf(part, kind).filter((a) => a.kind === anchor.kind && sameWords(a.text) === want));
+  const byId = same.findIndex((found) => found.some((a) => a.id === anchor.id));
+  if (byId >= 0) return byId;
+  const byWords = same.findIndex((found) => found.length > 0);
+  if (byWords >= 0 || anchor.kind === 'heading' || !want) return byWords;
+  return parts.findIndex((part) => ` ${sameWords(part)} `.includes(` ${want} `));
+}
+
+/**
+ * Which of `anchors` (places of `after`) a change from `before` to `after` wrote or changed: a criterion by its
+ * sentence, a requirement or a heading by everything under it. A place that only got another number is as it was.
+ */
+export function changedPlaces(before: string, after: string, kind: string, anchors: readonly SourceAnchor[]): Set<string> {
+  const read = (markdown: string) => {
+    const text = markdown.replace(/\r\n?/g, '\n').split('\n');
+    const headings = specLines(markdown).flatMap((line) => {
+      const heading = headingOf(line);
+      return heading ? [{ line: line.number, level: heading.level }] : [];
+    });
+    /** The words of a place, without the number they stand under. */
+    return (a: SourceAnchor) => {
+      if (a.kind === 'criterion') return a.text.replace(/\s+/g, ' ').trim();
+      const own = headings.find((h) => h.line === a.line);
+      const next = headings.find((h) => h.line > a.line && h.level <= (own?.level ?? 6));
+      return `${a.text}\n${text.slice(a.line, next ? next.line - 1 : undefined).join('\n')}`.replace(/\s+/g, ' ').trim();
+    };
+  };
+  const [was, is] = [read(before), read(after)];
+  const count = (list: readonly SourceAnchor[], of: (a: SourceAnchor) => string, a: SourceAnchor, want: string) => list.filter((b) => b.kind === a.kind && of(b) === want).length;
+  const [old, now] = [sourceAnchorsOf(before, kind), sourceAnchorsOf(after, kind)];
+  const changed = new Set<string>();
+  for (const a of anchors) {
+    const want = is(a);
+    if (count(now, is, a, want) > count(old, was, a, want)) changed.add(a.id);
+  }
+  return changed;
+}
+
+/** Whether two texts of a place have the same words (capitals, spaces and Markdown's marks aside). */
+export function sameAnchorWords(a: string, b: string): boolean {
+  return sameWords(a) === sameWords(b);
+}
+
+/** A citation as the agent wrote it before it could name its sources: `(Source: Brand guide (2026).pdf, Colours)`. */
+const CITATIONS = /\((?:source|knowledge):(?:[^()\n]|\([^()\n]*\))*\)/gi;
+/** A list item's or a quote's marks before its words. */
+const LINE_MARKS = /^\s*(?:>\s*)*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[[ xX]\]\s+)?/;
+
+/**
+ * The places of a document that rest on a source an old suggestion cited in its text (`citation`, one citation with its
+ * brackets; `written`: what the suggestion proposed): the criterion the citation stood at the end of, else the
+ * requirement or the heading above it. A line counts when it still has the words it was written with, with or without
+ * the citation; when they were all rewritten, the one line of the document that has the citation does. Empty when
+ * nothing of it is left.
+ */
+export function citedPlaces(markdown: string, kind: string, citation: string, written: string): SourceAnchor[] {
+  const want = sameWords(citation);
+  if (!want) return [];
+  const plain = (line: string) => line.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  const cites = (line: string) => (plain(line).match(CITATIONS) ?? []).some((c) => sameWords(c) === want);
+  const bare = (line: string) => sameWords(plain(line).replace(CITATIONS, ' ').replace(LINE_MARKS, ''));
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  const own = written.split('\n').filter(cites).map((line) => ({ bare: bare(line), all: sameWords(plain(line).replace(LINE_MARKS, '')) }));
+  // the whole line, or a line of which the suggestion wrote a part
+  const wrote = (line: string) => own.some((o) => (o.bare !== '' && o.bare === bare(line)) || ` ${sameWords(plain(line))} `.includes(` ${o.all} `));
+  let at = lines.flatMap((line, i) => (wrote(line) ? [i + 1] : []));
+  if (at.length === 0) {
+    at = lines.flatMap((line, i) => (cites(line) ? [i + 1] : []));
+    if (at.length > 1) return [];
+  }
+  const anchors = sourceAnchorsOf(markdown, kind);
+  const found = new Set<SourceAnchor>();
+  for (const line of at) {
+    const place = anchors.find((a) => a.kind === 'criterion' && a.line <= line && line <= a.endLine) ?? anchors.filter((a) => a.kind !== 'criterion' && a.line <= line).at(-1);
+    // below the first of two places with one ID stands the other one, which has no anchor
+    if (place && !(place.repeated && line > place.endLine)) found.add(place);
+  }
+  return [...found];
+}

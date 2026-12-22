@@ -1,20 +1,23 @@
 /**
  * The converter process of SAG-02 step 5 (`ingest-worker.ts` through `processExtractor`): each fixture type converts
- * to Markdown; a converter that sleeps past the timeout is killed and gone; one that floods its output stops at the
+ * to Markdown with its reading report (DRD-1); a converter that sleeps past the timeout is killed and gone; one that floods its output stops at the
  * character cap; one that allocates past the memory cap is killed (Linux, /proc); the child's environment holds only
  * PATH and TMPDIR (no DATABASE_URL, no storage key), and its temp folder is removed. Prints the converter's peak
  * resident memory on requirements-3mb.docx (the issue's bound: under 512 MB).
  *
  * Fixtures (no customer data) in fixtures/: requirements-3mb.docx (three headed sections and a 3 MB image),
- * rate-limits.pdf, pricing.xlsx (one sheet holding 4711), roadmap.pptx, regions.csv, glossary.html (with a script,
- * which the conversion drops) and notes.md; made with python-docx, reportlab, openpyxl and python-pptx.
+ * rate-limits.pdf, handbook-80-pages.pdf, scan-2-pages.pdf (two pictures of text), one-line-10-pages.pdf (text on the
+ * first page only), pricing.xlsx (one sheet holding 4711), roadmap.pptx, regions.csv, glossary.html (with a script,
+ * which the conversion drops) and notes.md; made with python-docx, reportlab, Pillow, openpyxl and python-pptx; word-*.docx by word-file.ts,
+ * excel-*.xlsx by excel-file.ts.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ExtractError, processExtractor, residentBytes } from '../extractor.ts'
-import { FIXTURE_TYPES } from './fixture-types.ts'
+import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
+import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -42,9 +45,11 @@ describe('each fixture type converts', () => {
     test(f.file, async () => {
       let peak = 0
       // Sampled every 25 ms: on a fast runner (GitHub's arm64 one) the 3 MB document converts within one 500 ms interval
-      const { markdown } = await extractor({ onPeakRss: (b) => (peak = b), rssIntervalMs: 25 }).extract(fixture(f.file), f.type)
+      const { markdown, report, converterVersion } = await extractor({ onPeakRss: (b) => (peak = b), rssIntervalMs: 25 }).extract(fixture(f.file), f.type)
       for (const s of f.expect) expect(markdown).toContain(s)
       for (const s of f.not ?? []) expect(markdown).not.toContain(s)
+      expect(report as unknown[]).toEqual(notesOf(f))
+      expect(converterVersion).toBe(KNOWLEDGE_CONVERTER_VERSION)
       if (f.file === 'requirements-3mb.docx' && LINUX) {
         console.log(`[sag-02] converter peak resident memory on requirements-3mb.docx: ${(peak / 1024 / 1024).toFixed(1)} MB`)
         expect(peak).toBeGreaterThan(0)
@@ -54,10 +59,28 @@ describe('each fixture type converts', () => {
   }
 
   test('a file that is not what its type says is a convert_error', async () => {
-    const err = await extractor().extract(new TextEncoder().encode('not a zip at all'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document').catch((e: unknown) => e)
+    for (const type of ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/pdf']) {
+      const err = await extractor().extract(new TextEncoder().encode('not a zip at all'), type).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(ExtractError)
+      expect((err as ExtractError).reason).toBe('convert_error')
+      expect(String(err)).not.toContain('not a zip')
+    }
+  }, 30_000)
+
+  test('an empty text file has no text, and says so', async () => {
+    for (const body of ['', '\n \n']) {
+      const { markdown, report } = await extractor().extract(new TextEncoder().encode(body), 'text/plain')
+      expect([markdown, report]).toEqual([body, [{ code: 'no_text', count: 1, places: [] }]])
+    }
+  }, 30_000)
+
+  test('output that is not the JSON answer is a convert_error, and none of it is told', async () => {
+    const err = await extractor({ command: [process.execPath, join(CONVERTERS, 'print-text.ts')] })
+      .extract(fixture('notes.md'), 'text/markdown')
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ExtractError)
     expect((err as ExtractError).reason).toBe('convert_error')
-    expect(String(err)).not.toContain('not a zip')
+    expect(String(err)).not.toContain('Text of the file')
   }, 30_000)
 })
 
@@ -91,6 +114,14 @@ describe('the caps', () => {
       .catch((e: unknown) => e)
     expect((err as ExtractError).reason).toBe('too_large')
     if (LINUX) expect(await gone(pid)).toBe(true)
+  }, 30_000)
+
+  test('the character cap counts the text, not its JSON: at the cap it is read, one character over it is too_large', async () => {
+    const lines = (maxChars: number) => extractor({ maxChars, command: [process.execPath, join(CONVERTERS, 'print-lines.ts')] }).extract(fixture('notes.md'), 'text/markdown')
+    expect((await lines(50_000)).markdown).toHaveLength(50_000)
+    const err = await lines(49_999).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ExtractError)
+    expect((err as ExtractError).reason).toBe('too_large')
   }, 30_000)
 
   test.if(LINUX)('a converter that allocates past the memory cap is killed: too_large', async () => {

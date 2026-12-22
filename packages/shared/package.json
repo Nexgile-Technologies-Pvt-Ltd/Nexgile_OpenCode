@@ -330,6 +330,7 @@
     "./hooks/types": "./src/hooks/types.ts",
     "./hooks/verifier-tools": "./src/hooks/verifier-tools.ts",
     "./specs": "./src/specs/index.ts",
+    "./personal-data": "./src/personal-data/index.ts",
     "./specs/types": "./src/specs/reexports/types.ts",
     "./specs/ears": "./src/specs/reexports/ears.ts",
     "./specs/bugfix": "./src/specs/reexports/bugfix.ts",

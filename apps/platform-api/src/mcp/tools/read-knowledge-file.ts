@@ -5,11 +5,16 @@
  * that does not exist. While the kill switch `specs.knowledge` is off, nothing is found. KB-2: the answer gives the
  * file's folder path (`folderPath`), and the first page's text says which folder it is in. KB-4: a note written in the
  * editor (KB-3) gives its document's id (`documentId`), so an agent reads its text as it is now with read_spec_document
- * and suggests in it (the built-in skill Decision log appends to its log this way); null for an uploaded file.
+ * and suggests in it (the built-in skill Decision log appends to its log this way); null for an uploaded file. DRD-1: a
+ * file whose reading left something out says so (`readingNotes`), on its first page's text too. SRC-1: a file with a
+ * source answers the source's name, the original's address and state (`sourceName`, `sourceUrl`, `sourceState`), on its
+ * first page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { knowledgeOriginLine } from '@nexgile/spec-model'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
+import { originFields } from '../../knowledge/origins.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
 import { defineSpecsTool } from './define.ts'
 import { pageOf } from './read-spec-document.ts'
@@ -36,7 +41,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next }
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...originFields(file.origin) }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -47,6 +52,11 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   } else if (next) {
     text = `${text}\n\n_(${page.total - end} more characters: call again with cursor ${next}.)_`
   }
+  // SRC-1: where its original is, on its first page
+  const origin = knowledgeOriginLine(file.origin)
+  if (page.offset === 0 && origin) text = `${origin}\n\n${text}`
+  // DRD-1: what could not be read in it, on its first page
+  if (page.offset === 0 && file.readingNotes.length > 0) text = `_Found while this file was read: ${flat(file.readingNotes.join(' '))}_\n\n${text}`
   // KB-2: where the file is kept, on its first page
   if (page.offset === 0 && file.folderPath.length > 0) text = `_${flat(file.name)} is in the folder ${flat(file.folderPath.join(' / '))}._\n\n${text}`
   // KB-4: a note written in the editor is a document: what reads it as it is now and what changes it

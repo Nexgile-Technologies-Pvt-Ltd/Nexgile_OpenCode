@@ -8,6 +8,10 @@
  * section's text is cut at blank lines first, then a paragraph longer than a piece at a sentence end or a space
  * before the limit (a word longer than a piece is cut where it must be). A section without text after its heading
  * gives no chunk: its heading is part of the path of the sections under it.
+ *
+ * A Markdown table longer than a piece is cut between rows (DRD-2), and each piece after the first begins with the
+ * table's heading row instead of the overlap, so that a row found alone still says what its cells are.
+ * `joinPieces` puts the pieces of a section together again without what is repeated.
  */
 
 export const CHUNK_MAX_CHARS = 1500
@@ -105,7 +109,10 @@ export function sectionsOf(markdown: string): Section[] {
   return sections
 }
 
-/** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max`. */
+/** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
+const partsPair = (text: string, at: number) => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1))
+
+/** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max` (never inside a character). */
 function cutAt(text: string, from: number, max: number): number {
   const end = from + max
   if (end >= text.length) return text.length
@@ -115,19 +122,89 @@ function cutAt(text: string, from: number, max: number): number {
   if (sentence >= minimum) return from + sentence + 1
   const space = window.lastIndexOf(' ')
   if (space >= minimum) return from + space + 1
-  return end
+  return partsPair(text, end) ? end - 1 : end
 }
 
-/** The last `overlap` characters of `piece`, from a word start when there is one. */
+/** The last `overlap` characters of `piece`, from a word start when there is one (never from inside a character). */
 export function tailOf(piece: string, overlap: number): string {
   if (overlap <= 0 || piece.length === 0) return ''
   if (piece.length <= overlap) return piece
-  const tail = piece.slice(piece.length - overlap)
+  const start = piece.length - overlap
+  const tail = piece.slice(partsPair(piece, start) ? start + 1 : start)
   const space = tail.indexOf(' ')
   return space >= 0 && space < tail.length - 1 ? tail.slice(space + 1) : tail
 }
 
-/** A section's text in pieces of at most `max` characters, each after the first starting with the end of the one before. */
+/** A line between a table's heading row and its other rows, `| --- | :-: |` or `---|---`. */
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+
+/** The line a Markdown table's heading row is on, or -1. Lines inside fenced code are no table. */
+function tableStart(lines: readonly string[]): number {
+  if (/^\s{0,3}(`{3}|~{3})/.test(lines[0] ?? '')) return -1
+  return lines.findIndex((line, i) => line.includes('|') && (lines[i + 1] ?? '').includes('|') && TABLE_RULE.test(lines[i + 1]!))
+}
+
+interface Unit {
+  text: string
+  /** The heading row and the rule under it that `text` begins with, when it goes on with the table the unit before ends with. */
+  repeated?: string
+}
+
+/** Text without a table in parts of at most `room` characters. */
+function cutText(text: string, room: number): Unit[] {
+  const units: Unit[] = []
+  for (let from = 0; from < text.length; ) {
+    const to = cutAt(text, from, room)
+    const part = text.slice(from, to).trim()
+    if (part) units.push({ text: part })
+    from = to
+  }
+  return units
+}
+
+/** A table in parts of at most `room` characters, each with the heading row; a row is cut only when it is longer than a part. */
+function cutTable(lines: readonly string[], room: number): Unit[] {
+  const heading = lines.slice(0, 2).join('\n')
+  // a heading row that leaves less than half of a part to the rows is a row like the others
+  const start = heading.length <= room / 2 ? heading : ''
+  const units: Unit[] = []
+  let current = start
+  let rows = 0
+  let goesOn = false
+  const close = () => {
+    if (rows > 0) units.push(goesOn ? { text: current, repeated: start } : { text: current })
+    goesOn = rows > 0 && start !== ''
+    current = start
+    rows = 0
+  }
+  const add = (row: string) => (current ? `${current}\n${row}` : row)
+  for (const row of start ? lines.slice(2) : lines) {
+    if (rows > 0 && add(row).length > room) close()
+    if (add(row).length <= room) {
+      current = add(row)
+      rows += 1
+      continue
+    }
+    // longer than a part on its own: cut as text, after the heading row when nothing of the table came before
+    if (start && units.length === 0) units.push({ text: start })
+    units.push(...cutText(row, room))
+    goesOn = false
+  }
+  close()
+  return units
+}
+
+/** What the piece after `piece` begins with: its last `overlap` characters, without the row of a table that they begin inside. */
+export function overlapOf(piece: string, overlap: number): string {
+  const tail = tailOf(piece, overlap)
+  const start = piece.length - tail.length
+  const line = piece.lastIndexOf('\n', start - 1) + 1
+  if (start === 0 || line === start || piece[line] !== '|') return tail
+  const next = tail.indexOf('\n')
+  return next === -1 ? '' : tail.slice(next + 1).trimStart()
+}
+
+/** A section's text in pieces of at most `max` characters, each after the first starting with the end of the one before, or with the heading row of the table it goes on with. */
 export function splitSection(text: string, max: number, overlap: number): string[] {
   const body = text.trim()
   if (!body) return []
@@ -135,41 +212,59 @@ export function splitSection(text: string, max: number, overlap: number): string
   // A piece after the first is the tail of the one before, a blank line, and at most `room` characters of its own.
   const room = max - overlap - 2
   // Units: paragraphs, and a paragraph longer than `room` cut into parts of at most `room`.
-  const units: string[] = []
+  const units: Unit[] = []
   for (const paragraph of body.split(/\n[ \t]*\n+/)) {
     const p = paragraph.trim()
     if (!p) continue
     if (p.length <= room) {
-      units.push(p)
+      units.push({ text: p })
       continue
     }
-    for (let from = 0; from < p.length; ) {
-      const to = cutAt(p, from, room)
-      const part = p.slice(from, to).trim()
-      if (part) units.push(part)
-      from = to
+    const lines = p.split('\n')
+    const table = tableStart(lines)
+    if (table === -1) {
+      units.push(...cutText(p, room))
+      continue
     }
+    if (table > 0) units.push(...cutText(lines.slice(0, table).join('\n'), room))
+    units.push(...cutTable(lines.slice(table), room))
   }
-  const pieces: string[] = []
-  let current = ''
+  const pieces: Unit[] = []
   for (const unit of units) {
-    const joined = current ? `${current}\n\n${unit}` : unit
-    const limit = pieces.length === 0 ? max : room
-    if (joined.length <= limit) {
-      current = joined
-      continue
-    }
-    if (current) pieces.push(current)
-    current = unit
+    const last = pieces.at(-1)
+    // the rest of a table goes on in the same piece when it has room for it, else it begins one
+    const joined = !last ? '' : unit.repeated ? `${last.text}\n${unit.text.slice(unit.repeated.length + 1)}` : `${last.text}\n\n${unit.text}`
+    if (last && joined.length <= (pieces.length === 1 ? max : room)) last.text = joined
+    else pieces.push(unit)
   }
-  if (current) pieces.push(current)
   // The overlap: each piece after the first begins with the tail of the piece before (every piece but the first
   // holds at most `room` characters of its own).
   return pieces.map((piece, i) => {
-    if (i === 0) return piece
-    const tail = tailOf(pieces[i - 1]!, overlap)
-    return tail ? `${tail}\n\n${piece}`.slice(0, max) : piece
+    if (i === 0 || piece.repeated) return piece.text
+    const tail = overlapOf(pieces[i - 1]!.text, overlap)
+    return tail ? `${tail}\n\n${piece.text}`.slice(0, max) : piece.text
   })
+}
+
+/** The heading row and rule of the table that `piece` ends with, if it ends with one. */
+function lastTableHeading(piece: string): string | null {
+  const lines = piece.split('\n\n').at(-1)!.split('\n')
+  const table = tableStart(lines)
+  return table === -1 ? null : lines.slice(table, table + 2).join('\n')
+}
+
+/** The pieces of one section, as `splitSection` cut them, put together: the overlap and repeated heading rows are there once. */
+export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS): string {
+  let out = pieces[0] ?? ''
+  for (let i = 1; i < pieces.length; i++) {
+    const [before, piece] = [pieces[i - 1]!, pieces[i]!]
+    // the second is the overlap of a file read before DRD-2, which may begin inside a row
+    const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
+    const heading = repeated === undefined ? lastTableHeading(before) : null
+    if (heading !== null && piece.startsWith(`${heading}\n`)) out += piece.slice(heading.length)
+    else out += `\n\n${repeated === undefined ? piece : piece.slice(repeated.length + 2)}`
+  }
+  return out
 }
 
 /** The chunks of a file's Markdown; an empty document has none. */

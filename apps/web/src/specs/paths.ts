@@ -19,7 +19,7 @@
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), design-categories (DOC-3),
- *                                        test-accounts (#793)
+ *                                        test-accounts (#793), security-contacts (IMP-10)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
@@ -49,6 +49,8 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
+ *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
+ *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -59,7 +61,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses', 'design-categories', 'test-accounts'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -126,6 +128,9 @@ export type SpecsRoute =
   /** TST-5: the project's bugs, and one bug by its number (`BUG-3` is 3). */
   | { page: 'testBugs'; key: string }
   | { page: 'testBug'; key: string; number: number }
+  /** IMP-10: the security findings the person may see, and one by its id. */
+  | { page: 'securityFindings'; key: string }
+  | { page: 'securityFinding'; key: string; findingId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -256,6 +261,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
+  }
+  if (second === 'security') {
+    if (third === undefined) return { page: 'securityFindings', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'feedback') {
     if (third === undefined) return { page: 'feedback', key }
@@ -408,6 +417,21 @@ export function automationPath(orgSlug: string, key: string, automationId: strin
 /** A run of an automation (SAG-04). */
 export function automationRunPath(orgSlug: string, key: string, runId: string): string {
   return `${automationsPath(orgSlug, key)}/runs/${enc(runId)}`
+}
+
+/** IMP-10: the project's security findings the person may see. */
+export function securityFindingsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/security`
+}
+
+/** IMP-10: a security finding, by its id. */
+export function securityFindingPath(orgSlug: string, key: string, findingId: string): string {
+  return `${securityFindingsPath(orgSlug, key)}/${enc(findingId)}`
+}
+
+/** Whether `value` can be a security finding's id (a UUID). */
+export function isSecurityFindingId(value: string): boolean {
+  return UUID.test(value)
 }
 
 /** The organisation and project of a Specs address (`/o/<slug>/specs/<KEY>/…`), or null elsewhere. */

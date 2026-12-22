@@ -88,7 +88,7 @@ function summaryOf(type: TemplateType, row: TemplateRow | undefined | null): Tem
   return { type, group: templateGroup(type), customised: !!row, updatedAt: row ? row.updatedAt.toISOString() : null, updatedBy: row?.updatedBy ?? null }
 }
 
-/** A template with its text; a project's built-in requirements template follows its writing standard (GRN-9). */
+/** A template with its text; a project's built-in requirements templates follow its writing standard (GRN-9), and so do the tasks that cite them (RPL-2). */
 function detailOf(type: TemplateType, row: TemplateRow | null, standard?: RequirementsStandard): TemplateDetail {
   const builtIn = builtInTemplate(type, standard)
   return { ...summaryOf(type, row), markdown: row ? row.markdown : builtIn, builtIn }
@@ -101,7 +101,8 @@ export async function listTemplates(tx: OrgTx, projectId: string | null): Promis
 }
 
 export async function getTemplate(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<TemplateDetail> {
-  const standard = projectId !== null && type === 'spec-requirements' ? await projectWritingStandard(tx, projectId) : undefined
+  const follows = type === 'spec-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks'
+  const standard = projectId !== null && follows ? await projectWritingStandard(tx, projectId) : undefined
   return detailOf(type, await templateRow(tx, projectId, type), standard)
 }
 

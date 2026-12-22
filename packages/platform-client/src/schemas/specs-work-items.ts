@@ -379,6 +379,8 @@ export const WorkItemDetail = WorkItem.extend({
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
   /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
   brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
+  /** IMP-10: the security finding the item was made from, only for a signed-in person who may see that finding. */
+  securityFinding: z.strictObject({ id: Id }).optional(),
 })
 export type WorkItemDetail = z.infer<typeof WorkItemDetail>
 

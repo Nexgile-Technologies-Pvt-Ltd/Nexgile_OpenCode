@@ -48,12 +48,40 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Approvals needed | 1 | How many approvals a phase needs (1 to 5, and not more than the people who may approve). |
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
+| The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
   open approvals (shown as "Approver removed"); approvals of phases that are already approved stay.
 - Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
 - The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
   scope `specs:approve`, for a person who may approve; the approval shows its source.
+
+## Steps
+
+A policy can have steps: groups that each give their own approvals, one after the other or side by side. For example
+Legal first, then Security with two approvals, then Business. Without steps the policy is the one list and one number
+of the table above, and nothing here applies.
+
+- A policy has 1 to 10 steps. Each has a name, its people or roles, how many approvals it needs (1 to 5) and an order
+  number. Steps with the same number are open side by side; the next ones open when all of them are done. A phase is
+  approved when every step has its approvals.
+- A phase can have a rule of its own, for example Security for the design only.
+- Only the people of an open step can approve. Someone whose step comes later is refused in a sentence, such as "Legal
+  has to approve requirements.md first.", in the page, for a program with an API token, and for an MCP client.
+- One person counts in one step of a phase, so two people of Legal cannot also be the approvals of Security. An Owner
+  or Admin can allow it for a spec ("One person may approve in several steps").
+- **Send back** is for the people of an open step. The reason becomes a comment on the document; the phase stays open,
+  and the spec's owner, the people who approved and those who asked for review are told.
+- **When the text changes** while steps are open, approvals of the earlier text do not count any more: each approver is
+  told once, sees what changed since their approval, and approves again. The first of those steps opens again. The
+  policy can say instead that approvals go on counting, or that sending back withdraws them at once.
+- **Who is told.** Asking for review tells the people of the first step. The people of a later step are told when it
+  opens. With **Remind after** set, they are told again after each so many days while it stays their turn; not while a
+  phase that was sent back waits for its author.
+- **Changing the policy** of an open phase keeps the approvals that fit a step of the new policy and names those that do
+  not; those are withdrawn.
+- A policy whose steps cannot get their approvals from the people they name cannot be saved. When someone leaves later,
+  Owners and Admins see which step nobody can fulfil.
 
 ## Asking for review
 
@@ -63,6 +91,6 @@ reopened.
 
 ## History
 
-Every approval, withdrawal and reopen is kept with who did it and when: approvals are never deleted. The spec's
+Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The spec's
 activity and the organisation's audit log record them with ids only; the reasons people give for a reopen are shown
 in the spec's approval history only.

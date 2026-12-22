@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { planSuggestions, textBlocks } from '../../agent-jobs/block-diff.ts'
 import { COMPARE_MAX_FILES, GitHubRequestError, parseComparison, type CommitComparison } from '../../../modules/git/github/client.ts'
-import { linkQuotes, movedDestination, pathChanges, rewriteMovedLinks } from '../moved-links.ts'
+import { linkQuotes, movedDestination, pathChanges, rewriteMovedLinks, type LinkScope } from '../moved-links.ts'
 
 const DOC = '.nexgile/steering/design-billing.md'
 
@@ -216,5 +216,44 @@ describe('linkQuotes', () => {
   test('code blocks and code spans are not links', () => {
     const md = '```\n#[[file:src/old.ts]]\n```\n\nA `#[[file:src/old.ts]]` span.\n'
     expect(linkQuotes(md, 'system_design', DOC, new Set(['src/old.ts'])).size).toBe(0)
+  })
+})
+
+describe('RPO-1: only the links into the repository that moved the file', () => {
+  const moved = new Map([['src/orders.ts', 'src/sales/orders.ts']])
+  const api: LinkScope = { own: false, names: new Set(['acme/api']) }
+  const md = [
+    '# Pay by card',
+    '',
+    'Here: [src/orders.ts](../../src/orders.ts) and #[[file:src/orders.ts]].',
+    '',
+    'The API: #[[file:acme/api//src/orders.ts#L10-L20]] and #[[file:Acme/API//src/orders.ts]].',
+    '',
+    'The app: #[[file:acme/mobile//src/orders.ts]]; `#[[file:acme/api//src/orders.ts]]` is code.',
+    '',
+  ].join('\n')
+
+  test('another repository: links that name it, with the name and the line anchor as written; the rest stay', () => {
+    const out = rewriteMovedLinks(md, 'feature', DOC, moved, api)
+    expect(out.markdown).toBe(
+      md
+        .replace('The API: #[[file:acme/api//src/orders.ts#L10-L20]] and #[[file:Acme/API//src/orders.ts]].', 'The API: #[[file:acme/api//src/sales/orders.ts#L10-L20]] and #[[file:Acme/API//src/sales/orders.ts]].'),
+    )
+    expect(out.moves.flat()).toEqual(['src/orders.ts'])
+  })
+
+  test("the document's own repository: links without a name and links that name it", () => {
+    expect(rewriteMovedLinks(md, 'feature', DOC, moved).markdown).toBe(md.replace('Here: [src/orders.ts](../../src/orders.ts) and #[[file:src/orders.ts]].', 'Here: [src/sales/orders.ts](../../src/sales/orders.ts) and #[[file:src/sales/orders.ts]].'))
+    const own = rewriteMovedLinks(md, 'feature', DOC, moved, { own: true, names: new Set(['acme/mobile']) }).markdown
+    expect(own).toContain('#[[file:src/sales/orders.ts]]')
+    expect(own).toContain('#[[file:acme/mobile//src/sales/orders.ts]]')
+    expect(own).toContain('#[[file:acme/api//src/orders.ts#L10-L20]]')
+  })
+
+  test('a comment is put on the link into that repository, not on the same path of another one', () => {
+    const q = (scope?: LinkScope) => linkQuotes(md, 'feature', DOC, new Set(['src/orders.ts']), scope).get('src/orders.ts')!.exact
+    expect(q()).toBe('src/orders.ts')
+    expect(q(api)).toBe('#[[file:acme/api//src/orders.ts#L10-L20]]')
+    expect(q({ own: false, names: new Set(['acme/mobile']) })).toBe('#[[file:acme/mobile//src/orders.ts]]')
   })
 })

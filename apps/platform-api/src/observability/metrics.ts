@@ -437,6 +437,9 @@ export interface HttpMetrics {
   knowledgeIngest: Counter
   /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
   knowledgeIngestSeconds: Histogram
+  /** DRD-1: notes of knowledge files' reading reports, each code once a file. */
+  knowledgeReadingNotes: Counter
+  knowledgeReconvert: Counter
   /** SAG-02: seconds of one knowledge search, by where it was asked (`rest`, `mcp`, `agent`). */
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
@@ -638,7 +641,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),
     specsPrSyncCorrections: registry.counter('specs_pr_sync_reconcile_corrections_total', 'Links and status changes the pull request reconciliation made that the deliveries had missed (SPC-12).'),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
-    specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
+    specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07), and phases a step sent back (sent_back; SGN-1).', ['cause']),
     specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),
     specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
     specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
@@ -664,6 +667,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
+    knowledgeReadingNotes: registry.counter('knowledge_reading_notes_total', 'What reading a knowledge file found that its text does not say, by code (no_text, little_text, reconvert_failed), each code once a file (DRD-1).', ['code']),
+    knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
     specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),

@@ -27,6 +27,8 @@
  *   themes of the project; read again with the item's history when the project's events say something changed.
  * - Agent chats (AGT-6): `ItemSharedChats.tsx`, after "Mentioned in": the chats their owners shared on the item,
  *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
+ * - **Made from a security finding** (IMP-10), a link above the fields, only for the people who may see that finding:
+ *   the API leaves it out for anyone else.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,7 +49,7 @@ import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/us
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
 import { PullRequestList } from '../prs/PullRequestList'
-import { connectAgentPath, specPath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
@@ -323,6 +325,12 @@ export function WorkItemView(props: WorkItemViewProps) {
       )}
       {item.detachedAt && <Notice tone="info"><span data-item-detached="">{t('specs.workItems.page.detached')}</span></Notice>}
       {canceled && <Notice tone="info"><span data-item-canceled="">{t('specs.workItems.page.canceledNotice')}</span></Notice>}
+      {item.securityFinding && (
+        <p className="text-label-sm" data-item-security-finding={item.securityFinding.id}>
+          <ShellLink href={securityFindingPath(orgSlug, project.key, item.securityFinding.id)} className="underline underline-offset-2">{t('specs.workItems.page.securityFinding')}</ShellLink>
+          {' '}<span className="text-foreground/70">{t('specs.workItems.page.securityFindingHint')}</span>
+        </p>
+      )}
 
       <section aria-label={t('specs.workItems.page.fields')} className="flex flex-col gap-3">
         <Row id={id('title')} name={t('specs.workItems.field.title')}>
@@ -695,7 +703,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     setProblem(null)
     try {
       const out = await op()
-      if (out && typeof out === 'object' && 'key' in out && 'version' in out) setState({ status: 'ready', item: out as WorkItemDetail, error: null })
+      if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
+        // IMP-10: a change's answer does not name the finding; the read did
+        setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
+      }
       setPending(null)
       setFailed(null)
       void eventList.refresh()

@@ -1,14 +1,17 @@
 /**
  * Where a knowledge file is converted to Markdown (SAG-02 step 5): `KnowledgeExtractor`, with two implementations
- * that give the same Markdown for the same bytes (`KNOWLEDGE_EXTRACT_MODE`, config.ts):
+ * that give the same Markdown and the same reading report (DRD-1, reading-report.ts) for the same bytes
+ * (`KNOWLEDGE_EXTRACT_MODE`, config.ts):
  *
  * - `processExtractor`: `ingest-worker.ts` as a child process with only PATH and TMPDIR (a new empty folder) in its
  *   environment and the bytes on stdin. It is killed after the timeout (`timeout`), past the character cap of its
  *   output or above the memory cap (`too_large`; resident memory read from /proc/<pid>/status every 500 ms on
- *   Linux); a non-zero exit is `convert_error`. The temp folder is removed afterwards in every case.
+ *   Linux); a non-zero exit, or output that is not the converter's JSON answer, is `convert_error`. The temp folder is
+ *   removed afterwards in every case.
  * - `serviceExtractor`: one request per file to the extract service (`extract-service.ts`), with the bearer token,
  *   the same timeout and cap; the service answers 422 with the reason when the file cannot be converted. Anything
- *   else (no answer, 5xx, 401) is an `ExtractUnavailable`, which the ingest job retries.
+ *   else (no answer, 5xx, 401) is an `ExtractUnavailable`, which the ingest job retries. An answer without a report
+ *   (a service older than this API) is read as an empty report of an unknown converter version.
  *
  * `ExtractError` carries a reason the file is marked `failed` with (not retried); it never carries file text.
  */
@@ -16,7 +19,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { KnowledgeConfig } from './config.ts'
+import { parseConverterVersion, parseReadingReport } from './reading-report.ts'
 
 export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error'] as const
 export type ExtractFailure = (typeof EXTRACT_FAILURES)[number]
@@ -37,10 +42,30 @@ export class ExtractUnavailable extends Error {
   }
 }
 
+/** A file's text, what was found while reading it, and the version of the converter that read it (null: not known). */
+export interface ExtractResult {
+  markdown: string
+  report: KnowledgeReadingNote[]
+  converterVersion: number | null
+}
+
 export interface KnowledgeExtractor {
   readonly mode: 'process' | 'service'
-  extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<{ markdown: string }>
+  extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<ExtractResult>
 }
+
+/** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
+export function parseExtractAnswer(value: unknown): ExtractResult | null {
+  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown }
+  if (typeof body.markdown !== 'string') return null
+  return { markdown: body.markdown.toWellFormed(), report: parseReadingReport(body.report), converterVersion: parseConverterVersion(body.converterVersion) }
+}
+
+/**
+ * The most characters the converter's JSON answer takes for `maxChars` characters of text: JSON writes a control
+ * character as six (`\u0001`), and the report beside it is small.
+ */
+const answerCap = (maxChars: number) => maxChars * 6 + 100_000
 
 /** The converter script (`ingest-worker.ts`), as an absolute path. */
 export const INGEST_WORKER_PATH = fileURLToPath(new URL('./ingest-worker.ts', import.meta.url))
@@ -70,6 +95,15 @@ export async function residentBytes(pid: number): Promise<number | null> {
   }
 }
 
+/** The parsed JSON, or undefined for text that is none. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
   return {
     mode: 'process',
@@ -88,7 +122,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
         }
       }
       try {
-        const cmd = options.command ? [...options.command, contentType] : [process.execPath, INGEST_WORKER_PATH, contentType]
+        const cmd = options.command ? [...options.command, contentType] : [process.execPath, INGEST_WORKER_PATH, contentType, String(options.maxChars)]
         child = Bun.spawn(cmd, {
           stdin: bytes,
           stdout: 'pipe',
@@ -112,21 +146,22 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
             if (rss > rssLimit) kill('too_large')
           })
         }, options.rssIntervalMs ?? 500)
-        // stdout, up to the character cap
+        // stdout: one JSON object, up to what the character cap can take
         const decoder = new TextDecoder()
-        let markdown = ''
+        const cap = answerCap(options.maxChars)
+        let printed = ''
         const reader = (child.stdout as ReadableStream<Uint8Array>).getReader()
         for (;;) {
           const { value, done } = await reader.read()
           if (done) break
-          markdown += decoder.decode(value, { stream: true })
-          if (markdown.length > options.maxChars) {
+          printed += decoder.decode(value, { stream: true })
+          if (printed.length > cap) {
             kill('too_large')
             await reader.cancel().catch(() => undefined)
             break
           }
         }
-        markdown += decoder.decode()
+        printed += decoder.decode()
         // One more sample as the output ends, while the child is most likely still there: a conversion shorter than
         // one interval has no other (a reaped child has no /proc entry, so a sample after exit reads nothing)
         const last = await residentBytes(pid)
@@ -137,7 +172,10 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
         if (peak > 0) options.onPeakRss?.(peak)
         if (failure) throw new ExtractError(failure)
         if (code !== 0) throw new ExtractError('convert_error')
-        return { markdown }
+        const answer = parseExtractAnswer(jsonOf(printed))
+        if (!answer) throw new ExtractError('convert_error')
+        if (answer.markdown.length > options.maxChars) throw new ExtractError('too_large')
+        return answer
       } finally {
         for (const t of timers) clearTimeout(t)
         if (watch) clearInterval(watch)
@@ -165,9 +203,11 @@ export interface ServiceExtractorOptions {
   onResult?: (result: 'ok' | 'refused' | 'error') => void
 }
 
-/** What the extract service answers. */
+/** What the extract service answers: 200 with the first three (`report` and `converterVersion` since DRD-1), 422 with `reason`. */
 export interface ExtractAnswer {
   markdown?: string
+  report?: KnowledgeReadingNote[]
+  converterVersion?: number | null
   reason?: ExtractFailure
 }
 
@@ -188,7 +228,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
     },
   }
 
-  async function call(bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined): Promise<{ markdown: string }> {
+  async function call(bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined): Promise<ExtractResult> {
     // The service has its own timeout; this one also covers the transfer of the bytes and of the answer.
     const signals = [AbortSignal.timeout(options.timeoutMs + 15_000), ...(signal ? [signal] : [])]
     let res: Response
@@ -211,11 +251,11 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
       await res.body?.cancel().catch(() => undefined)
       throw new ExtractUnavailable(`the extract service answered ${res.status}`)
     }
-    const body = (await res.json().catch(() => ({}))) as ExtractAnswer
-    if (typeof body.markdown !== 'string') throw new ExtractUnavailable('the extract service answered without Markdown')
+    const answer = parseExtractAnswer(await res.json().catch(() => undefined))
+    if (!answer) throw new ExtractUnavailable('the extract service answered without Markdown')
     // Past the character cap is the file's own limit, not the service's fault.
-    if (body.markdown.length > options.maxChars) throw new ExtractError('too_large')
-    return { markdown: body.markdown }
+    if (answer.markdown.length > options.maxChars) throw new ExtractError('too_large')
+    return answer
   }
 }
 

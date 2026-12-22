@@ -70,6 +70,8 @@ export const SpecsDocumentPayload = z.strictObject({
   documentKind: z.string().regex(/^[a-z_]{1,40}$/),
   documentId: Id,
 })
+/** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
+export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60) })
 /** A work item (SPC-10): its project and key, and who acted (null when not known). */
 export const SpecsWorkItemPayload = z.strictObject({
   projectId: Id,
@@ -99,6 +101,12 @@ export const SpecsTestBugPayload = z.strictObject({
   bugId: Id,
   bugKey: z.string().regex(/^BUG-[1-9][0-9]{0,8}$/),
   actorName: Display.nullable(),
+})
+/** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
+export const SpecsSecurityFindingPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  findingId: Id,
 })
 const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
   category: 'agents',
@@ -356,6 +364,39 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
+  // SGN-1: approval steps. The payload names the phase's document and the step (its name, which the people who set the
+  // policy wrote for these people). `step_opened`: the steps before the recipient's are done; `step_reminder`: it is
+  // still their turn after the days the policy says; `sent_back`: a step sent back a phase the recipient owns the spec
+  // of, approved or asked review of (the reason is a comment, never here); `approval_outdated`: the text changed after
+  // the recipient approved it (once for each approval). To people who may still read the document.
+  'specs.phase.step_opened': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.step_reminder': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.sent_back': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
+  'specs.phase.approval_outdated': {
+    category: 'specs',
+    owner: 'SGN-1',
+    payload: ApprovalStepPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
   // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
@@ -417,6 +458,22 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  // IMP-10: the agent reported a security finding (or found one again that was fixed): to the project's security
+  // contacts; and somebody on a finding's list added the recipient to it. To the finding's people only.
+  'specs.security_finding.reported': {
+    category: 'specs',
+    owner: 'IMP-10',
+    payload: SpecsSecurityFindingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
+  },
+  'specs.security_finding.shared': {
+    category: 'specs',
+    owner: 'IMP-10',
+    payload: SpecsSecurityFindingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { findingId: string }, orgId: string) => ({ type: 'spec_security_finding', id: p.findingId, orgId }) },
   },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the

@@ -10,7 +10,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, headerPhaseWords, historyOf, statusWords, stepsOf, stepWords } from '../model'
+import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords } from '../model'
 import { alsoReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -46,6 +46,7 @@ function approvals(extra: Partial<SpecApprovals> = {}): SpecApprovals {
       { userId: BEN, displayName: 'Ben Admin' },
     ],
     history: { approvals: [], reopens: [], reviewRequests: [] },
+    rehearsal: null,
     ...extra,
   }
   // the fixtures are what the API answers
@@ -241,9 +242,30 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 409, code: 'stale_revision', details: { revision: 9 } })).toEqual({ key: 'specs.approvals.errors.staleRevision', revision: 9 })
     expect(approvalProblem({ status: 409, code: 'pending_suggestions', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.pendingSuggestions', values: { count: 2 } })
     expect(approvalProblem({ status: 409, code: 'not_current_phase', details: { currentPhase: 'design' } })).toEqual({ key: 'specs.approvals.errors.notCurrentPhase', values: { file: 'design.md' } })
+    expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: ['Legal', 'Security'], step: 'Business' } })).toEqual({ key: 'specs.approvals.errors.stepNotOpen', values: { waitingFor: 'Legal, Security' } })
+    expect(approvalProblem({ status: 409, code: 'step_not_open', details: { waitingFor: [] } })).toEqual({ key: 'specs.approvals.errors.stepNotOpenAny' })
     expect(approvalProblem({ status: 409, code: 'phase_approved' }).key).toBe('specs.approvals.errors.phaseApproved')
     expect(approvalProblem({ status: 403, code: 'forbidden' })).toMatchObject({ key: 'specs.project.errors.forbidden', notAllowed: true })
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })
+  })
+
+  test('RPL-2: a policy that asks for a rehearsal blocks the last phase only, and says why', () => {
+    const policy = { ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }
+    const state = (rehearsal: SpecApprovals['rehearsal'], p: 'requirements' | 'design' | 'tasks' = 'tasks') => rehearsalOf(approvals({ policy, rehearsal }), p)
+    expect([state('none'), state('held'), state(null), state('none', 'design'), rehearsalOf(approvals({ rehearsal: 'none' }), 'tasks')]).toEqual(['none', 'held', 'no_checks', null, null])
+    // Design-First ends with the tasks too, a flow's last phase whatever it is
+    expect(rehearsalOf(approvals({ policy, rehearsal: 'failed', phases: [phase('tasks'), phase('design')] }), 'design')).toBe('failed')
+    const step = stepsOf(approvals(), 'Someone')[2]!
+    const said = (rehearsal: SpecApprovals['rehearsal']) => textOf(render(<ApproveSummary step={step} policy={policy} revision={7} rehearsal={rehearsal} />))
+    expect(said('none')).toContain('and none is entered yet.')
+    expect(said('none')).not.toContain('Your approval completes this phase')
+    expect(said('failed')).toContain('a check did not hold or has no values')
+    expect(said('no_checks')).toContain('names no checks that must hold')
+    expect(said('held')).toContain('Every check held in the latest rehearsal.')
+    expect(said('held')).toContain('Your approval completes this phase')
+    expect(approvalProblem({ status: 409, code: 'rehearsal_missing', details: { reason: 'none' } })).toEqual({ key: 'specs.migration.errors.rehearsalNone' })
+    expect(approvalProblem({ status: 409, code: 'rehearsal_missing', details: { reason: 'other' } })).toEqual({ key: 'specs.migration.errors.rehearsalMissing' })
+    expect(approvalProblem({ status: 409, code: 'rehearsal_no_checks' })).toEqual({ key: 'specs.migration.errors.policyNoChecks' })
   })
 
   test('the revision it approves: the latest read of the document (taken again as it opens), else the one a stale refusal named', () => {
@@ -273,6 +295,8 @@ describe('reopen and the policy', () => {
     expect(policyChanges(before, { ...before })).toEqual({})
     expect(policyChanges(before, { ...before, approverRoles: ['admin', 'owner'] })).toEqual({})
     expect(policyChanges(before, { ...before, required: 2, approvers: [ANN], blockOnOpenComments: true })).toEqual({ required: 2, approvers: [ANN], blockOnOpenComments: true })
+    expect(policyChanges(before, { ...before, requireRehearsal: true })).toEqual({ requireRehearsal: true })
+    expect(policyChanges({ ...before, requireRehearsal: true }, before)).toEqual({ requireRehearsal: false })
   })
 })
 
@@ -280,6 +304,7 @@ describe('the Approvals panel', () => {
   test('the policy in one sentence', () => {
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY }} />))).toContain('Each phase needs 1 approval. These roles may approve: Owner, Admin.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [ANN, BEN], required: 2 }} />))).toBe('Each phase needs 2 approvals from the people named as approvers. 2 more people are named as approvers.')
+    expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }} />))).toContain("The spec's last phase can be approved only when every check held")
   })
 
   test('the history, newest first: approvals with notes and sources, withdrawals, removed approvers, reopens with reasons, review requests', () => {

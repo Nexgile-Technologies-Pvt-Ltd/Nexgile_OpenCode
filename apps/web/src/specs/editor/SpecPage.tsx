@@ -9,7 +9,8 @@
  *
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
- * where the spec stands with each connected repository, Export, Import and Download spec.
+ * where the spec stands with each connected repository, Export, Import and Download spec. RPL-2: a spec that moves data
+ * has its rehearsals between the bar and the documents (`RehearsalsSection`).
  *
  * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
@@ -34,6 +35,8 @@ import { headerPhaseWords, nameOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
+import { RehearsalsSection } from '../migration/RehearsalsSection'
+import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specPath } from '../paths'
@@ -151,11 +154,13 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
   })
 
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
-  const { state: approvals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
+  const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
   const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => nameOf(a.displayName, t('specs.approvals.someone'))) : []
+  const [acted, setActed] = useState(0)
   const afterApproval = useCallback(() => {
     void loadSpec(true)
+    setActed((n) => n + 1)
     // the lock: an approval locks the document, a reopen unlocks it
     void loadDocument(true)
   }, [loadSpec, loadDocument])
@@ -215,6 +220,16 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                 onChanged={afterApproval}
               />
             )}
+            {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
+            <RehearsalsSection
+              client={client}
+              orgId={org.orgId}
+              specId={ready.id}
+              mayEdit={projectAllows(project, 'document.edit')}
+              expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
+              refreshKey={`${eventsSeen}:${acted}:${kind ?? ''}`}
+              onChanged={() => void reloadApprovals()}
+            />
             {specDocumentKinds(ready).length === 0
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (

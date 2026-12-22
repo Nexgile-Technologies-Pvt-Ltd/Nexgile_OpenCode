@@ -150,8 +150,16 @@ what each document points at:
   or its spec's folder), or from the repository root when it starts with `/`; a steering reference such as
   `#[[file:src/billing/invoice.ts]]` or `#[[folder:src/billing]]` is a path from the repository root, as the desktop
   reads it. A line anchor (`#L10` or `#L10-L20`) is kept with the link.
+- **Code links into another repository** (RPO-1): when the project is connected to several repositories, a reference
+  names the one its path is in, with two slashes between the repository's full name and the path:
+  `#[[file:acme/api//src/orders.ts]]`, `#[[folder:acme/platform/mobile//lib/pay]]` (a GitLab project's whole path), or
+  with a line anchor `#[[file:acme/api//src/orders.ts#L10-L20]]`. Every other link points into the document's own
+  repository: a system design document's, else the project's first connected one. A normal path never holds two
+  slashes, so links written before keep their meaning. The repository must be connected to the project by one of its
+  Admins; a link into one that is not stays readable and `unchecked`, and is checked by itself once it is connected.
 - **Document links**: a relative path to the file of another document of the project (a spec's `design.md`, a
-  steering document, a system design document). They are always `ok`, and the target lists them as backlinks.
+  steering document, a system design document). They are always `ok`, and the target lists them as backlinks. A link
+  that names a repository is one only when the document's file is in that repository.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`.
@@ -173,15 +181,16 @@ skill and automation **Check design references** find the passages a change affe
 
 ## Checking code links
 
-Code links are checked against the default branch of the repository they point into: a system design document's own
-repository, else the project's first connected one. The service reads the branch's file list (once per commit, kept
-10 minutes) and gives each of a document's first 500 code links a status:
+Code links are checked against the default branch of the repository they point into: the one a link names, else a
+system design document's own repository or the project's first connected one. The service reads the branch's file list
+(once per repository and commit, kept 10 minutes) and gives each of a document's first 500 code links a status:
 
 - **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
 - **`unchecked`**: not checked yet; GitHub's file list stopped early (over 100,000 entries) and does not list it; the
-  anchor is on a file over 1 MB (never read); or the link is past the 500th.
+  anchor is on a file over 1 MB (never read); the link is past the 500th; or it names a repository that is not
+  connected to this project.
 - **`outside_repo`**: set when the link is stored, and never sent to GitHub. Outside links are never opened.
 
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
@@ -209,6 +218,9 @@ happened to their files between the commit they were last found at and the new o
 - **Deleted**: the spec agent comments on the link, naming the path, the default branch, the commit where the link was
   last found and the commit where the file is gone, so someone links to what replaced it or removes the link.
 
+Only the links into the repository that was pushed to are changed or commented on. One that names it keeps the name
+(`#[[file:acme/api//new/path.ts]]`), and the note or comment names the repository.
+
 The suggestions and comments are the spec agent's, for the person who connected the repository to the project (else
 the project's creator), and only while that person may still suggest and comment and the agent is on
 (`specs.agent_drafting`). A document gets them once per push. Anything Git does not report as a rename or a deletion
@@ -218,7 +230,8 @@ the project's creator), and only while that person may still suggest and comment
 timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
 `installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to
 GitHub), `repository_removed` (the repository or its default branch is gone), or `no_repository` (the project has none
-connected). The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
+connected). A document's links into several repositories are checked one repository after another: one that cannot be
+read is recorded beside the others' results, and they are checked all the same. The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
 
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
@@ -270,10 +283,18 @@ reverse engineering run can leave out what is covered and name what is not.
   kept by each workspace, so the same rules are applied to the branch's file list, the one the link checks read. The
   project's own documents are not code: files under the repository's specs and steering folders, and the file of each
   system design document bound to it, are not counted.
+- **The files not counted** (CIX-1) each have one reason: the code index's
+  ([what is left out](../cloud/code-index.md#what-is-left-out)), or `project_document` for the project's own documents
+  above. The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
+  its `files`, at most 40; counted and left out together are the branch's files. A file only an ignore file or its
+  content rules out is counted here and left out by the index: coverage reads no file's text. `manyUnknown` is true when
+  more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
+  `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
+  whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
 - **A file is covered** when a code link of a live document of the project (any kind; not deleted, not in a deleted
   spec) names it, or names a folder above it. A line anchor covers the whole file. A link to a path that is not on the
-  branch covers nothing, and a document counts when its links cover at least one file. Links resolve as they always
-  do: a system design document's into its own repository, every other document's into the project's first one.
+  branch covers nothing, and a document counts when its links cover at least one file. Each link counts
+  for the repository it points into: the one it names, else a system design document's own or the project's first one.
 - **Folders** are summarised two levels deep (`src`, then `src/billing`), each with its files and covered files, at
   most 500 rows a repository (the top-level folders first). **Not covered** names each top-level folder with no covered
   file, and each second-level folder with none inside a top-level folder that has some, at most 200.
@@ -282,7 +303,7 @@ reverse engineering run can leave out what is covered and name what is not.
   App suspended or uninstalled, the repository or branch gone) beside the others, which are still counted; a
   repository that is not on GitHub is not counted. A project without a repository has nothing to cover.
 - The branch head is asked at most every 30 seconds and its file list is kept 10 minutes, so a push shows within a
-  minute; a new link shows as soon as its document is saved. 30 reads a minute per person.
+  minute; a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.
 
 ## In the web app
 
@@ -318,8 +339,12 @@ suggestion in Suggesting); **Add to Affects** picks a system design document and
 
 **Code coverage.** Under the lists, the **Code coverage** panel has, for each connected repository, how many of its
 files are covered and by how many documents (the percentage is rounded down, so 100% means every file), a bar, the
-commit counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
-and share) and the folders nothing covers, by name. **Refresh** reads it again; the page reads it when it opens.
+commit counted, what is not counted, a table of folders (the files at the root, each top-level folder and its folders, with covered, files
+and share) and the folders nothing covers, by name. What is not counted stands under the bar (CIX-1): "412 files are not counted:",
+then a line for each reason and extension or folder ("300 .xyz (unknown type)", "100 in node_modules (downloaded
+libraries)"), the six largest until you press **Show more reasons**, each with **Show files**, which names the first 200.
+When many files are of a type the search cannot read, a note beside the share says so. A repository with nothing the
+search can read says "0 files counted, 40 of unknown type.", not a percentage. **Refresh** reads it again; the page reads it when it opens.
 
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),
@@ -343,7 +368,8 @@ parts the code already builds with their files and proposes work items only for 
 - 500 code links checked a document; the rest stay `unchecked`.
 - 6 "Check again" requests, 60 path searches and 30 code coverage reads a minute per person (429 `rate_limited` with
   `Retry-After`).
-- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository.
+- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository, 40 rows of files not counted, and
+  the first 200 files of a row.
 - A Mermaid fence over 50 KB is not drawn in the editor.
 - A ```` ```component ```` or ```` ```model ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first

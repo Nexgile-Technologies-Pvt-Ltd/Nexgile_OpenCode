@@ -1,9 +1,11 @@
 /**
  * The chunker of SAG-02 step 5: sections by headings (ATX and setext, not inside fenced code), heading paths and
  * `headingText`, pieces of at most 1,500 characters with 150 of overlap, a single long paragraph cut, empty input.
+ * DRD-2: a table over several pieces keeps its heading row, no row is cut in two, and the pieces put together again
+ * have it once.
  */
 import { describe, expect, test } from 'bun:test'
-import { CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS, chunkMarkdown, sectionsOf, splitSection } from '../chunker.ts'
+import { CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS, chunkMarkdown, joinPieces, overlapOf, sectionsOf, splitSection } from '../chunker.ts'
 
 const words = (n: number, word = 'lorem') => Array.from({ length: n }, (_, i) => `${word}${i}`).join(' ')
 
@@ -43,7 +45,7 @@ describe('heading paths', () => {
     expect(sectionsOf(md).map((s) => s.path)).toEqual([[], ['Shell']])
   })
 
-  test('the sheet heading markitdown writes for a spreadsheet', () => {
+  test('a table without a line between its bars, as an older reading of a spreadsheet has it', () => {
     const md = '## Pricing\n|Plan|Monthly price|Seats\n----|-------------|-----\n|Team | 4711 | 50|'
     expect(chunkMarkdown(md)).toEqual([{ ordinal: 0, headingPath: ['Pricing'], headingText: 'Pricing', text: '|Plan|Monthly price|Seats\n----|-------------|-----\n|Team | 4711 | 50|' }])
   })
@@ -86,8 +88,78 @@ describe('sizes and overlap', () => {
     expect(pieces.join('').replace(/\s/g, '').length).toBeGreaterThanOrEqual(4000)
   })
 
+  test('neither a cut nor the overlap parts a character of two code units', () => {
+    for (const lead of ['', 'a']) {
+      const pieces = splitSection(lead + '😀'.repeat(3000), 1500, 150)
+      expect(pieces.length).toBeGreaterThan(3)
+      for (const p of pieces) expect([p.length <= 1500, p.isWellFormed()]).toEqual([true, true])
+      const own = pieces.map((p, i) => (i === 0 ? p : p.split('\n\n').at(-1)!)).join('')
+      expect(own).toBe(lead + '😀'.repeat(3000))
+    }
+  })
+
   test('a short section is one piece, as it is', () => {
     expect(splitSection('  Just this.  ', 1500, 150)).toEqual(['Just this.'])
+  })
+})
+
+describe('tables (DRD-2)', () => {
+  const HEAD = '| Key | Rule |\n| --- | --- |'
+  const rows = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `| KEY-${from + i} | ${words(12, `r${from + i}w`)} |`)
+  const join = (pieces: string[]) => joinPieces(pieces, CHUNK_OVERLAP_CHARS)
+  const split = (text: string) => splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+
+  test('each piece of a long table begins with its heading row, every row is whole and there once', () => {
+    const table = `${HEAD}\n${rows(80).join('\n')}`
+    const pieces = split(table)
+    expect(pieces.length).toBeGreaterThan(5)
+    for (const p of pieces) expect([p.length <= CHUNK_MAX_CHARS, p.startsWith(`${HEAD}\n| KEY-`)]).toEqual([true, true])
+    expect(pieces.flatMap((p) => p.split('\n').slice(2))).toEqual(rows(80))
+    expect(join(pieces)).toBe(table)
+  })
+
+  test('text around a table, and two tables with the same heading row, come back as they were', () => {
+    const texts = [words(120, 'before'), `${HEAD}\n${rows(30).join('\n')}`, words(20, 'between'), `${HEAD}\n${rows(30, 100).join('\n')}`, `${HEAD}\n${rows(3, 200).join('\n')}`, words(120, 'after')]
+    const pieces = split(texts.join('\n\n'))
+    for (const p of pieces) expect(p.length).toBeLessThanOrEqual(CHUNK_MAX_CHARS)
+    for (const row of [...rows(30), ...rows(30, 100), ...rows(3, 200)]) expect(pieces.some((p) => p.split('\n').includes(row))).toBe(true)
+    expect(join(pieces)).toBe(texts.join('\n\n'))
+    // the overlap after a table is whole rows
+    for (const p of pieces.slice(1)) expect(p).toMatch(/^(\| (Key|KEY-\d+) \| |\w)/)
+  })
+
+  test('a table without outer bars, as a spreadsheet gives one, and one right under a line of text', () => {
+    const sheet = `Plan|Price\n----|-----\n${Array.from({ length: 200 }, (_, i) => `Plan ${i} | ${i * 11}`).join('\n')}`
+    for (const p of split(sheet)) expect(p).toStartWith('Plan|Price\n----|-----\nPlan ')
+    expect(join(split(sheet))).toBe(sheet)
+    const [first, second] = split(`The rules:\n${HEAD}\n${rows(40).join('\n')}`)
+    expect(first).toStartWith(`The rules:\n\n${HEAD}\n| KEY-0 |`)
+    expect(second).toStartWith(`${HEAD}\n| KEY-`)
+  })
+
+  test('a row longer than a piece is cut as text and loses no word; a heading row longer than half a piece is not repeated', () => {
+    const long = `| KEY-x | ${words(500, 'long')} |`
+    const pieces = split(`${HEAD}\n${rows(3).join('\n')}\n${long}\n${rows(3, 10).join('\n')}`)
+    for (const p of pieces) expect(p.length).toBeLessThanOrEqual(CHUNK_MAX_CHARS)
+    const seen = new Set(pieces.flatMap((p) => p.split(/\s+/)))
+    for (const w of [...long.split(' '), ...rows(3, 10).join(' ').split(' ')]) expect(seen.has(w)).toBe(true)
+    const wide = `| ${words(110, 'column')} | b |\n| --- | --- |`
+    const parts = split(`${wide}\n${rows(40).join('\n')}`)
+    expect(parts.filter((p) => p.includes('column0 '))).toHaveLength(1)
+    for (const row of rows(40)) expect(parts.some((p) => p.split('\n').includes(row))).toBe(true)
+  })
+
+  test('bars inside fenced code are no table', () => {
+    const code = `\`\`\`\n${HEAD}\n${rows(40).join('\n')}\n\`\`\``
+    expect(split(code).filter((p) => p.includes('| Key | Rule |'))).toHaveLength(1)
+  })
+
+  test('the pieces of a file read before, whose overlap may begin inside a row, still come back without it', () => {
+    const first = `${HEAD}\n${rows(8).join('\n')}`
+    const tail = first.slice(first.length - 100).replace(/^\S* /, '')
+    expect(tail).not.toStartWith('|')
+    for (const overlap of [tail, overlapOf(first, 100)]) expect(joinPieces([first, `${overlap}\n\nThe next words.`], 100)).toBe(`${first}\n\nThe next words.`)
+    expect([overlapOf(first, 100), overlapOf(first, 60)]).toEqual([rows(1, 7)[0]!, ''])
   })
 })
 

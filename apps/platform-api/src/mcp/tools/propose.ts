@@ -43,6 +43,11 @@
  * nothing. Like `propose_work_items` it needs `workItem.write`; while `specs.agent_work_item_changes` is off it is not
  * listed and a call answers `feature_disabled`.
  *
+ * TRC-1: `propose_document` takes `sources` as `suggest_spec_change` does (named-sources.ts): each quote is looked for in
+ * its file and each place in the proposed Markdown, and one that is not there refuses the proposal (`source_refused`).
+ * They are kept with the proposal, checked again as the person when they press Create, and go with the suggestion that
+ * holds their place. A note has none: it is no document of suggestions.
+ *
  * The epic BRN (#615): the answer to a system design proposal names its code links that are no file or folder of the
  * default branch of the project's first connected repository (`designLinksOffBranch`, design-docs/proposal-links.ts),
  * so the agent proposes it again with the right paths; nothing is said when that cannot be told.
@@ -65,11 +70,12 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
+import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
-import { addTurnProposal, assigneeNamed, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, phaseNamed, rightOf, type NewAgentChatProposal, type TargetRef } from '../../specs/agent-chat/proposals.ts'
+import { addTurnProposal, assigneeNamed, firstDocumentKind, findProposalTarget, isFeatureDocument, knowledgeNameTaken, mayManageKnowledge, phaseNamed, rightOf, type NewAgentChatProposal, type NewDocumentProposal, type ProposalSource, type TargetRef } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
@@ -90,16 +96,17 @@ import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { checkedNamedSources, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE } from './named-sources.ts'
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
-/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write. */
+/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write (`propose_terms` too). */
 interface TurnPlace {
   turn: AgentTurnRef
   org: McpOrganisation
   projectId: string
 }
 
-async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
+export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
   const turn = agentTurnOf(ctx)
   if (!turn) throw new McpToolFailure('forbidden', 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
   const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
@@ -236,9 +243,9 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     async (tx) => {
       const made = await documentProposal(tx)
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
-      return made
+      return { ...made, ...(await proposalSources(tx, made)) }
     },
-    async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : ''),
+    async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid(),
   )
   // the epic BRN (#615): links off the default branch, told at once (outside the transaction: it may ask GitHub)
   const name = input.name ?? docNameOf(input.title)
@@ -249,7 +256,29 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   )
   return off && off.paths.length > 0 ? { ...proposed, text: proposed.text + offBranchLinksNote(off.fullName, off.paths) } : proposed
 
-  async function documentProposal(tx: OrgTx): Promise<NewAgentChatProposal> {
+  /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. */
+  async function proposalSources(tx: OrgTx, made: NewDocumentProposal): Promise<{ sources?: ProposalSource[]; sourceCount?: number }> {
+    const named = input.sources ?? []
+    if (named.length === 0) return {}
+    if (input.type === 'note') throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
+    if (!namedSourcesOn(deps, ctx, place.org.id)) return {}
+    await checkedNamedSources(tx, ctx, place.projectId, named)
+    const places = sourceAnchorsOf(input.markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
+    const found = named.map((s) => resolveSourceAnchor(s.anchor, places))
+    const missing = found.flatMap((anchor, index) => (anchor && !anchor.repeated ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
+    if (missing.length > 0) throw sourcesRefused(named, missing)
+    const sources = named.map((s, i) => ({ anchor: found[i]!.id, anchorText: found[i]!.text, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }))
+    return { sources, sourceCount: sources.length }
+  }
+
+  function sourcesSaid(): string {
+    const n = input.sources?.length ?? 0
+    if (n === 0) return ''
+    if (!namedSourcesOn(deps, ctx, place.org.id)) return SOURCES_OFF_NOTE
+    return n === 1 ? ' Its source goes with the suggestion that holds its place.' : ` Its ${n} sources go with the suggestions that hold their places.`
+  }
+
+  async function documentProposal(tx: OrgTx): Promise<NewDocumentProposal> {
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
     // BRN-1.2: a feature goes under another feature, by name
     if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')

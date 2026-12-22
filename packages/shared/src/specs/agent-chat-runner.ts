@@ -228,7 +228,7 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
  * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * the team triages), DSI-4's `propose_terms` (terms a person agrees to in the project's settings) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
  * Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
@@ -249,6 +249,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_work_item_changes',
   // UX-1: a wireframe of a requirement, suggested as an embed the person accepts in the editor
   'propose_wireframe',
+  // DSI-4: terms that wait for a person in the project's settings
+  'propose_terms',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
@@ -288,13 +290,20 @@ export function isSpecAgentChatAskTool(toolName: unknown, slug: string | null): 
 }
 
 /**
+ * IMP-10: the tool that takes a security weakness to the project's security contacts. It changes nothing the project
+ * sees, so every chat turn may call it, one that only reads too.
+ */
+export const SPEC_AGENT_CHAT_REPORT_TOOL = 'report_security_finding';
+
+/**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
- * GRN-2's `ask_questions` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
+ * GRN-2's `ask_questions` and IMP-10's `report_security_finding` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
  * refuse the rest anyway.
  */
 export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   ...SPEC_AGENT_READ_TOOL_PATTERNS,
   ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
   `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
+  `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
 ];

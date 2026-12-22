@@ -137,6 +137,16 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Clean run');
   });
 
+  it("Data migration mapping's rubric as written (RPL-2): 8 criteria, 20 points, 15 to pass, three Musts, one for the judge", () => {
+    const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'data-migration-mapping.rubric.md'), 'utf8'));
+    expect(rubric).toMatchObject({ skill: 'builtin/data-migration-mapping', version: 1, points: 20, pass: 15, title: 'Rubric: Data migration mapping (RPL-2, #1038)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 6]);
+    expect(RUBRIC_CHECKS['builtin/data-migration-mapping']!.judged).toEqual([8]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8]);
+    expect(rubric.scenario).toContain('greenfield-move');
+  });
+
   it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
     expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 1, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });

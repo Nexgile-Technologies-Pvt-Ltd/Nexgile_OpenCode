@@ -71,6 +71,11 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
+      'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
+      'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
+      'specs.knowledge.sources.update': 'specs.knowledge_sources',
+      'specs.knowledge.sources.seen': 'specs.knowledge_sources',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -92,6 +97,7 @@ describe('the registry', () => {
       // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
+      'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
       'specs.testCases.list': 'specs.tests',
       'specs.testCases.create': 'specs.tests',
@@ -145,6 +151,17 @@ describe('the registry', () => {
       'specs.testAccounts.revoke': 'specs.tests',
       'specs.testAccounts.setSecret': 'specs.tests',
       'specs.testAccounts.deleteSecret': 'specs.tests',
+      // RPL-2: entering and deleting a rehearsal (reading them is not behind it)
+      'specs.rehearsals.create': 'specs.data_migration',
+      'specs.rehearsals.delete': 'specs.data_migration',
+      // DSI-4: the lists answer enabled: false instead
+      'specs.terms.create': 'specs.terms',
+      'specs.terms.update': 'specs.terms',
+      'specs.terms.delete': 'specs.terms',
+      'specs.terms.meanings': 'specs.terms',
+      'specs.orgTerms.create': 'specs.terms',
+      'specs.orgTerms.update': 'specs.terms',
+      'specs.orgTerms.delete': 'specs.terms',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

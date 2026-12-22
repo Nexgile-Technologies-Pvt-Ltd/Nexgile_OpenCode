@@ -54,7 +54,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.phase.approved': 'specs.project.activity.phaseApproved',
   'specs.phase.approval_withdrawn': 'specs.project.activity.phaseApprovalWithdrawn',
   'specs.phase.reopened': 'specs.project.activity.phaseReopened',
+  'specs.phase.sent_back': 'specs.project.activity.phaseSentBack',
   'specs.phase.review_requested': 'specs.project.activity.phaseReviewRequested',
+  'specs.rehearsal.added': 'specs.project.activity.rehearsalAdded',
+  'specs.rehearsal.deleted': 'specs.project.activity.rehearsalDeleted',
   'specs.approval_policy.changed': 'specs.project.activity.approvalPolicyChanged',
   // SPC-12: pull request settings and re-scans
   'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',
@@ -64,6 +67,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.template.reset': 'specs.project.activity.templateReset',
   'specs.writing_standard.updated': 'specs.project.activity.writingStandardUpdated',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
+  // DSI-4: the project's terms (named by nothing: the entry holds no word)
+  'specs.term.created': 'specs.project.activity.termCreated',
+  'specs.term.updated': 'specs.project.activity.termUpdated',
+  'specs.term.deleted': 'specs.project.activity.termDeleted',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

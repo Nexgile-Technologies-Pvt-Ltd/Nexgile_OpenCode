@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_HOME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -58,6 +58,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
+      ...Object.keys(SPECS_SOURCES_ROUTES),
       ...Object.keys(SPECS_COMMENTS_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
       ...Object.keys(SPECS_DESIGN_DOCS_ROUTES),
@@ -76,7 +77,10 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_ATTACHMENT_ROUTES),
       ...Object.keys(SPECS_AGENT_CHAT_ROUTES),
       ...Object.keys(SPECS_TEMPLATE_ROUTES),
+      ...Object.keys(SPECS_TERM_ROUTES),
       ...Object.keys(SPECS_SHARE_ROUTES),
+      ...Object.keys(SPECS_MIGRATION_ROUTES),
+      ...Object.keys(SPECS_FINDING_ROUTES),
       ...Object.keys(SPECS_HOME_ROUTES),
       // GRN-1.3: a guided workflow's progress
       ...Object.keys(SPECS_WORKFLOW_ROUTES),
@@ -165,6 +169,12 @@ describe('the specs module sources', () => {
         'specs.features.ofSpec specs.document.read spec',
         'specs.features.setForSpec specs.document.edit spec',
         'specs.features.tree specs.document.read spec_project',
+        'specs.findings.addPerson specs.document.comment spec_security_finding',
+        'specs.findings.get specs.project.view spec_security_finding',
+        'specs.findings.list specs.project.view spec_project',
+        'specs.findings.makeWorkItem specs.workItem.write spec_security_finding',
+        'specs.findings.removePerson specs.document.comment spec_security_finding',
+        'specs.findings.update specs.document.comment spec_security_finding',
         'specs.exports.get specs.project.view spec_export',
         'specs.imports.apply specs.repo.import spec_import',
         'specs.imports.create specs.repo.import spec_project',
@@ -181,6 +191,7 @@ describe('the specs module sources', () => {
         'specs.phases.finish specs.document.read spec',
         'specs.phases.reopen specs.document.read spec',
         'specs.phases.requestReview specs.document.read spec',
+        'specs.phases.sendBack specs.document.read spec',
         'specs.phases.withdrawApproval specs.document.read spec',
         'specs.projects.create specs.project.create -',
         'specs.projects.delete specs.project.delete spec_project',
@@ -204,6 +215,7 @@ describe('the specs module sources', () => {
         'specs.designDocs.component specs.document.read spec_project',
         'specs.designDocs.components specs.document.read spec_project',
         'specs.designDocs.coverage specs.project.view spec_project',
+        'specs.designDocs.coverageLeftOut specs.project.view spec_project',
         'specs.designDocs.links specs.document.read spec_document',
         'specs.designDocs.list specs.document.read spec_project',
         'specs.designDocs.mentionedIn specs.document.read spec_project',
@@ -231,11 +243,17 @@ describe('the specs module sources', () => {
         'specs.skills.ratings specs.project.manage spec_project',
         'specs.skills.updateBuiltin specs.document.edit spec_document',
         'specs.skills.updateFromLibrary specs.document.edit spec_document',
+        // RPL-2: the rehearsals of a spec that moves data
+        'specs.rehearsals.create specs.document.edit spec',
+        'specs.rehearsals.delete specs.document.edit spec',
+        'specs.rehearsals.list specs.document.read spec',
         'specs.repoStatus.get specs.document.read spec',
         'specs.repositories.connect specs.repositories.manage spec_project',
         'specs.repositories.disconnect specs.repositories.manage spec_project',
         'specs.repositories.list specs.project.view spec_project',
         'specs.repositories.rescan specs.repositories.manage spec_project',
+        'specs.securityContacts.get specs.project.view spec_project',
+        'specs.securityContacts.set specs.members.manage spec_project',
         'specs.shares.list specs.members.manage spec_document',
         'specs.shares.mine org.read -',
         'specs.shares.mineGet specs.document.read spec_document_shared',
@@ -248,6 +266,11 @@ describe('the specs module sources', () => {
         'specs.specs.list specs.document.read spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
+        // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion
+        'specs.sources.create specs.document.suggest spec_document_shared',
+        'specs.sources.list specs.document.read spec_document_shared',
+        'specs.sources.remove specs.document.suggest spec_document_shared',
+        'specs.sources.version specs.document.read spec_document_version',
         'specs.statusProposals.accept specs.workItem.write spec_status_proposal',
         'specs.statusProposals.acceptAll specs.workItem.write spec_agent_job',
         'specs.statusProposals.list specs.project.view spec_agent_job',
@@ -265,6 +288,16 @@ describe('the specs module sources', () => {
         'specs.templates.list specs.document.read spec_project',
         'specs.templates.put specs.project.manage spec_project',
         'specs.templates.reset specs.project.manage spec_project',
+        // DSI-4
+        'specs.terms.list specs.document.read spec_project',
+        'specs.terms.create specs.document.edit spec_project',
+        'specs.terms.update specs.document.edit spec_project',
+        'specs.terms.delete specs.document.edit spec_project',
+        'specs.terms.meanings specs.document.read spec_project',
+        'specs.orgTerms.list org.read -',
+        'specs.orgTerms.create org.update -',
+        'specs.orgTerms.update org.update -',
+        'specs.orgTerms.delete org.update -',
         'specs.traceability.get specs.document.read spec',
         'specs.versions.compare specs.document.read spec_document_shared',
         'specs.versions.restore specs.version.restore spec_document_version',

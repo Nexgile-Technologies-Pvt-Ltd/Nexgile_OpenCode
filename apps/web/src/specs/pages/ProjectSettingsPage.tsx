@@ -15,9 +15,13 @@
  * - Feedback form (Editors and above, who triage feedback): SAG-05's `feedback/FeedbackFormSettings.tsx`.
  * - Templates (everyone who can see the project; editing with `project.manage`, and the organisation's templates for
  *   organisation owners and admins): DOC-5's `templates/TemplatesSettings.tsx`.
+ * - Terms (everyone who can see the project; editing with `document.edit`, and the organisation's list for organisation
+ *   owners and admins): DSI-4's `terms/TermsSettings.tsx`.
  * - Statuses (everyone who can see the project; editing with `project.manage`): WI-4's `items/StatusesSettings.tsx`.
  * - Design categories (`project.manage`): DOC-3's `design-docs/DesignCategoriesSettings.tsx`.
  * - Test accounts (`project.manage`, while Tests are on: `specs.tests`): #793's `tests/TestAccountsSettings.tsx`.
+ * - Security contacts (everyone who can see the project; changing them for the project's Owners): IMP-10's
+ *   `security/SecurityContactsSettings.tsx`.
  *
  * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
  * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
@@ -25,7 +29,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, ScanLine, Settings2, UsersRound, type LucideIcon } from 'lucide-react'
+import { BookA, FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, ScanLine, Settings2, ShieldAlert, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -45,7 +49,9 @@ import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
 import { TemplatesSettings } from '../templates/TemplatesSettings'
 import { StatusesSettings } from '../items/StatusesSettings'
+import { TermsSettings } from '../terms/TermsSettings'
 import { TestAccountsSettings } from '../tests/TestAccountsSettings'
+import { SecurityContactsSettings } from '../security/SecurityContactsSettings'
 import { useFlag } from '../../shell/flags'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
@@ -68,9 +74,11 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'drift-checks': 'specs.project.settings.driftChecks',
   'feedback-form': 'specs.project.settings.feedbackForm',
   templates: 'specs.project.settings.templates',
+  terms: 'specs.project.settings.terms',
   statuses: 'specs.project.settings.statuses',
   'design-categories': 'specs.project.settings.designCategories',
   'test-accounts': 'specs.project.settings.testAccounts',
+  'security-contacts': 'specs.project.settings.securityContacts',
 }
 
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
@@ -81,9 +89,11 @@ const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   'drift-checks': ScanLine,
   'feedback-form': MessageSquareText,
   templates: FileText,
+  terms: BookA,
   statuses: ListChecks,
   'design-categories': Palette,
   'test-accounts': FlaskConical,
+  'security-contacts': ShieldAlert,
 }
 
 export default function ProjectSettingsPage({ projectKey, tab, client = platform }: { projectKey: string; tab: SettingsTab | null; client?: SpecsClient }) {
@@ -160,9 +170,11 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'drift-checks' && <DriftSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'feedback-form' && <FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'templates' && <TemplatesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'terms' && <TermsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'statuses' && <StatusesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'design-categories' && <DesignCategoriesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
         </div>
       </div>
     </ProjectFrame>

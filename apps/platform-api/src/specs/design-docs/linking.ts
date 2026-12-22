@@ -10,14 +10,15 @@
  * A link matches a path when its target is the path (`file`) or a folder above it (`folder`: `src/api` covers
  * `src/api/limits.ts` and `src/api/v2/rate.ts`, never `src/apiary.ts`). Only `code` links with a target count: not
  * links to other documents, outside addresses or paths outside the repository. A document is counted only when it is
- * live (not deleted, nor its spec) and, with a repository, when its links are resolved against that repository: a
- * system design document's own one, else the project's first connected one (as SPC-09's link check reads them,
- * `documentRepositoryOf`). The query looks up each path and the folders above it by the links' target index, so it
- * does not read every link of the project.
+ * live (not deleted, nor its spec) and, with a repository, when the link points into that repository (RPO-1,
+ * link-repository.ts: the one the link names, else the document's own: a system design document's repository, or the
+ * project's first connected one), as SPC-09's link check reads it. The query looks up each path and the folders above
+ * it by the links' target index, so it does not read every link of the project.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DocumentLinkStatus } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { linkRepositorySql } from './link-repository.ts'
 
 /**
  * A path as the links store targets: from the repository root, without a leading `/` or `./`, without empty or `.`
@@ -54,6 +55,8 @@ export interface CoveringLink {
   specSlug: string | null
   specTitle: string | null
   target: string
+  /** RPO-1: the repository the link names, as written; none for a link into the document's own repository. */
+  repository?: string | null
   lineFrom: number | null
   lineTo: number | null
   status: DocumentLinkStatus
@@ -65,8 +68,8 @@ const TARGET_CHARS = 400
 /**
  * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
  * paths are left out), in the order a document list reads (project documents first, then by spec, kind and name; a
- * document's links in their own order). With `repositoryId` (`spec_project_repositories.id`), only documents whose
- * links are resolved against it. Read in the caller's transaction, so row-level security keeps it to its organisation.
+ * document's links in their own order). With `repositoryId` (`spec_project_repositories.id`), only links that point
+ * into it. Read in the caller's transaction, so row-level security keeps it to its organisation.
  */
 export async function linksCovering(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<CoveringLink[]> {
   const targets = new Set<string>()
@@ -78,58 +81,50 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
   if (targets.size === 0) return []
   return tx.named('specs.design_docs.links_covering')<CoveringLink>`
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
-           l.target_path as target, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+           l.target_path as target, l.link_repository as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code'
       and l.target_path in (select jsonb_array_elements_text((${{ targets: [...targets] }}::jsonb) -> 'targets'))
       and (d.spec_id is null or s.deleted_at is null)
-      and (${o.repositoryId}::uuid is null
-           or coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                       (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1))
-              = ${o.repositoryId}::uuid)
+      and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid)
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position`
 }
 
 /**
  * SYNC-1.2: every code link of the project's live documents (with a target in the repository), in the order
- * `linksCovering` gives, at most `limit` links. With `repositoryId`, only documents whose links are resolved against it.
+ * `linksCovering` gives, at most `limit` links. With `repositoryId`, only links that point into it.
  * The first run of Detect code drift reads it to check every document with code links.
  */
 export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; limit: number }): Promise<CoveringLink[]> {
   return tx.named('specs.design_docs.all_code_links')<CoveringLink>`
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
-           l.target_path as target, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+           l.target_path as target, l.link_repository as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code' and l.target_path is not null
       and (d.spec_id is null or s.deleted_at is null)
-      and (${o.repositoryId}::uuid is null
-           or coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                       (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1))
-              = ${o.repositoryId}::uuid)
+      and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid)
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position
     limit ${o.limit}`
 }
 
 /**
- * SYNC-1.2: how many live documents of the project of `kinds` have code links, by the repository their links are
- * resolved against (a system design: its own; any other document: the project's first connected), for the estimate of
- * a first run of Detect code drift. Repositories (`repositories.id`) with none are left out.
+ * SYNC-1.2: how many live documents of the project of `kinds` have code links, by the repository their links point
+ * into, for the estimate of a first run of Detect code drift; a document with links into two repositories counts in
+ * both (the run of each checks it). Repositories (`repositories.id`) with none are left out.
  */
 export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { projectId: string; kinds: readonly string[] }): Promise<Array<{ repositoryId: string; documents: number }>> {
   return tx.named('specs.design_docs.documents_with_code_links')<{ repositoryId: string; documents: number }>`
     with linked as (
-      select d.id,
-             coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                      (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) as connection_id
+      select distinct d.id, ${linkRepositorySql(tx)} as connection_id
       from spec_documents d
+      join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
-        and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null)
     )
     select r.git_repository_id as "repositoryId", count(*)::int as documents
     from linked

@@ -766,6 +766,75 @@ describe('knowledge (SAG-02)', () => {
     })
   })
 
+  test('DRD-1: both tools say what could not be read in a file, and nothing about other files', async () => {
+    const word = `${WORD}scan`
+    const thin = await note(f.project.id, 'Thin plan.md', `# Thin plan\n\nOne ${word} line.\n`)
+    const scan = await note(f.project.id, 'Scanned plan.md', '---\n')
+    await w.t.admin`update knowledge_versions set reading_report = '[{"code":"little_text","count":3,"places":["page 2","page 4"]}]'::jsonb where file_id = ${thin}`
+    const little = 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here. (page 2, page 4, and 1 more)'
+    await withClient(await clientOf(P.dana), async (c) => {
+      const found = await call(c, 'search_knowledge', { project: f.project.key, query: word })
+      const hit = found.structuredContent.hits.find((h: { fileId: string }) => h.fileId === thin)
+      expect(hit.readingNotes).toEqual([little])
+      expect(hit).not.toHaveProperty('readingReport')
+      expect(found.content[0]?.text).toContain('_(Found while this file was read: This PDF has very little text')
+      const read = await call(c, 'read_knowledge_file', { fileId: thin })
+      expect(read.structuredContent.readingNotes).toEqual([little])
+      expect(read.content[0]?.text).toContain('Found while this file was read: This PDF has very little text')
+      const empty = await call(c, 'read_knowledge_file', { fileId: scan })
+      expect(empty.isError).toBeUndefined()
+      expect(empty.structuredContent.readingNotes).toEqual(['No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.'])
+      expect(empty.content[0]?.text).toContain('No text was found in this file.')
+      const whole = await call(c, 'read_knowledge_file', { fileId: handbook })
+      expect(whole.structuredContent).not.toHaveProperty('readingNotes')
+      expect(whole.content[0]?.text).not.toContain('Found while')
+      const others = await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })
+      expect(others.structuredContent.hits.length).toBeGreaterThan(0)
+      for (const h of others.structuredContent.hits.filter((x: { fileId: string }) => x.fileId !== thin)) expect(h).not.toHaveProperty('readingNotes')
+    })
+  })
+
+  test('SRC-1: both tools say where the original of a file is: the source, the address and that it is gone; nothing about other files', async () => {
+    const word = `${WORD}origin`
+    const kept = await note(f.project.id, 'Leave policy.md', `# Leave policy\n\nEveryone has 25 ${word} days.\n`)
+    const sourceId = Bun.randomUUIDv7()
+    const url = 'https://docs.example.test/handbook/leave'
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${f.orgA.id}, ${f.project.id}, 'api', 'Company handbook', ${P.dana.userId})`
+    const set = (address: string | null, state: string) => w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'leave', source_url = ${address}, source_state = ${state} where id = ${kept}`
+    await set(url, 'current')
+    await withClient(await clientOf(P.dana), async (c) => {
+      const search = async () => {
+        const found = await call(c, 'search_knowledge', { project: f.project.key, query: word })
+        expect(found.isError).toBeUndefined()
+        return { hit: found.structuredContent.hits.find((h: { fileId: string }) => h.fileId === kept), text: found.content[0]!.text as string }
+      }
+      const found = await search()
+      expect(found.hit).toMatchObject({ sourceName: 'Company handbook', sourceUrl: url, sourceState: 'current' })
+      expect(found.text).toContain(`[A copy from the source Company handbook. The original: ${url}]`)
+      const read = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(read.structuredContent).toMatchObject({ sourceName: 'Company handbook', sourceUrl: url, sourceState: 'current' })
+      expect(read.structuredContent.text).not.toContain('Company handbook')
+      expect(read.content[0]?.text).toContain(`[A copy from the source Company handbook. The original: ${url}]\n\n# Leave policy`)
+
+      await set(url, 'withdrawn')
+      expect((await search()).hit.sourceState).toBe('withdrawn')
+      const gone = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(gone.structuredContent.text).toContain('25')
+      expect(gone.content[0]?.text).toContain('It is no longer there, so it may be out of date.')
+
+      // an address that holds a secret goes no further than the file's own page
+      await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current')
+      for (const answer of [(await search()).hit, (await call(c, 'read_knowledge_file', { fileId: kept })).structuredContent]) {
+        expect(answer.sourceName).toBe('Company handbook')
+        expect(answer).not.toHaveProperty('sourceUrl')
+      }
+
+      for (const answer of [(await call(c, 'read_knowledge_file', { fileId: handbook })).structuredContent, ...(await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })).structuredContent.hits]) {
+        for (const field of ['sourceName', 'sourceUrl', 'sourceState']) expect(answer).not.toHaveProperty(field)
+      }
+    })
+  })
+
   test('read_knowledge_file pages a long note with a cursor; the pages join to the whole text', async () => {
     await withClient(await clientOf(P.viktor, 'Viktor agent'), async (c) => {
       const first = await call(c, 'read_knowledge_file', { fileId: long })

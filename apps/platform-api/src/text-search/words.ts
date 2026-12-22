@@ -1,0 +1,207 @@
+/**
+ * LNG-2: the words of a text and of a question for PostgreSQL's full text search, in the languages it has no rules for
+ * and in several at once. Pure; the SQL side is `search_query` and the `search_words` columns (migration 0160).
+ *
+ * **Scripts written without spaces.** PostgreSQL reads a run of Chinese, Japanese, Korean or Thai as one long word, so
+ * "請求書" is not found inside a sentence. Each run is therefore cut into overlapping pairs of characters ("請求",
+ * "求書"), which go beside the words of the text; the run's last character follows alone, so a question of one
+ * character finds it anywhere (as the start of a pair or as that last one). `runVector` writes them as a `tsvector`
+ * with their positions, so they do not depend on what the database's locale takes for a letter, and `plainWords` is the
+ * rest of the text ("APIの設定" has the word API). Half-width katakana and full-width letters and digits are read as
+ * their usual forms on both sides.
+ *
+ * **A question** (`readQuestion`) is read as `websearch_to_tsquery` reads it (every word, "a phrase", `or`,
+ * `-excluded`), and taken apart where that function cannot help: the runs of those scripts become pairs, and what is
+ * excluded is kept apart, since a text of one language read by another's rules would let an excluded word through.
+ * A run that is typed is cut where Japanese changes its script ("請求書の保存期間" asks for 請求書 and 保存期間; the
+ * particles between them are dropped), and more than four Han characters in a row into the two-character words most
+ * Chinese and Japanese terms are made of; in quotes a run is asked for as it is.
+ */
+
+/** Characters of the scripts written without spaces; the Japanese long vowel mark belongs to its word. */
+const RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー]+/gu
+/** The same before half-width forms are read as their usual ones: with the half-width long vowel and voicing marks. */
+const RAW_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー\uFF70\uFF9E\uFF9F]+/gu
+const FULL_WIDTH = /[\uFF01-\uFF5E]/g
+/** Written after each `<`, so PostgreSQL's parser reads no HTML tag (knowledge/chunker.ts, specs/search/marks.ts). */
+const TAG_BREAK = '\u001F'
+const breakTags = (text: string): string => text.replaceAll(TAG_BREAK, '').replaceAll('<', `<${TAG_BREAK}`)
+
+/** Pairs kept of one text: a chunk has at most 2,000 characters, a comment or work item 60,000. */
+const MAX_PAIRS = 40_000
+/**
+ * PostgreSQL keeps positions up to 16,383 and 256 for each word. The pairs of a longer text start again at 1, so its
+ * later words are still found as a phrase (two pairs of different places can then look adjacent, which is rare).
+ */
+const MAX_POSITION = 16_000
+const MAX_POSITIONS_PER_WORD = 255
+
+/** Full-width letters, digits and signs as ASCII, and the wide space as a space. */
+export const halfWidth = (text: string): string => text.replace(FULL_WIDTH, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replaceAll('\u3000', ' ')
+
+/** The runs of characters written without spaces, half-width katakana as katakana. */
+export function runsOf(text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(RAW_RUN)) out.push(...(m[0].normalize('NFKC').match(RUN) ?? []))
+  return out
+}
+
+export const hasRuns = (text: string): boolean => text.search(RUN) >= 0 || text.search(RAW_RUN) >= 0
+
+const quoted = (word: string): string => `'${word.replaceAll("'", "''")}'`
+
+/** The pairs of `text`'s runs with their positions, as a `tsvector` literal; null for a text without such a run. */
+export function runVector(text: string): string | null {
+  const positions = new Map<string, Set<number>>()
+  let pairs = 0
+  // a gap between two runs, so the end of one and the start of the next are not a phrase
+  let at = 0
+  for (const run of runsOf(text)) {
+    const chars = [...run]
+    for (let i = 0; i < chars.length && pairs < MAX_PAIRS; i++) {
+      const word = i + 1 < chars.length ? chars[i]! + chars[i + 1]! : chars[i]!
+      at += 1
+      pairs += 1
+      const list = positions.get(word) ?? new Set<number>()
+      if (list.size < MAX_POSITIONS_PER_WORD) list.add(((at - 1) % MAX_POSITION) + 1)
+      positions.set(word, list)
+    }
+    at += 1
+  }
+  if (positions.size === 0) return null
+  return [...positions].map(([word, list]) => `${quoted(word)}:${[...list].join(',')}`).join(' ')
+}
+
+/** `text` without its runs and with usual letters and digits for full-width ones; null when that is `text` itself. */
+export function plainWords(text: string): string | null {
+  const plain = halfWidth(text.replace(RAW_RUN, ' '))
+  return plain === text ? null : breakTags(plain)
+}
+
+type Script = 'han' | 'katakana' | 'hiragana' | 'hangul' | 'thai'
+function scriptOf(char: string): Script {
+  if (/\p{Script=Han}/u.test(char)) return 'han'
+  if (/[\p{Script=Katakana}ー]/u.test(char)) return 'katakana'
+  if (/\p{Script=Hiragana}/u.test(char)) return 'hiragana'
+  if (/\p{Script=Hangul}/u.test(char)) return 'hangul'
+  return 'thai'
+}
+
+/** Han characters in a row that are asked for as they are; more are cut into words of two. */
+const HAN_TERM_MAX = 4
+/** Thai writes whole sentences without a space: a longer run is cut the same way. */
+const THAI_TERM_MAX = 12
+
+/** The terms a typed run asks for: each must be in the text (see the file comment). */
+export function runTerms(run: string, exact = false): string[] {
+  if (exact) return [run]
+  const parts: Array<{ script: Script; chars: string[] }> = []
+  for (const char of run) {
+    const script = scriptOf(char)
+    const last = parts[parts.length - 1]
+    // the long vowel mark after hiragana stays with it
+    if (last && (last.script === script || (char === 'ー' && last.script === 'hiragana'))) last.chars.push(char)
+    else parts.push({ script, chars: [char] })
+  }
+  const kept = parts.some((p) => p.script !== 'hiragana') ? parts.filter((p) => p.script !== 'hiragana') : parts
+  const out: string[] = []
+  for (const { script, chars } of kept) {
+    const max = script === 'han' ? HAN_TERM_MAX : script === 'thai' ? THAI_TERM_MAX : Number.POSITIVE_INFINITY
+    if (chars.length <= max) out.push(chars.join(''))
+    else {
+      for (let i = 0; i < chars.length; i += 2) out.push((i + 1 < chars.length ? chars.slice(i, i + 2) : chars.slice(-2)).join(''))
+    }
+  }
+  return [...new Set(out)]
+}
+
+/** One term as a `tsquery` literal: its pairs one after the other, or a pair or last character that starts with its one. */
+function termQuery(term: string): string {
+  const chars = [...term]
+  if (chars.length === 1) return `${quoted(term)}:*`
+  const pairs = chars.slice(0, -1).map((c, i) => quoted(c + chars[i + 1]!))
+  return pairs.length === 1 ? pairs[0]! : `(${pairs.join(' <-> ')})`
+}
+
+/** The words between two `or`s, taken apart for `search_query`. */
+export interface QuestionGroup {
+  /** What `websearch_to_tsquery` reads in each language: the words and phrases, without the excluded ones and the runs. */
+  words: string
+  /** The excluded words, each read in each language. */
+  not: string[]
+  /** The runs, all of them needed, as a `tsquery` literal. */
+  runs: string | null
+  /** The excluded runs, as `tsquery` literals. */
+  not_runs: string[]
+}
+
+export interface Question {
+  groups: QuestionGroup[]
+  /** The words and runs a text is marked at: what was typed, without what is excluded. */
+  marks: { words: string[]; runs: string[] }
+}
+
+const TERM = /(-?)"([^"]*)(?:"|$)|(-?)([^\s"]+)/g
+
+/** A question as `search_query` takes it (see the file comment). */
+export function readQuestion(typed: string): Question {
+  // `<DatePicker>` typed finds the word, as the passages hold it
+  const text = breakTags(halfWidth(typed))
+  const groups: QuestionGroup[] = []
+  const marks: Question['marks'] = { words: [], runs: [] }
+  let words: string[] = []
+  let runs: string[] = []
+  let group: QuestionGroup = { words: '', not: [], runs: null, not_runs: [] }
+  const close = () => {
+    group.words = words.join(' ')
+    group.runs = runs.length > 0 ? runs.join(' & ') : null
+    if (group.words || group.runs || group.not.length > 0 || group.not_runs.length > 0) groups.push(group)
+    words = []
+    runs = []
+    group = { words: '', not: [], runs: null, not_runs: [] }
+  }
+  for (const m of text.matchAll(TERM)) {
+    const phrase = m[2] !== undefined
+    const excluded = (phrase ? m[1] : m[3]) === '-'
+    const term = (phrase ? m[2]! : m[4]!).trim()
+    if (!phrase && !excluded && term.toLowerCase() === 'or') {
+      close()
+      continue
+    }
+    if (!term) continue
+    const typedRuns = runsOf(term)
+    const plain = typedRuns.length > 0 ? term.replace(RAW_RUN, ' ').replace(/\s+/g, ' ').trim() : term
+    const hasWords = /[\p{L}\p{N}]/u.test(plain)
+    const terms = typedRuns.flatMap((run) => runTerms(run, phrase))
+    if (excluded) {
+      if (hasWords) group.not.push(phrase ? `"${plain}"` : plain)
+      // what is excluded with several terms is excluded when all of them are there
+      if (terms.length > 0) group.not_runs.push(terms.map(termQuery).join(' & '))
+      continue
+    }
+    if (hasWords) {
+      words.push(phrase ? `"${plain}"` : plain)
+      marks.words.push(...(plain.match(/[\p{L}\p{N}]+/gu) ?? []))
+    }
+    runs.push(...terms.map(termQuery))
+    marks.runs.push(...terms)
+  }
+  close()
+  return { groups, marks: { words: [...new Set(marks.words)], runs: [...new Set(marks.runs)] } }
+}
+
+/**
+ * The runs of an agent's text (a spec's name, titles and first lines) as one `tsquery` literal that needs any of their
+ * pairs; null without one. Pairs of hiragana alone ("する", "です") are in every sentence and say nothing.
+ */
+export function anyRun(text: string): string | null {
+  const pairs = new Set<string>()
+  for (const run of runsOf(text)) {
+    const chars = [...run]
+    for (let i = 0; i + 1 < chars.length; i++) {
+      if (scriptOf(chars[i]!) === 'hiragana' && scriptOf(chars[i + 1]!) === 'hiragana') continue
+      pairs.add(chars[i]! + chars[i + 1]!)
+    }
+  }
+  return pairs.size > 0 ? [...pairs].map(quoted).join(' | ') : null
+}

@@ -38,6 +38,7 @@ import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
+import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
@@ -61,7 +62,10 @@ import { SPECS_ATTACHMENT_ROUTES } from './schemas/specs-attachments.ts'
 import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
+import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
+import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
+import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -102,9 +106,11 @@ export const ROUTES = {
   ...OPS_ROUTES,
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
+  ...SPECS_SOURCES_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_TEMPLATE_ROUTES,
+  ...SPECS_TERM_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
@@ -128,6 +134,8 @@ export const ROUTES = {
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
+  ...SPECS_MIGRATION_ROUTES,
+  ...SPECS_FINDING_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
   ...OAUTH_ROUTES,

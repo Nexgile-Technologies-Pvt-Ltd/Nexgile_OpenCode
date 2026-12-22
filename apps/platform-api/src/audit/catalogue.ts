@@ -64,6 +64,8 @@ import {
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  SPEC_TERM_LANGUAGES,
+  SPEC_TERM_STATES,
   TEMPLATE_TYPES,
   TEST_BUG_FIELDS,
   TEST_BUG_LINK_ORIGINS,
@@ -76,6 +78,7 @@ import {
   THEME_STATUSES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
   WORK_ITEM_LINK_KINDS,
@@ -116,6 +119,10 @@ const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
 const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
+
+const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
+const TermState = z.enum(SPEC_TERM_STATES)
+const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-05: what every comment thread event says about it. */
@@ -137,6 +144,9 @@ const CommentDetails = CommentThreadDetails.extend({
 /** SPC-07: a spec's phases and the approvals a phase needs. */
 const SpecPhase = z.enum(['requirements', 'bugfix', 'design', 'tasks'])
 const ApprovalsRequired = z.number().int().min(1).max(5)
+/** SGN-1: the approvals of all steps of a phase, and the id of one step (never its name). */
+const ApprovalsInAll = z.number().int().min(1).max(50)
+const ApprovalStepKey = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 /**
  * SPC-10: what every work item event says: the item's key as `item` (a detail whose name holds `key` is redacted as a
  * secret), the fields a change touched (never their values), and a status change's words (`statusFrom`, `statusTo`:
@@ -183,6 +193,8 @@ const SuggestionDetails = z.strictObject({
   before_bytes: Count,
   after_bytes: Count,
 })
+/** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
+const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
 const AgentJobDetails = z.strictObject({
   project_id: Uuid,
@@ -1179,8 +1191,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count }),
-    description: 'A spec was created with its starter documents (type, flow and how many documents).',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
+    description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
   'specs.spec.updated': {
@@ -1270,6 +1282,20 @@ export const AUDIT_ACTIONS = {
     details: SuggestionDetails,
     description: 'The text a suggestion changed is gone from the document, so it can no longer be decided.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
+  },
+
+  // TRC-1: the sources of a requirement (ids and the kind; never a file's name, a quote or an address).
+  'specs.source.added': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A source was attached to a place of a document (a criterion, a requirement or a heading): its kind, and whether it waits with a suggestion.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
+  },
+  'specs.source.removed': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A source was taken away from a place of a document; the versions that had it still show it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
 
   // SPC-08: product and steering documents, SSK-1's project skills and DOC-1's feature documents (ids, kinds and field names; never a name, title, text or front matter value).
@@ -1420,6 +1446,44 @@ export const AUDIT_ACTIONS = {
     sample: { template_type: 'work-item' },
   },
 
+  // DSI-4: the terms of a project and of its organisation (the language, the state and the changed fields; never a word).
+  'specs.term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed' },
+  },
+  'specs.term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A project's term was changed or agreed (the field names only).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed', fields: ['meaning', 'state'] },
+  },
+  'specs.term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term of a project was deleted (or a proposed one was not taken).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'proposed' },
+  },
+  'specs.org_term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term was added to the organisation's list, the base of every project's.",
+    sample: { language: 'de', state: 'agreed' },
+  },
+  'specs.org_term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A term of the organisation's list was changed (the field names only).",
+    sample: { language: 'de', state: 'agreed', fields: ['avoid'] },
+  },
+  'specs.org_term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term of the organisation's list was deleted.",
+    sample: { language: 'fr', state: 'agreed' },
+  },
+
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).
   'specs.design_category.created': {
     targetType: 'spec_design_category',
@@ -1487,8 +1551,8 @@ export const AUDIT_ACTIONS = {
   // SPC-07: approvals of a spec's phases (ids, phases, codes and counts; never a note or a reason).
   'specs.phase.approval_added': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsRequired }),
-    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals.",
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, versionId: Uuid, count: Count, required: ApprovalsInAll, stepId: ApprovalStepKey.optional() }),
+    description: "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {
@@ -1499,8 +1563,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.phase.approval_withdrawn': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed']), count: Count, required: ApprovalsRequired }),
-    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, or because the approver may no longer approve.',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, approvalId: Uuid, reason: z.enum(['withdrawn', 'reopened', 'approver_removed', 'policy_changed', 'sent_back', 'text_changed']), count: Count, required: ApprovalsInAll }),
+    description: 'An approval of a phase was withdrawn: by the approver, by a reopen, because the approver may no longer approve, or because it fits no open step of a changed policy.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', reason: 'approver_removed', count: 0, required: 2 },
   },
   'specs.phase.reopened': {
@@ -1509,23 +1573,42 @@ export const AUDIT_ACTIONS = {
     description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
   },
+  'specs.phase.sent_back': {
+    targetType: 'approval',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, sendBackId: Uuid, stepId: ApprovalStepKey, threadId: Uuid, withdrawn: Count }),
+    description: 'An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it.',
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', sendBackId: '01a2273d-97a2-7000-9e62-918f72541c9a', stepId: 'security', threadId: '01a2273d-97a2-7000-9e62-918f72541c9b', withdrawn: 1 },
+  },
   'specs.phase.review_requested': {
     targetType: 'approval',
     details: z.strictObject({ specId: Uuid, phase: SpecPhase, requestId: Uuid, recipients: Count }),
     description: 'Someone asked people who may approve to review a phase.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
   },
+  'specs.rehearsal.added': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, checks: Count, failed: Count, held: z.boolean() }),
+    description: 'A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', checks: 12, failed: 1, held: false },
+  },
+  'specs.rehearsal.deleted': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, left: Count }),
+    description: 'A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', left: 2 },
+  },
   'specs.approval_policy.changed': {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions'])).min(1).max(5),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
       withdrawn: Count,
+      steps: z.number().int().min(1).max(10).optional(),
     }),
-    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals of people it no longer lets approve.",
+    description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
   // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
@@ -1747,6 +1830,62 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, testAccount: z.string().max(100).regex(/^[A-Za-z0-9._-]{1,100}$/) }),
     description: "A project admin deleted the value of a test account's secret:<key> for the project's agent workspace.",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', testAccount: 'staging-admin' },
+  },
+  // IMP-10: security findings named people see: who reported, saw and changed which one, by its id; never its words.
+  'specs.security_contacts.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100) }),
+    description: "A project Owner changed the project's security contacts (who was named and who no longer is; none named: the project's Owners are the contacts).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', added: ['01a2273d-97a2-7000-9e62-918f72541c91'], removed: [] },
+  },
+  'specs.finding.reported': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),
+    description: 'The Specs agent reported a security finding for the person it worked for: a new one, one that was there already, or a fixed one that is open again.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', outcome: 'created' },
+  },
+  'specs.findings.listed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, findingIds: z.array(Uuid).max(100) }),
+    description: "Someone opened a project's list of security findings and saw the titles of these (only findings they are on the list of).",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingIds: ['01a2273d-97a2-7000-9e62-918f72541cf0'] },
+  },
+  'specs.finding.viewed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid }),
+    description: 'Someone on the list of a security finding opened it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0' },
+  },
+  'specs.finding.updated': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({
+      projectId: Uuid,
+      findingId: Uuid,
+      stateFrom: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      stateTo: z.enum(['open', 'fixed', 'dismissed']).optional(),
+      severityFrom: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+      severityTo: z.enum(['critical', 'high', 'medium', 'low']).optional(),
+    }),
+    description: 'Someone changed where a security finding stands, or how bad it is.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', stateFrom: 'open', stateTo: 'fixed' },
+  },
+  'specs.finding.person_added': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone on the list of a security finding let another person of the project see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.person_removed': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, userId: Uuid }),
+    description: 'Someone took a person off the list of a security finding: they no longer see it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', userId: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.finding.work_item_made': {
+    targetType: 'spec_security_finding',
+    details: z.strictObject({ projectId: Uuid, findingId: Uuid, workItemId: Uuid }),
+    description: 'Someone made a work item from a security finding (its title does not say what the finding is).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', findingId: '01a2273d-97a2-7000-9e62-918f72541cf0', workItemId: '01a2273d-97a2-7000-9e62-918f72541cd0' },
   },
   // TST-5: bugs (ids, keys, statuses and field names; never a title, a description, a reason or a comment's text).
   'specs.test_bug.created': {
@@ -2416,6 +2555,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),
     description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
+  'specs.knowledge.source_created': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code }),
+    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files. Its name is not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api' },
+  },
+  'specs.knowledge.source_renamed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-1: a source of knowledge files was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_checked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: Count, returned: Count }),
+    description: 'SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', withdrawn: 2, returned: 0 },
+  },
+  'specs.knowledge.source_deleted': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
+    description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
+  'specs.knowledge.file_language_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), language: z.string().max(2).nullable() }),
+    description: 'LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'de' },
   },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',

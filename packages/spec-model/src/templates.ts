@@ -15,7 +15,7 @@
  */
 import type { DesignLevel } from './flows.ts';
 import { newDesignDocMarkdown, STARTER_PROJECT_DOCS, TODAY_PLACEHOLDER, type DesignScope, type ProjectDocKind } from './project-docs.ts';
-import { buildStarterDocument } from './starter-documents.ts';
+import { buildStarterDocument, type SpecStarter } from './starter-documents.ts';
 import type { RequirementsStandard } from './requirement-ids.ts';
 import { DESCRIPTION_PLACEHOLDER, PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from './template-render.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
@@ -39,6 +39,9 @@ export const TEMPLATE_TYPES = [
   'spec-bugfix',
   'spec-bugfix-design',
   'spec-bugfix-tasks',
+  'spec-migration-requirements',
+  'spec-migration-design',
+  'spec-migration-tasks',
   'steering-product',
   'steering-tech',
   'steering-structure',
@@ -69,8 +72,9 @@ export function templateGroup(type: TemplateType): TemplateGroup {
   return 'product';
 }
 
-/** The template type of a spec document, as `buildStarterDocument` chooses its text. */
-export function specTemplateType(kind: SpecDocKind, type: SpecType = 'feature', designLevel?: DesignLevel): TemplateType {
+/** The template type of a spec document, as `buildStarterDocument` chooses its text (RPL-2: `starter`, of a feature spec). */
+export function specTemplateType(kind: SpecDocKind, type: SpecType = 'feature', designLevel?: DesignLevel, starter?: SpecStarter): TemplateType {
+  if (starter === 'data_migration' && type === 'feature' && kind !== 'bugfix') return `spec-migration-${kind}`;
   if (type === 'bugfix' && kind === 'design') return 'spec-bugfix-design';
   if (type === 'bugfix' && kind === 'tasks') return 'spec-bugfix-tasks';
   if (kind === 'design' && type === 'feature' && designLevel) return designLevel === 'high-level' ? 'spec-design-high-level' : 'spec-design-low-level';
@@ -111,7 +115,7 @@ export function starterOfTemplateType(type: TemplateType): { kind: ProjectDocKin
 type SpecTemplateType = Extract<TemplateType, `spec-${string}`>;
 
 /** The spec document each spec template type is the starter text of (the arguments of `buildStarterDocument`). */
-const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKind; type: SpecType; designLevel?: DesignLevel }>> = {
+const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKind; type: SpecType; designLevel?: DesignLevel; starter?: SpecStarter }>> = {
   'spec-requirements': { kind: 'requirements', type: 'feature' },
   'spec-design': { kind: 'design', type: 'feature' },
   'spec-design-high-level': { kind: 'design', type: 'feature', designLevel: 'high-level' },
@@ -120,6 +124,9 @@ const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKi
   'spec-bugfix': { kind: 'bugfix', type: 'bugfix' },
   'spec-bugfix-design': { kind: 'design', type: 'bugfix' },
   'spec-bugfix-tasks': { kind: 'tasks', type: 'bugfix' },
+  'spec-migration-requirements': { kind: 'requirements', type: 'feature', starter: 'data_migration' },
+  'spec-migration-design': { kind: 'design', type: 'feature', starter: 'data_migration' },
+  'spec-migration-tasks': { kind: 'tasks', type: 'feature', starter: 'data_migration' },
 };
 
 /**
@@ -134,7 +141,9 @@ export function builtInTemplate(type: TemplateType, standard?: RequirementsStand
   const spec = SPEC_TEMPLATE_SOURCES[type as SpecTemplateType];
   if (spec) {
     // GRN-9: the requirements follow the project's writing standard, with `{{prefix}}` where stable IDs' prefix goes
-    const options = type === 'spec-requirements' && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {};
+    // (RPL-2: so do a data migration's requirements, and its tasks, which cite them)
+    const follows = type === 'spec-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks';
+    const options = { ...(follows && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {}), ...(spec.starter ? { starter: spec.starter } : {}) };
     return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel, undefined, options);
   }
   switch (type) {

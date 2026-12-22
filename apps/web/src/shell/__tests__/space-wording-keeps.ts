@@ -209,6 +209,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.project.writingStandard.readOnly': 'team',
   'specs.shares.dialog.description': 'team',
   'specs.shares.dialog.orgViewer': 'team',
+  // DSI-4: a personal space has one person, who is its owner and may change every list
+  'specs.terms.errors.owner': 'team',
+  'specs.terms.readOnlyOrganisation': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',
   'specs.workItems.statuses.readOnly': 'team',
   'web.settings.ai.webSearch.offReadOnly': 'team',

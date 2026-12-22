@@ -33,20 +33,41 @@ Search is by words, not by meaning. There is no semantic or vector search.
 Each chunk's `tsvector` has three parts (proposed for D7):
 
 - the heading path with the `simple` configuration, weighted A, so a heading match ranks above a body match;
-- the text with the `english` configuration, weighted B, which stems English words: "locked" finds "locks the
-  account" and "lockouts" finds "lockout";
+- the text with the configuration of the language it is written in, weighted B, which finds the other forms of a word:
+  "locked" finds "locks the account", "Rechnung" finds "Rechnungen" and "facture" finds "factures";
 - the text with the `simple` configuration, weighted C, which keeps every word as written, in any language and
-  script.
+  script. A code such as "RE-2024-17" is found whatever the language around it.
 
-English stop words ("the", "and", "of") are dropped by the `english` part, as PostgreSQL does.
+A language's stop words ("the", "and", "of"; "der", "und") are dropped by its own part, as PostgreSQL does.
+
+**The language of a text** (LNG-2) is told from the text itself, on our own servers, for each chunk: English, German,
+French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
+(`apps/platform-api/src/text-search/language.ts`). The same rules serve the knowledge search
+([knowledge.md](knowledge.md#languages)).
+
+- A chunk of at least 200 characters has its own language, so a document with an English and a German half is found in
+  both. A shorter one, or one whose language is not clear, is read with the languages of its document too.
+- When nothing tells the language, a short text is read as English and in the other languages the organisation writes
+  in. Languages that are not on the list are read as English, as they always were: their words are found as written.
+  A close relative of a listed language can be taken for it (Afrikaans for Dutch, Galician for Portuguese).
+- **Chinese, Japanese, Korean and Thai** are written without spaces, or with words glued together. Their characters are
+  indexed in overlapping pairs, so 請求書 is found in the middle of a sentence; every pair of the question must follow the
+  one before it. One character alone finds the texts that hold it. Full-width letters and digits (ＡＰＩ２) are read as
+  API2, and half-width katakana as full-width.
+- A question is asked in every language the organisation's texts use, each chunk in its own. A chunk that matches in two
+  languages comes once.
+- English texts, and an organisation that writes only English, are indexed, asked and ranked exactly as before.
+- Chunks written before LNG-2 are read again by a job after the deploy (about 2,000 a second on a laptop-sized machine);
+  searches go on meanwhile and find a chunk as before until it has been read.
+- An operator can go back to English rules for everything with the kill switch `specs.search_languages`.
 
 ## Searching
 
 What a person types is read in two parts: the filters, then the words.
 
-- **Words** are read as a web search (PostgreSQL's `websearch_to_tsquery`, with the `english` and the `simple`
+- **Words** are read as a web search (PostgreSQL's `websearch_to_tsquery`, with a language's and the `simple`
   configuration or-ed, so stemmed words and words as written both count): every word must match; `"lock the account"`
-  is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word. Every character is
+  is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word, in any of its forms. Every character is
   text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
   punctuation, emoji, or only excluded words) finds nothing, without searching.
 - **Filters** are whole words `key:value` outside quotes. A key repeated gives alternatives (`status:ready
@@ -73,7 +94,9 @@ an exact word more than a stemmed one).
 spec slug, or the name of a product, steering or system design document), the heading path of a document section, the
 thread of a comment (and whether it is resolved), or the item's key and title. The snippet is at most 1,200 characters
 from `ts_headline` (two fragments around the matched words): plain text, with the ranges of the matched words as
-`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. `url` opens the result
+`marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. In a text without
+spaces, and for a question in one, `text-search/highlight.ts` finds the matched characters instead of `ts_headline`, and
+takes at most two pieces of the text around them. `url` opens the result
 in the web app: the document at the section's block (`?block=`), the document with the thread open (`?thread=`), or
 the item.
 
@@ -130,7 +153,8 @@ sentence for it, PostgreSQL down included ("Specs are not available right now. T
 `specs.project.errors.unavailable`). The page offers Retry. The strings are under `specs.search.*` in
 `packages/shared/src/i18n/locales/en.json`.
 
-The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts`.
+The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts` and, for the languages,
+`apps/web/e2e/specs/specs-search-languages.e2e.ts`.
 
 ## The API and the MCP tool
 

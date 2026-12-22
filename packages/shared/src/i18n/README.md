@@ -27,6 +27,9 @@ The Specs product uses these groups:
 | SAG epic | `specs.agent.*`, `specs.knowledge.*`, `specs.skillsLibrary.*`, `specs.automations.*`, `specs.feedback.*`, `specs.drift.*`, `specs.codeIndex.*` |
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
 | DOC epic (#614) | `specs.mentions.*` |
+| TRC epic (#853) | `specs.sources.*` |
+| RPL epic (#861) | `specs.migration.*` |
+| DSI-4 (#1098) | `specs.terms.*` |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.

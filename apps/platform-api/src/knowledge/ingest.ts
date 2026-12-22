@@ -17,11 +17,13 @@
  * 3. `findSecretsInContent` runs on the Markdown: a finding refuses the file (`refused`, the rule and the line, never
  *    the value), and nothing of it is searchable.
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
- *    this version's, the file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest
- *    first, never version 1 or the current one; their objects go through PLT-17's `delete`).
+ *    this version's, the version keeps its reading report and its converter's version (DRD-1, reading-report.ts), the
+ *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
+ *    or the current one; their objects go through PLT-17's `delete`).
  *
  * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. Logs hold
- * ids, counts and reason codes, never a file name or its text; `refused` and `failed` are audited
+ * ids, counts, reason codes and the codes of the reading notes, never a note's places, a file name or its text; each
+ * note's code counts once a file in `knowledge_reading_notes_total`; `refused` and `failed` are audited
  * (`specs.knowledge.file_refused`, `specs.knowledge.file_failed`, actor `system`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -32,11 +34,13 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
-import { ExtractError, type ExtractFailure, type KnowledgeExtractor } from './extractor.ts'
+import { ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
+import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { createPurgeHandler } from './purge.ts'
 import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB } from './queue.ts'
+import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
 export const SWITCH_OFF_WAIT_MS = 10 * 60_000
@@ -47,6 +51,8 @@ const INSERT_BATCH = 400
 export interface IngestMetrics {
   ingest: Pick<Counter, 'inc'>
   seconds: Pick<Histogram, 'observe'>
+  /** DRD-1: the notes of the reading reports, each code once a file. */
+  notes: Pick<Counter, 'inc'>
 }
 
 export interface IngestDeps {
@@ -64,7 +70,6 @@ export type IngestOutcome = 'ready' | 'refused' | 'failed' | 'skipped' | 'waitin
 interface VersionRow {
   status: string
   currentVersion: number
-  projectId: string | null
   objectId: string
   contentType: string
   name: string
@@ -99,7 +104,7 @@ export function imageText(image: CheckedImage, name: string, description: string
 
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
-    select f.status, f.current_version as "currentVersion", f.project_id as "projectId", v.object_id as "objectId", v.content_type as "contentType",
+    select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.content_type as "contentType",
       f.name, f.description
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
@@ -107,14 +112,16 @@ async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<
 }
 
 /**
- * Locks the file and answers whether it is still `processing` at `version`, and not a note written in the editor
+ * Locks the file and answers where it is now (a move during the conversion is not lost: its chunks go where the file
+ * is), or null when it is no longer `processing` at `version`, or is a note written in the editor
  * (KB-3: once a note has a document, `knowledge.document_index` indexes it from the document, so a conversion of its
  * last stored version, still running when the note was first opened, must not replace that text).
  */
-async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<boolean> {
-  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null }>`
-    select status, current_version as "currentVersion", document_id as "documentId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
-  return rows[0]?.status === 'processing' && rows[0].currentVersion === version && rows[0].documentId === null
+async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<{ projectId: string | null } | null> {
+  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
+    select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
+  const row = rows[0]
+  return row?.status === 'processing' && row.currentVersion === version && row.documentId === null ? { projectId: row.projectId } : null
 }
 
 /** The whole stream, refused past `max` bytes (`too_large`). */
@@ -141,18 +148,31 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number): 
   return out
 }
 
-/** Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in. */
+/**
+ * Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in and
+ * each read in its language (LNG-2, languages.ts); the file keeps the languages found.
+ */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
+  const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
+  const ctx = await readingContext(tx, input.fileId)
+  const { readings, languages } = readChunks(stored, ctx)
   for (let i = 0; i < input.chunks.length; i += INSERT_BATCH) {
     // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
-    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c) => ({ ordinal: c.ordinal, heading_path: c.headingPath, heading_text: breakTags(c.headingText), text: breakTags(c.text) }))
+    const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c, at) => {
+      const { configs, words } = readings[i + at]!
+      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null }
+    })
     await tx.named('knowledge.chunks.insert')`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,
-        array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text
-      from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows') as r(ordinal int, heading_path jsonb, heading_text text, text text)`
+        array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text, c.configs,
+        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end
+      from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows')
+        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text)
+      cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
+  await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
 }
 
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */
@@ -176,8 +196,14 @@ function parsePayload(payload: Record<string, unknown>): { fileId: string; versi
   return { fileId, version }
 }
 
+/** Where conversions wait for a place (one instance's uploads, and DRD-1's files read again). */
+export interface ConversionPlaces {
+  /** Resolves when there is a place; call the answer to give it back. */
+  take(): Promise<() => void>
+}
+
 /** A counting semaphore: `ingestConcurrency` places per instance. */
-function places(count: () => number) {
+export function conversionPlaces(count: () => number): ConversionPlaces {
   let used = 0
   const waiting: Array<() => void> = []
   return {
@@ -196,9 +222,9 @@ function places(count: () => number) {
   }
 }
 
-export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
+export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces) {
   const get = typeof deps === 'function' ? deps : () => deps
-  const slots = places(() => get().config.ingestConcurrency)
+  const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
   return async function ingest(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>): Promise<IngestOutcome> {
     const d = get()
@@ -222,12 +248,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
-      let markdown = ''
+      let read: ExtractResult = { markdown: '', report: [], converterVersion: null }
       let image: CheckedImage | null = null
       try {
         const bytes = await readAll(await d.objects.read(orgId, row.objectId), d.config.fileMaxBytes)
         if (isKnowledgeImageType(row.contentType)) image = checkImage(bytes, row.contentType)
-        else markdown = (await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })).markdown
+        else read = await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })
       } catch (err) {
         if (err instanceof ExtractError) return await finishFailed(err.reason)
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
@@ -238,7 +264,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         throw err
       }
       if (image) return await finishImage(image)
-      markdown = markdown.replace(/\u0000/g, '')
+      const markdown = read.markdown.replace(/\u0000/g, '')
+      const { report, converterVersion } = read
 
       const findings = findSecretsInContent(markdown)
       if (findings.length > 0) {
@@ -269,8 +296,10 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return null
-          await replaceChunks(tx, { fileId, version, projectId: row.projectId, chunks })
+          const now = await stillProcessing(tx, fileId, version)
+          if (!now) return null
+          await replaceChunks(tx, { fileId, version, projectId: now.projectId, chunks })
+          await storeReadingReport(tx, { fileId, version, report, converterVersion })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
@@ -278,7 +307,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         { name: 'knowledge.ingest.ready' },
       )
       if (!done) return 'skipped'
-      return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned })
+      for (const note of report) d.metrics?.notes.inc({ code: note.code })
+      return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
     }
@@ -288,7 +318,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return null
+          const place = await stillProcessing(tx, fileId, version)
+          if (!place) return null
           const [now] = await tx.named('knowledge.ingest.image_text')<{ name: string; description: string | null }>`
             select name, description from knowledge_files where id = ${fileId} and org_id = ${orgId}`
           const text = imageText(checked, now?.name ?? row!.name, now?.description ?? null)
@@ -306,7 +337,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: first.rule, line }
           }
           const chunks = chunkMarkdown(text)
-          await replaceChunks(tx, { fileId, version, projectId: row!.projectId, chunks })
+          await replaceChunks(tx, { fileId, version, projectId: place.projectId, chunks })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
@@ -350,9 +381,10 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
 }
 
 /** Registers `knowledge.ingest` and `knowledge.purge` with the worker. */
-export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps)): void {
+export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces): void {
+  const get = typeof deps === 'function' ? deps : () => deps
   if (!registry.has(INGEST_JOB)) {
-    const handler = createIngestHandler(deps)
+    const handler = createIngestHandler(deps, places)
     registry.register(INGEST_JOB, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001', version: 1 },
       maxAttempts: INGEST_MAX_ATTEMPTS,
@@ -362,7 +394,6 @@ export function registerKnowledgeJobs(registry: JobRegistry, deps: IngestDeps | 
     })
   }
   if (!registry.has(PURGE_JOB)) {
-    const get = typeof deps === 'function' ? deps : () => deps
     const purge = createPurgeHandler(() => ({ objects: get().objects }))
     registry.register(PURGE_JOB, {
       samplePayload: { fileId: '0195d8a4-6c1e-7a00-8000-000000000001' },

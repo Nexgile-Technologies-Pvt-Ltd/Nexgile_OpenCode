@@ -33,9 +33,16 @@ import {
   IDLE_STOP_MINUTES_MIN,
   KNOWLEDGE_FOLDER_MAX_DEPTH,
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
+  KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
   KNOWLEDGE_FOLDERS_PER_PLACE,
+  KNOWLEDGE_SEEN_MAX_IDS,
+  KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
+  KNOWLEDGE_SOURCE_URL_MAX_CHARS,
+  KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
+  KNOWLEDGE_SOURCES_PER_PLACE,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
+  REQUIREMENT_SOURCE_LIMITS,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
   WORK_ITEM_STATUS_LIMITS,
@@ -44,9 +51,12 @@ import {
   WIREFRAME_LIMITS,
   WORK_ITEM_EXPORT_LIMITS,
   WORK_ITEM_QUERY_LIMITS,
+  REHEARSAL_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
+  SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
+  SECURITY_FINDING_LIMITS,
   TEST_ACCOUNT_LIMITS,
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
@@ -55,11 +65,15 @@ import {
   TEST_RUN_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
+import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
@@ -76,6 +90,7 @@ import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/mo
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
+import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/runners/watches.ts'
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
@@ -158,8 +173,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.events.*', 'SPC-02'],
   ['specs.suggestions.*', 'SPC-04'],
   ['specs.suggestions.pendingDocuments', 'EDT-2'],
+  ['specs.sources.*', 'TRC-1'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
+  ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -204,6 +221,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
+  ['specs.knowledge.completeUpload', 'SRC-1'],
+  ['specs.knowledge.org.sources.*', 'SRC-1'],
+  ['specs.knowledge.project.sources.*', 'SRC-1'],
+  ['specs.knowledge.sources.*', 'SRC-1'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.skills.*', 'SSK-1'],
@@ -227,7 +248,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeProposals.*', 'SAG-05'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
+  ['specs.terms.*', 'DSI-4'],
+  ['specs.orgTerms.*', 'DSI-4'],
   ['specs.features.*', 'DOC-1'],
+  ['specs.rehearsals.*', 'RPL-2'],
   ['specs.features.tree', 'DOC-2'],
   ['specs.features.connected', 'DOC-6'],
   ['specs.features.move', 'DOC-2'],
@@ -345,7 +369,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     for (const rule of r.rules) {
       limits.push({
         what,
-        key: KEY_NAMES[rule.key],
+        key: rule.callers === 'session' ? `${KEY_NAMES[rule.key]}, signed in (not a token)` : KEY_NAMES[rule.key],
         limit: num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
@@ -702,11 +726,27 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-04',
       },
       { what: 'Suggestions decided at once', key: 'request', limit: num(SUGGESTION_LIMITS.bulkMax), window: '—', over: '400 `validation_failed`', owner: 'SPC-04' },
+      { what: 'Sources of the requirements of one document, waiting ones too', key: 'document', limit: num(REQUIREMENT_SOURCE_LIMITS.perDocument), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
+      { what: 'Sources of one criterion, requirement or heading', key: 'place', limit: num(REQUIREMENT_SOURCE_LIMITS.perAnchor), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
+      { what: 'The words one source quotes', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.quoteChars)} characters`, window: '—', over: '422 `source_refused` (`details.problem`: `quote_too_long`)', owner: 'TRC-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
+      { what: 'Rehearsals of a spec that moves data', key: 'spec', limit: num(REHEARSAL_LIMITS.perSpec), window: '—', over: reached('rehearsals_per_spec'), owner: 'RPL-2' },
+      {
+        what: 'One rehearsal: its checks with values, its rules with a count, and its values as CSV',
+        key: 'rehearsal',
+        limit: `${num(REHEARSAL_LIMITS.checks)} checks; ${num(REHEARSAL_LIMITS.checks)} rules; ${num(REHEARSAL_LIMITS.csvChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`',
+        owner: 'RPL-2',
+      },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
+      { what: 'Terms', key: 'project', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_project'), owner: 'DSI-4' },
+      { what: 'Terms of the organisation, used in every project', key: 'organisation', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_org'), owner: 'DSI-4' },
+      { what: 'Other words, words not to use, and phrases that are fine, each', key: 'term', limit: num(SPEC_TERM_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'DSI-4' },
+      { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component and model blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component or model block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
@@ -739,6 +779,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...testRunRows(),
       ...testAgentRows(c),
       ...testBugRows(),
+      ...securityFindingRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -771,6 +812,15 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-07',
       },
       { what: 'People named in an approval policy (`approvers`)', key: 'spec', limit: num(APPROVAL_LIMITS.approvers), window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
+      {
+        what: 'Approval steps, and the characters of a step\'s name',
+        key: 'phase of a spec',
+        limit: `${num(APPROVAL_LIMITS.steps)} steps, ${num(APPROVAL_LIMITS.stepNameChars)} characters`,
+        window: '—',
+        over: '400 `validation_failed`; a step with fewer people than approvals: 422 `not_enough_approvers`',
+        owner: 'SGN-1',
+      },
+      { what: 'Days between two reminders of an open approval step', key: 'spec', limit: `1 to ${num(APPROVAL_LIMITS.reminderDaysMax)}`, window: '—', over: '400 `validation_failed`', owner: 'SGN-1' },
       { what: 'Approval note', key: 'approval', limit: `${num(APPROVAL_LIMITS.noteChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
@@ -951,9 +1001,21 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Text of one knowledge file', 'file', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    {
+      what: 'Knowledge files read again after the converter improved (`knowledge.reconvert`)',
+      key: 'organisation',
+      limit: `${num(RECONVERT_BATCH)}, and none started after ${duration(RECONVERT_RUN_MS / 1000)}`,
+      window: '1 run',
+      over: 'the next run goes on',
+      owner: 'DRD-1',
+    },
     { what: 'Knowledge folders (KB-2)', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_FOLDERS_PER_PLACE), window: '—', over: reachedAt('knowledge_folders'), owner: 'KB-2' },
     { what: 'Levels of knowledge folders, the top one included', key: 'folder', limit: num(KNOWLEDGE_FOLDER_MAX_DEPTH), window: '—', over: '409 `tree_invalid` (`details.reason`: `too_deep`)', owner: 'KB-2' },
     { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },
+    { what: 'Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count)', key: 'source', limit: num(SOURCE_FILES_PER_HOUR), window: '1 hour from the first', over: '429 `rate_limited` with `Retry-After`; nothing of the request is changed', owner: 'SRC-1' },
+    { what: 'Sources of knowledge files', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_SOURCES_PER_PLACE), window: '—', over: reachedAt('knowledge_sources'), owner: 'SRC-1' },
+    { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
+    { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]
 }
 
@@ -1142,6 +1204,20 @@ function testBugRows(): Limit[] {
   ]
 }
 
+/** IMP-10's security findings: what the agent may report, the fields of one, who sees it, and a project's contacts. */
+function securityFindingRows(): Limit[] {
+  const f = SECURITY_FINDING_LIMITS
+  const refused = 'tool error `limit_reached`; the agent says that there is more for the security contacts to look at'
+  return [
+    { what: 'New security findings the agent reports in one answer (`report_security_finding`)', key: 'answer', limit: num(f.perTurn), window: '—', over: refused, owner: 'IMP-10' },
+    { what: 'New security findings the agent reports for one person', key: 'person and spec project', limit: num(f.perPersonHour), window: '1 hour', over: refused, owner: 'IMP-10' },
+    { what: 'Security findings', key: 'spec project', limit: num(f.perProject), window: '—', over: refused, owner: 'IMP-10' },
+    { what: "A security finding's title, description and places in the code", key: 'finding', limit: `${num(f.titleChars)} and ${num(f.descriptionChars)} characters, ${num(f.evidence)} places`, window: '—', over: 'tool error `invalid_input`; nothing is reported', owner: 'IMP-10' },
+    { what: 'People who see one security finding', key: 'finding', limit: num(f.people), window: '—', over: '422 `limit_reached` (`details.limit`: `people_per_finding`)', owner: 'IMP-10' },
+    { what: 'Security contacts named', key: 'spec project', limit: num(f.contacts), window: '—', over: '400 `validation_failed`', owner: 'IMP-10' },
+  ]
+}
+
 /** SAG-04's automations: how many a project has, what one may ask for, and the runs of an automation and of an organisation. */
 function automationRows(c: PlatformConfig): Limit[] {
   const a = c.automations
@@ -1197,6 +1273,9 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: "Text of a job's sources in the agent's prompt, in all", key: 'job', limit: `${num(JOB_SOURCE_PROMPT_CHARS)} characters`, window: '—', over: 'the longest are cut; with the Specs tools the agent reads the rest', owner: 'GRN-6' },
     // GRN-6.2: where a Draft or Refine had to guess, a comment on the passage
     { what: 'Guesses of one Draft or Refine that become comments', key: 'job', limit: num(AGENT_JOB_LIMITS.guessesMax), window: '—', over: 'the rest are left out; one that quotes no passage of the document, or holds a secret, is left out', owner: 'GRN-6' },
+    // TRC-1: what each requirement the agent wrote rests on
+    { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
+    { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
     { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },

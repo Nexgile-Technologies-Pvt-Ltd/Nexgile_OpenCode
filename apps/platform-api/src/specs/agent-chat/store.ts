@@ -24,6 +24,7 @@ import type {
 } from '@nexgile/platform-client'
 import { RepositoryNotRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
@@ -198,6 +199,7 @@ export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachme
     if (!v || typeof v !== 'object') continue
     const a = v as Record<string, unknown>
     if (typeof a.id !== 'string' || typeof a.name !== 'string' || typeof a.contentType !== 'string' || typeof a.sizeBytes !== 'number') continue
+    const readingReport = parseReadingReport(a.readingReport)
     out.push({
       id: a.id,
       name: a.name,
@@ -205,6 +207,7 @@ export function storedMessageAttachments(raw: unknown): AgentChatMessageAttachme
       sizeBytes: a.sizeBytes,
       width: typeof a.width === 'number' ? a.width : null,
       height: typeof a.height === 'number' ? a.height : null,
+      ...(readingReport.length > 0 ? { readingReport } : {}),
     })
   }
   return out
@@ -381,6 +384,18 @@ export function chatJson(c: AgentChatRow): AgentChat {
   }
 }
 
+/**
+ * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
+ * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`).
+ */
+export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
+  return proposals.map((p) => {
+    if (p.kind !== 'document' || !('sources' in p)) return p
+    const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
+    return shown
+  })
+}
+
 /** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
 export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
   return {
@@ -393,7 +408,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     errorCode: m.errorCode,
     seq: m.seq,
     citations: m.citations,
-    proposals: m.proposals,
+    proposals: shownProposals(m.proposals),
     toolsUnreachable: m.toolsUnreachable,
     ...(m.context !== undefined ? { context: m.context } : {}),
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),

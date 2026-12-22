@@ -51,6 +51,13 @@ of the token's scopes.
 | `usage:read` | `GET …/usage/summary`, `…/usage/daily`, `…/usage/export`, `…/plan`, `…/storage/usage` | admin |
 | `specs:read` | `POST /mcp`, the Specs MCP endpoint's read tools (personal tokens only; HND-04); `GET …/specs-search` (SPC-14); `GET` of the test case routes (`…/spec-projects/:projectId/test-cases`, `…/test-criteria`, `…/test-cases/:caseId`, its `history` and `comments`; TST-1) | viewer (the spec project's role decides) |
 | `specs:write` | `POST /mcp`, the write tools: status, links, comments, suggestions (personal tokens only; HND-04); creating, changing (`PATCH`, `…/test-cases/bulk` without `delete`) and commenting on test cases (TST-1). Deleting a test case is session only | viewer (the spec project's role decides) |
+| `knowledge:read` | Knowledge files of a spec project (`…/spec-projects/:projectId/knowledge`) and of the organisation (`…/knowledge`; SRC-1): `GET` of the lists, a file with its versions, the folders and the sources, search, and a version's download | viewer (the spec project's role decides) |
+| `knowledge:write` | The same places (SRC-1): upload and push, complete an upload, notes, rename, describe, file, move, retry and delete; folders; sources and their full run. Also the lists it needs (files, a file, folders, sources), but not search or a download | viewer (the spec project's role decides) |
+
+A service token's own role counts on the knowledge routes, as an organisation role without a role on any project: an
+`admin` token manages every project's files and the organisation's own, an `editor` or `viewer` token reads those of
+organisation-wide projects. A personal token has its owner's rights, project roles included. The guide for a script is
+[knowledge-sources.md](../specs/knowledge-sources.md).
 
 The lowest role, `minRole` in `API_TOKEN_SCOPES`, is what WEB-15 and WEB-18 show. `specs:read` and `specs:write` are
 also the OAuth scopes of `/mcp` (HND-06); a personal token with them is for a coding agent that cannot sign in through
@@ -64,7 +71,8 @@ Every other route is session-only and answers 401 to a bearer token. That includ
 - organisation create, update, delete and transfer;
 - invitation accept;
 - secrets, billing and the workspace gateway;
-- object downloads;
+- object downloads (a knowledge file's `download` route takes a token, `objects.downloadUrl` does not);
+- a knowledge file's preview, its document in the editor and its links;
 - token management.
 
 ## Making and ending tokens

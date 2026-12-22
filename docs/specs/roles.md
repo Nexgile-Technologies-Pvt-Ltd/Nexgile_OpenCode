@@ -87,6 +87,13 @@ person finds it under **Shared with me** on the Specs home and opens it at `/o/<
   share back are in the project's activity and the audit log (`specs.document.shared`,
   `specs.document.share_changed`, `specs.document.unshared`).
 
+## Security findings
+
+A security finding (IMP-10, [security-findings.md](security-findings.md)) is not given by a role: only the people on its
+own list see it, and only while they have a role on the project. Commenters and above on the list change it and its
+people, Editors and above make a work item from it, a Viewer reads it. Only an Owner of the project or of the
+organisation names the project's security contacts.
+
 ## Tests
 
 The Tests module (TST-1, [tests.md](tests.md)) has four actions of its own, given by the same project role (an

@@ -1,0 +1,38 @@
+/**
+ * CIX-1: the one table of file types: no type is listed twice, and what it says the code graph engine reads is what the
+ * installed engine reads, both ways and by the engine's own names, so an engine update cannot drift from it unseen.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createRequire } from 'node:module'
+import { FILE_TYPES, fileTypeOf } from '../file-types.ts'
+
+/** The engine's own list, from the installed package (`@nexgile-technologies-pvt-ltd/nxgraph`, packages/code-graph). */
+const { EXTENSION_MAP } = createRequire(import.meta.url)('../../../../../node_modules/@nexgile-technologies-pvt-ltd/nxgraph/dist/extraction/grammars.js') as {
+  EXTENSION_MAP: Record<string, string>
+}
+
+describe('FILE_TYPES', () => {
+  test('each extension and each name is in one row only, lower case, without a dot', () => {
+    const extensions = FILE_TYPES.flatMap(t => t.extensions)
+    const names = FILE_TYPES.flatMap(t => t.names ?? [])
+    expect(new Set(extensions).size).toBe(extensions.length)
+    expect(new Set(names).size).toBe(names.length)
+    for (const e of extensions) expect(e).toMatch(/^[a-z0-9+]{1,24}$/)
+    for (const n of names) expect(n).toBe(n.toLowerCase())
+    for (const t of FILE_TYPES) expect(t.index || t.graph !== undefined).toBe(true)
+  })
+
+  test("the code graph's types are the engine's, extension by extension and by the engine's name", () => {
+    const table = Object.fromEntries(FILE_TYPES.filter(t => t.graph).flatMap(t => t.extensions.map(e => [`.${e}`, t.graph!] as const)))
+    expect(Object.keys(table).length).toBeGreaterThan(100)
+    expect(table).toEqual({ ...EXTENSION_MAP })
+  })
+
+  test('a type is found by its file name first, then by its extension', () => {
+    expect(fileTypeOf('cmakelists.txt', 'txt')?.language).toBe('CMake')
+    expect(fileTypeOf('notes.txt', 'txt')?.language).toBe('Text')
+    expect(fileTypeOf('payroll.cbl', 'cbl')).toMatchObject({ language: 'COBOL', index: false, graph: 'cobol' })
+    expect(fileTypeOf('a.xyz', 'xyz')).toBeUndefined()
+    expect(fileTypeOf('a', '')).toBeUndefined()
+  })
+})

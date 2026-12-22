@@ -47,6 +47,10 @@ export const SCOPES = {
   // SAG-03: the Skills Library. Review and its settings have no scope: they stay sessions only.
   'skills:read': ['skills.read'],
   'skills:write': ['skills.publish', 'skills.install'],
+  // SRC-1: knowledge files. Writing includes seeing the files, folders and sources it changes (the routes that answer
+  // their text, search and download, name `knowledge:read` only)
+  'knowledge:read': ['knowledge.read'],
+  'knowledge:write': ['knowledge.read', 'knowledge.manage'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

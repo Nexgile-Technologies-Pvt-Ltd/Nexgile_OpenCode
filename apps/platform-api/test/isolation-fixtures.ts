@@ -17,11 +17,13 @@ import { createHash } from 'node:crypto'
 import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
+import { findingsEnv, reportFinding } from '../src/specs/findings.ts'
 import { putShare } from '../src/specs/shares.ts'
 import { addDependency, addLink, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { addContext } from '../src/specs/work-items/context.ts'
@@ -36,6 +38,7 @@ import { createNoteDocument } from '../src/knowledge/documents.ts'
 import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowledge/files.ts'
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
+import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
 import { insertLink } from '../src/feedback/store.ts'
@@ -388,6 +391,33 @@ function sharedFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: 
   }
 }
 
+/** IMP-10: a fixture of a route that names a security finding of A's project, reported for A's owner. */
+function findingFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [{ key }] = (await ctx.world.t.admin`select key from spec_projects where id = ${p.projectId}`) as [{ key: string }]
+      const out = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) =>
+          reportFinding(
+            tx,
+            findingsEnv(ctx.world.deps),
+            { userId: owner, source: 'agent' },
+            { id: p.projectId, key },
+            { title: 'A secret finding', description: 'What only its people read.', kind: 'access_check', severity: 'high', evidence: [{ repository: null, path: `src/${crypto.randomUUID()}.ts`, startLine: 1, endLine: 2, place: null }] },
+            null,
+          ),
+        { userId: owner },
+      )
+      if (out.kind === 'refused') throw new Error('isolation: the finding was refused')
+      const input = make({ id: out.findingId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, out.findingId], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SPC-04: a suggestion A's owner registered on A's document (its id), with the project's ids. */
 async function aSuggestion(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -413,6 +443,37 @@ function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => {
     setup: async (ctx) => {
       const s = await aSuggestion(ctx)
       const input = make(s.id, ctx)
+      return { input, ids: s.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** TRC-1: a statement A's owner attached to a heading of A's document (its id and words), and a version that lists it. */
+async function aSource(ctx: TwoOrgContext): Promise<{ id: string; documentId: string; versionId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const documentId = p.documentIds[0] as string
+  const quote = `A secret decision ${p.key}`
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const checked = await checkSourceTarget(tx, { userId: owner }, p.projectId, { kind: 'statement', statement: quote })
+      const anchor = { id: '#a-secret-place', kind: 'heading' as const, text: 'A secret place', line: 1, endLine: 1 }
+      const [made] = await insertSources(tx, { userId: owner, source: 'person' }, { id: documentId, projectId: p.projectId }, [{ anchor, checked, suggestionId: null }], new Date(ctx.world.clock.now))
+      const id = (made as { id: string }).id
+      const v = await writeDocumentVersion(tx, documentId, { kind: 'named', name: `With a source ${p.key}`, createdBy: owner }, { audit: ctx.world.deps.auditSink, maxDocumentBytes: 524_288 })
+      return { id, documentId, versionId: v.versionId, ids: [...p.ids, id, v.versionId, quote] }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route about A's source. */
+function sourceFixture(make: (source: { id: string; documentId: string; versionId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aSource(ctx)
+      const input = make(s, ctx)
       return { input, ids: s.ids, mixed: underB(ctx, input) }
     },
   }
@@ -516,6 +577,44 @@ function designCategoryFixture(make: (categoryId: string, ctx: TwoOrgContext) =>
       const c = await aDesignCategory(ctx)
       const input = make(c.id, ctx)
       return { input, ids: c.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+const TERM_OF_B = { term: 'client', meaning: 'Written by B', allowed: [], avoid: [], exceptions: [], codeName: null, language: 'en', state: 'agreed', ownerUserId: null, revision: 1 }
+
+/** DSI-4: a term of A's project, or of A's list (`projectId` null). */
+async function aTerm(ctx: TwoOrgContext, projectId: string | null): Promise<string> {
+  const id = crypto.randomUUID()
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.spec_term')`
+      insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, state, source)
+      values (${id}, ${tx.orgId}, ${projectId}, ${`word ${id}`}, ${`word ${id}`}, 'en', 'A secret meaning', 'agreed', 'person')`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return id
+}
+
+/** A fixture of a route that names a term of A's project in its path. */
+function termFixture(make: (termId: string, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = await aTerm(ctx, p.projectId)
+      const input = make(id, p, ctx)
+      return { input, ids: [...p.ids, id, 'A secret meaning'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** A fixture of a route that names a term of A's organisation in its path. */
+function orgTermFixture(make: (termId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = await aTerm(ctx, null)
+      const input = make(id, ctx)
+      return { input, ids: [id, 'A secret meaning'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -1401,6 +1500,37 @@ function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string 
   }
 }
 
+/** SRC-1: a source of A's project (or of A's own files), its secret name, and a file it pushed with a secret id and address. */
+async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ projectId: string; sourceId: string; fileId: string; externalId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = { userId: ctx.members.A.owner.userId }
+  const place = own ? null : p.projectId
+  const name = `a-secret-source-${++n}`
+  const externalId = `a-secret-original-${n}`
+  const url = `https://a-secret-site-${n}.test/original`
+  const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  const { source, file } = await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      const made = await createKnowledgeSource(tx, kctx, owner, place, { name })
+      const pushed = await pushKnowledgeFiles(tx, kctx, ctx.world.deps.objects, owner, place, [{ name: `${externalId}.md`, contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex'), source: { sourceId: made.id, externalId, url } }], { now: Date.now() })
+      return { source: made, file: pushed.files[0]! }
+    },
+    owner,
+  )
+  return { projectId: p.projectId, sourceId: source.id, fileId: file.id, externalId, ids: [...p.ids, source.id, name, file.id, externalId, url] }
+}
+
+/** A fixture of a route that names A's knowledge source (or its project, or its file) in its path. */
+function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2060,6 +2190,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shares.remove': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId } })),
   'specs.shares.mine': sharedFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   'specs.shares.mineGet': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // IMP-10: a security finding of A's project, and who its contacts are
+  'specs.securityContacts.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.securityContacts.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { userIds: [] } })),
+  'specs.findings.list': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.findings.get': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id } })),
+  'specs.findings.update': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { version: 1, state: 'fixed' } })),
+  'specs.findings.addPerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.admin.userId } })),
+  'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
+  'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
 
   // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
   // for A's notification id, and 404 for switches of an organisation they are not in.
@@ -2189,6 +2328,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  // TRC-1: a source of A's document, and the version that lists it
+  'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
+  'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
+  'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
+  'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // EDT-2: A's project, where A's owner suggested in a document
   'specs.suggestions.pendingDocuments': {
     setup: async (ctx) => {
@@ -2250,6 +2394,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.orgTemplates.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
   'specs.orgTemplates.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' }, body: { markdown: 'Written by B' } }, ids: [] }) },
   'specs.orgTemplates.reset': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
+  // DSI-4: a project's terms (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
+  'specs.terms.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.terms.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { term: 'customer', avoid: ['client'] } })),
+  'specs.terms.update': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: TERM_OF_B })),
+  'specs.terms.delete': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id } })),
+  'specs.terms.meanings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.orgTerms.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
+  'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
+  'specs.orgTerms.delete': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id } })),
   'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
@@ -2268,6 +2422,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designCategories.delete': designCategoryFixture((id, ctx) => ({ params: { orgId: A(ctx), categoryId: id } })),
   // BRN-2: the code coverage of A's project, which has a connected repository
   'specs.designDocs.coverage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  // CIX-1: the files of A's repository that are not counted
+  'specs.designDocs.coverageLeftOut': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repositoryId: p.connectionId as string, reason: 'unknown_type' } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
@@ -2322,7 +2478,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.phases.withdrawApproval': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
   'specs.phases.finish': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
   'specs.phases.reopen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Reopened by B' } })),
+  'specs.phases.sendBack': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Sent back by B' } })),
   'specs.phases.requestReview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { userIds: [ctx.members.A.owner.userId] } })),
+  // RPL-2: the rehearsals of A's spec; B's owner gets 404 and enters or deletes nothing in A
+  'specs.rehearsals.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.rehearsals.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { heldOn: '2026-12-01', records: 1, durationSeconds: 1, checks: [{ name: 'Entered by B', old: '1', new: '1' }] } })),
+  'specs.rehearsals.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, rehearsalId: '01a2273d-97a2-7000-9e62-918f72541c9c' } })),
   // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
   'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
   'specs.workItems.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Made by B' } })),
@@ -2412,6 +2573,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.folders.create': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { name: 'Made by B', parentId: f.folderId } })),
   'specs.knowledge.folders.update': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.folders.delete': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId } })),
+  // SRC-1: sources of A's project and of A's own files; B's owner (and B's tokens) get 404 and change nothing
+  'specs.knowledge.completeUpload': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, fileId: s.fileId, version: '1' } })),
+  'specs.knowledge.org.sources.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeSource(ctx, true)).ids }) },
+  'specs.knowledge.org.sources.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B' } }, ids: [] }) },
+  'specs.knowledge.project.sources.list': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId } })),
+  'specs.knowledge.project.sources.create': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { name: 'Made by B' } })),
+  'specs.knowledge.sources.update': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { name: 'Renamed by B' } })),
+  'specs.knowledge.sources.delete': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
+  'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),
   'specs.knowledge.links.workItem.create': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key }, body: { fileId: l.fileId } })),
   'specs.knowledge.links.document.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, documentId: l.documentId } })),

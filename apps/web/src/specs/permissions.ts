@@ -47,12 +47,16 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (project.myRole && FEEDBACK_TRIAGERS.includes(project.myRole)) tabs.push('feedback-form')
   // DOC-5: every member reads the templates; project.manage edits them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('templates')
+  // DSI-4: every member reads the terms; editors change the project's, organisation admins the organisation's
+  if (projectAllows(project, 'project.view')) tabs.push('terms')
   // WI-4: every member reads the work item statuses; project.manage changes them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('statuses')
   // DOC-3: the project's design categories are added, changed and deleted by its admins
   if (projectAllows(project, 'project.manage')) tabs.push('design-categories')
   // #793: the test agent's test accounts are approved and set by the project's admins (the server's `tests.manage`)
   if (projectAllows(project, 'project.manage')) tabs.push('test-accounts')
+  // IMP-10: everyone on the project reads who the security contacts are; its Owners change them (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('security-contacts')
   return tabs
 }
 

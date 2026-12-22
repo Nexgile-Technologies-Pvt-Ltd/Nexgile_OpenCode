@@ -14,6 +14,10 @@
  * GRN-6.2: while `specs.agent_job_guesses` is on, the prompt asks where the agent had to guess, and each guess of the
  * answer (`parseSpecAgentGuesses`) becomes an SPC-05 comment thread on its passage, after the suggestions that hold the
  * agent's text (`writeGuessComments`); the job counts them (`guess_count`).
+ * TRC-1: where the organisation has knowledge files, the prompt asks for a `sources` block: which words of which file
+ * each place of the document rests on. Every quote is looked for in its file as the person who asked
+ * (`plannedSources`); those found go with the suggestion that holds their place and count once it is accepted, and the
+ * others are left out and counted in the log, so an invented quote never becomes a link.
  * SSK-2.2: the prompt carries the team's writing rules for the target: the text of every skill of the project tied to
  * its kind of writing (`specAgentRuleActionOf`: requirements and a bug report `requirements.write`, a design
  * `design.write`, a task list `work_items.write`; a steering document none), as the person who asked may read it.
@@ -25,7 +29,11 @@ import {
   specAgentRuleActionOf,
   specAgentSourceCitations,
   parseSpecAgentGuesses,
+  parseSpecAgentNamedSources,
+  resolveSourceAnchor,
+  sourceAnchorsOf,
   type SpecAgentGuess,
+  type SpecAgentNamedSource,
   canWritePhase,
   currentPhase,
   explainSpecAgentDocumentReply,
@@ -46,6 +54,7 @@ import { ApiError } from '../../http/errors.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
+import { checkNamedSources, sourcesByPart, type RefusedSource } from '../requirement-sources.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
@@ -153,6 +162,8 @@ interface DocumentJobContext {
   sourceTitles?: string[]
   /** GRN-6.2: the prompt asked where the agent had to guess. */
   guesses?: boolean
+  /** TRC-1: the prompt asked for the sources of the text. */
+  namedSources?: boolean
 }
 
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
@@ -237,8 +248,12 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(job.target === 'requirements' ? { requirementsStandard: await projectWritingStandard(tx, job.projectId) } : {}),
         // GRN-6.2: where the agent had to guess, it says so
         ...(ctx.guesses ? { guesses: true } : {}),
+        // TRC-1: which words of which knowledge file its text rests on
+        ...(ctx.namedSources ? { namedSources: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
         ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
+        // DSI-4: the team's words for what the documents are about
+        ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []
@@ -249,6 +264,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         selection: job.selection,
         ...(sourceTitles.length > 0 ? { sourceTitles } : {}),
         ...(ctx.guesses ? { guesses: true } : {}),
+        ...(ctx.namedSources ? { namedSources: true } : {}),
       }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
         buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
@@ -283,10 +299,46 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
                 return note ? { ...p, note } : p
               }),
             }
-      const written = (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
+      const named = context.namedSources ? parseSpecAgentNamedSources(result.reply) : []
+      const sourced = named.length > 0 ? await plannedSources(env, job, { markdown: parsed.markdown, kind: context.editorKind }, plan, named) : null
+      const { outcome: written, sources: kept } = await writeBlockSuggestions(env, job, result, context.documentId, sourced?.plan ?? plan)
+      if (sourced) env.logger.info('Agent job: sources named', { event: 'specs.agent_job.sources', job_id: job.id, org_id: job.orgId, named: named.length, kept, unplaced: sourced.unplaced, refused: problemCounts(sourced.refused) })
       if ('error' in written || written.suggestionCount === 0 || guesses.length === 0) return written
       return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
+  }
+}
+
+/** How many of the refused sources had each problem, for a log line. */
+function problemCounts(refused: readonly RefusedSource[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const r of refused) counts[r.problem] = (counts[r.problem] ?? 0) + 1
+  return counts
+}
+
+/**
+ * TRC-1: the plan with each source on the suggestion that holds its place. The files and words are checked as the person
+ * who asked, now; a source that is not what it says, or is for a place the agent's text does not have, is refused. One
+ * for text the agent left as it was goes with no suggestion.
+ */
+async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markdown: string; kind: SpecDocumentKind }, plan: SuggestionPlan, named: readonly SpecAgentNamedSource[]): Promise<{ plan: SuggestionPlan; refused: RefusedSource[]; unplaced: number }> {
+  const userId = job.requestedBy
+  const who = { orgId: job.orgId, ...(userId ? { userId } : {}) }
+  if (!userId || !env.flagEnabled('specs.requirement_sources', who) || !env.flagEnabled('specs.knowledge', who)) return { plan, refused: [], unplaced: 0 }
+  const { checked, refused } = await env.db.withOrg(job.orgId, (tx) => checkNamedSources(tx, { userId }, job.projectId, named), { userId, name: 'specs.agent_jobs.sources' })
+  const places = sourceAnchorsOf(text.markdown, text.kind)
+  const found = named.flatMap((source, index) => {
+    if (!checked[index]) return []
+    const anchor = resolveSourceAnchor(source.anchor, places)
+    if (anchor && !anchor.repeated) return [{ anchor, checked: checked[index]! }]
+    refused.push({ index, problem: anchor ? 'anchor_repeated' : 'anchor_not_found' })
+    return []
+  })
+  const { of, left } = sourcesByPart(found, plan.suggestions.map((p) => p.markdown), text.kind)
+  return {
+    plan: { ...plan, suggestions: plan.suggestions.map((p, i) => ({ ...p, ...(of(i) ? { sources: of(i)! } : {}) })) },
+    refused,
+    unplaced: left,
   }
 }
 
@@ -356,7 +408,8 @@ async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: 
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
  * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
  * plan's i-th suggestion, or null when it was skipped (the text changed while the agent worked, or SPC-15 could not
- * place it). SAG-08's analysis writes its EARS rewrites through it too.
+ * place it). `sources` is how many sources were stored with them (TRC-1). SAG-08's analysis writes its EARS rewrites
+ * through it too.
  */
 export async function writeBlockSuggestions(
   env: AgentJobsEnv,
@@ -366,10 +419,11 @@ export async function writeBlockSuggestions(
   plan: SuggestionPlan,
   /** SAG-06: another actor than the agent's (a drift check's suggestions are the `automation` source's). */
   as?: SuggestionActor,
-): Promise<{ outcome: AgentJobOutcome; ids: Array<string | null> }> {
+): Promise<{ outcome: AgentJobOutcome; ids: Array<string | null>; sources: number }> {
+  let sources = 0
   const ids: Array<string | null> = plan.suggestions.map(() => null)
-  if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids }
-  if (!job.requestedBy) return { outcome: { error: 'target_gone', detail: 'requester_deleted' }, ids }
+  if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids, sources }
+  if (!job.requestedBy) return { outcome: { error: 'target_gone', detail: 'requester_deleted' }, ids, sources }
   const max = Math.min(env.suggestions.maxPending ?? 500, 500)
   const pending = await env.db.withOrg(
     job.orgId,
@@ -380,7 +434,7 @@ export async function writeBlockSuggestions(
       )[0]?.n ?? 0,
     { name: 'specs.agent_jobs.pending_count' },
   )
-  if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids }
+  if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids, sources }
   const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
   const actor: SuggestionActor = as ??
     (job.automationId
@@ -405,22 +459,24 @@ export async function writeBlockSuggestions(
           return at ? { ...at, markdown: planned.markdown } : null
         },
         ...(planned.note ? { note: planned.note } : {}),
+        ...(planned.sources ? { sources: planned.sources } : {}),
       })
       if ('row' in out) {
         own.add(out.row.id)
         ids[i] = out.row.id
+        sources += out.sources.filter((source) => 'id' in source).length
         made++
       } else skipped++
     } catch (err) {
       const code = err instanceof ApiError ? err.code : null
       const rest = plan.suggestions.length - i
-      if (code === 'limit_reached' || code === 'suggestions_paused') return { outcome: { suggestionCount: made, skippedCount: skipped + rest }, ids }
-      if (code === 'feature_disabled') return { outcome: { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }, ids }
-      if (code === 'not_found') return { outcome: { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }, ids }
+      if (code === 'limit_reached' || code === 'suggestions_paused') return { outcome: { suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
+      if (code === 'feature_disabled') return { outcome: { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
+      if (code === 'not_found') return { outcome: { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
       throw err
     }
   }
-  return { outcome: { suggestionCount: made, skippedCount: skipped }, ids }
+  return { outcome: { suggestionCount: made, skippedCount: skipped }, ids, sources }
 }
 
 export const draftKind = documentKind('draft')

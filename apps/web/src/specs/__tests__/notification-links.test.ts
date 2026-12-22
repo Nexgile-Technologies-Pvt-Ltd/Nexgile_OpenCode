@@ -18,7 +18,7 @@ function link(type: string, payload: Record<string, unknown> | null): string {
 }
 
 const COMMENT_TYPES = ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved', 'specs.comment.thread_created']
-const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened']
+const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened', 'specs.phase.step_opened', 'specs.phase.step_reminder', 'specs.phase.sent_back', 'specs.phase.approval_outdated']
 const ITEM_TYPES = ['specs.work_item.assigned', 'specs.work_item.blocked', 'specs.work_item.updated']
 
 describe('specsNotificationLink', () => {
@@ -92,6 +92,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.test_run.assigned', { ...run, runId: 42 })).toBe('/o/acme-dev/specs/NEX/tests/runs')
     expect(link('specs.test_run.assigned', { ...run, runId: undefined })).toBe('/o/acme-dev/specs/NEX/tests/runs')
     expect(link('specs.test_run.assigned', { ...run, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
+  test("IMP-10: a security finding's notice opens the finding by its id, or the project's findings without a usable one; never a URL of the payload", () => {
+    const finding = { projectId: 'p', projectKey: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }
+    for (const type of ['specs.security_finding.reported', 'specs.security_finding.shared']) {
+      expect(link(type, finding)).toBe('/o/acme-dev/specs/NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0')
+      for (const findingId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...finding, findingId })).toBe('/o/acme-dev/specs/NEX/security')
+      expect(link(type, { ...finding, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
   })
 
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {

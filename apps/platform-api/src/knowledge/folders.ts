@@ -20,8 +20,8 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDERS_PER_PLACE, type KnowledgeFolder } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
-import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
-import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { recordSpecsEvent } from '../specs/activity.ts'
+import { changeActor, changeAuditActor, lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 
 interface FolderRow {
   id: string
@@ -172,7 +172,7 @@ async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeConte
       verb,
       objectType: 'knowledge_folder',
       objectId: folderId,
-      ...eventActor({ userId: actor.userId, source: 'person' }),
+      ...changeActor(actor),
       data,
       meta: actor.meta,
     })
@@ -182,7 +182,7 @@ async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeConte
     {
       action: verb,
       orgId: tx.orgId,
-      actor: { type: 'user', id: actor.userId },
+      actor: changeAuditActor(actor),
       target: { type: 'knowledge_folder', id: folderId },
       outcome: 'success',
       details: data as never,

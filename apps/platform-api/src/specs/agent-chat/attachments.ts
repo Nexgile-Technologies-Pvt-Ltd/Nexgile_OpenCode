@@ -26,8 +26,8 @@
  * KNOWLEDGE_INGEST_CONCURRENCY at a time per instance. An image is not converted: its bytes must be the type it was
  * uploaded as (`convert_error` otherwise), and its width and height are kept. The text goes through the secret check
  * (`findSecretsInContent`): a finding refuses the attachment (`secret_in_attachment`, with the rule and the line, never
- * the value). Then in one transaction the attachment is `ready` (with its text), `refused` or `failed` (`timeout`,
- * `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
+ * the value). Then in one transaction the attachment is `ready` (with its text and its reading report, DRD-1),
+ * `refused` or `failed` (`timeout`, `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
  * attempt (PLT-02 retries; the last one is `convert_error`). Safe to run twice.
  *
  * Send (service.ts): a question takes ready attachments of its own chat that no question took yet (404
@@ -45,7 +45,7 @@
  * an hour.
  *
  * Observability: `specs_agent_chat_attachments_total{outcome}` (ready, refused, failed); logs
- * `specs.agent_chat.attachment_converted` (ids, outcome, reason, type, size, characters) and
+ * `specs.agent_chat.attachment_converted` (ids, outcome, reason, type, size, characters, codes of the reading notes) and
  * `specs.agent_chat.attachments_swept` (counts). Never a file name or its text.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -56,6 +56,7 @@ import {
   type AgentChatAttachment,
   type AgentChatAttachmentStatus,
   type AgentChatMessageAttachment,
+  type KnowledgeReadingNote,
   type SPECS_AGENT_CHAT_ROUTES,
 } from '@nexgile/platform-client'
 import { isKnowledgeImageType } from '@nexgile/platform-client/schemas/specs-knowledge'
@@ -65,8 +66,9 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { ExtractError, ExtractUnavailable, type ExtractFailure, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
+import { ExtractError, ExtractUnavailable, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { checkImage } from '../../knowledge/ingest.ts'
+import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -125,10 +127,12 @@ export interface ChatAttachmentRow {
   height: number | null
   createdAt: Date
   readyAt: Date | null
+  /** DRD-1: what was found while it was read. */
+  readingReport: KnowledgeReadingNote[]
 }
 
-type RawRow = Omit<ChatAttachmentRow, 'sizeBytes'> & { sizeBytes: string | number }
-const rowOf = (r: RawRow): ChatAttachmentRow => ({ ...r, sizeBytes: Number(r.sizeBytes) })
+type RawRow = Omit<ChatAttachmentRow, 'sizeBytes' | 'readingReport'> & { sizeBytes: string | number; readingReport: unknown }
+const rowOf = (r: RawRow): ChatAttachmentRow => ({ ...r, sizeBytes: Number(r.sizeBytes), readingReport: parseReadingReport(r.readingReport) })
 
 /** One attachment of the organisation (`forUpdate` takes its row lock), or null. */
 export async function readChatAttachment(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<ChatAttachmentRow | null> {
@@ -136,11 +140,11 @@ export async function readChatAttachment(tx: OrgTx, id: string, opts: { forUpdat
   const rows = opts.forUpdate
     ? await tx.named('specs.agent_chat.attachments.read_lock')<RawRow>`
         select id, org_id as "orgId", chat_id as "chatId", user_id as "userId", message_id as "messageId", object_id as "objectId", name,
-               content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt"
+               content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt", reading_report as "readingReport"
         from spec_agent_chat_attachments where id = ${id} and org_id = ${tx.orgId} for update`
     : await tx.named('specs.agent_chat.attachments.read')<RawRow>`
         select id, org_id as "orgId", chat_id as "chatId", user_id as "userId", message_id as "messageId", object_id as "objectId", name,
-               content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt"
+               content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt", reading_report as "readingReport"
         from spec_agent_chat_attachments where id = ${id} and org_id = ${tx.orgId}`
   return rows[0] ? rowOf(rows[0]) : null
 }
@@ -149,7 +153,7 @@ export async function readChatAttachment(tx: OrgTx, id: string, opts: { forUpdat
 export async function unsentAttachments(tx: OrgTx, chatId: string): Promise<ChatAttachmentRow[]> {
   const rows = await tx.named('specs.agent_chat.attachments.unsent')<RawRow>`
     select id, org_id as "orgId", chat_id as "chatId", user_id as "userId", message_id as "messageId", object_id as "objectId", name,
-           content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt"
+           content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt", reading_report as "readingReport"
     from (
       select * from spec_agent_chat_attachments
       where org_id = ${tx.orgId} and chat_id = ${chatId} and message_id is null
@@ -188,12 +192,13 @@ export function attachmentJson(a: ChatAttachmentRow): AgentChatAttachment {
     height: a.height,
     messageId: a.messageId,
     createdAt: iso(a.createdAt),
+    readingReport: a.readingReport,
   }
 }
 
 /** What a question's chip shows of an attachment (kept on the question when it is sent). */
-export function messageAttachmentOf(a: Pick<ChatAttachmentRow, 'id' | 'name' | 'contentType' | 'sizeBytes' | 'width' | 'height'>): AgentChatMessageAttachment {
-  return { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height }
+export function messageAttachmentOf(a: Pick<ChatAttachmentRow, 'id' | 'name' | 'contentType' | 'sizeBytes' | 'width' | 'height' | 'readingReport'>): AgentChatMessageAttachment {
+  return { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, ...(a.readingReport.length > 0 ? { readingReport: a.readingReport } : {}) }
 }
 
 /** The attachment of the caller's own live chat, or 404 (another chat's, someone else's, deleted, or not there). */
@@ -267,7 +272,7 @@ export async function questionAttachments(tx: OrgTx, question: { id: string; att
   if (question.attachmentIds.length === 0) return { attachments: [], unavailable: 0 }
   const rows = await tx.named('specs.agent_chat.attachments.of_question')<RawRow & { text: string | null }>`
     select id, org_id as "orgId", chat_id as "chatId", user_id as "userId", message_id as "messageId", object_id as "objectId", name,
-           content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt",
+           content_type as "contentType", size_bytes as "sizeBytes", sha256, status, reason, width, height, created_at as "createdAt", ready_at as "readyAt", reading_report as "readingReport",
            left(text, ${maxChars + 1}) as text
     from spec_agent_chat_attachments where org_id = ${tx.orgId} and message_id = ${question.id} and status = 'ready'`
   const byId = new Map(rows.map((r) => [r.id, { ...rowOf(r), text: r.text }]))
@@ -284,7 +289,7 @@ export async function readableAttachment(tx: OrgTx, userId: string, attachmentId
   const rows = await tx.named('specs.agent_chat.attachments.readable')<RawRow & { text: string | null; projectId: string }>`
     select a.id, a.org_id as "orgId", a.chat_id as "chatId", a.user_id as "userId", a.message_id as "messageId", a.object_id as "objectId", a.name,
            a.content_type as "contentType", a.size_bytes as "sizeBytes", a.sha256, a.status, a.reason, a.width, a.height,
-           a.created_at as "createdAt", a.ready_at as "readyAt", a.text, c.project_id as "projectId"
+           a.created_at as "createdAt", a.ready_at as "readyAt", a.reading_report as "readingReport", a.text, c.project_id as "projectId"
     from spec_agent_chat_attachments a join spec_agent_chats c on c.org_id = a.org_id and c.id = a.chat_id
     where a.id = ${attachmentId} and a.org_id = ${tx.orgId} and a.user_id = ${userId} and c.user_id = ${userId} and c.deleted_at is null`
   const r = rows[0]
@@ -360,7 +365,7 @@ async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise
 export type ExtractOutcome = 'ready' | 'refused' | 'failed' | 'skipped'
 
 type Verdict =
-  | { kind: 'ready'; text: string | null; width: number | null; height: number | null }
+  | { kind: 'ready'; text: string | null; width: number | null; height: number | null; report: KnowledgeReadingNote[] }
   | { kind: 'refused'; reason: string; rule?: string; line?: number }
   | { kind: 'failed'; reason: ExtractFailure }
 
@@ -380,21 +385,21 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
   if (isKnowledgeImageType(a.contentType)) {
     try {
       const image = checkImage(bytes, a.contentType)
-      return { kind: 'ready', text: null, width: image.info.width, height: image.info.height }
+      return { kind: 'ready', text: null, width: image.info.width, height: image.info.height, report: [] }
     } catch (err) {
       if (err instanceof ExtractError) return { kind: 'failed', reason: err.reason }
       throw err
     }
   }
-  let markdown: string
+  let read: ExtractResult
   try {
-    markdown = (await env.extractor.extract(bytes, a.contentType, ctx.signal ? { signal: ctx.signal } : {})).markdown
+    read = await env.extractor.extract(bytes, a.contentType, ctx.signal ? { signal: ctx.signal } : {})
   } catch (err) {
     if (err instanceof ExtractError) return { kind: 'failed', reason: err.reason }
     if (err instanceof ExtractUnavailable && ctx.lastAttempt) return { kind: 'failed', reason: 'convert_error' }
     throw err
   }
-  markdown = markdown.replace(/\u0000/g, '')
+  const markdown = read.markdown.replace(/\u0000/g, '')
   if (markdown.length > ATTACHMENT_TEXT_MAX_CHARS) return { kind: 'failed', reason: 'too_large' }
   const findings = findSecretsInContent(markdown)
   if (findings.length > 0) {
@@ -402,7 +407,7 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
     const line = first.line ?? 0
     return { kind: 'refused', reason: `secret_in_attachment:${first.rule}:${line}`.slice(0, 200), rule: first.rule, line }
   }
-  return { kind: 'ready', text: markdown, width: null, height: null }
+  return { kind: 'ready', text: markdown, width: null, height: null, report: read.report }
 }
 
 /** `agent_chat.attachments.extract` for one attachment (file comment). */
@@ -431,7 +436,8 @@ export function createExtractHandler(env: () => ChatAttachmentJobsEnv) {
         if (!cur || cur.status !== 'processing') return 'skipped'
         if (verdict.kind === 'ready') {
           await tx.named('specs.agent_chat.attachments.ready')`
-            update spec_agent_chat_attachments set status = 'ready', text = ${verdict.text}, width = ${verdict.width}, height = ${verdict.height}, ready_at = now()
+            update spec_agent_chat_attachments set status = 'ready', text = ${verdict.text}, width = ${verdict.width}, height = ${verdict.height},
+              reading_report = (${{ notes: verdict.report }}::jsonb) -> 'notes', ready_at = now()
             where id = ${attachmentId} and org_id = ${orgId}`
           return 'ready'
         }
@@ -451,6 +457,7 @@ export function createExtractHandler(env: () => ChatAttachmentJobsEnv) {
         attachment_id: a.id,
         outcome,
         ...(verdict.kind === 'ready' ? { chars: verdict.text?.length ?? 0 } : { reason: reasonCode(verdict.reason) }),
+        ...(verdict.kind === 'ready' && verdict.report.length > 0 ? { reading_notes: verdict.report.map((n) => n.code) } : {}),
         ...(verdict.kind === 'refused' && verdict.rule ? { rule: verdict.rule, line: verdict.line } : {}),
         content_type: a.contentType,
         size_bytes: a.sizeBytes,

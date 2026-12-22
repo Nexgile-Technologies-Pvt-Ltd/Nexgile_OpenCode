@@ -4,8 +4,13 @@
  * the web app's search, checked before the query. Without `organisation` or `project`, each of the person's
  * organisations is searched and the best hits kept. Nothing is found in an organisation whose kill switch
  * `specs.knowledge` is off. KB-2: each hit gives its file's folder path (`folderPath`), which the text shows too.
+ * SRC-1: a hit in a file with a source gives the source's name, the original's address and state (`sourceName`,
+ * `sourceUrl`, `sourceState`, in the text too).
+ * DRD-1: a hit in a file whose reading left something out says so (`readingNotes`, in the text too).
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { knowledgeOriginLine } from '@nexgile/spec-model'
+import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { createPgKnowledgeRetriever, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
@@ -15,7 +20,7 @@ const retrievers = new WeakMap<McpToolDeps['app'], KnowledgeRetriever>()
 function retrieverOf(deps: McpToolDeps): KnowledgeRetriever {
   let r = retrievers.get(deps.app)
   if (!r) {
-    r = createPgKnowledgeRetriever({ route: 'mcp', seconds: deps.app.metrics.knowledgeSearchSeconds })
+    r = createPgKnowledgeRetriever({ route: 'mcp', seconds: deps.app.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.app.flags.isEnabled('specs.search_languages', { orgId }) })
     retrievers.set(deps.app, r)
   }
   return r
@@ -44,7 +49,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) =>
       retriever.search(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit }),
     )
-    for (const h of found) hits.push({ ...h, organisation: org.slug })
+    for (const { readingReport, ...h } of found) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
   hits.sort((a, b) => b.score - a.score)
   const kept = hits.slice(0, limit)
@@ -52,7 +57,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}): ${flat(h.snippet)}`)
+          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}`)
           .join('\n')
   return { result: { hits: kept }, text }
 })

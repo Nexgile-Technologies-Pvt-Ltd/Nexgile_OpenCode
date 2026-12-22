@@ -14,6 +14,7 @@
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
+ * - the sources of a requirement (`SPECS_SOURCES_ROUTES`, `REQUIREMENT_SOURCE_LIMITS`, TRC-1);
  * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
  * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
@@ -31,7 +32,9 @@
  * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
+ * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
+ * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
@@ -86,6 +89,7 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-design-docs.ts'
 export * from './schemas/specs-templates.ts'
+export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
 export * from './schemas/specs-agent-jobs.ts'
@@ -109,5 +113,8 @@ export * from './schemas/specs-knowledge.ts'
 export * from './skills-library.ts'
 export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
+export * from './schemas/specs-sources.ts'
+export * from './schemas/specs-migration.ts'
+export * from './schemas/specs-findings.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

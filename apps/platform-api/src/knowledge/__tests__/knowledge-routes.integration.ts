@@ -22,6 +22,7 @@
  * - KB-1: PNG, JPEG, GIF and WebP images: their name and description as their searchable text, 413 above 20 MB, a
  *   description only on an image, bytes that are not the declared type, describing and renaming (indexed again), a
  *   secret in a description, and a new version keeping the description.
+ * - DRD-1: the list, the detail and a search hit say what could not be read in a file (a scan), to a Viewer too.
  * - `/metrics`: the knowledge metrics carry no UUID-shaped label value.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -231,6 +232,34 @@ describe('upload, ready and search', () => {
     expect(audited.map((r) => r.details)).toEqual([{ version: 1, size_bytes: text('# Pricing\n\nThe amber tier costs 40.').byteLength }])
     // A version that does not exist: 404
     expect((await w.call(P.viewer, 'GET', `${file(v1.fileId)}/versions/9/download`)).status).toBe(404)
+  })
+})
+
+describe('the reading report (DRD-1)', () => {
+  type Answered = { id: string; readingReport: unknown }
+
+  test('a Viewer reads what could not be read in a scan in the list and the detail; a hit says it only when there is something to say; a file on its way or failed says nothing', async () => {
+    const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))
+    const scan = await uploaded(P.editor, projectFiles(), 'signed-scan.pdf', fixture('scan-2-pages.pdf'), 'application/pdf')
+    const thin = await uploaded(P.editor, projectFiles(), 'thin.pdf', fixture('one-line-10-pages.pdf'), 'application/pdf')
+    const whole = await uploaded(P.editor, projectFiles(), 'whole.md', text('# Whole\n\nThe periwinkle page says it all.'), 'text/markdown')
+    const reportIn = async (id: string) => ((await w.call(P.viewer, 'GET', file(id))).body.file as Answered).readingReport
+    expect(await reportIn(scan.fileId)).toEqual([])
+    for (const id of [scan.fileId, thin.fileId, whole.fileId]) expect(await runIngest(id)).toEqual(['ready'])
+    const noText = [{ code: 'no_text', count: 1, places: [] }]
+    const littleText = [{ code: 'little_text', count: 1, places: [] }]
+    expect([await reportIn(scan.fileId), await reportIn(thin.fileId), await reportIn(whole.fileId)]).toEqual([noText, littleText, []])
+    const listed = (await w.call(P.viewer, 'GET', `${projectFiles()}?limit=100`)).body.items as Answered[]
+    expect(listed.find((f) => f.id === scan.fileId)?.readingReport).toEqual(noText)
+    expect(listed.find((f) => f.id === whole.fileId)?.readingReport).toEqual([])
+    const [line] = (await w.t.admin`select text from knowledge_chunks where file_id = ${thin.fileId} limit 1`) as Array<{ text: string }>
+    const word = line!.text.match(/[A-Za-z]{5,}/)![0]
+    const hits = (await search(P.viewer, word)).body.hits as Array<{ fileId: string; readingReport?: unknown }>
+    expect(hits.find((h) => h.fileId === thin.fileId)?.readingReport).toEqual(littleText)
+    expect(((await search(P.viewer, 'periwinkle')).body.hits as object[])[0]).not.toHaveProperty('readingReport')
+    // a report left by an earlier reading is not shown for a file that is not ready
+    await w.t.admin`update knowledge_files set status = 'failed', failed_reason = 'timeout' where id = ${thin.fileId}`
+    expect(await reportIn(thin.fileId)).toEqual([])
   })
 })
 

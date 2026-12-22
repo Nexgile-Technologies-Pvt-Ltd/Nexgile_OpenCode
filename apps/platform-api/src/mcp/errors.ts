@@ -47,6 +47,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   feature_disabled: 'This feature is turned off for now.',
   rules_not_read: 'Read the writing rules of this kind of item with read_skill first.',
   insufficient_scope: 'This turn reads only: the change needs the specs:write scope.',
+  source_refused: 'A source is not what it says: its words are not in the file.',
 }
 
 /** A tool error result. */
@@ -86,6 +87,8 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   invalid_feedback: 'invalid_input',
   // TST-1's field limits of a test case (details name the field and the rule)
   invalid_test_case: 'invalid_input',
+  // TRC-1's sources of a requirement (details name each refused one)
+  source_refused: 'source_refused',
   // the organisation's own refusals (OPS-13 suspension, PLT-18 single sign-on)
   org_suspended: 'forbidden',
   sso_required: 'forbidden',

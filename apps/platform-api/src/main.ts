@@ -64,8 +64,10 @@ import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapsh
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
+import { registerFindingResolver } from './specs/finding-access.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
 import { createAttachmentMetrics, registerAttachmentJobs, registerAttachmentResolver, specAttachmentHooks } from './specs/attachments.ts'
 import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
@@ -87,6 +89,7 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
@@ -127,7 +130,10 @@ import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from 
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { extractorFor } from './knowledge/extractor.ts'
-import { registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
+import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
@@ -318,6 +324,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerAutomationResolvers()
   // TST-1: a project's tests and a test case resolve to tests.read, tests.comment, tests.write and tests.manage
   registerTestsResolvers()
+  // IMP-10: a security finding resolves for the people on its list only (idempotent)
+  registerFindingResolver()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()
@@ -559,8 +567,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
+    registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
+    // TRC-1: the sources that notes of old suggestions name, daily
+    registerSourcesFromNotesJob(registry, () => ({ events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, flagEnabled: (orgId) => deps.flags.isEnabled('specs.requirement_sources', { orgId }) }))
     // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
     registerWorkItemJobs(registry)
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })
@@ -595,14 +607,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
-    registerKnowledgeJobs(registry, {
+    const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
+    const knowledgeDeps = {
       objects: deps.objects,
       extractor: knowledgeExtractor,
       config: config.knowledge,
-      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       auditSink: deps.auditSink,
-      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds },
-    })
+    }
+    registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
+    registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {
@@ -707,6 +722,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
+    // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2
+    registerKnowledgeLanguageJob(registry)
+    registerSearchLanguagesJob(registry, { enabled: () => deps.flags.isEnabled('specs.search_languages') })
     startSearchChunksGauge({ db, gauge: metrics.specsSearchChunks, lifecycle: deps.lifecycle, logger })
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })

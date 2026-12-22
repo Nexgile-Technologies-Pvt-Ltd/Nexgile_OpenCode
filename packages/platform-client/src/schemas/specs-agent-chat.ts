@@ -105,7 +105,7 @@ import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
@@ -165,6 +165,8 @@ export const AGENT_CHAT_LIMITS = {
   documentMarkdownChars: 20_000,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
+  /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
+  sourcesPerDocument: 50,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
@@ -412,6 +414,8 @@ export const AgentChatApplied = z.strictObject({
    */
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
+  /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
+  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -543,6 +547,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     parent: z.string().max(64).nullable().optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
+    /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
+    sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
@@ -744,6 +750,8 @@ export const AgentChatAttachment = z.strictObject({
   /** The question that took it (null: none yet). */
   messageId: Id.nullable(),
   createdAt: Timestamp,
+  /** DRD-1: what was found while it was read (no text, little text), as a knowledge file's; empty when there is nothing to say. */
+  readingReport: z.array(KnowledgeReadingNote).max(KNOWLEDGE_READING_NOTES_MAX),
 })
 export type AgentChatAttachment = z.infer<typeof AgentChatAttachment>
 
@@ -755,6 +763,8 @@ export const AgentChatMessageAttachment = z.strictObject({
   sizeBytes: z.number().int().min(1),
   width: z.number().int().min(0).nullable(),
   height: z.number().int().min(0).nullable(),
+  /** DRD-1: what was found while it was read; absent when there is nothing to say. */
+  readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
 })
 export type AgentChatMessageAttachment = z.infer<typeof AgentChatMessageAttachment>
 

@@ -47,6 +47,7 @@ const attachment = (n: number, over: Partial<AgentChatAttachment> = {}): AgentCh
   height: null,
   messageId: null,
   createdAt: AT,
+  readingReport: [],
   ...over,
 })
 const file = (name: string, size = 1000, type = 'application/pdf'): PickedFile => ({ name, type, size, slice: () => new Blob([]) }) as unknown as PickedFile

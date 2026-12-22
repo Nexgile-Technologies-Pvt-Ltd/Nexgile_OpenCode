@@ -41,19 +41,26 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 1. One organisation or many? Group the `specs.search.timeout` lines by `org_id`. One organisation again and again is
    its size (how many chunks: the reindex script prints it, see below); many at once are the database or the platform.
 2. Is the index there and valid? `select indexrelid::regclass, indisvalid from pg_index where indrelid = 'spec_search_chunks'::regclass`.
-   `spec_search_chunks_tsv` must be valid.
-3. Is the function the one of migration 0076? `select prosecdef, proconfig from pg_proc where proname = 'spec_search'`
+   `spec_search_chunks_tsv` (English texts) and `spec_search_chunks_search_words` (the other languages, LNG-2) must be
+   valid.
+3. Is the function the one of migration 0160? `select prosecdef, proconfig from pg_proc where proname = 'spec_search_languages'`
    must say `t` and `{search_path=pg_catalog, public}`. Without `security definer`, row-level security keeps `@@` from
    using the index and every chunk of the organisation is read.
 4. The plan, with words like the ones people use (never take them from anyone's screen). An `explain` of the call
-   shows only `Function Scan on spec_search`; the plan of the statement inside comes from `auto_explain`. In psql, as
+   shows only `Function Scan on spec_search_languages`; the plan of the statement inside comes from `auto_explain`. In psql, as
    the migrating role on a staging copy: `load 'auto_explain'; set auto_explain.log_min_duration = 0; set
    auto_explain.log_nested_statements = on; set auto_explain.log_analyze = on; set client_min_messages = log;
    select set_config('app.org_id', '<org id>', false);`, then
-   `select count(*) from spec_search(websearch_to_tsquery('english', 'lockout') || websearch_to_tsquery('simple', 'lockout'), array(select id from spec_projects where org_id = '<org id>'), null, null, null, null, null, null, null, null, 21, 0)`.
-   psql prints the plans as `LOG` lines. Expect a `Bitmap Index Scan on spec_search_chunks_tsv` and no scan of
+   `select count(*) from spec_search_languages(websearch_to_tsquery('english', 'lockout') || websearch_to_tsquery('simple', 'lockout'), '{english,german}', array[websearch_to_tsquery('english', 'lockout') || websearch_to_tsquery('simple', 'lockout'), websearch_to_tsquery('german', 'lockout') || websearch_to_tsquery('simple', 'lockout')], false, array(select id from spec_projects where org_id = '<org id>'), null, null, null, null, null, null, null, null, 21, 0)`,
+   with the organisation's own languages (`select search_configs from organizations where id = '<org id>'`) after `english`.
+   psql prints the plans as `LOG` lines. Expect a `Bitmap Index Scan on spec_search_chunks_tsv`, another on
+   `spec_search_chunks_search_words`, and no scan of
    `spec_search_chunks_org_id_project_id_idx`. `search.integration.ts` prints the same plan with 200,000 chunks.
-5. Did a deploy happen in the last hour (platform-api, a migration touching `spec_search_chunks` or `spec_search`)?
+5. Did a deploy happen in the last hour (platform-api, a migration touching `spec_search_chunks` or `spec_search_languages`)?
+6. Is the job `search.languages` reading passages from before LNG-2 again (log event `search.languages_read` with `finished`
+   false)? In the test with 200,000 of them no search waited for it, but it uses about one core of the database. Is it the
+   languages? `kill specs.search_languages` answers with the plan of before LNG-2
+   ([kill-switches.md](kill-switches.md#specssearch_languages)).
 
 ## Mitigations
 

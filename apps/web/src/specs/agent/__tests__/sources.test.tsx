@@ -33,6 +33,10 @@ const file = (n: number, o: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   updatedAt: '2026-12-19T10:00:00.000Z',
   documentId: null,
   folderId: null,
+  source: null,
+  readingReport: [],
+  languages: [],
+  language: null,
   ...o,
 })
 

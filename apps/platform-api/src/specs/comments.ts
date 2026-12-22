@@ -363,7 +363,7 @@ async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, me
 }
 
 /** 429 `rate_limited` past `COMMENT_WRITES` for the person. */
-async function checkRate(env: CommentsEnv, actor: CommentActor): Promise<void> {
+export async function checkCommentRate(env: CommentsEnv, actor: CommentActor): Promise<void> {
   if (!env.rateLimits) return
   const hit = await env.rateLimits.hit(`specs.comments.write:user:${actor.userId}`, COMMENT_WRITES.limit, COMMENT_WRITES.windowSeconds)
   if (hit.allowed) return
@@ -546,6 +546,53 @@ async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnch
 }
 
 /**
+ * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
+ * `checkCommentRate`): the limit of the document, the mentions, the thread with its first comment, its event and its
+ * notifications.
+ */
+export async function insertThread(
+  env: CommentsEnv,
+  tx: OrgTx,
+  actor: CommentActor,
+  documentId: string,
+  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; unlessSame?: { block: string | null } },
+): Promise<ThreadView & { existing?: true }> {
+  const ids = { document_id: documentId }
+  const { anchor, body, mentions } = input
+  const doc = await readDocument(tx, documentId)
+  if (!doc) throw new ApiError('not_found')
+  // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
+  await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+  if (input.unlessSame) {
+    const same = await sameOpenThread(tx, documentId, anchor, input.unlessSame.block, body)
+    if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
+  }
+  const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
+    select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId}`
+  if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.threadsPerDocument) {
+    throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This document has as many comment threads as it may.', { details: { limit: 'threads_per_document', max: COMMENT_LIMITS.threadsPerDocument } }))
+  }
+  await checkMentions(env, tx, documentId, mentions, ids)
+  const now = new Date(env.now())
+  const threadId = Bun.randomUUIDv7()
+  const commentId = Bun.randomUUIDv7()
+  await tx.named('specs.comments.insert_thread')`
+    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at)
+    values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${actor.userId}, ${now}, ${now})`
+  await tx.named('specs.comments.insert')`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+    values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+  const thread = { id: threadId, projectId: doc.projectId, documentId, anchor }
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+  await notify(env, tx, actor, thread, [{ type: 'specs.comment.mentioned', to: mentions }])
+  return threadView(tx, actor.userId, threadId)
+}
+
+/**
  * A new thread with its first comment. With `unlessSame` (GRN-4.1, `comment_on_document`), an open thread that already
  * makes the review finding (`sameOpenThread`) is answered instead, with `existing: true`, and nothing is written: no
  * thread, no event, no notification.
@@ -560,42 +607,12 @@ export async function createThread(
   const ids = { document_id: documentId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
-  await checkRate(env, actor)
+  await checkCommentRate(env, actor)
   const { anchor, block } = await anchorOf(env, orgId, documentId, input.anchor)
   const view = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const doc = await readDocument(tx, documentId)
-      if (!doc) throw new ApiError('not_found')
-      // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
-      await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
-      if (input.unlessSame) {
-        const same = await sameOpenThread(tx, documentId, anchor, block, body)
-        if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
-      }
-      const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
-        select count(*)::int as n from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId}`
-      if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.threadsPerDocument) {
-        throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This document has as many comment threads as it may.', { details: { limit: 'threads_per_document', max: COMMENT_LIMITS.threadsPerDocument } }))
-      }
-      await checkMentions(env, tx, documentId, mentions, ids)
-      const now = new Date(env.now())
-      const threadId = Bun.randomUUIDv7()
-      const commentId = Bun.randomUUIDv7()
-      await tx.named('specs.comments.insert_thread')`
-        insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, created_by, created_at, updated_at)
-        values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${actor.userId}, ${now}, ${now})`
-      await tx.named('specs.comments.insert')`
-        insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-        values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
-      const thread = { id: threadId, projectId: doc.projectId, documentId, anchor }
-      await recordSpecsEvent(tx, env.events, {
-        ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
-        ...eventActor(actor),
-        meta: actor.meta,
-      })
-      await notify(env, tx, actor, thread, [{ type: 'specs.comment.mentioned', to: mentions }])
-      return threadView(tx, actor.userId, threadId)
+      return insertThread(env, tx, actor, documentId, { anchor, body, mentions, ...(input.unlessSame ? { unlessSame: { block } } : {}) })
     },
     { userId: actor.userId, name: 'specs.comments.create_thread' },
   )
@@ -673,7 +690,7 @@ export async function replyToThread(env: CommentsEnv, actor: CommentActor, orgId
   const ids = { thread_id: threadId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
-  await checkRate(env, actor)
+  await checkCommentRate(env, actor)
   const view = await env.db.withOrg(
     orgId,
     async (tx) => {

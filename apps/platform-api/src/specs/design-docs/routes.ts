@@ -18,6 +18,8 @@
  * the files of each connected repository that the documents' code links cover (coverage.ts). It reads the trees the
  * link checks read (cached), 30 a minute per person; while `specs.repo_sync` is off it answers `paused` instead of a
  * 403, and a repository GitHub cannot read answers why beside the others' counts, so the panel always has an answer.
+ * CIX-1's Show files (`specs.designDocs.coverageLeftOut`, the same permission and limit) names at most 200 of the files
+ * one row of its `leftOut` counts; it answers like the path picker (403 while the switch is off, 503 for GitHub).
  *
  * DOC-4's mentions (mentions.ts), for anyone who can read the documents (`specs.document.read`, Viewers too): a
  * document's mentions with what they name now (its chips), the documents of a project that mention one of its items
@@ -44,7 +46,7 @@ import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
-import { projectCoverage, type CoverageEnv } from './coverage.ts'
+import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
 import { createCategory, deleteCategory, listCategories, updateCategory } from './categories.ts'
@@ -184,6 +186,25 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(_ctx, { params }) {
         return projectCoverage(coverageEnv(deps), params.orgId, params.projectId)
+      },
+    },
+
+    'specs.designDocs.coverageLeftOut': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: COVERAGE_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        if (!deps.git.app) throw githubNotConfigured()
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        try {
+          const found = await projectLeftOut(coverageEnv(deps), params.orgId, params.projectId, query)
+          if (!found) throw new ApiError('not_found', 'The repository is not connected to this project.')
+          return found
+        } catch (err) {
+          if (err instanceof ApiError) throw err
+          if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
+          githubUnavailable(err, deps.now())
+        }
       },
     },
 

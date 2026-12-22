@@ -251,6 +251,45 @@
 .spec-check-badge-info { background: var(--accent-tint); color: var(--accent-text); }
 
 /**
+ * Terms (DSI-4, `terms/term-marks.ts`): in the reading view each of the project's terms has a thin line under it, and
+ * its meaning in a card at the word while the pointer is on it or it has the focus. The card stays inside the
+ * editor's width, also at 320 px.
+ */
+.spec-editor .spec-term {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+.spec-editor .spec-term:focus-visible {
+  border-radius: 0.125rem;
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+.spec-editor .spec-term-card {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: min(22rem, 100%);
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.spec-editor .spec-term-card p { margin: 0; }
+.spec-editor .spec-term-card-word { font-weight: 600; }
+.spec-editor .spec-term-card-meaning { margin-top: 0.125rem; white-space: pre-line; }
+.spec-editor .spec-term-card-more { margin-top: 0.25rem; color: var(--muted-foreground); }
+
+/**
  * Comments (SPC-05, `comments/CommentHighlights.ts`): commented text has a light background and a solid line under it,
  * and a marker button in the margin beside where it starts (Tab reaches it, Enter opens the thread), so it never rests
  * on colour alone. The open thread's text is drawn stronger. The marker keeps the line it starts on (absolute, with no

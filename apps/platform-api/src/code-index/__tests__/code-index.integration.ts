@@ -76,6 +76,7 @@ interface FakeIndex {
   commit: string
   fileCount: number
   lastError?: CodeIndexRepoStatus['lastError']
+  leftOut?: unknown
 }
 /** workspace id → repository full name → its index on that workspace's runner. */
 const indexes = new Map<string, Map<string, FakeIndex>>()
@@ -105,6 +106,7 @@ const statusOf = (repository: string, ix: FakeIndex): CodeIndexRepoStatus => ({
   updatedAt: w.clock.now,
   commit: ix.commit,
   ...(ix.lastError ? { lastError: ix.lastError } : {}),
+  ...(ix.leftOut ? { leftOut: ix.leftOut as CodeIndexRepoStatus['leftOut'] } : {}),
   error: `git said something about ${RUNNER_PATH}`,
 })
 
@@ -487,7 +489,7 @@ describe("the runner's failures", () => {
     expect(kept.statusText).not.toContain('charge.ts')
     expect(kept.statusText).not.toContain(AWS_KEY)
     // the runner's folder, its watcher and Git's own text are not kept
-    expect(Object.keys(kept.status!).sort()).toEqual(['chunkCount', 'commit', 'fileCount', 'lastError', 'state', 'symbolCount', 'truncated', 'updatedAt'])
+    expect(Object.keys(kept.status!).sort()).toEqual(['chunkCount', 'commit', 'fileCount', 'lastError', 'leftOut', 'state', 'symbolCount', 'truncated', 'updatedAt'])
     delete ix.lastError
   })
 
@@ -517,14 +519,57 @@ describe('GET …/code-index', () => {
     expect(res.body).toEqual({
       cached: false,
       repositories: [
-        expect.objectContaining({ repositoryId: repo.app, fullName: names.app, state: 'ready', fileCount: 7, chunkCount: 21, symbolCount: 14, commit, pendingCommit: null, pendingPushes: 0, lastError: null }),
-        expect.objectContaining({ repositoryId: repo.lib, fullName: names.lib, state: 'indexing', commit: null }),
+        expect.objectContaining({ repositoryId: repo.app, fullName: names.app, state: 'ready', fileCount: 7, chunkCount: 21, symbolCount: 14, commit, pendingCommit: null, pendingPushes: 0, lastError: null, leftOut: null }),
+        expect.objectContaining({ repositoryId: repo.lib, fullName: names.lib, state: 'indexing', commit: null, leftOut: null }),
       ],
     })
     expect(res.text).not.toContain('cix-secret-folder')
     expect(res.text).not.toContain('watching')
     const calls = callsTo(ws, 'codebaseIndex:status')
     expect(calls.at(-1)).toMatchObject({ service: 'code-index', actingFor: { userId: P.editor.userId }, wake: false, timeoutMs: STATUS_TIMEOUT_MS })
+  })
+
+  test("CIX-1: what the index left out is answered and kept as the runner counted it, with nothing that is not a count, a known reason or a plain label", async () => {
+    const ws = await workspace('running')
+    const commit = nextCommit()
+    const groups = [
+      { reason: 'unknown_type', label: '.xyz', files: 300 },
+      { reason: 'dependency', label: 'node_modules', files: 100 },
+      { reason: 'unknown_type', label: '', files: 4 },
+      { reason: 'over_limit', label: null, files: 2 },
+    ]
+    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 7, leftOut: { files: 406, groups } })
+    const live = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect(live.body.repositories[0].leftOut).toEqual({ files: 406, groups })
+    // the runner silent: the kept copy says the same
+    statusFails = () => {
+      throw new RunnerCallError('timeout', 'The runner did not answer in time.', 'timeout')
+    }
+    const kept = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect(kept.body).toMatchObject({ cached: true, repositories: [{ leftOut: { files: 406, groups } }] })
+    statusFails = null
+
+    // a runner that sends a path, a reason nobody knows, or no numbers: only what is usable is kept
+    Object.assign(indexOf(ws, names.app), {
+      leftOut: {
+        files: 9,
+        groups: [
+          { reason: 'dependency', label: `${RUNNER_PATH}/node_modules`, files: 5 },
+          { reason: 'made_up', label: '.a', files: 3 },
+          { reason: 'binary', label: null, files: -1 },
+          { reason: 'unknown_type', label: 'a\nb', files: 1 },
+          null,
+        ],
+        path: RUNNER_PATH,
+      },
+    })
+    const odd = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect(odd.body.repositories[0].leftOut).toEqual({ files: 9, groups: [{ reason: 'dependency', label: null, files: 5 }, { reason: 'unknown_type', label: null, files: 1 }] })
+    expect((await row(ws)).statusText).not.toContain('cix-secret-folder')
+    for (const leftOut of ['x', { files: 3 }, { files: 'many', groups: 'all' }]) {
+      Object.assign(indexOf(ws, names.app), { leftOut })
+      expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].leftOut).toBeNull()
+    }
   })
 
   test('answers what it kept when the runner does not answer', async () => {

@@ -396,6 +396,61 @@
  * WI-3 (2026-12-21): `WORK_ITEM_LIMITS.contextLinksListed`, the bound of an item's Context list once a restore takes it
  * past its 50 links, adds 22 bytes minified (409,598 before it, 409,620 with it), past 400 KB by 20 bytes. The budget is
  * now 401 KB minified.
+ * TRC-1 (2026-12-22): the sources of a requirement (the four `specs.sources` routes with their answers and bodies, the
+ * lists of kinds, states and problems, `REQUIREMENT_SOURCE_LIMITS`, one error code and the kill switch's key), which the
+ * spec editor and its side panel read, add 4,195 bytes minified and 944 gzip (410,214 and 95,949 on Linux before them,
+ * with DRD-1; 414,409 and 96,893 with them), past 401 KB by 3,785 bytes and past 94 KB gzip by 637. The budget is now
+ * 405 KB minified and 95 KB gzip.
+ *
+ * SRC-1 (2026-12-22): sources of knowledge files (`KnowledgeSource` and its bodies, a file's `source`, an upload's
+ * `source`, `folderPath` and `unchanged`, the nine source and complete routes, the token scopes `knowledge:read` and
+ * `knowledge:write` on the knowledge routes, the `specs.knowledge_sources` flag), which the Knowledge page's From line
+ * and the API tokens page read, add 6,256 bytes minified and 1,209 gzip (414,449 and 96,906 on Linux before them, with
+ * TRC-1; 420,705 and 98,115 with them), past 405 KB by 5,985 bytes and past 95 KB gzip by 835. The budget is now
+ * 411 KB minified and 96 KB gzip.
+ *
+ * SGN-1 (2026-12-22): approval steps (a policy's `steps`, `phases` and what goes with them, the steps, progress and send
+ * backs of `specs.approvals.get`, the `specs.phases.sendBack` route and `step_not_open`), which the workflow bar, the
+ * approval settings and the Approvals tab read, add 3,848 bytes minified and 735 gzip (420,705 and 98,115 on Linux before
+ * them, with SRC-1; 424,553 and 98,850 with them), past 411 KB by 3,689 bytes and past 96 KB gzip by 546. The budget is
+ * now 415 KB minified and 97 KB gzip.
+ *
+ * RPO-1 (2026-12-22): a code link's repository (`LinkRepository`, in a document's links and in the Connected answer) and
+ * the check state of each other repository a document links into (`RepositoryLinkCheck`), which the editor, the Links
+ * tab and the Connected tab read, add 420 bytes minified and 68 gzip (424,553 and 98,850 on Linux before them, with
+ * SGN-1; 424,973 and 98,918 with them), past 415 KB by 13 bytes. The budget is now 417 KB minified; 97 KB gzip holds.
+ *
+ * RPL-2 (2026-12-22): the rehearsals of a spec that moves data (three routes with their schemas), the policy field and the
+ * state of the approvals that ask for one, three template types and a flag add 3,712 bytes minified and 1,106 gzip
+ * (424,973 / 98,918 before it, with RPO-1; 428,685 / 100,024 with it), past 417 KB by 1,677 bytes and past 97 KB gzip by
+ * 696. The budget is now 419 KB minified and 98 KB gzip.
+ *
+ * IMP-10 (2026-12-22): a project's security findings and contacts (the eight `specs.findings` and
+ * `specs.securityContacts` routes, their answers and bodies, `SECURITY_FINDING_LIMITS`), which the findings page and
+ * the project settings read, add 4,728 bytes minified and 1,039 gzip (428,685 and 100,024 on Linux before them, with
+ * RPL-2; 433,413 and 101,063 with them), past 419 KB by 4,357 bytes and past 98 KB gzip by 711. The budget is now 424
+ * KB minified and 99 KB gzip.
+ *
+ * CIX-1 (2026-12-22): why files are left out of the code index and of the code coverage (`LEFT_OUT_REASONS`, `leftOut`
+ * of both answers and the route `specs.designDocs.coverageLeftOut`), which the Design page's Code coverage panel and
+ * the Code index dialog show, add 1,187 bytes minified and 291 gzip (433,413 and 101,063 on Linux before them; 434,600
+ * and 101,354 with them), past 424 KB by 424 bytes. The budget is now 425 KB minified and 100 KB gzip.
+ *
+ * LNG-2 (2026-12-22): the language of a knowledge file (`KNOWLEDGE_LANGUAGES`, a file's `languages` and `language`, the
+ * `specs.search_languages` flag), which the Knowledge page's language line reads, add 280 bytes minified and 120 gzip
+ * (434,600 and 101,354 on Linux before them, with CIX-1; 434,880 and 101,474 with them). 425 KB minified and 100 KB
+ * gzip hold.
+ *
+ * TRC-1.2 (2026-12-22): the sources a proposal names (`sourceCount` of a proposal, `sourcesLeft` of what was made of it)
+ * and two more reasons for a refused source, which the chat's card and the Sources section read, add 380 bytes minified
+ * and 75 gzip (434,903 and 101,482 on Linux before them, with DRD-4; 435,283 and 101,557 with them), past 425 KB by 83
+ * bytes. The budget is now 426 KB minified; 100 KB gzip holds.
+ *
+ * DSI-4 (2026-12-22): the terms of a project and its organisation (the nine `specs.terms` and `specs.orgTerms` routes
+ * with their answers and bodies, `SPEC_TERM_LIMITS`, the inputs of `list_terms` and `propose_terms` and the kill
+ * switch's key), which the spec editor, its checks and the settings page read, add 4,767 bytes minified and 965 gzip
+ * (435,283 and 101,557 on Linux before them, with TRC-1; 440,050 and 102,522 with them), past 426 KB by 3,826 bytes and
+ * past 100 KB gzip by 122. The budget is now 430 KB minified and 101 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -411,7 +466,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 401 * 1024, gzipBytes: 94 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 430 * 1024, gzipBytes: 101 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -148,6 +148,9 @@ export const ERROR_CODES = {
   document_locked: { status: 409, i18nKey: 'specs.suggestions.errors.documentLocked' },
   /** This source made too many suggestions in this document in the last hour; `Retry-After` says when it may again. */
   suggestions_paused: { status: 429, i18nKey: 'specs.suggestions.errors.paused' },
+  // TRC-1: the sources of a requirement.
+  /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
+  source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
@@ -232,8 +235,17 @@ export const ERROR_CODES = {
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
+  /**
+   * RPL-2: the policy asks for a rehearsal in which every check held before the spec's last approval. `details.reason`:
+   * `none` (no rehearsal), `failed` (a check of the latest one did not hold) or `no_checks` (the requirements name none).
+   */
+  rehearsal_missing: { status: 409, i18nKey: 'specs.migration.errors.rehearsalMissing' },
+  /** RPL-2: a rehearsal, or a policy that asks for one, on a spec whose requirements name no check that must hold. */
+  rehearsal_no_checks: { status: 409, i18nKey: 'specs.migration.errors.noChecks' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
+  /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
+  step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.
   /** The item changed since it was read: `details.current` is the item as it is now (reload and apply the change again). */
   version_conflict: { status: 409, i18nKey: 'specs.workItems.errors.versionConflict' },

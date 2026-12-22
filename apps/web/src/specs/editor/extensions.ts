@@ -67,6 +67,7 @@ import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
 import { smartPastePlugin } from './smart-paste'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
+import { termMarksPlugin } from '../terms/term-marks'
 
 export interface SpecEditorSetup {
   kind: SpecDocumentKind
@@ -403,6 +404,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(setup.kind === 'requirements' && setup.documentId ? [insertEarsSlashPlugin(setup.documentId)] : []),
         // TST-1.3: each acceptance criterion's test count (empty until the checks place them and the counts are read)
         ...(COUNTED_KINDS.has(setup.kind) ? [criterionTestsPlugin(path => navigateShell(path))] : []),
+        // DSI-4: the project's terms, underlined thinly in the reading view (empty until they are read)
+        termMarksPlugin(setup.t),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),

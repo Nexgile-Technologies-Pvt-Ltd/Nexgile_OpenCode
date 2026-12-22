@@ -73,7 +73,7 @@ export interface NoteDocumentInput {
  * Makes the note's document and its first version, and links the file to it, in the caller's transaction (which
  * holds the file row). Queues the first indexing of its text.
  */
-export async function createNoteDocument(tx: OrgTx, audit: AuditSink | undefined, actor: { userId: string; requestId?: string | null; ip?: string | null; userAgent?: string | null } | null, input: NoteDocumentInput): Promise<{ documentId: string; projectId: string }> {
+export async function createNoteDocument(tx: OrgTx, audit: AuditSink | undefined, actor: { userId: string; tokenId?: string | null; requestId?: string | null; ip?: string | null; userAgent?: string | null } | null, input: NoteDocumentInput): Promise<{ documentId: string; projectId: string }> {
   const projectId = input.projectId ?? (await ensureOrgKnowledgeProject(tx, { now: input.now })).id
   const markdown = input.markdown.replace(/\u0000/g, '')
   const sha = sha256Hex(markdown)
@@ -91,7 +91,7 @@ export async function createNoteDocument(tx: OrgTx, audit: AuditSink | undefined
     {
       action: 'specs.knowledge.note_document_created',
       orgId: tx.orgId,
-      actor: actor ? { type: 'user', id: actor.userId } : { type: 'system', id: DOCUMENT_INDEX_JOB },
+      actor: actor?.tokenId ? { type: 'api_token', id: actor.tokenId } : actor ? { type: 'user', id: actor.userId } : { type: 'system', id: DOCUMENT_INDEX_JOB },
       target: { type: 'knowledge_file', id: input.fileId },
       outcome: 'success',
       details: { project_id: input.projectId, document_id: id, migrated: input.versionKind === 'import', size_bytes: size },

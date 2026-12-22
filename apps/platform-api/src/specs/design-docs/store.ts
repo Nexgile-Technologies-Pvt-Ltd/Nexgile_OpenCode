@@ -14,14 +14,22 @@
  *
  * Paths are those of the project's first connected repository (`.nexgile/specs` and `.nexgile/steering` without one);
  * a system design document's file is its export path.
+ *
+ * RPO-1: a link that names a repository (`#[[file:owner/name//path]]`) is stored with that name and the project's
+ * connection to it (`link_repository`, `link_repository_id`; link-repository.ts). It becomes a document link only when
+ * a document's file is at its path in that repository, and a link into a repository the project is not connected to is
+ * a code link that stays `unchecked`. `repositoryConnected` and `repositoryLeft` keep both right when a repository is
+ * connected or disconnected.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState } from '@nexgile/platform-client'
+import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type LinkCheckState, type RepositoryLinkCheck } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
-import { candidatePaths, linksOfMarkdown, resolveLink, type ResolvedLink } from './links.ts'
+import { candidatePaths, linksOfMarkdown, namedTargets, repositoryFileKey, resolveLink, type FoundLink, type ResolvedLink } from './links.ts'
+import { connectionsByName, documentRepositorySql } from './link-repository.ts'
 import { rebuildDocumentMentions } from './mentions.ts'
 import { rebuildDocumentBlocks } from './registry.ts'
 
@@ -40,12 +48,12 @@ export async function documentFileOf(tx: OrgTx, documentId: string): Promise<str
   return doc ? documentFilePath(await designRoots(tx, doc.projectId), doc) : null
 }
 
-/** The live documents of the project whose files are at `paths`: path → document id. */
-async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots, paths: readonly string[]): Promise<Map<string, string>> {
-  if (paths.length === 0) return new Map()
-  const rows = await tx.named('specs.design_docs.documents_at_paths')<{ id: string; path: string }>`
-    select id, path from (
-      select d.id,
+/** The live documents of the project whose files are at `paths`, each with the repository its file is in. */
+async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots, paths: readonly string[]): Promise<Array<{ id: string; path: string; repositoryId: string | null }>> {
+  if (paths.length === 0) return []
+  return tx.named('specs.design_docs.documents_at_paths')<{ id: string; path: string; repositoryId: string | null }>`
+    select id, path, "repositoryId" from (
+      select d.id, ${documentRepositorySql(tx)} as "repositoryId",
         case
           when d.spec_id is not null then ${roots.specsRoot} || '/' || s.slug || '/' || d.kind || '.md'
           when d.kind = 'system_design' then coalesce(d.export_path, ${roots.steeringRoot} || '/design-' || d.name || '.md')
@@ -56,7 +64,6 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.id is not null)
     ) docs
     where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))`
-  return new Map(rows.map((r) => [r.path, r.id]))
 }
 
 // ── the rebuild ─────────────────────────────────────────────────────────────
@@ -64,6 +71,8 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
 interface StoredLink {
   href: string
   kind: ResolvedLink['kind']
+  repository: string | null
+  repositoryId: string | null
   targetPath: string | null
   targetDocumentId: string | null
   lineFrom: number | null
@@ -73,8 +82,8 @@ interface StoredLink {
   checkedAt: Date | null
 }
 
-const sameTarget = (a: StoredLink, b: ResolvedLink) =>
-  a.kind === b.kind && a.targetPath === b.targetPath && a.targetDocumentId === b.targetDocumentId && a.lineFrom === b.lineFrom && a.lineTo === b.lineTo
+const sameTarget = (a: StoredLink, b: ResolvedLink, repositoryId: string | null) =>
+  a.kind === b.kind && a.repository === (b.repository ?? null) && a.repositoryId === repositoryId && a.targetPath === b.targetPath && a.targetDocumentId === b.targetDocumentId && a.lineFrom === b.lineFrom && a.lineTo === b.lineTo
 
 /** A link worth storing at all (a place in the same document is not); the rest is decided by `resolveLink`. */
 const mayStore = (href: string, referencePath: string | null) => referencePath !== null || !/^[#?]/.test(href)
@@ -93,8 +102,9 @@ export interface RebuildResult {
  */
 export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: { force?: boolean } = {}): Promise<RebuildResult | null> {
   await tx.named('specs.design_docs.links.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-links:${documentId}`}, 0))`
-  const [doc] = await tx.named('specs.design_docs.links.document')<PathDocument & { projectId: string; markdown: string }>`
-    select d.project_id as "projectId", d.kind, d.name, d.markdown, d.export_path as "exportPath", s.slug as "specSlug"
+  const [doc] = await tx.named('specs.design_docs.links.document')<PathDocument & { projectId: string; markdown: string; repositoryId: string | null }>`
+    select d.project_id as "projectId", d.kind, d.name, d.markdown, d.export_path as "exportPath", s.slug as "specSlug",
+           ${documentRepositorySql(tx)} as "repositoryId"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
   if (!doc) return null
@@ -104,30 +114,50 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   // DOC-3: the component registry's blocks of the document, under the same lock
   await rebuildDocumentBlocks(tx, documentId, doc.projectId, doc.markdown)
   const existing = await tx.named('specs.design_docs.links.stored')<StoredLink>`
-    select href, kind, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
-           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
+    select href, kind, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId",
+           line_from as "lineFrom", line_to as "lineTo", status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
     from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
   const storable = found.filter((l) => mayStore(l.href, l.referencePath))
-  if (!opts.force && storable.length === existing.length && storable.every((l, i) => l.href === existing[i]!.href)) {
+  // a link that names a repository was stored as a path alone by the release before RPO-1: it is resolved again
+  const same = (l: FoundLink, stored: StoredLink) => l.href === stored.href && (l.referencePath === null || (repositoryReferenceOf(l.referencePath)?.repository ?? null) === stored.repository)
+  if (!opts.force && storable.length === existing.length && storable.every((l, i) => same(l, existing[i]!))) {
     return { changed: false, links: existing.length, codeLinks: existing.filter((l) => l.kind === 'code' && l.targetPath !== null).length }
   }
 
   const roots = await designRoots(tx, doc.projectId)
   const ownPath = documentFilePath(roots, doc) ?? `${DEFAULT_STEERING_ROOT}/${documentId}.md`
-  const documents = await documentsAtPaths(tx, doc.projectId, roots, candidatePaths(storable, ownPath))
-  documents.delete(ownPath)
   const before = new Map(existing.map((l) => [l.href, l]))
+  const named = namedTargets(storable)
+  const connections = await connectionsByName(tx, doc.projectId, named.map((n) => n.repository))
+  // a repository renamed on its host keeps the links that name it the old way: they were stored with its connection
+  for (const l of existing) if (l.repository !== null && l.repositoryId !== null && !connections.has(l.repository.toLowerCase())) connections.set(l.repository.toLowerCase(), l.repositoryId)
+  const documents = new Map<string, string>()
+  const paths = candidatePaths(storable, ownPath)
+  const wanted = new Set(paths)
+  const files = (await documentsAtPaths(tx, doc.projectId, roots, [...new Set([...paths, ...named.flatMap((n) => n.paths)])])).filter((f) => f.id !== documentId)
+  for (const f of files) if (wanted.has(f.path)) documents.set(f.path, f.id)
+  // two documents can have the same path in two repositories: the one in the document's own repository is meant
+  for (const f of files) if (wanted.has(f.path) && f.repositoryId === doc.repositoryId) documents.set(f.path, f.id)
+  documents.delete(ownPath)
+  for (const n of named) {
+    const connection = connections.get(n.repository.toLowerCase())
+    if (!connection) continue
+    for (const f of files) if (f.repositoryId === connection && n.paths.includes(f.path)) documents.set(repositoryFileKey(n.repository, f.path), f.id)
+  }
   const rows = storable
     .map((l) => resolveLink(l, ownPath, documents))
     .filter((l): l is ResolvedLink => l !== null)
     .map((l, position) => {
       const old = before.get(l.href)
-      const keep = old !== undefined && sameTarget(old, l) && l.kind !== 'document' && l.status !== 'outside_repo'
+      const repositoryId = l.repository === undefined ? null : (connections.get(l.repository.toLowerCase()) ?? null)
+      const keep = old !== undefined && sameTarget(old, l, repositoryId) && l.kind !== 'document' && l.status !== 'outside_repo'
       return {
         id: Bun.randomUUIDv7(),
         position,
         kind: l.kind,
         href: l.href,
+        link_repository: l.repository ?? null,
+        link_repository_id: repositoryId,
         target_path: l.targetPath,
         target_document_id: l.targetDocumentId,
         line_from: l.lineFrom,
@@ -140,18 +170,27 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
   if (rows.length > 0) {
     await tx.named('specs.design_docs.links.insert')`
-      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at)
-      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at
-      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz)`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, link_repository, link_repository_id, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at)
+      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.link_repository, r.link_repository_id, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at
+      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, link_repository text, link_repository_id uuid, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz)`
   }
   return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
 }
 
-/** The project's links to `path` become document links to `documentId` (its file is now there). */
+/**
+ * The project's links to `path` become document links to `documentId` (its file is now there). A link that names a
+ * repository, only when the document's file is in that repository; one without, unless it already points at another
+ * document of the same path in its own document's repository.
+ */
 export async function documentAtPath(tx: OrgTx, projectId: string, path: string, documentId: string): Promise<void> {
+  const repositoryId = (await documentRepositoryOf(tx, documentId))?.repositoryId ?? null
   await tx.named('specs.design_docs.links.target_arrived')`
-    update spec_document_links set kind = 'document', target_document_id = ${documentId}, status = 'ok', checked_commit_sha = null, checked_at = null
-    where org_id = ${tx.orgId} and project_id = ${projectId} and target_path = ${path} and kind <> 'external' and document_id <> ${documentId}`
+    update spec_document_links l set kind = 'document', target_document_id = ${documentId}, status = 'ok', checked_commit_sha = null, checked_at = null
+    from spec_documents d
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.target_path = ${path} and l.kind <> 'external' and l.document_id <> ${documentId}
+      and d.org_id = l.org_id and d.id = l.document_id
+      and (l.link_repository_id = ${repositoryId}::uuid
+           or (l.link_repository is null and (l.target_document_id is null or ${documentRepositorySql(tx)} is not distinct from ${repositoryId}::uuid)))`
 }
 
 /** The links to `documentId` become code links again (it was deleted, or its file moved). */
@@ -159,6 +198,32 @@ export async function documentLeft(tx: OrgTx, documentId: string): Promise<void>
   await tx.named('specs.design_docs.links.target_left')`
     update spec_document_links set kind = 'code', target_document_id = null, status = 'unchecked', checked_commit_sha = null, checked_at = null
     where org_id = ${tx.orgId} and target_document_id = ${documentId}`
+}
+
+/**
+ * RPO-1: the project was connected to a repository: the links that name it are resolved again, so they point into it.
+ * Returns the documents that have code links to check now.
+ */
+export async function repositoryConnected(tx: OrgTx, projectId: string, connectionId: string): Promise<string[]> {
+  const documents = await tx.named('specs.design_docs.links.naming')<{ id: string }>`
+    select distinct l.document_id as id
+    from spec_project_repositories c
+    join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+    join spec_document_links l on l.org_id = c.org_id and l.project_id = c.project_id and l.link_repository is not null and l.link_repository_id is null
+      and lower(l.link_repository) = lower(r.full_name)
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${connectionId}
+    order by l.document_id`
+  const out: string[] = []
+  for (const { id } of documents) if ((await rebuildDocumentLinks(tx, id, { force: true }))?.codeLinks) out.push(id)
+  return out
+}
+
+/** RPO-1: the project is about to be disconnected from a repository: the links that name it are not checked any more. */
+export async function repositoryLeft(tx: OrgTx, projectId: string, connectionId: string): Promise<void> {
+  await tx.named('specs.design_docs.links.repository_left')`
+    update spec_document_links set link_repository_id = null, kind = 'code', target_document_id = null, checked_commit_sha = null, checked_at = null,
+      status = case when status = 'outside_repo' then status else 'unchecked' end
+    where org_id = ${tx.orgId} and project_id = ${projectId} and link_repository_id = ${connectionId}`
 }
 
 // ── reads ───────────────────────────────────────────────────────────────────
@@ -172,12 +237,34 @@ const LINK_CHECK_JOB = 'specs.links.check'
  */
 export async function documentRepositoryOf(tx: OrgTx, documentId: string): Promise<{ projectId: string; repositoryId: string | null } | null> {
   const [doc] = await tx.named('specs.design_docs.document_repository')<{ projectId: string; repositoryId: string | null }>`
-    select d.project_id as "projectId",
-           coalesce(case when d.kind = 'system_design' then d.repository_id end,
-                    (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by r.created_at, r.id limit 1)) as "repositoryId"
+    select d.project_id as "projectId", ${documentRepositorySql(tx)} as "repositoryId"
     from spec_documents d
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
   return doc ?? null
+}
+
+/** RPO-1: the last check against each other repository the document's links name, by its name; none without such links. */
+async function otherChecksOf(tx: OrgTx, documentId: string): Promise<{ checks: RepositoryLinkCheck[]; next: Date[] }> {
+  const rows = await tx.named('specs.design_docs.link_repository_checks')<CheckRow & { repositoryId: string; fullName: string }>`
+    select c.repository_id as "repositoryId", g.full_name as "fullName", c.commit_sha as "commitSha", c.checked_at as "checkedAt", c.attempted_at as "attemptedAt",
+           c.next_check_at as "nextCheckAt", c.error
+    from spec_document_link_repository_checks c
+    join spec_project_repositories p on p.org_id = c.org_id and p.id = c.repository_id
+    join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
+    where c.org_id = ${tx.orgId} and c.document_id = ${documentId}
+    order by lower(g.full_name), c.repository_id
+    limit ${DESIGN_DOC_LIMITS.linksStored}`
+  return {
+    checks: rows.map((r) => ({
+      repositoryId: r.repositoryId,
+      fullName: r.fullName,
+      checkedAt: iso(r.checkedAt),
+      commitSha: r.commitSha,
+      attemptedAt: iso(r.attemptedAt),
+      error: r.error as RepositoryLinkCheck['error'],
+    })),
+    next: rows.flatMap((r) => (r.nextCheckAt ? [r.nextCheckAt] : [])),
+  }
 }
 
 const NO_CHECK: Omit<LinkCheckState, 'paused'> = { repositoryId: null, checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, error: null }
@@ -204,7 +291,8 @@ export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<L
   const [queued] = await tx.named('specs.design_docs.link_check_queued')<{ runAt: Date | null }>`
     select min(run_at) as "runAt" from jobs
     where org_id = ${tx.orgId} and status in ('queued', 'running') and kind = ${LINK_CHECK_JOB} and payload->>'documentId' = ${documentId}`
-  const next = [row?.nextCheckAt, queued?.runAt].filter((d): d is Date => d instanceof Date).sort((a, b) => a.getTime() - b.getTime())[0] ?? null
+  const others = await otherChecksOf(tx, documentId)
+  const next = [row?.nextCheckAt, queued?.runAt, ...others.next].filter((d): d is Date => d instanceof Date).sort((a, b) => a.getTime() - b.getTime())[0] ?? null
   if (!row) return { ...NO_CHECK, nextCheckAt: iso(next) }
   return {
     repositoryId: row.repositoryId,
@@ -213,17 +301,18 @@ export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<L
     attemptedAt: iso(row.attemptedAt),
     nextCheckAt: iso(next),
     error: row.error as LinkCheckState['error'],
+    ...(others.checks.length > 0 ? { others: others.checks } : {}),
   }
 }
 
-/** A document's stored links, in order. */
+/** A document's stored links, in order; one that names a repository (RPO-1) with it. */
 export async function documentLinks(tx: OrgTx, documentId: string): Promise<DocumentLink[]> {
-  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt'> & { checkedAt: Date | null }>`
-    select id, kind, href, target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
+  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null }>`
+    select id, kind, href, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
            status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
     from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}
     order by position limit ${DESIGN_DOC_LIMITS.linksStored}`
-  return rows.map((r) => ({ ...r, checkedAt: iso(r.checkedAt) }))
+  return rows.map(({ repository, repositoryId, ...r }) => ({ ...r, checkedAt: iso(r.checkedAt), ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }) }))
 }
 
 type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision'> &
@@ -281,6 +370,8 @@ export async function backlinksOf(tx: OrgTx, documentId: string): Promise<Backli
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null`
   if (!doc) return null
   const path = documentFilePath(await designRoots(tx, doc.projectId), doc)
+  // a link that names a repository is to this document only when the document's file is in that repository
+  const repositoryId = (await documentRepositoryOf(tx, documentId))?.repositoryId ?? null
   const rows = await tx.named('specs.design_docs.backlinks')<{
     documentId: string
     kind: SpecDocumentKind
@@ -298,7 +389,9 @@ export async function backlinksOf(tx: OrgTx, documentId: string): Promise<Backli
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${doc.projectId} and l.document_id <> ${documentId}
-      and (l.target_document_id = ${documentId} or (${path}::text is not null and l.target_path = ${path}::text and l.kind <> 'external'))
+      and (l.target_document_id = ${documentId}
+           or (l.target_document_id is null and l.kind <> 'external' and ${path}::text is not null and l.target_path = ${path}::text
+               and (l.link_repository is null or l.link_repository_id = ${repositoryId}::uuid)))
       and (d.spec_id is null or s.deleted_at is null)
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position
     limit ${DESIGN_DOC_LIMITS.backlinks * DESIGN_DOC_LIMITS.backlinkHrefs}`

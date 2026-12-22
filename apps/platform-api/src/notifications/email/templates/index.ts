@@ -290,6 +290,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.review.requested': (data, ctx) => phaseEmail('review.requested', data, ctx),
   'specs.phase.approved': (data, ctx) => phaseEmail('phase.approved', data, ctx),
   'specs.phase.reopened': (data, ctx) => phaseEmail('phase.reopened', data, ctx),
+  'specs.phase.step_opened': (data, ctx) => phaseEmail('phase.step_opened', data, ctx),
+  'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
+  'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
+  'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -297,6 +301,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
   'specs.test_bug.assigned': (data, ctx) => testBugEmail(data, ctx),
+  'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
+  'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -416,12 +422,29 @@ function testBugEmail(data: NotificationPayload<'specs.test_bug.assigned'>, ctx:
 }
 
 
+/** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
+function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.security_finding.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.security_finding.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.security_finding.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/security/${enc(data.findingId)}` },
+    reason: reason(ctx),
+  }
+}
+
 /**
  * SPC-07: a review request, an approved phase, a reopened phase: who acted and which document (the file name of the
- * phase), with the link to the document. Never a note or a reason.
+ * phase), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
-function phaseEmail(kind: 'review.requested' | 'phase.approved' | 'phase.reopened', data: NotificationPayload<'specs.phase.approved'>, ctx: RenderContext): EmailBody {
-  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md` }
+function phaseEmail(
+  kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
+  data: NotificationPayload<'specs.phase.approved'> & { stepName?: string },
+  ctx: RenderContext,
+): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), file: `${data.documentKind}.md`, ...(data.stepName !== undefined ? { stepName: data.stepName } : {}) }
   const subject: Msg = { key: `${P}.specs.${kind}.subject`, params }
   return {
     subject,

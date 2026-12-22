@@ -125,6 +125,10 @@ async function aSource(): Promise<Source> {
   }
   await w.t.admin`update spec_projects set settings = '{"prSync": {"moveItems": false, "doneOnMerge": true, "commentOnPr": true}}', drift_checks = 'off', drift_comment = true where id = ${projectId}`
   expect((await call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: '# Our requirements\n\nOUR-TEMPLATE\n' })).status).toBe(200)
+  // DSI-4: two terms of the project, one of them only proposed
+  for (const body of [{ term: 'customer', meaning: 'Someone who buys.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer' }, { term: 'Auftrag', language: 'de', state: 'proposed' }]) {
+    expect((await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/terms`, body)).status).toBe(201)
+  }
   // never copied: a spec and its work item, a named version, a comment thread (and the members above)
   const spec = await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: 'Login flow', type: 'feature' })
   expect(spec.status).toBe(201)
@@ -173,6 +177,7 @@ describe('Copy project', () => {
       // the team's 5 and the built-in skills (the writing rules among them)
       { part: 'skills', copied: 5 + BUILTIN_SKILLS.length, skipped: 0 },
       { part: 'templates', copied: 1, skipped: 0 },
+      { part: 'terms', copied: 2, skipped: 0 },
       { part: 'labels', copied: 8, skipped: 0 },
       { part: 'phases', copied: 3, skipped: 0 },
       { part: 'settings', copied: 4, skipped: 0 },
@@ -229,6 +234,9 @@ describe('Copy project', () => {
     const templates = (await w.t.admin`select template_type as type, markdown from spec_templates where project_id = ${project.id}`) as Array<{ type: string; markdown: string }>
     expect(templates).toEqual((await w.t.admin`select template_type as type, markdown from spec_templates where project_id = ${source.projectId}`) as unknown as typeof templates)
     expect(templates.find((t) => t.type === 'spec-requirements')!.markdown).toContain('OUR-TEMPLATE')
+    const termsOf = (id: string) => w.t.admin`select term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, revision from spec_terms where project_id = ${id} order by term_key` as Promise<Array<{ term: string }>>
+    expect((await termsOf(project.id)).map((t) => t.term)).toEqual(['Auftrag', 'customer'])
+    expect(await termsOf(project.id)).toEqual(await termsOf(source.projectId))
 
     // never copied: specs, work items, comments, members (only the person), repositories, feedback
     for (const table of ['specs', 'work_items', 'spec_comment_threads', 'spec_project_repositories', 'feedback_items', 'spec_suggestions', 'spec_attachments', 'knowledge_files', 'spec_feature_links']) {

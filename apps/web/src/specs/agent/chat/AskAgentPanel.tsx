@@ -47,6 +47,7 @@ import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
+import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { automationRunPath, workItemPath } from '../../paths'
@@ -189,6 +190,7 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
           <span aria-hidden="true">×</span>
         </button>
       )}
+      <ReadingNoteLine name={file.name} report={file.readingReport} className="basis-full" />
     </li>
   )
 }
@@ -260,7 +262,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
         )
       })}
       {files.map((f) => (
-        <li key={f.id} className={chip} data-chat-sent-file="">
+        <li key={f.id} className={`${chip} flex-wrap`} data-chat-sent-file="">
           <span className="shrink-0 text-foreground/60">{t('specs.agent.chat.refs.kind.file')}</span>
           {props.orgId ? (
             <a href={attachmentFileHref(props.orgId, message.chatId, f)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={f.name} data-chat-sent-file-link="">
@@ -272,6 +274,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
             </span>
           )}
           <span className="shrink-0 text-foreground/60">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
+          <ReadingNoteLine name={f.name} report={f.readingReport} className="basis-full" />
         </li>
       ))}
     </ul>

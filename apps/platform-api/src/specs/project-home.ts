@@ -52,7 +52,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
-import { policyOf, roleMayApprove } from './approvals.ts'
+import { policyOf, roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { actorOf, projectResource, READS } from './http.ts'
@@ -89,6 +89,7 @@ interface ApprovalRow {
   requestedAt: Date
   requestedByName: string | null
   approvalPolicy: unknown
+  approvalSteps: unknown
   workflow: unknown
 }
 
@@ -98,7 +99,7 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
     select * from (
       select distinct on (r.spec_id, r.phase)
         r.id as "requestId", r.spec_id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", r.phase, d.id as "documentId",
-        r.created_at as "requestedAt", left(u.display_name, 200) as "requestedByName", s.approval_policy as "approvalPolicy", s.workflow
+        r.created_at as "requestedAt", left(u.display_name, 200) as "requestedByName", s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps", s.workflow
       from spec_review_requests r
       join specs s on s.org_id = r.org_id and s.id = r.spec_id and s.deleted_at is null
       join spec_documents d on d.org_id = r.org_id and d.spec_id = r.spec_id and d.kind = r.phase and d.deleted_at is null
@@ -112,7 +113,7 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
     order by "requestedAt" desc, "requestId" desc`
   const open = rows.filter((r) => {
     const workflow = parseWorkflowState(r.workflow)
-    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprove(policyOf(r.approvalPolicy), userId, role)
+    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprovePhase(policyOf(r.approvalPolicy, r.approvalSteps), r.phase, userId, role)
   })
   return {
     count: open.length,
@@ -307,7 +308,7 @@ async function hasUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgT
     order by s.updated_at desc, s.id
     limit ${PROJECT_HOME_LIMITS.traceSpecs}`
   for (const spec of specs) {
-    const trace = await specTraceability(ctx, deps, tx, spec)
+    const trace = await specTraceability(ctx, deps, tx, { ...spec, projectId })
     if (trace && trace.tasks > 0 && trace.criteria.some((c) => c.tasks.length === 0)) return true
   }
   return false
@@ -356,13 +357,19 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     limit ${PROJECT_HOME_LIMITS.featureSpecs}`
   const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
   if (unfilled.length === 0) return false
-  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix'])
+  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements'])
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
     const starters = [buildStarterDocument(r.kind, r.title, undefined, r.type)]
     if (r.kind === 'requirements') starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard }))
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
+    if (r.kind === 'requirements') {
+      // RPL-2: a spec that moves data starts with criteria of its own
+      const migration = templates.get('spec-migration-requirements')
+      starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
+      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, starter: 'data_migration' }))
+    }
     return hasOwnText(r.markdown, starters)
   })
 }

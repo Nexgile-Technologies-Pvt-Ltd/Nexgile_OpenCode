@@ -81,7 +81,7 @@ export const featureUpdateKind: AgentJobKind = {
     return { specId: spec.id, documentId: doc.id, target: null, baseVersions: [{ documentId: doc.id, revision: doc.revision }] }
   },
 
-  async buildRequest(tx, job) {
+  async buildRequest(tx, job, ctx) {
     if (!job.specId) throw new AgentJobTargetGone('spec_deleted')
     if (!job.documentId) throw new AgentJobTargetGone('document_deleted')
     const spec = await readSpec(tx, job.projectId, job.specId)
@@ -89,12 +89,15 @@ export const featureUpdateKind: AgentJobKind = {
     const doc = await readFeature(tx, job.projectId, job.documentId)
     if (!doc) throw new AgentJobTargetGone('document_deleted')
     const state = parseWorkflowState(spec.workflow)
+    const documents = await promptDocuments(tx, job, spec)
     const prompt = buildFeatureUpdatePrompt({
       feature: { name: doc.name ?? 'feature', title: doc.title, markdown: doc.markdown },
       specName: spec.title,
       specType: spec.type,
       flow: state?.flow ?? 'quick',
-      documents: await promptDocuments(tx, job, spec),
+      documents,
+      // DSI-4: the team's words for what the feature and the spec are about
+      ...(ctx.terms ? { terms: await ctx.terms({ texts: [doc.markdown, spec.title, ...documents.map((d) => d.markdown)] }) } : {}),
     })
     const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id }
     return { prompt, context, noFiles: true }

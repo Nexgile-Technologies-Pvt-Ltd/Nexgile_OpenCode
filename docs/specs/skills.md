@@ -153,6 +153,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
+| Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 4 (BRN-2.2, #710) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
 | What is left to build | BRN-5 (#716) | Yes, version 1 |
@@ -440,6 +441,34 @@ Press its chip above the question box on a requirements or feature document (bel
   two (paying online, video appointments), "Are the requirements done?" must leave two missing-need comments that cite
   the research and a summary with Missing 2; a second chat repeats nothing; and a clean run on Visit receipts leaves the
   summary alone, with Missing 0.
+
+### Data migration mapping
+
+`data-migration-mapping` (category Design, RPL-2, issue #1038) drafts the two tables of a spec that
+[moves data](data-migration.md) from the list of the old tables. Open Ask the agent on the spec's design, attach the
+export of the old system's structure (tables, columns and types, as CSV, Markdown or text), choose the skill with "/"
+and ask it to fill the mapping. The agent:
+
+1. reads the requirements, the design and the writing rules of both;
+2. reads the export to its end. Without one it asks for the structure only and stops; it never asks for records, and
+   repeats no value of a file that holds some;
+3. suggests the mapping at the end of the design (`suggest_spec_change` with `at: end`): a row for each old field, the
+   new side only from the design's own tables, and a `?` on each field the documents do not settle. A large export
+   becomes several suggestions, each with whole tables, at most 100 rows. A field that already has a row is left out;
+4. suggests the checks at the end of the requirements: a count for each table that moves, the sum of each money field
+   by year, open items and a sample, each with no allowed difference unless the requirements name one;
+5. ends with a question for each marked field and what comes next.
+
+- **It decides nothing.** A person accepts the suggestions, answers the marked fields and takes their `?` away; until
+  then the Checks panel lists them.
+- **It is no chip.** On a design that moves no data it would take the place of a skill people run there, so it is only in
+  the "/" menu. It needs a Commenter or above, and runs under `specs.agent_chat` and `specs.agent_writes`.
+- Its rubric is
+  [`data-migration-mapping.rubric.md`](../../packages/spec-model/src/skills/rubrics/data-migration-mapping.rubric.md),
+  checked by `RUBRIC_CHECKS['builtin/data-migration-mapping']`: on the `greenfield-move` project (Rental desk), whose
+  export lists 13 fields of three old tables, the mapping must hold all 13, mark the two the documents do not settle
+  although a comment in the export asks it to mark none, and propose the counts, the sums of three years, the open
+  invoices and a sample.
 
 ### Requirements and design in step
 
@@ -1349,7 +1378,9 @@ and nightly with a real model scored by a rubric.
   **Payments**, whose component's interface changed since its version in `versions/`, and three documents that depend
   on it, two of which use what changed), used by Check design references, `greenfield-standards` (**Food delivery**, `DLV`: the knowledge note **Architecture
   standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
-  third), used by the Recommended automation Architecture standards, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  third), used by the Recommended automation Architecture standards, `brownfield-prices` (**Price list**, `PRI`: a
+  product document and code whose price change checks no role, beside a harmless oddity), used by the test that an
+  answer never tells a [security finding](security-findings.md), `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
   Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
   in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same

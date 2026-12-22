@@ -1,0 +1,107 @@
+/**
+ * What was found while a file was read (DRD-1), so that nobody trusts text that is not there: a list of notes, each
+ * with a code of `KNOWLEDGE_READING_NOTES`, how many there are and at most 20 places. The converter makes it
+ * (`ingest-worker.ts`), the ingest job keeps it on the version (`knowledge_versions.reading_report`) and the chat's
+ * conversion on the attachment. A note never quotes the file's text, except the name of a sheet or of a Confluence macro.
+ *
+ * `KNOWLEDGE_CONVERTER_VERSION` goes up by one with each change of the converter that gives a file another text or
+ * another report; a version stored with a lower one, or none, was read by an older converter.
+ */
+import { BIDI_CONTROLS } from '@nexgile/platform-client/schemas/common'
+import {
+  KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE,
+  KNOWLEDGE_READING_NOTES,
+  KNOWLEDGE_READING_PLACE_MAX_CHARS,
+  KNOWLEDGE_READING_PLACES_MAX,
+  type KnowledgeReadingNote,
+  type KnowledgeReadingNoteCode,
+} from '@nexgile/platform-client/schemas/specs-knowledge'
+
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). */
+export const KNOWLEDGE_CONVERTER_VERSION = 6
+
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+/** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text. */
+const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## slide\d+ - rId\d+$/gm, [XLSX]: /^(## .*|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm }
+
+/** Letters and digits of the file's own text, of any script. */
+export function contentCharacters(markdown: string, contentType: string): number {
+  const own = OWN_HEADINGS[contentType]
+  return (own ? markdown.replace(own, '') : markdown).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+}
+
+/** The report of a converted file; `pages` is a PDF's number of pages. */
+export function readingReport(input: { markdown: string; contentType: string; pages?: number | undefined }): KnowledgeReadingNote[] {
+  const characters = contentCharacters(input.markdown, input.contentType)
+  if (characters === 0) return [{ code: 'no_text', count: 1, places: [] }]
+  if (input.pages && characters < input.pages * KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE) return [{ code: 'little_text', count: 1, places: [] }]
+  return []
+}
+
+const EVERY_BIDI_CONTROL = new RegExp(BIDI_CONTROLS.source, 'g')
+
+/** A place as one short line: a sheet's name comes from the file, so it may hold control or direction characters. */
+const placeOf = (place: string) =>
+  place
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(EVERY_BIDI_CONTROL, '')
+    .trim()
+    .slice(0, KNOWLEDGE_READING_PLACE_MAX_CHARS)
+    .toWellFormed()
+
+const isCode = (value: unknown): value is KnowledgeReadingNoteCode => (KNOWLEDGE_READING_NOTES as readonly unknown[]).includes(value)
+
+/**
+ * A report from outside this process (the converter's output, the extract service, a stored row): what is not a list
+ * is an empty report, and a note with a code this release does not know (a newer converter's) or without a count is
+ * left out. Of each code the first note counts; its places are cut to the limits.
+ */
+export function parseReadingReport(value: unknown): KnowledgeReadingNote[] {
+  if (!Array.isArray(value)) return []
+  const notes = new Map<KnowledgeReadingNoteCode, KnowledgeReadingNote>()
+  for (const item of value as unknown[]) {
+    const { code, count, places } = (item ?? {}) as { code?: unknown; count?: unknown; places?: unknown }
+    if (!isCode(code) || notes.has(code) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) continue
+    notes.set(code, {
+      code,
+      count,
+      places: (Array.isArray(places) ? (places as unknown[]) : [])
+        .filter((p): p is string => typeof p === 'string')
+        .map(placeOf)
+        .filter((p) => p !== '')
+        .slice(0, KNOWLEDGE_READING_PLACES_MAX),
+    })
+  }
+  return [...notes.values()]
+}
+
+/** The converter's version of an answer, or null when it names none. */
+export function parseConverterVersion(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2_147_483_647 ? value : null
+}
+
+/** What each note says to an agent, in plain words: what it must not assume about the file. */
+const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
+  no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
+  struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',
+  open_changes: 'This file has tracked changes that nobody accepted or rejected yet: the old words are marked [deleted: …], the new ones [inserted: …]. Neither is decided: say so, and ask which one holds.',
+  comments: "Comments stand beside what they are about, as [Comment 1: …], or as Note on C7: … under a workbook's table. They are remarks about the text, not rules of it.",
+  hidden_sheets: 'This workbook has sheets that Excel hides, under "Hidden sheet: …". They may be out of date: do not use a value of them without saying where it is from.',
+  hidden_cells: 'This workbook has rows or columns that Excel hides, marked (hidden). A person who opens the file does not see them: say so when you use one.',
+  hidden_text: 'This web page has text that a person who opens it does not see. It is left out here. Do not say that the page has nothing more in its source.',
+  macros: 'Some parts of this Confluence page are not in its text: each stands as [Confluence macro: …, not included]. Do not guess what they show: say that they are missing, and ask for them when they matter.',
+  cells_left_out: 'This workbook is larger than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
+  little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
+  reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
+}
+
+/** The report in plain words, one sentence or two a note with its places, for the agent's tools and prompts. */
+export function readingNoteTexts(report: readonly KnowledgeReadingNote[]): string[] {
+  return report.map((n) => {
+    if (n.places.length === 0) return NOTE_WORDS[n.code]
+    const more = n.count - n.places.length
+    return `${NOTE_WORDS[n.code]} (${n.places.join(', ')}${more > 0 ? `, and ${more} more` : ''})`
+  })
+}

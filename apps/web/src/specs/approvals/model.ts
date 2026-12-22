@@ -4,9 +4,9 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { Spec, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
+import type { RehearsalState, Spec, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
 import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -249,8 +249,28 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   already_approved: 'specs.approvals.errors.alreadyApproved',
   phase_not_approved: 'specs.approvals.errors.phaseNotApproved',
   approvals_missing: 'specs.approvals.errors.approvalsMissing',
+  step_not_open: 'specs.approvals.errors.stepNotOpenAny',
   not_enough_approvers: 'specs.approvals.errors.notEnoughApprovers',
   phase_approved: 'specs.approvals.errors.phaseApproved',
+  // RPL-2: a policy that asks for a rehearsal
+  rehearsal_missing: 'specs.migration.errors.rehearsalMissing',
+  rehearsal_no_checks: 'specs.migration.errors.policyNoChecks',
+}
+
+/** Why a spec that moves data cannot have its last phase approved yet (RPL-2), by `SpecApprovals.rehearsal`. */
+export const REHEARSAL_MISSING_KEYS: Readonly<Record<Exclude<RehearsalState, 'held'>, string>> = {
+  none: 'specs.migration.errors.rehearsalNone',
+  failed: 'specs.migration.errors.rehearsalFailed',
+  no_checks: 'specs.migration.errors.rehearsalNoChecks',
+}
+
+/**
+ * What the policy's rehearsal says on `phase`: the state of the latest one on the last phase of a spec whose policy asks
+ * for it, else null. A document without a table of checks counts as one that names no check, as on the server.
+ */
+export function rehearsalOf(approvals: Pick<SpecApprovals, 'policy' | 'phases' | 'rehearsal'>, phase: SpecPhase): RehearsalState | null {
+  if (!approvals.policy.requireRehearsal || approvals.phases.at(-1)?.phase !== phase) return null
+  return approvals.rehearsal ?? 'no_checks'
 }
 
 export interface ApprovalProblem extends SpecsProblem {
@@ -263,12 +283,17 @@ export function approvalProblem(error: unknown): ApprovalProblem {
   const code = codeOf(error)
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
+    const reason = reasonOf(error)
+    if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
     const count = detailNumber(error, 'count')
     if (count !== undefined) problem.values = { count }
     const current = detailString(error, 'currentPhase')
     if (current && Object.hasOwn(SPEC_DOC_FILE_NAMES, current)) problem.values = { file: SPEC_DOC_FILE_NAMES[current as SpecPhase] }
     const revision = detailNumber(error, 'revision')
     if (code === 'stale_revision' && revision !== undefined) problem.revision = revision
+    // SGN-1: the steps the phase waits for, by the names their policy gives them
+    const waitingFor = code === 'step_not_open' ? detailStrings(error, 'waitingFor') : []
+    if (waitingFor.length > 0) return { key: 'specs.approvals.errors.stepNotOpen', values: { waitingFor: waitingFor.join(', ') } }
     return problem
   }
   return specsProblem(error)

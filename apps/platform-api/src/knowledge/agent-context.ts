@@ -5,12 +5,21 @@
  * (`SpecAgentKnowledgeSnippet`). Files linked to the target document (step 8) come first. The job keeps the file
  * versions it quoted in `agent_jobs.knowledge_used`.
  *
+ * DRD-1: a snippet of a file whose reading left something out says so (`readingNotes`). No search finds a file without
+ * text, so a file linked to the target document that has none comes as a snippet of its notes alone: the job must not
+ * draft as if the file were not there.
+ *
  * While the kill switch `specs.knowledge` is off the search finds nothing; when it fails, the job goes on without
  * snippets (dispatcher.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import type { SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
+import { textArray } from '../modules/oauth/clients.ts'
+import { knowledgeReadScopes } from './authz.ts'
 import { linkedFileIds } from './links.ts'
+import { originsOf } from './origins.ts'
+import { parseReadingReport, readingNoteTexts } from './reading-report.ts'
 import type { KnowledgeRetriever } from './retrieve.ts'
 
 /** Hits an agent job gets. */
@@ -72,6 +81,21 @@ export interface AgentKnowledgeOptions {
   enabled: (orgId: string) => boolean
 }
 
+/** DRD-1: of these linked files, those without any text, which the viewer may read (at most `AGENT_KNOWLEDGE_HITS`, in the order they were linked). */
+async function linkedWithoutText(tx: OrgTx, input: Pick<AgentKnowledgeInput, 'viewerId' | 'projectId'>, fileIds: readonly string[]): Promise<Array<{ fileId: string; name: string; version: number; report: KnowledgeReadingNote[] }>> {
+  if (fileIds.length === 0) return []
+  const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
+  const rows = await tx.named('knowledge.agent.linked_without_text')<{ fileId: string; name: string; version: number; projectId: string | null; report: unknown }>`
+    select f.id as "fileId", f.name, v.version, f.project_id as "projectId", v.reading_report as report
+    from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+    where f.org_id = ${tx.orgId} and f.id = any(${textArray(fileIds)}::uuid[]) and f.status = 'ready' and v.reading_report @> '[{"code": "no_text"}]'::jsonb`
+  return rows
+    .filter((r) => (r.projectId === null ? scopes.org : r.projectId === scopes.projectId))
+    .sort((a, b) => fileIds.indexOf(a.fileId) - fileIds.indexOf(b.fileId))
+    .slice(0, AGENT_KNOWLEDGE_HITS)
+    .map((r) => ({ fileId: r.fileId, name: r.name, version: r.version, report: parseReadingReport(r.report) }))
+}
+
 /**
  * The search, in a transaction of the organisation (the dispatcher's own, after the dispatch: a failed search must
  * not undo it). It throws what the database throws; the dispatcher logs it and goes on without snippets.
@@ -91,11 +115,24 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
       maxChars: AGENT_KNOWLEDGE_MAX_CHARS,
       preferFileIds,
     })
+    const silent = await linkedWithoutText(tx, input, preferFileIds.filter((id) => !hits.some((h) => h.fileId === id)))
+    const origins = await originsOf(tx, [...silent, ...hits].map((f) => f.fileId))
+    const originOf = (fileId: string) => (origins.has(fileId) ? { origin: origins.get(fileId)! } : {})
     const used = new Map<string, KnowledgeUsed>()
-    for (const h of hits) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
+    for (const h of [...silent, ...hits]) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
     return {
       // KB-1.2: the file's id, so a job with the Specs tools can read the whole file (shown only to such a job)
-      snippets: hits.map((h) => ({ source: h.name, ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}), text: h.snippet, fileId: h.fileId })),
+      snippets: [
+        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...originOf(f.fileId) })),
+        ...hits.map((h) => ({
+          source: h.name,
+          ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}),
+          text: h.snippet,
+          fileId: h.fileId,
+          ...(h.readingReport ? { readingNotes: readingNoteTexts(h.readingReport) } : {}),
+          ...originOf(h.fileId),
+        })),
+      ],
       used: [...used.values()],
     }
   }

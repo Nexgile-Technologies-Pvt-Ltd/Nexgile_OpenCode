@@ -21,6 +21,7 @@ function repo(overrides: Partial<CodeIndexRepository> = {}): CodeIndexRepository
     chunkCount: 40_000,
     symbolCount: 9_000,
     truncated: false,
+    leftOut: null,
     commit: COMMIT,
     pendingCommit: null,
     pendingPushes: 0,

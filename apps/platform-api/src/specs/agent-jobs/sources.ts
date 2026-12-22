@@ -118,7 +118,7 @@ function sourceOf(r: AgentChatPromptReference, tools: SpecAgentJobTools | null, 
     case 'knowledgeFile': {
       const k = r.file
       const read = tools?.knowledge ? { tool: images.has(k.id) ? 'view_knowledge_image' : 'read_knowledge_file', args: { fileId: k.id } } : undefined
-      return { kind: 'knowledge_file', id: k.id, title: k.name, ...(read ? { read } : {}), text: read ? null : k.text }
+      return { kind: 'knowledge_file', id: k.id, title: k.name, ...(read ? { read } : {}), text: read ? null : k.text, ...(k.readingNotes ? { readingNotes: k.readingNotes } : {}), ...(k.origin ? { origin: k.origin } : {}) }
     }
     // a member is no source; a file attached to a chat's question (AGT-4.2) belongs to that chat, never to a job
     case 'member':

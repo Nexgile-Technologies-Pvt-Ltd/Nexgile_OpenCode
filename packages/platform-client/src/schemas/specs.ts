@@ -133,6 +133,11 @@ export const SpecProjectListItem = SpecProject.extend({
 export const SpecProjectDetail = SpecProject.extend({
   myRole: SpecsRoleSchema,
   allowed: z.array(SpecsActionSchema).max(SPECS_ACTIONS.length),
+  /**
+   * IMP-10: the caller is one of the project's security contacts, or is on the list of one of its security findings, so
+   * the app shows them the page. Absent for anyone else, whether the project has findings or not.
+   */
+  securityFindings: z.literal(true).optional(),
 })
 
 export const SpecProjectsPage = Page(SpecProjectListItem)
@@ -147,12 +152,12 @@ export const CreateSpecProjectBody = z.strictObject({
 
 /**
  * SPJ-1: the parts **Copy project** can copy, in the order it copies them: the product, steering and design documents
- * (the design categories with them), the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates, the work item labels, the phases (their
+ * (the design categories with them), the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates and terms (DSI-4), the work item labels, the phases (their
  * dates moved to start today), the settings (pull request and drift check settings, the work item statuses), and
  * the automations (turned off, run as the person copying). Specs, work items, feedback, members, repositories,
  * comments and versions are never copied.
  */
-export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'features', 'skills', 'templates', 'labels', 'phases', 'settings', 'automations'] as const
+export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'] as const
 export const ProjectCopyPartSchema = z.enum(PROJECT_COPY_PARTS)
 export type ProjectCopyPart = z.infer<typeof ProjectCopyPartSchema>
 
@@ -310,6 +315,13 @@ export const Spec = z.strictObject({
 
 export const SpecsPage = Page(Spec)
 
+/**
+ * RPL-2: a template a feature spec can start from instead of the usual one (`@nexgile/spec-model/starter-documents`
+ * `SPEC_STARTERS`; a test keeps them equal). It changes only the starting text of the documents.
+ */
+export const SPEC_STARTER_TEMPLATES = ['data_migration'] as const
+export type SpecStarterTemplate = (typeof SPEC_STARTER_TEMPLATES)[number]
+
 export const CreateSpecBody = z.strictObject({
   /** What a person typed; the slug is made from it as the desktop app does, the title is the trimmed name. */
   name: nameText(400),
@@ -317,6 +329,8 @@ export const CreateSpecBody = z.strictObject({
   /** Ignored for a bugfix spec, which always gets `bugfix`. */
   flow: SpecFlowSchema.optional(),
   designLevel: SpecDesignLevelSchema.optional(),
+  /** Ignored for a bugfix spec. 403 `feature_disabled` while `specs.data_migration` is off. */
+  template: z.enum(SPEC_STARTER_TEMPLATES).optional(),
   /** Written into the starter documents. */
   description: descriptionText(10_000).optional(),
   repositoryId: Id.nullable().optional(),

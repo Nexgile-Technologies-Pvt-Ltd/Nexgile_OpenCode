@@ -19,6 +19,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { chunkLines } from './chunker.ts'
+import { classifyPath, leftOutLabel, LeftOutCounter, type LeftOut } from './file-rules.ts'
 import { extractSymbols, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, tokenize } from './tokenize.ts'
 import {
@@ -89,6 +90,13 @@ export interface CodebaseSymbolMatch {
   kind: SymbolKind
   path: string
   line: number
+}
+
+/** A file of the folder's repository, as Git lists it (`git ls-tree -r -l`; no submodule, no symbolic link). */
+export interface TrackedFile {
+  /** Relative to the root, forward slashes. */
+  path: string
+  size: number | null
 }
 
 export interface CodebaseIndexLogger {
@@ -175,6 +183,8 @@ export class CodebaseIndex {
   private readonly df = new Map<number, number>()
 
   private readonly files = new Map<string, FileData>()
+  /** Files with a text file's name and binary content: read, and not taken. */
+  private readonly binaryFiles = new Set<string>()
   private chunkCount = 0
   private totalChunkLength = 0
   private symbolCount = 0
@@ -266,6 +276,43 @@ export class CodebaseIndex {
   /** How many files this index has read to index them since it was made (the restart check of SAG-07 counts them). */
   get filesRead(): number {
     return this.reads
+  }
+
+  /**
+   * Why the files of `tracked` (all files of the repository) that are not in the index were left out, counted by reason
+   * and label (`classifyPath`), with the two reasons only this index knows: `ignored` by an ignore file, and
+   * `over_limit`. Names no path. Each file has one verdict, so `leftOut.files` and the files in the index add up to
+   * `tracked`.
+   */
+  async leftOut(tracked: Iterable<TrackedFile>): Promise<LeftOut> {
+    const counter = new LeftOutCounter()
+    const ignoredDirs = new Map<string, Promise<boolean>>()
+    /** Whether a folder, or one above it, is ignored; asked once per folder. */
+    const dirIgnored = (dir: string): Promise<boolean> => {
+      if (!dir) return Promise.resolve(false)
+      let verdict = ignoredDirs.get(dir)
+      if (!verdict) {
+        const parent = dir.slice(0, Math.max(0, dir.lastIndexOf('/')))
+        verdict = dirIgnored(parent).then(above => above || this.rules.matches(dir, true))
+        ignoredDirs.set(dir, verdict)
+      }
+      return verdict
+    }
+    let seen = 0
+    for (const file of tracked) {
+      if (++seen % 2000 === 0) await yieldToEventLoop()
+      if (this.files.has(file.path)) continue
+      let verdict = classifyPath(file.path, file.size, this.limits.maxFileBytes)
+      // An ignore file is what someone chose: it says more than the file's type. A folder that is never entered says it all
+      if (leftOutLabel(file.path, 'ignored') === null) {
+        const dir = file.path.slice(0, Math.max(0, file.path.lastIndexOf('/')))
+        if (await dirIgnored(dir) || await this.rules.matches(file.path, false)) verdict = 'ignored'
+      }
+      // Indexed by its name, and still not in the index: its content, the file limit, or a checkout larger than Git's blob (LFS)
+      if (verdict === 'indexed') verdict = this.binaryFiles.has(file.path) ? 'binary' : this.truncated ? 'over_limit' : 'too_large'
+      counter.add(verdict, leftOutLabel(file.path, verdict))
+    }
+    return counter.result()
   }
 
   async search(query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
@@ -382,6 +429,7 @@ export class CodebaseIndex {
         changed++
       }
     }
+    for (const rel of this.binaryFiles) if (!seen.has(rel)) this.binaryFiles.delete(rel)
     this.lastFullCheck = Date.now()
     if (changed > 0) this.touched()
     // The watcher learns about folders that appeared since it started
@@ -524,8 +572,10 @@ export class CodebaseIndex {
     }
     if (!looksLikeText(buffer)) {
       this.removeFile(file.rel)
+      this.binaryFiles.add(file.rel)
       return
     }
+    this.binaryFiles.delete(file.rel)
     const lines = buffer.toString('utf8').split(/\r?\n/)
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
     const symbols = extractSymbols(file.rel, lines)
