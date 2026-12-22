@@ -32,9 +32,10 @@ import {
   type RuleFolder,
   type RuleVerdict,
 } from '@nexgile/shared/codebase-index/repository-rules'
-import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { blobUpTo, type GitHostClient, type RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { RepositoryTree, TreeCache } from './tree-cache.ts'
+import { knownBlob } from './tree-store.ts'
 
 /** A connected repository with what the project says of its code. */
 export interface ProjectRepository extends ConnectedRepository {
@@ -103,16 +104,16 @@ export async function keepContentReport(tx: OrgTx, workspaceId: string, report: 
 // ── the rules of a tree ─────────────────────────────────────────────────────
 
 /** The texts of the tree's rule files; one that is too large is left out, as on the runner. */
-async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, files: ReadonlyArray<{ path: string; size: number | null; sha: string }>): Promise<RuleFile[]> {
-  const byPath = new Map(files.map((f) => [f.path, f]))
+async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, tree: Pick<RepositoryTree, 'commitSha' | 'files'>, files: ReadonlyArray<{ path: string }>): Promise<RuleFile[]> {
   const out: RuleFile[] = []
-  for (const path of ruleFilesOf(byPath.keys())) {
-    const { sha, size } = byPath.get(path)!
-    if (size !== null && size > RULE_FILE_MAX_BYTES) continue
+  for (const path of ruleFilesOf(files.map((f) => f.path))) {
+    const file = await knownBlob(host, ref, tree, path)
+    if (!file?.sha || (file.size !== null && file.size > RULE_FILE_MAX_BYTES)) continue
+    const { sha } = file
     let text = trees.text(sha)
     if (text === undefined) {
-      const bytes = await host.readBlob(ref, sha)
-      text = bytes.byteLength > RULE_FILE_MAX_BYTES ? '' : new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
+      const bytes = await blobUpTo(host, ref, sha, RULE_FILE_MAX_BYTES)
+      text = !bytes ? '' : new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
       trees.putText(sha, text)
     }
     if (text) out.push({ path, text })
@@ -139,9 +140,9 @@ async function reportedContent(env: CodeRulesEnv, orgId: string, repo: ProjectRe
 }
 
 /** The texts of the tree's rule files; none while the switch is off: the figures are then the ones of before. */
-async function ruleTexts(env: CodeRulesEnv, orgId: string, host: GitHostClient, repo: ProjectRepository, files: ReturnType<typeof filesOf>): Promise<RuleFile[]> {
+async function ruleTexts(env: CodeRulesEnv, orgId: string, host: GitHostClient, repo: ProjectRepository, tree: RepositoryTree, files: ReturnType<typeof filesOf>): Promise<RuleFile[]> {
   if (!env.codeRules(orgId)) return []
-  return ruleFilesIn(env.trees, host, { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, files)
+  return ruleFilesIn(env.trees, host, { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, tree, files)
 }
 
 /**
@@ -157,7 +158,7 @@ export async function repositoryCode(env: CodeRulesEnv, orgId: string, host: Git
   const files = filesOf(tree)
   const repository = new RepositoryRules({
     files: files.map((f) => f.path),
-    ruleFiles: await ruleTexts(env, orgId, host, repo, files),
+    ruleFiles: await ruleTexts(env, orgId, host, repo, tree, files),
     rules,
     ...(await reportedContent(env, orgId, repo, reported)),
   })
@@ -190,7 +191,7 @@ export async function codeOfChange(env: CodeRulesEnv, orgId: string, host: GitHo
   const files = filesOf(tree)
   const repository = new RepositoryRules({
     files: [...files.map((f) => f.path), ...changed.filter((p) => !tree.files.has(p))],
-    ruleFiles: await ruleTexts(env, orgId, host, repo, files),
+    ruleFiles: await ruleTexts(env, orgId, host, repo, tree, files),
     rules: codeRulesOf(env, orgId, repo),
     ...(await reportedContent(env, orgId, repo, await reportKey(env, orgId, repo))),
   })

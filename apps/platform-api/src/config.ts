@@ -3162,6 +3162,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     knowledge_ingest_concurrency: config.knowledge.ingestConcurrency,
     knowledge_embed: config.knowledge.extractMode === 'service' ? 'service' : config.knowledge.embedModelDir ? 'process' : 'off',
     knowledge_embed_fill_percent: config.knowledge.embedFillPercent,
+    knowledge_ocr_max_pages: config.knowledge.ocrMaxPages,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

@@ -523,6 +523,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
   time.
 
+### specs.gitlab_code
+
+- **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
+  lists of files fill the job queue or the database, or a GitLab is loaded by the calls. GitHub repositories are not
+  concerned.
+- **What people see**: the links into GitLab repositories keep their last status, and the document says that links into
+  the repository are not checked; the code coverage says that it is paused for these repositories, and the path search
+  has no files of them. **Keeps working**: everything about GitHub repositories, and of GitLab ones the export, drift
+  checks on merge requests, and workspaces.
+- **Command and back on**: `kill specs.gitlab_code`, then `set specs.gitlab_code --enabled true`; the next change to a
+  document, or "Check again", checks its links again. The lists of files that were read stay and are used again.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes
@@ -844,6 +856,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
   `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
   Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+
+### specs.knowledge_scans
+
+- **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
+  adds wrong text to files.
+- **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
+  found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
+  read already stays in its file. A run ends with the page it is at.
+- **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
+  pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).
+
 ### specs.knowledge_sync
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a

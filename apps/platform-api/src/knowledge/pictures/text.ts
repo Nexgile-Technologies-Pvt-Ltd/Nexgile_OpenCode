@@ -1,6 +1,6 @@
 /** The confirmed descriptions of a file's pictures in its text (DRD-8): `[Picture 2: not read]` gives way to the words. */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { pictureNote, pictureWords, type FilePicture } from '../convert/pictures.ts'
+import { pictureNote, pictureWords, UNREAD_PICTURES, type FilePicture } from '../convert/pictures.ts'
 
 export interface ConfirmedDescription {
   text: string
@@ -35,4 +35,11 @@ export function withDescriptions(
     return count > 0 ? [pictureNote(count, pictures.filter((p) => !confirmed.has(p.key)))] : []
   })
   return { markdown: text + read.markdown.slice(from), report, keys: described.map((p) => p.key) }
+}
+
+/** The same for the pages of a file with scans, which are kept as the converter wrote them (DRD-5). */
+export function describePages<P extends { text: string }>(pages: readonly P[], pictures: ReadonlyArray<Pick<FilePicture, 'key' | 'number'>>, confirmed: ReadonlyMap<string, ConfirmedDescription>): P[] {
+  const words = new Map(pictures.flatMap(({ key, number }) => (confirmed.has(key) ? [[pictureWords(number), describedWords(number, confirmed.get(key)!)] as const] : [])))
+  if (words.size === 0) return [...pages]
+  return pages.map((page) => ({ ...page, text: page.text.replace(UNREAD_PICTURES, (mark) => words.get(mark) ?? mark) }))
 }

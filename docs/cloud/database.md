@@ -798,6 +798,17 @@ The base tables:
   the credential encrypted under a label of its own (`knowledge-connection`), and `knowledge_sources.connection_id`, which
   becomes null when the connection is removed. Expand only. `0182_knowledge_connections_index.sql` (no transaction) builds
   the index from a connection to its sources.
+- `0185_repository_trees.sql` (RPO-2.1, [../specs/design-documents.md](../specs/design-documents.md#checking-code-links))
+  adds `repository_trees`, on the tenant convention: the list of files of a GitLab repository at a commit (modes, blob
+  ids and paths, compressed), which GitLab gives 100 at a time, with the place to go on from while it is read. At most
+  two for a repository, and none once no project is connected to it. A backup may leave it out: it is read again.
+  Expand only.
+- `0186_knowledge_pages.sql` (DRD-5, [../adr/0022-text-recognition.md](../adr/0022-text-recognition.md)) adds
+  `knowledge_pages` on the tenant convention: one row for each page of a PDF that has scanned pages, and one for an image
+  file, with the page's own text, the text that was read in its picture, how sure text recognition was, and the state
+  (`text`, `waiting`, `read`, `failed`, `left_out`). A page is stored as soon as it was read, so a stopped
+  `knowledge.recognise` goes on with the next one. A partial index finds the pages that wait. Rows go with their version
+  and with a file that is refused. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

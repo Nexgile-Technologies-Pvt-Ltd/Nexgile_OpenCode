@@ -431,6 +431,8 @@ export interface HttpMetrics {
   /** SPC-09: link checks (seconds, by result), their GitHub calls, the tree cache, and the statuses they gave. */
   specsLinkCheckSeconds: Histogram
   specsLinkCheckGithubCalls: Counter
+  /** RPO-2.1: the same for GitLab (the pages of a kept file list are not counted here). */
+  specsLinkCheckGitlabCalls: Counter
   specsLinkTreeCache: Counter
   specsLinkStatuses: Counter
   /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
@@ -440,6 +442,10 @@ export interface HttpMetrics {
   /** DRD-1: notes of knowledge files' reading reports, each code once a file. */
   knowledgeReadingNotes: Counter
   knowledgeReconvert: Counter
+  /** DRD-5: scanned pages by what became of them. */
+  knowledgeRecognisedPages: Counter
+  /** DRD-5: seconds of one scanned page. */
+  knowledgeRecogniseSeconds: Histogram
   /** SAG-02: seconds of one knowledge search, by where it was asked (`rest`, `mcp`, `agent`). */
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
@@ -669,12 +675,15 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
     specsLinkCheckSeconds: registry.histogram('specs_link_check_duration_seconds', "Seconds to check one document's links against its repository, by result (ok, failed; SPC-09).", ['result'], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30]),
     specsLinkCheckGithubCalls: registry.counter('specs_link_check_github_calls_total', 'GitHub calls of link checks and the path picker, by result (ok, error, rate_limited; SPC-09).', ['result']),
+    specsLinkCheckGitlabCalls: registry.counter('specs_link_check_gitlab_calls_total', 'GitLab calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-2.1).', ['result']),
     specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeReadingNotes: registry.counter('knowledge_reading_notes_total', 'What reading a knowledge file found that its text does not say, by code (no_text, little_text, reconvert_failed), each code once a file (DRD-1).', ['code']),
     knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),
+    knowledgeRecognisedPages: registry.counter('knowledge_recognised_pages_total', 'Scanned pages and images taken by text recognition, by result: read, unsure (hard to read), empty (no words on it) or failed (DRD-5).', ['result']),
+    knowledgeRecogniseSeconds: registry.histogram('knowledge_recognise_page_seconds', 'Seconds to read one scanned page and store its text (DRD-5).', [], [0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
     knowledgePassagesWaiting: registry.gauge('knowledge_passages_waiting', 'Passages of knowledge files that wait for a vector of the search by meaning, sampled every minute by the worker (LNG-1.2).'),

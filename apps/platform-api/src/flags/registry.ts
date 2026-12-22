@@ -460,6 +460,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/personal-data/policy.ts (personalDataOn: the ingest and index jobs, notes, comments, chats, the MCP tools and the job over older files ask it, per organisation)',
   },
   {
+    key: 'specs.knowledge_scans',
+    description:
+      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, and what was read before stays. Pages that came meanwhile are read once it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
+  },
+  {
     key: 'specs.knowledge_images',
     description:
       "Knowledge images for the agent (KB-1): while off, view_knowledge_image answers an image's name, size and description without the image (notShown: disabled). Uploading images, their previews and their search keep working (specs.knowledge governs those).",
@@ -1008,6 +1018,16 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.codeRules.set'] },
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
+    key: 'specs.gitlab_code',
+    description:
+      'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
   },
   {
     key: 'specs.hosted_model',

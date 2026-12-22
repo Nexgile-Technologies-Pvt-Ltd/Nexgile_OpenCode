@@ -155,7 +155,7 @@ test('Refresh list queues a sync (202); a 429 shows the wait and keeps the butto
     if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/repositories/sync')) syncs.push(request.postData() ?? '')
   })
   await refresh.click()
-  await expect(section.getByText(en('web.settings.git.syncQueued'))).toBeVisible()
+  await expect(section.getByText(en('web.settings.git.syncQueued', { host: 'GitHub' }))).toBeVisible()
   expect(syncs.map(body => JSON.parse(body))).toEqual([{ installationId: installed.installationId }])
   // The list is read again once the queued sync has had time to run
   await expect(section.locator('[data-repository]')).toHaveCount(1)

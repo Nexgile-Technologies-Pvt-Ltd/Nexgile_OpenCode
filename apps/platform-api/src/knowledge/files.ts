@@ -113,12 +113,11 @@ export interface FileRow {
 
 const iso = (d: Date) => d.toISOString()
 
-/** `rule:line` as the ingest job stores it. */
+/** `rule:line`, or `rule:line@page` for a scanned page, as `refuse.ts` stores it. */
 function refusedOf(reason: string | null): KnowledgeFile['refused'] {
   if (!reason) return null
-  const at = reason.lastIndexOf(':')
-  const line = Number(reason.slice(at + 1))
-  return at > 0 && Number.isInteger(line) ? { rule: reason.slice(0, at).slice(0, 100), line } : { rule: reason.slice(0, 100), line: 0 }
+  const [, rule, line, page] = /^(.+):(\d+)(?:@(\d+))?$/.exec(reason) ?? []
+  return rule ? { rule: rule.slice(0, 100), line: Number(line), ...(page ? { page: Number(page) } : {}) } : { rule: reason.slice(0, 100), line: 0 }
 }
 
 function sourceOf(r: FileRow): KnowledgeFile['source'] {

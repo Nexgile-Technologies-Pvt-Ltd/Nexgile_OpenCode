@@ -2854,8 +2854,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_refused': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, rule: Code, line: Count }),
-    description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
+    details: z.strictObject({ version: Count, rule: Code, line: Count, page: Count.optional() }),
+    description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable. `page` is the scanned page whose recognised text has that line (DRD-5).',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
   },
   // DSI-6: personal data in knowledge files: kinds and counts, never a value.

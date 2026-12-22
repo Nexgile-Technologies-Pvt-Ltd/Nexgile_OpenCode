@@ -13,7 +13,16 @@
  *   following the `Link: rel="next"` page token (or `X-Next-Page` on a GitLab without keyset pages), one listing per
  *   root the caller names (the export's spec and steering folders) so a large repository is not read whole; a root
  *   that is not a folder (404) has no entries. At most 10,000 entries are read (`truncated` beyond).
- * - `readBlob`: `GET /repository/blobs/:sha/raw` (the exact bytes).
+ * - RPO-2.1: the whole tree of a commit is read page by page by its caller (`readTreePage`, which gives the place the
+ *   next page starts at), because 50,000 files take 500 calls: design-docs/tree-store.ts keeps what was read and goes on
+ *   after a limit or a restart. The pages are of one commit, so a push between two of them mixes nothing.
+ * - RPO-2.1: `compareCommits` is `GET /repository/compare?from&to&straight=false` (from the merge base, as GitHub's), with
+ *   `GET /repository/merge_base` for the difference between `ahead` and `diverged`; `changedFiles` is the same call with
+ *   `straight=true`: what differs between two commits. GitLab stops a comparison at a limit of its own (3,000 files on
+ *   GitLab.com, 1,000 by default elsewhere, or a size) and says so with `compare_timeout`: `truncated`. A file whose
+ *   diff alone is too large (`collapsed`, `too_large`) is listed with its path and no diff.
+ * - `readBlob`: `GET /repository/blobs/:sha/raw` (the exact bytes); `readBlobUpTo` stops at a size, because GitLab's
+ *   tree does not tell how large a file is; `blobAt` (`HEAD /repository/files/:path?ref`) tells a file's blob and size.
  * - `createCommit`: one `POST /repository/commits` with every file as an action (`create` for a path that is not a
  *   file at the parent, `update` for one that is; text as `text`, bytes as `base64`). A new branch starts at the
  *   parent (`start_sha`); an existing branch takes the commit only when its head is still the parent, else
@@ -33,14 +42,16 @@
  *   (`GET`/`POST /merge_requests/:iid/notes`, `PUT /merge_requests/:iid/notes/:id`) and `currentUserId` (`GET /user`).
  *   Writing a status or a note needs the `api` scope too.
  *
- * Errors: 401 is `GitLabAccessError` (the token was refused); 403 `insufficient_scope` is `GitLabScopeError`; 429 is
- * `GitLabHostRateLimitError` with GitLab's `Retry-After` or `RateLimit-Reset`; 5xx, a timeout or an unreachable host
- * is `GitLabHostRequestError` with `retryable`; any other answer is `GitLabHostRequestError` with GitLab's status and
+ * Errors: 401 is `GitLabAccessError` (the token was refused); 403 `insufficient_scope` is `GitLabScopeError`, which
+ * names the scope the call needs (`api` to write, `read_api` to read); 429 is `GitLabHostRateLimitError` with GitLab's
+ * `Retry-After` or `RateLimit-Reset`; 5xx, a timeout or an unreachable host is `GitLabHostRequestError` with `retryable`
+ * (and `retryAt` when a 5xx came with `Retry-After`: a busy Gitaly answers 503 so); any other answer is `GitLabHostRequestError` with GitLab's status and
  * message (at most 300 characters, never the token).
  */
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
-import { GitHostBranchMovedError, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef } from './git-host.ts'
+import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
+import { GitHostBranchMovedError, type ChangedTreeFile, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef, type TreePage } from './git-host.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -61,6 +72,14 @@ export const GITLAB_TREE_MAX_ENTRIES = 10_000
 export const GITLAB_COMMIT_TIMEOUT_MS = 120_000
 /** The largest blob read (an import of an image). */
 export const GITLAB_BLOB_MAX_BYTES = 32 * 1024 * 1024
+/** A comparison of thousands of commits takes GitLab several seconds, and its answer is megabytes. */
+export const GITLAB_COMPARE_TIMEOUT_MS = 60_000
+export const GITLAB_COMPARE_MAX_BYTES = 32 * 1024 * 1024
+/**
+ * GitLab's limits for the files of a comparison are whole thousands (3,000 on GitLab.com, 1,000 by default elsewhere). A
+ * list of exactly that many files is taken as cut also when GitLab does not say so.
+ */
+const COMPARE_FILE_STEP = 1000
 /** The longest rate limit wait GitLab can ask for that is still read (`Retry-After`). */
 const MAX_RESET_MS = 3_600_000
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -81,11 +100,17 @@ export class GitLabAccessError extends Error {
   }
 }
 
-/** The token lacks the `api` scope (GitLab's 403 `insufficient_scope`, or the scopes GitLab or PLT-06 listed). */
+export type GitLabScope = 'api' | 'read_api'
+
+/** The token lacks a scope (GitLab's 403 `insufficient_scope`, or the scopes GitLab or PLT-06 listed). */
 export class GitLabScopeError extends Error {
   override readonly name = 'GitLabScopeError'
-  constructor(readonly op: string) {
-    super('This GitLab token cannot open merge requests (needs the api scope).')
+  constructor(
+    readonly op: string,
+    /** `api` for a call that writes, `read_api` for one that reads (`api` includes it). */
+    readonly scope: GitLabScope,
+  ) {
+    super(scope === 'api' ? 'This GitLab token cannot open merge requests (needs the api scope).' : 'This GitLab token cannot read the repository (needs the read_api scope).')
   }
 }
 
@@ -110,8 +135,17 @@ export class GitLabHostRequestError extends Error {
     message: string,
     /** 5xx, a timeout or an unreachable host: another attempt may work. */
     readonly retryable: boolean,
+    /** Epoch ms before which GitLab asked not to be called again (a 5xx with `Retry-After`). */
+    readonly retryAt: number | null = null,
   ) {
     super(message)
+  }
+}
+
+/** The answer is larger than the client reads. */
+export class GitLabHostTooLargeError extends GitLabHostRequestError {
+  constructor(op: string) {
+    super(op, null, 'GitLab could not be reached (too_large).', false)
   }
 }
 
@@ -135,6 +169,35 @@ interface Call {
 }
 
 const enc = encodeURIComponent
+
+/** One entry of `GET /repository/tree`; null for something that is no entry. */
+function treeEntry(e: unknown): GitTreeEntry | null {
+  const o = (e ?? {}) as Record<string, unknown>
+  if (typeof o.path !== 'string' || typeof o.id !== 'string' || (o.type !== 'blob' && o.type !== 'tree' && o.type !== 'commit')) return null
+  return { path: o.path, mode: String(o.mode ?? ''), type: o.type, sha: o.id }
+}
+
+/** The added and removed lines of a unified diff without file headers, as GitLab gives it. */
+export function diffLineCounts(diff: string): { additions: number; deletions: number } {
+  let additions = 0
+  let deletions = 0
+  let inHunk = false
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('@@')) inHunk = true
+    else if (inHunk && line.startsWith('+')) additions++
+    else if (inHunk && line.startsWith('-')) deletions++
+  }
+  return { additions, deletions }
+}
+
+interface GitLabCompare {
+  commits?: unknown
+  diffs?: unknown
+  compare_timeout?: unknown
+  compare_same_ref?: unknown
+}
+
+type GitLabDiff = Record<'old_path' | 'new_path' | 'a_mode' | 'b_mode' | 'diff' | 'new_file' | 'renamed_file' | 'deleted_file', unknown>
 
 /** GitLab's words for a refusal: `message` or `error` (strings, arrays or field maps), at most 300 characters. */
 function gitlabMessage(res: SafeResponse): string {
@@ -241,14 +304,19 @@ export class GitLabHostClient implements GitHostClient {
     } catch (err) {
       if (err instanceof SafeFetchError) {
         const retryable = err.reason === 'timeout' || err.reason === 'network' || err.reason === 'dns_failed'
+        if (err.reason === 'too_large') throw new GitLabHostTooLargeError(c.op)
         throw new GitLabHostRequestError(c.op, null, `GitLab could not be reached (${err.reason}).`, retryable)
       }
       throw err
     }
     if (res.status === 401) throw new GitLabAccessError('token_refused')
-    if (res.status === 403 && /insufficient_scope/.test(`${res.headers.get('www-authenticate') ?? ''} ${res.text().slice(0, 2000)}`)) throw new GitLabScopeError(c.op)
+    if (res.status === 403 && /insufficient_scope/.test(`${res.headers.get('www-authenticate') ?? ''} ${res.text().slice(0, 2000)}`)) {
+      throw new GitLabScopeError(c.op, c.method === 'POST' || c.method === 'PUT' ? 'api' : 'read_api')
+    }
     if (res.status === 429) throw new GitLabHostRateLimitError(c.op, 429, resetAtOf(res.headers, this.now()))
-    if (res.status >= 500) throw new GitLabHostRequestError(c.op, res.status, `GitLab answered ${res.status}.`, true)
+    if (res.status >= 500) {
+      throw new GitLabHostRequestError(c.op, res.status, `GitLab answered ${res.status}.`, true, res.headers.has('retry-after') ? resetAtOf(res.headers, this.now()) : null)
+    }
     return res
   }
 
@@ -276,7 +344,7 @@ export class GitLabHostClient implements GitHostClient {
     } catch {
       scopes = null
     }
-    if (Array.isArray(scopes) && !scopes.includes('api')) throw new GitLabScopeError('tokens.self')
+    if (Array.isArray(scopes) && !scopes.includes('api')) throw new GitLabScopeError('tokens.self', 'api')
   }
 
   async getBranchHead(_repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
@@ -304,34 +372,146 @@ export class GitLabHostClient implements GitHostClient {
     const entries: GitTreeEntry[] = []
     const seen = new Set<string>()
     for (const root of roots && roots.length > 0 ? outermost(roots) : ['']) {
-      let pageToken: string | null = null
-      let page: string | null = null
-      for (;;) {
-        const res = await this.send({
-          op: 'tree.list',
-          path: '/repository/tree',
-          query: { ref: treeSha, recursive: true, per_page: 100, pagination: 'keyset', path: root || undefined, page_token: pageToken ?? undefined, page: page ?? undefined },
-        })
-        if (res.status === 404) break // not a folder at this commit
-        if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('tree.list', res.status, gitlabMessage(res), false)
-        let list: unknown
-        try {
-          list = res.json()
-        } catch {
-          throw new GitLabHostRequestError('tree.list', res.status, 'GitLab did not answer with JSON.', false)
-        }
-        for (const e of Array.isArray(list) ? (list as Array<Record<string, unknown>>) : []) {
-          if (typeof e.path !== 'string' || typeof e.id !== 'string' || (e.type !== 'blob' && e.type !== 'tree' && e.type !== 'commit') || seen.has(e.path)) continue
+      let cursor: string | null = null
+      do {
+        const page: TreePage | null = await this.treePage(treeSha, cursor, root)
+        if (!page) break // not a folder at this commit
+        for (const e of page.entries) {
+          if (seen.has(e.path)) continue
           if (entries.length >= this.maxTreeEntries) return { entries, truncated: true }
           seen.add(e.path)
-          entries.push({ path: e.path, mode: String(e.mode ?? ''), type: e.type, sha: e.id })
+          entries.push(e)
         }
-        pageToken = nextPageToken(res.headers.get('link'))
-        page = pageToken ? null : res.headers.get('x-next-page') || null
-        if (!pageToken && !page) break
-      }
+        cursor = page.next
+      } while (cursor)
     }
     return { entries, truncated: false }
+  }
+
+  async readTreePage(_repo: RepoRef, commitSha: string, cursor: string | null): Promise<TreePage | null> {
+    return this.treePage(commitSha, cursor, '')
+  }
+
+  /**
+   * One page of a commit's tree below `root` from `cursor` (`t:<page token>`, or `p:<page number>` on a GitLab without
+   * keyset pages); null when `root` is no folder there (404).
+   */
+  private async treePage(commitSha: string, cursor: string | null, root: string): Promise<TreePage | null> {
+    const at = cursor?.slice(2)
+    const res = await this.send({
+      op: 'tree.list',
+      path: '/repository/tree',
+      query: {
+        ref: commitSha,
+        recursive: true,
+        per_page: 100,
+        pagination: 'keyset',
+        path: root || undefined,
+        page_token: cursor?.startsWith('t:') ? at : undefined,
+        page: cursor?.startsWith('p:') ? at : undefined,
+      },
+    })
+    if (res.status === 404) return null
+    if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('tree.list', res.status, gitlabMessage(res), false)
+    let list: unknown
+    try {
+      list = res.json()
+    } catch {
+      throw new GitLabHostRequestError('tree.list', res.status, 'GitLab did not answer with JSON.', false)
+    }
+    const token = nextPageToken(res.headers.get('link'))
+    const page = token ? null : res.headers.get('x-next-page') || null
+    return { entries: (Array.isArray(list) ? list : []).flatMap((e) => treeEntry(e) ?? []), next: token ? `t:${token}` : page ? `p:${page}` : null }
+  }
+
+  /** What GitLab's comparison of two commits says; null when one of them is not there. `cut`: it is not complete. */
+  private async compare(from: string, to: string, straight: boolean): Promise<{ commits: number; same: boolean; diffs: GitLabDiff[]; cut: boolean } | null> {
+    if (!SHA.test(from) || !SHA.test(to)) throw new TypeError('a comparison takes two commit ids')
+    const body = await this.call<GitLabCompare>(
+      { op: 'repository.compare', path: '/repository/compare', query: { from, to, straight }, timeoutMs: GITLAB_COMPARE_TIMEOUT_MS, maxBytes: GITLAB_COMPARE_MAX_BYTES },
+      'null',
+    )
+    if (!body) return null
+    if (!Array.isArray(body.diffs)) throw new GitLabHostRequestError('repository.compare', 200, 'GitLab gave the comparison no list of files.', false)
+    const diffs = (body.diffs as unknown[]).filter((d): d is GitLabDiff => d !== null && typeof d === 'object')
+    return {
+      commits: Array.isArray(body.commits) ? body.commits.length : 0,
+      same: from === to || body.compare_same_ref === true,
+      diffs,
+      cut: body.compare_timeout === true || (diffs.length > 0 && diffs.length % COMPARE_FILE_STEP === 0),
+    }
+  }
+
+  async compareCommits(_repo: RepoRef, base: string, head: string): Promise<CommitChanges | null> {
+    const c = await this.compare(base, head, false)
+    if (!c) return null
+    const files = c.diffs.flatMap((d): ComparedFileChanges[] => {
+      const removed = d.deleted_file === true
+      const path = removed ? d.old_path : d.new_path
+      if (typeof path !== 'string' || path.length === 0) return []
+      const renamed = d.renamed_file === true && typeof d.old_path === 'string' && d.old_path.length > 0
+      // an empty diff is a file that is binary, only has another mode, or is too large to show: never "no change"
+      const patch = typeof d.diff === 'string' && d.diff.includes('@@') ? d.diff : null
+      return [
+        {
+          path,
+          status: removed ? 'removed' : d.new_file === true ? 'added' : renamed ? 'renamed' : 'modified',
+          previousPath: renamed && !removed && d.new_file !== true ? (d.old_path as string) : null,
+          ...diffLineCounts(patch ?? ''),
+          patch,
+        },
+      ]
+    })
+    // no commits between them: `head` is `base` or before it
+    const status = c.same ? 'identical' : c.commits === 0 ? 'behind' : (await this.mergeBase(base, head)) === base ? 'ahead' : 'diverged'
+    return { status, files, truncated: c.cut, totalCommits: c.commits }
+  }
+
+  async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {
+    const list = await this.call<Array<{ committed_date?: unknown }>>({ op: 'repository.commits', path: `/repository/commits?ref_name=${enc(ref)}&path=${enc(path)}&per_page=1` }, 'null')
+    const date = Array.isArray(list) ? list[0]?.committed_date : undefined
+    const at = typeof date === 'string' ? new Date(date) : null
+    return at && !Number.isNaN(at.getTime()) ? at : null
+  }
+
+  /** The best common ancestor of two commits; null when they have none. */
+  private async mergeBase(a: string, b: string): Promise<string | null> {
+    const found = await this.call<{ id?: unknown }>({ op: 'repository.merge_base', path: `/repository/merge_base?refs[]=${enc(a)}&refs[]=${enc(b)}` }, 'null')
+    return typeof found?.id === 'string' ? found.id : null
+  }
+
+  async changedFiles(_repo: RepoRef, from: string, to: string): Promise<{ files: ChangedTreeFile[]; truncated: boolean } | null> {
+    const c = await this.compare(from, to, true)
+    if (!c) return null
+    const files = c.diffs.flatMap((d): ChangedTreeFile[] => {
+      const path = typeof d.new_path === 'string' ? d.new_path : ''
+      const before = typeof d.old_path === 'string' ? d.old_path : ''
+      const gone: ChangedTreeFile[] = before && (d.deleted_file === true || d.renamed_file === true) ? [{ path: before, mode: null }] : []
+      return d.deleted_file === true || !path ? gone : [...gone, { path, mode: String(d.b_mode ?? '') }]
+    })
+    // a file that became a folder's name, or a link, comes as one that went and one that came: take away first
+    return { files: [...files.filter((f) => f.mode === null), ...files.filter((f) => f.mode !== null)], truncated: c.cut }
+  }
+
+  async blobAt(_repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null> {
+    const res = await this.send({ op: 'files.head', method: 'HEAD', path: `/repository/files/${enc(path)}`, query: { ref: commitSha } })
+    if (res.status === 404) return null
+    if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('files.head', res.status, `GitLab answered ${res.status}.`, false)
+    const sha = res.headers.get('x-gitlab-blob-id') ?? ''
+    const size = Number(res.headers.get('x-gitlab-size') ?? Number.NaN)
+    return SHA.test(sha) ? { sha, size: Number.isInteger(size) && size >= 0 ? size : null } : null
+  }
+
+  async readBlobUpTo(_repo: RepoRef, sha: string, maxBytes: number): Promise<Uint8Array | null> {
+    let res: SafeResponse
+    try {
+      res = await this.send({ op: 'blobs.raw', path: `/repository/blobs/${enc(sha)}/raw`, maxBytes })
+    } catch (err) {
+      if (err instanceof GitLabHostTooLargeError) return null
+      throw err
+    }
+    if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('blobs.raw', res.status, gitlabMessage(res), false)
+    return res.body
   }
 
   async readBlob(_repo: RepoRef, sha: string): Promise<Uint8Array> {

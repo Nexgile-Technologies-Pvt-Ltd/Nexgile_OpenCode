@@ -5,8 +5,8 @@
  * all (`bun run admin knowledge reconvert`, docs/runbooks/specs-knowledge.md).
  *
  * - **Which files**: the `ready` files whose current version an older converter read, or one from before the version was
- *   kept. Not images (their text is their name and description) and not notes written in the editor (their text is
- *   their document's).
+ *   kept. Not notes written in the editor (their text is their document's). An image is not converted: since DRD-5 the
+ *   text in it is read (`knowledge.recognise`), so one from before that gets its page and the job.
  * - **One run** takes up to `RECONVERT_BATCH` files in the order of their ids, stops after `RECONVERT_RUN_MS`, and
  *   queues the next run in the same organisation while files are left. A run waits for a conversion place like an
  *   upload does (`ingest.ts`), and one instance runs one at a time, so that uploads and other jobs go on.
@@ -30,7 +30,9 @@ import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
-import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { IMAGE_PAGE } from './file-pages.ts'
+import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { isKnowledgeImageType } from './limits.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
 import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
@@ -53,7 +55,7 @@ export const RECONVERT_FILE_MS = 1000
 const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink'> {
+export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
   metrics?: {
@@ -79,7 +81,7 @@ interface Candidate {
 
 /** The files the job takes, for a query with `knowledge_files f` and its current `knowledge_versions v`. */
 const toReadAgain = (tx: Pick<Tx, 'fragment'>) => tx.fragment`
-  f.status = 'ready' and f.document_id is null and v.content_type not like 'image/%' and coalesce(v.converter_version, 0) < ${KNOWLEDGE_CONVERTER_VERSION}`
+  f.status = 'ready' and f.document_id is null and coalesce(v.converter_version, 0) < ${KNOWLEDGE_CONVERTER_VERSION}`
 
 /** The next of them after `after`, in the order of their ids. */
 async function candidates(tx: OrgTx, after: string, limit: number): Promise<Candidate[]> {
@@ -202,6 +204,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
 
   async function one(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult> {
     const fields = { file_id: file.fileId, version: file.version }
+    if (isKnowledgeImageType(file.contentType)) return image(d, ctx, orgId, file)
     let read: ExtractResult
     const release = await places.take()
     try {
@@ -228,10 +231,11 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
       async (tx) => {
         const now = await lockUnchanged(tx, file)
         if (!now) return null
-        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId }, read)
+        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, contentType: file.contentType }, read, d.scans)
         // DSI-6: what only the improved converter reads (a table, a text box) can hold personal data nobody knew of
-        if (read.personalData && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
-          await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), read.personalData), RECONVERT_JOB)
+        const found = withRecognised(read.personalData, done.recognised)
+        if (found && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
+          await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), found), RECONVERT_JOB)
         }
         return { ...done, before: parseReadingReport(now.report) }
       },
@@ -240,8 +244,24 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     if (!stored) return 'skipped'
     // each code once a file: the ones its first reading did not count
     for (const note of stored.report) if (!stored.before.some((n) => n.code === note.code)) get().metrics?.notes.inc({ code: note.code })
-    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: markdown.length, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
+    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: stored.chars, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
     return 'converted'
+  }
+
+  /** Its text is its name and description; the text in it is for `knowledge.recognise` to read, once. */
+  async function image(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult> {
+    const stored = await ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        const now = await lockUnchanged(tx, file)
+        if (!now) return false
+        const { report } = await withPages(tx, d.scans, file, { own: '', report: [], pages: IMAGE_PAGE })
+        await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
+        return true
+      },
+      { name: 'knowledge.reconvert.image' },
+    )
+    return stored ? 'converted' : 'skipped'
   }
 
   /** The file keeps its text; its report says that it could not be read again. */

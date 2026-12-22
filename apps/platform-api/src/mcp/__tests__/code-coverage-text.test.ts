@@ -55,6 +55,13 @@ describe('coverageText', () => {
   test('a repository that could not be read says why; paused and no repository say so', () => {
     const unread: RepositoryCoverage = { ...REPO, fullName: 'acme/other', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
     expect(coverageText('NEX', coverage([REPO, unread]))).toContain("- acme/other: not counted: GitHub's rate limit was reached; try again later.")
+    // RPO-2.1: a GitLab repository's own reasons, with its host's name
+    const gitlab = (error: RepositoryCoverage['error']) => coverageText('NEX', coverage([{ ...unread, provider: 'gitlab', fullName: 'group/sub/api', error }]))
+    expect(gitlab('rate_limited')).toContain("- group/sub/api: not counted: GitLab's rate limit was reached; try again later.")
+    expect(gitlab('host_unavailable')).toContain('not counted: GitLab did not answer; try again later.')
+    expect(gitlab('missing_scope')).toContain("the connection's token cannot read it: it needs the scope read_api or api.")
+    expect(gitlab('access_refused')).toContain("GitLab refuses the connection's token")
+    expect(gitlab('reading_files')).toContain('its list of files is being read for the first time')
     expect(coverageText('NEX', coverage([{ ...unread, error: 'paused' }], true))).toBe('Code coverage of NEX is paused: repository sync is switched off for the organisation.')
     expect(coverageText('NEX', coverage([]))).toBe('NEX has no connected repository, so there is no code to cover.')
   })
@@ -62,7 +69,7 @@ describe('coverageText', () => {
   test('a truncated tree and more folders than listed are said', () => {
     const many = Array.from({ length: 130 }, (_, i) => ({ path: `f${String(i).padStart(3, '0')}`, depth: 1 as const, files: 1, covered: 0 }))
     const text = coverageText('NEX', coverage([{ ...REPO, truncated: true, folders: many, foldersTruncated: true, uncoveredTruncated: true }]))
-    expect(text).toContain('GitHub listed only part of the repository')
+    expect(text).toContain('Only part of the repository was listed: these are the files of that part.')
     expect(text).toContain('- 30 more in the structured result.')
     expect(text).toContain('more folders than the 130 listed')
     expect(text).toContain('`src/c`, and more.')

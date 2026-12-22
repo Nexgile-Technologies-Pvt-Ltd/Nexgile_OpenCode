@@ -45,7 +45,7 @@ describe('knowledge alert rules (SAG-02)', () => {
   })
 
   test('dead jobs: every kind of knowledge job', () => {
-    expect(rule('SpecsKnowledgeJobsDead').expr).toContain('kind=~"knowledge\\\\.(ingest|purge|document_index|reconvert)"')
+    expect(rule('SpecsKnowledgeJobsDead').expr).toContain('kind=~"knowledge\\\\.(ingest|purge|document_index|reconvert|recognise)"')
   })
 
   test('they read registered metrics and name a runbook that mentions them', () => {

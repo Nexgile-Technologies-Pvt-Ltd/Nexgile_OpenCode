@@ -78,7 +78,8 @@ import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
-import { linkCheckEnv } from './specs/design-docs/routes.ts'
+import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
+import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
@@ -145,6 +146,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
+import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -655,9 +657,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
+    registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
     // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
@@ -782,6 +787,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
+    registerTreeReadJobs(registry, treeReadDeps(deps))
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })

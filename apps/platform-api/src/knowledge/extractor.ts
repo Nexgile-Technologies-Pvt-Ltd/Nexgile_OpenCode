@@ -28,6 +28,7 @@ import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
 import { CANNOT_HIDE_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
 import type { FilePicture } from './convert/pictures.ts'
+import { parseFilePages, type FilePages } from './file-pages.ts'
 import { IMAGE_MAX_BYTES } from './limits.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
@@ -65,6 +66,8 @@ export interface ExtractResult {
   personalData?: PersonalDataFinding[]
   /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
   pictures?: FilePicture[]
+  /** The pages of a PDF with scanned pages (DRD-5); absent for every other file. */
+  filePages?: FilePages
 }
 
 /** What `hide` hides: whole kinds, and columns (`<table>:<column>` of a finding) whose values are left out. */
@@ -108,25 +111,37 @@ export function parseExamples(value: unknown): PersonalDataExamples {
   return out
 }
 
-/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks move with it. */
-function withoutNulls(markdown: string, pictures: FilePicture[]): { markdown: string; pictures: FilePicture[] } {
-  if (!markdown.includes('\u0000')) return { markdown, pictures }
-  const clean = (text: string) => text.replaceAll('\u0000', '')
-  return { markdown: clean(markdown), pictures: pictures.map((p) => ({ ...p, at: clean(markdown.slice(0, p.at)).length })) }
+/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks and the pages' starts move with it. */
+function withoutNulls(markdown: string, pictures: FilePicture[], filePages: FilePages | null): { markdown: string; pictures: FilePicture[]; filePages: FilePages | null } {
+  if (!markdown.includes('\u0000')) return { markdown, pictures, filePages }
+  /** For places in ascending order. */
+  const moved = (places: readonly number[]): number[] => {
+    let [nulls, from] = [0, 0]
+    return places.map((at) => {
+      for (let next = markdown.indexOf('\u0000', from); next !== -1 && next < at; next = markdown.indexOf('\u0000', from)) {
+        nulls += 1
+        from = next + 1
+      }
+      return at - nulls
+    })
+  }
+  const at = moved(pictures.map((p) => p.at))
+  return { markdown: markdown.replaceAll('\u0000', ''), pictures: pictures.map((p, i) => ({ ...p, at: at[i]! })), filePages: filePages && { ...filePages, starts: moved(filePages.starts) } }
 }
 
 /** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
 export function parseExtractAnswer(value: unknown): ExtractResult | null {
-  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown }
+  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown; filePages?: unknown }
   if (typeof body.markdown !== 'string') return null
   const written = body.markdown.toWellFormed()
-  const { markdown, pictures } = withoutNulls(written, parsePictures(body.pictures, written))
+  const { markdown, pictures, filePages } = withoutNulls(written, parsePictures(body.pictures, written), parseFilePages(body.filePages, written))
   return {
     markdown,
     report: parseReadingReport(body.report),
     converterVersion: parseConverterVersion(body.converterVersion),
     ...(Array.isArray(body.personalData) ? { personalData: parseFindings(body.personalData) } : {}),
     ...(pictures.length > 0 ? { pictures } : {}),
+    ...(filePages ? { filePages } : {}),
   }
 }
 
@@ -139,7 +154,7 @@ function firstFindings(printed: string): PersonalDataFinding[] | null {
 
 /**
  * The most characters the converter's JSON answer takes for `maxChars` characters of text: JSON writes a control
- * character as six (`\u0001`), and the report and the pictures beside it are small.
+ * character as six (`\u0001`), and the report, the pictures and the pages beside it are small.
  */
 const answerCap = (maxChars: number) => maxChars * 6 + 300_000
 

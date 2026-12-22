@@ -26,6 +26,18 @@ export interface GitTreeEntry {
   size?: number
 }
 
+/** One page of a tree, with the place the next one starts at (null after the last). */
+export interface TreePage {
+  entries: GitTreeEntry[]
+  next: string | null
+}
+
+/** A file that differs between two commits: its mode at the later one, or null when it is not there any more. */
+export interface ChangedTreeFile {
+  path: string
+  mode: string | null
+}
+
 export interface GitFileChange {
   path: string
   content: string | Uint8Array
@@ -48,6 +60,22 @@ export interface GitHostClient {
   readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
   /**
+   * RPO-2.1: one page of a commit's whole tree, for a host that gives it in pages (GitLab). `cursor` is null for the first
+   * page, else the `next` of the page before; null when the commit has no tree. A host without it answers
+   * `readTreeListing` in one call (GitHub). `design-docs/tree-store.ts` reads and keeps the pages.
+   */
+  readTreePage?(repo: RepoRef, commitSha: string, cursor: string | null): Promise<TreePage | null>
+  /**
+   * RPO-2.1: the files that differ between two commits, whatever their history (a host with `readTreePage`); those that are
+   * gone come first, a rename is one that is gone and one that came. `truncated`: there are more. Null when either commit
+   * is not there.
+   */
+  changedFiles?(repo: RepoRef, from: string, to: string): Promise<{ files: ChangedTreeFile[]; truncated: boolean } | null>
+  /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
+  blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
+  /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
+  readBlobUpTo?(repo: RepoRef, sha: string, maxBytes: number): Promise<Uint8Array | null>
+  /**
    * Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. `branch` is where the commit goes:
    * GitHub makes a commit on no branch (`createBranch` and `updateBranch` move the branch to it next), GitLab commits
    * onto the branch (a new one from `parentSha`, or one whose head is still `parentSha`: `GitHostBranchMovedError`
@@ -69,12 +97,20 @@ export interface GitHostClient {
   readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
   /**
    * BRN-3.2: the files changed from the merge base of `base` and `head` to `head` (renames with their old path), at
-   * most GitHub's 300; null when either commit is not there (a force push took it away). SYNC-1.1's `get_push_changes`
-   * also reads the commits counted and each file's line counts and diff. GitHub only so far.
+   * most GitHub's 300 or GitLab's 3,000 (`truncated`: more may have changed); null when either commit is not there (a
+   * force push took it away). SYNC-1.1's `get_push_changes` also reads the commits counted and each file's line counts
+   * and diff.
    */
   compareCommits?(repo: RepoRef, base: string, head: string): Promise<CommitChanges | null>
-  /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. GitHub only so far. */
+  /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
   lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
+}
+
+/** A blob's bytes, or null when it is larger than `maxBytes`. */
+export async function blobUpTo(host: GitHostClient, repo: RepoRef, sha: string, maxBytes: number): Promise<Uint8Array | null> {
+  if (host.readBlobUpTo) return host.readBlobUpTo(repo, sha, maxBytes)
+  const bytes = await host.readBlob(repo, sha)
+  return bytes.byteLength > maxBytes ? null : bytes
 }
 
 /** Someone pushed to the branch an export commits onto (GitLab's commit goes on the branch itself). */

@@ -74,6 +74,15 @@ export function judgePersonalData(policy: PersonalDataPolicy, findings: readonly
   return opts.person ? { do: 'hold' } : { do: 'refuse', kinds: kindsOf(ask) }
 }
 
+/** Findings in two texts as one list; where in the text they are is known for neither. */
+export function addFindings(a: readonly PersonalDataFinding[], b: readonly PersonalDataFinding[]): PersonalDataFinding[] {
+  if (b.length === 0) return [...a]
+  return PERSONAL_DATA_KINDS.flatMap((kind) => {
+    const both = [...a, ...b].filter((f) => f.kind === kind)
+    return both.length > 1 ? [{ kind, count: both.reduce((n, f) => n + f.count, 0), columns: both.flatMap((f) => f.columns), lines: [] }] : both
+  })
+}
+
 /** Kinds and counts, for lists, error details and the audit log. */
 export function countsOf(findings: readonly PersonalDataFinding[]): PersonalDataCount[] {
   return findings.map((f) => ({ kind: f.kind, count: f.count }))

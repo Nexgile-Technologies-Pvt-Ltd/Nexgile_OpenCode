@@ -34,6 +34,11 @@ export function linkStatusText(t: (key: string, values?: Record<string, unknown>
   return link.repository ? t('specs.designDocs.status.inRepository', { repository: link.repository.name, status }) : status
 }
 
+/** The sentence of a check, with the name of its Git host where it says it. */
+function checkText(t: (key: string, values?: Record<string, unknown>) => string, sentence: ReturnType<typeof checkSentence>): string {
+  return t(sentence.key, { ...sentence.values, ...(sentence.hostKey ? { host: t(sentence.hostKey) } : {}) })
+}
+
 /** A link's address: a new-tab link for a safe outside address, text for everything else. */
 export function LinkAddress({ link }: { link: Pick<DocumentLink, 'kind' | 'href'> }) {
   if (link.kind === 'external' && opensAsLink(link.href)) {
@@ -83,7 +88,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   return (
     <div className="flex flex-col gap-3" data-links-panel="">
       <div className="flex flex-col gap-1" data-link-check={list.check.paused ? 'paused' : list.check.error ?? (list.check.checkedAt ? 'checked' : 'never')}>
-        <p className="text-label-sm">{t(sentence.key, sentence.values)}</p>
+        <p className="text-label-sm">{checkText(t, sentence)}</p>
         {when && <p className="text-label-sm text-foreground/70" data-link-checked-at="">{t('specs.designDocs.check.lastChecked', { when })}</p>}
         {!list.check.paused && (list.check.others?.length ?? 0) > 0 && (
           // RPO-1: the other repositories the links name, each with its own check
@@ -94,7 +99,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
                 <li key={other.repositoryId} className="text-label-sm" data-link-check-repository={other.fullName} data-link-check-state={other.error ?? (other.checkedAt ? 'checked' : 'never')}>
                   <span className="break-all font-mono">{other.fullName}</span>
                   <br />
-                  {t(said.key, said.values)}
+                  {checkText(t, said)}
                 </li>
               )
             })}

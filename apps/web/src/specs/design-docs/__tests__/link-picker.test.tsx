@@ -9,14 +9,15 @@ import { EditorState } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
-import type { DocumentLink } from '@nexgile/platform-client'
-import { render } from '../../__tests__/fixtures'
-import { LinkPickerDialog, linkPickerKeysPlugin } from '../CodeLinkPicker'
+import { PlatformApiError, type DocumentLink, type LinkCheckState } from '@nexgile/platform-client'
+import { i18n, render } from '../../__tests__/fixtures'
+import { LinkPickerDialog, linkPickerKeysPlugin, searchErrorKey } from '../CodeLinkPicker'
 import { DesignLists } from '../DesignPage'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { LinkAddress } from '../LinksPanel'
 import { checkSentence, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
 
+const t = (key: string, values?: Record<string, unknown>) => String(i18n.t(key, values))
 const docOf = (markdown: string, kind: SpecDocumentKind) => ProseMirrorNode.fromJSON(specSchema(kind), parseSpecMarkdown(markdown, kind).doc)
 
 describe('relative links', () => {
@@ -128,6 +129,33 @@ describe('link statuses in the editor', () => {
     expect(checkSentence({ ...base, error: 'installation_removed' }).key).toBe('specs.designDocs.check.removed')
     expect(checkSentence({ ...base, error: 'github_unavailable' }).key).toBe('specs.designDocs.check.failed')
     expect(checkSentence({ ...base, checkedAt: '2026-12-03T10:00:00.000Z', commitSha: 'f'.repeat(40) })).toEqual({ key: 'specs.designDocs.check.checked', values: { sha: 'fffffff' } })
+  })
+
+  test("RPO-2.1: a GitLab repository's check never says GitHub, and each reason has its own sentence", () => {
+    const base = { repositoryId: 'r', checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, paused: false }
+    const said = (error: LinkCheckState['error'], provider?: 'gitlab') => {
+      const s = checkSentence({ ...base, error, ...(provider ? { provider } : {}) })
+      return t(s.key, { ...s.values, ...(s.hostKey ? { host: t(s.hostKey) } : {}) })
+    }
+    expect(said('github_unavailable')).toBe('The last check could not reach GitHub and will be tried again. Links keep their last status.')
+    expect(said('host_unavailable', 'gitlab')).toBe('The last check could not reach GitLab and will be tried again. Links keep their last status.')
+    expect(said('rate_limited', 'gitlab')).toContain('GitLab')
+    expect(said('access_refused', 'gitlab')).toStartWith("GitLab refuses the connection's token")
+    expect(said('missing_scope', 'gitlab')).toContain('the scope read_api or api')
+    expect(said('reading_files', 'gitlab')).toBe('The list of files is being read from GitLab. The links are checked as soon as it is complete.')
+    for (const error of ['host_unavailable', 'rate_limited', 'access_refused', 'missing_scope', 'reading_files', 'repository_removed', 'not_supported', null] as const) {
+      expect(said(error, 'gitlab')).not.toContain('GitHub')
+      expect(said(error, 'gitlab')).not.toContain('{{')
+    }
+  })
+
+  test("RPO-2.1: what the path search says when a GitLab repository cannot be searched", () => {
+    const failed = (code: string, details?: unknown) => searchErrorKey(new PlatformApiError({ status: 409, code: code as never, message: 'x', requestId: 'r', details }))
+    expect(t(failed('unavailable', { reason: 'reading_files' }))).toContain('is being read for the first time')
+    expect(t(failed('conflict', { reason: 'missing_scope', scope: 'read_api' }))).toContain('the scope read_api or api')
+    expect(t(failed('conflict', { reason: 'gitlab_access_unavailable' }))).toContain('needs a new one')
+    expect(t(failed('conflict', { reason: 'provider_not_supported' }))).toContain('are not read here')
+    expect(t(failed('unavailable', { reason: 'host_unavailable' }))).toBe('The search did not work. Try again.')
   })
 })
 

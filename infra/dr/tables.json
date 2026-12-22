@@ -182,6 +182,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_pages": {
+    "optional": true
+  },
   "knowledge_picture_descriptions": {
     "optional": true
   },
@@ -291,6 +294,9 @@
     "counts": false
   },
   "repositories": {
+    "optional": true
+  },
+  "repository_trees": {
     "optional": true
   },
   "requirement_sources": {

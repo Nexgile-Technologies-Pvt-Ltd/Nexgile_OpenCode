@@ -25,16 +25,23 @@ import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope 
 /** Folder lines in the text answer at most (the structured result has every row). */
 const TEXT_FOLDERS = 100
 
-/** Why a repository was not counted, in the text answer. */
+/** Why a repository was not counted, in the text answer; `{host}` is its Git host. */
 const NOT_COUNTED: Record<CodeCoverageError, string> = {
-  paused: 'repository sync is switched off for the organisation',
-  not_supported: 'only GitHub repositories are counted',
+  paused: 'reading it is switched off for the organisation',
+  not_supported: 'only GitHub and GitLab repositories are counted',
   github_unavailable: 'GitHub did not answer; try again later',
-  rate_limited: "GitHub's rate limit was reached; try again later",
+  host_unavailable: '{host} did not answer; try again later',
+  rate_limited: "{host}'s rate limit was reached; try again later",
   installation_suspended: 'the GitHub App installation is suspended',
   installation_removed: 'the GitHub App was uninstalled',
   repository_removed: 'the repository or its default branch is gone',
+  access_refused: "{host} refuses the connection's token: an admin of the organisation enters a new one in Settings, Git",
+  missing_scope: "the connection's token cannot read it: it needs the scope read_api or api",
+  reading_files: 'its list of files is being read for the first time, which takes some minutes; ask again then',
 }
+
+/** The words for a repository's Git host. */
+export const hostWords = (provider: 'github' | 'gitlab' | 'generic' | undefined): string => (provider === 'gitlab' ? 'GitLab' : provider === 'generic' ? 'The Git host' : 'GitHub')
 
 /** BRN-4: the repositories a tool did not read for the caller, by name. */
 export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {
@@ -54,12 +61,12 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
   const out = [`Code coverage of ${projectKey} by its documents' code links (the files the code index takes, at each default branch head):`]
   for (const r of coverage.repositories) {
     if (r.error !== null) {
-      out.push(`- ${r.fullName}: not counted: ${NOT_COUNTED[r.error]}.`)
+      out.push(`- ${r.fullName}: not counted: ${NOT_COUNTED[r.error].replace('{host}', hostWords(r.provider))}.`)
       continue
     }
     const at = r.commitSha ? ` at ${r.commitSha.slice(0, 7)}` : ''
     const counts = r.files === 0 ? '0 files counted' : `${r.covered} of ${files(r.files!)} covered (${coveredPercent(r.covered!, r.files!)}%) by ${documents(r.documents!)}`
-    out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${counts}.${r.truncated ? ' GitHub listed only part of the repository: these are the files it listed.' : ''}`)
+    out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${counts}.${r.truncated ? ' Only part of the repository was listed: these are the files of that part.' : ''}`)
     const left = leftOutText(r.leftOut, 'counted')
     if (left) out.push(`  ${left}`)
     if (r.leftOut?.manyUnknown) out.push('  Many files of this repository are of a type the code index does not read, so this percentage says less than it seems: name those types in your answer, and read such files one by one when they matter.')

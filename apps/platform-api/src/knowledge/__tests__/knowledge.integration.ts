@@ -638,8 +638,7 @@ describe('knowledge.reconvert (DRD-1)', () => {
     }
   }, 60_000)
 
-  test('not taken: an image, a note of the editor, a file that is processing, refused, failed or deleted, one this converter read, another organisation', async () => {
-    const image = await old('shot.png', '', { contentType: 'image/png', bytes: fixture('checkout-screen.png') })
+  test('not taken: a note of the editor, a file that is processing, refused, failed or deleted, one this converter read, another organisation', async () => {
     const note = await old('editor-note.md', 'The mauve one.')
     await t.admin`update knowledge_files set kind = 'note', document_id = ${f.documents[0]!.id} where id = ${note}`
     const others = await Promise.all(['processing', 'refused', 'failed', 'deleted'].map(async (status, i) => {
@@ -653,7 +652,7 @@ describe('knowledge.reconvert (DRD-1)', () => {
       expect(await planReconvert(t.db, null)).toEqual({ orgs: [], files: 0 })
       expect(await drain(handler())).toEqual([{ status: 'finished', converted: 0, kept: 0, skipped: 0, postponed: 0 }])
       expect(read).toEqual([])
-      expect(others.concat(image, note, current)).toHaveLength(7)
+      expect(others.concat(note, current)).toHaveLength(6)
       const taken = await old('taken.md', 'The peach one.')
       expect(await handler()({}, { ...ctx(), orgId: f.orgB.id })).toMatchObject({ status: 'finished', converted: 0 })
       expect(await textsOf(taken)).toBe('The peach one.')

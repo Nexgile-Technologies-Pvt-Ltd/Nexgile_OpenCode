@@ -52,6 +52,8 @@ export interface KnowledgeConfig {
   ocrLanguageDir: string | null
   /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is not read. */
   ocrPageTimeoutMs: number
+  /** KNOWLEDGE_OCR_MAX_PAGES: scanned pages of one file that are read; the ones after them are not. */
+  ocrMaxPages: number
   extractMode: KnowledgeExtractMode
   /** KNOWLEDGE_EXTRACT_URL: the extract service (`service` mode). */
   extractUrl: string | null
@@ -88,6 +90,7 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   ocrLanguages: BUILT_IN_LANGUAGES,
   ocrLanguageDir: null,
   ocrPageTimeoutMs: 30_000,
+  ocrMaxPages: 300,
   extractMode: 'process',
   extractUrl: null,
   extractToken: null,
@@ -128,6 +131,7 @@ export const KNOWLEDGE_ENV = {
     .default([...DEFAULT_KNOWLEDGE_CONFIG.ocrLanguages]),
   KNOWLEDGE_OCR_LANGUAGE_DIR: z.string().max(1024).optional(),
   KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: int(1000, 600_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs),
+  KNOWLEDGE_OCR_MAX_PAGES: int(1, 10_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrMaxPages),
   KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
   KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
   KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
@@ -190,6 +194,7 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     ocrLanguages: e.KNOWLEDGE_OCR_LANGUAGES,
     ocrLanguageDir: languageDir,
     ocrPageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
+    ocrMaxPages: e.KNOWLEDGE_OCR_MAX_PAGES,
     extractMode: mode,
     extractUrl: url,
     extractToken: token,

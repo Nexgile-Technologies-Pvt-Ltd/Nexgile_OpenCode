@@ -16,6 +16,8 @@ export interface UnreadPage {
 
 export type PageResult = RecognisedPage | UnreadPage
 
+/** A page whose average confidence is lower is marked as hard to read. */
+export const HARD_TO_READ_BELOW = 60
 /** Pages of one request to the extract service. */
 export const PAGES_PER_REQUEST = 50
 /** Text of one page; a page of print has about 3,000 characters. */

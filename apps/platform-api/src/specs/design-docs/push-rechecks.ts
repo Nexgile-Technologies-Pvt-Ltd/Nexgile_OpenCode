@@ -133,6 +133,19 @@ export async function documentsLinkingInto(tx: OrgTx, projectId: string, reposit
   return rows.map((r) => r.id)
 }
 
+/**
+ * RPO-2.1: queues a check of each document with a code link into the connection, once the repository's list of files at
+ * `commit` is complete or cannot be read (tree-store.ts). Once for each commit and outcome.
+ */
+export async function queueChecksOfTree(db: Db, tx: OrgTx, o: { projectId: string; repositoryId: string; commit: string; now: Date; after: 'read' | 'failed' }): Promise<number> {
+  const queue = createJobQueue(db)
+  const ids = await documentsLinkingInto(tx, o.projectId, o.repositoryId)
+  for (const documentId of ids) {
+    await queue.enqueue({ kind: LINK_CHECK_JOB, payload: { documentId }, dedupeKey: `specs-links:${documentId}:t:${o.after}:${o.repositoryId}:${o.commit}`, runAt: o.now, maxAttempts: LINK_CHECK_MAX_ATTEMPTS }, tx)
+  }
+  return ids.length
+}
+
 /** Runs one recheck: queues a check of each document (see the file comment); returns how many it queued. */
 export async function runLinkRecheck(db: Db, orgId: string, p: RecheckPayload, now: Date, logger: Pick<Logger, 'info'>): Promise<number> {
   const queue = createJobQueue(db)
