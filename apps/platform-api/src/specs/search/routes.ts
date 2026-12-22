@@ -20,7 +20,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { traceProject } from '../http.ts'
-import { searchSpecs, SpecsSearchNotFound, type SpecsSearchViewer } from './query.ts'
+import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound, type SpecsSearchViewer } from './query.ts'
 
 type R = typeof SPECS_SEARCH_ROUTES
 
@@ -88,8 +88,8 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
               ...(query.type ? { type: query.type } : {}),
               cursor,
               limit: query.limit,
-              // TST-1: no test case while the Tests kill switch is off for the caller
-              ...(deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: memberIdOf(ctx.principal) }) ? {} : { without: ['test_case' as const] }),
+              // no test case and no open point while its kill switch is off for the caller
+              without: hiddenSearchTypes((flag) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId: memberIdOf(ctx.principal) })),
             },
             { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }) },
           )

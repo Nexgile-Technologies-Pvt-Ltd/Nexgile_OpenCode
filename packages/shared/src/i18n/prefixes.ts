@@ -276,6 +276,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).
   codeFolders: 'specs',
+  // Specs product: REG epic (a project's open points, REG-1).
+  openPoints: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: JSY-5 (the history a document had before Nexgile).

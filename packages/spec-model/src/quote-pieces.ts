@@ -66,6 +66,12 @@ function sentencesOf(block: string, segmenter: Intl.Segmenter): string[] {
   return out;
 }
 
+/** Every sentence, list item and table row of a text, in its order, as the text writes them. */
+export function sentencePieces(text: string): string[] {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  return blocksOf(text).flatMap((block) => sentencesOf(block, segmenter).map((piece) => piece.trim()));
+}
+
 /** A text no longer than a source may be, cut between two words where it is. */
 function cut(text: string): string[] {
   const out: string[] = [];

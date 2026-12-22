@@ -421,6 +421,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   Tests: `requirement-sources.integration.ts`, `suggestion-sources.integration.ts`,
   `repo-sync/__tests__/sources-file.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`,
   `test/mcp-agent-writes.integration.ts`.
+- **Open points** (REG-1, `src/specs/open-points/`, migration `0206_open_points.sql`,
+  [open-points.md](../../docs/specs/open-points.md)): `/spec-projects/:projectId/open-points` lists, adds, changes,
+  decides, comments on and links what is not settled. `service.ts` holds the rights and the changes, `store.ts` the reads
+  (each side only for a reader who may open its source, through TRC-1's `sourceViews`), `notify.ts` whom a change is told,
+  `reminders.ts` the hourly job `specs.open_points.due`. Sides are checked as TRC-1 checks a source (`checkSourceTarget`),
+  a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
+  409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
+  `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
+  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
+  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

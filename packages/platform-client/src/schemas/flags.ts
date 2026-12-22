@@ -87,6 +87,7 @@ export const FLAG_KEYS = [
   'specs.design_references',
   'specs.suggestion_answers',
   'specs.requirement_sources',
+  'specs.open_points',
   'specs.approval_steps',
   'specs.document_files',
   'specs.contracts',

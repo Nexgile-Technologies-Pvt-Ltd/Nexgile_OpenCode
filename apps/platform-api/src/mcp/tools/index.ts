@@ -42,6 +42,8 @@
  * client, not listed while `specs.repository_templates` is off.
  * SCP-1 added the turn's `read_demand_section` and `propose_demands` (chat-only); neither is listed while `specs.demands`
  * is off.
+ * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client; it is not listed
+ * while `specs.open_points` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -73,6 +75,7 @@ import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listParityTool } from './list-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
+import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
@@ -138,6 +141,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listParityTool,
   listRepositoryTemplatesTool,
   readDemandSectionTool,
+  listOpenPointsTool,
   readSkillTool,
   readSharedChatsTool,
   searchWebTool,
@@ -231,7 +235,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
   const demandsOff = (name: string) => (name === 'read_demand_section' || name === 'propose_demands') && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name)
+  // REG-1: the project's open points only while their kill switch is on
+  const pointsOff = (name: string) => name === 'list_open_points' && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -264,7 +270,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                               ? REPOSITORY_TEMPLATES_OFF
                             : demandsOff(name)
                               ? DEMANDS_OFF
-                              : null
+                              : pointsOff(name)
+                                ? OPEN_POINTS_OFF
+                                : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn
   const readsOnly = async (name: string) =>

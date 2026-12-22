@@ -67,6 +67,7 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
@@ -628,6 +629,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
+    // REG-1: the people whose open point is due in two days, hourly
+    registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones

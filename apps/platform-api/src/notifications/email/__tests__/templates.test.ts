@@ -74,6 +74,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
+  // REG-1: an open point's notices without the actor's name, and one that was dismissed
+  one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
+  for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)

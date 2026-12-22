@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -90,6 +90,11 @@ describe('matchSpecsRoute', () => {
     ['NEX/security', { page: 'securityFindings', key: 'NEX' }],
     ['NEX/security/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'securityFinding', key: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     ['NEX/settings/security-contacts', { page: 'settings', key: 'NEX', tab: 'security-contacts' }],
+    // REG-1: the open points (the filters are the query string) and one by its key
+    ['NEX/open-points', { page: 'openPoints', key: 'NEX' }],
+    ['NEX/open-points/OP-12', { page: 'openPoint', key: 'NEX', number: 12 }],
+    ['NEX/open-points/op-12', { page: 'openPoint', key: 'NEX', number: 12 }],
+    ['NEX/open-points/12', { page: 'openPoint', key: 'NEX', number: 12 }],
     // DSI-2: the company's standards, a page of the organisation (no project has such a key), and a project's own tab
     ['standards', { page: 'standards' }],
     ['NEX/settings/standards', { page: 'settings', key: 'NEX', tab: 'standards' }],
@@ -109,6 +114,7 @@ describe('matchSpecsRoute', () => {
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
+    'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
@@ -140,6 +146,11 @@ describe('matchSpecsRoute', () => {
 })
 
 describe('paths', () => {
+  test('REG-1: the open points and one of them; every part is encoded', () => {
+    expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
+    expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
+  })
+
   test('the pages and the organisation pages the area links to', () => {
     expect(specsHomePath('acme-dev')).toBe('/o/acme-dev/specs')
     expect(projectPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX')

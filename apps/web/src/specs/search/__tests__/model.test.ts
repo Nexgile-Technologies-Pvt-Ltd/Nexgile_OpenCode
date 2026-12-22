@@ -4,7 +4,7 @@
  * filters; the query is cut at the API's 200 characters; results group by kind in their ranked order.
  */
 import { describe, expect, test } from 'bun:test'
-import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, withoutTests } from '../model'
+import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
 import { commentResult, documentResult, itemResult, testCaseResult } from './fixtures'
 
 describe('filter words', () => {
@@ -49,12 +49,14 @@ describe('TST-1: the in:tests filter', () => {
     expect(queryFilters('"in:tests" lockout')).toEqual([])
   })
 
-  test('while test cases are off, neither the chip nor the help word is offered', () => {
-    expect(withoutTests(FILTER_CHIPS, true).map(c => c.token)).toContain('in:tests')
-    expect(withoutTests(FILTER_CHIPS, false).map(c => c.token)).not.toContain('in:tests')
-    expect(withoutTests(FILTER_CHIPS, false)).toHaveLength(FILTER_CHIPS.length - 1)
-    expect(withoutTests(FILTER_SYNTAX, false)).not.toContain('in:tests')
-    expect(withoutTests(FILTER_SYNTAX, true)).toEqual([...FILTER_SYNTAX])
+  test('while test cases or open points are off, neither their chip nor their help word is offered', () => {
+    const all = { tests: true, openPoints: true }
+    expect(wordsOf(FILTER_CHIPS, all)).toEqual([...FILTER_CHIPS])
+    expect(wordsOf(FILTER_SYNTAX, all)).toEqual([...FILTER_SYNTAX])
+    for (const [off, token] of [['tests', 'in:tests'], ['openPoints', 'in:points']] as const) {
+      expect(wordsOf(FILTER_CHIPS, { ...all, [off]: false }).map(c => c.token)).toEqual(FILTER_CHIPS.map(c => c.token).filter(word => word !== token))
+      expect(wordsOf(FILTER_SYNTAX, { ...all, [off]: false })).toEqual(FILTER_SYNTAX.filter(word => word !== token))
+    }
   })
 })
 
@@ -80,11 +82,11 @@ describe('results', () => {
     expect(groups.test_case).toEqual([])
   })
 
-  test('TST-1: test cases are a fourth group, last; a case shows its key below its title', () => {
+  test('TST-1: test cases are a fourth group, and REG-1: open points a fifth; a case shows its key below its title', () => {
     const tc = testCaseResult()
     const groups = groupResults([tc, documentResult()])
     expect(groups.test_case).toEqual([tc])
-    expect(SEARCH_KINDS).toEqual(['document', 'comment', 'work_item', 'test_case'])
+    expect(SEARCH_KINDS).toEqual(['document', 'comment', 'work_item', 'test_case', 'open_point'])
     expect(resultPlace(tc)).toBe('TC-4')
     expect(resultPlace(testCaseResult({ anchor: {} }))).toBe('')
   })

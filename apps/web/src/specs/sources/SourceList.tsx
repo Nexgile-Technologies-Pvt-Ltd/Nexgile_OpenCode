@@ -5,11 +5,11 @@
  * come with their file, lines and commit, and open on the repository's host.
  */
 import { useTranslation } from 'react-i18next'
-import type { RequirementSource, RequirementSourceCode } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type RequirementSource, type RequirementSourceCode } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink } from '../components/parts'
-import { workItemPath } from '../paths'
+import { openPointPath, workItemPath } from '../paths'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CODE_STATE_KEYS, codePlace, groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
 
@@ -18,6 +18,14 @@ export function workItemHref(name: string | null, pathname: string): string | nu
   const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
   const key = /^([A-Z][A-Z0-9]*-\d+)(?:\s|$)/.exec(name ?? '')?.[1]
   return page && key && key.startsWith(`${decodeURIComponent(page[2]!)}-`) ? workItemPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), key) : null
+}
+
+/** The page of an open point (REG-1) that stands as a source, or whose decision does; null for any other source. */
+export function openPointHref(source: Pick<RequirementSource, 'kind' | 'name' | 'refId'>, pathname: string): string | null {
+  if (!source.refId || (source.kind !== 'open_point' && source.kind !== 'statement')) return null
+  const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
+  const key = (source.name ?? '').split(' ')[0]!
+  return page && OPEN_POINT_KEY_PATTERN.test(key) ? openPointPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), Number(key.slice(3))) : null
 }
 
 export interface SourceItemProps {
@@ -57,7 +65,8 @@ const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-
 export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
-  const remove = onRemove && (
+  // a point is taken off its place on its own page
+  const remove = onRemove && source.kind !== 'open_point' && (
     <button type="button" className="w-fit rounded-sm text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.sources.removeOf', { name })} onClick={() => onRemove(source)} data-source-remove="">
       {t('specs.sources.remove')}
     </button>
@@ -71,7 +80,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
     )
   const version = source.fileVersion
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const item = source.kind === 'work_item' ? workItemHref(source.name, pathname) : null
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : openPointHref(source, pathname)
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind}>
       <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
@@ -80,8 +89,8 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>
-      ) : item ? (
-        <ShellLink href={item} className={`${LINK} font-medium`} data-source-name="">
+      ) : page ? (
+        <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
       ) : source.kind !== 'statement' ? (

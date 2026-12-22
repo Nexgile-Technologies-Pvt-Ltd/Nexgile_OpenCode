@@ -18,6 +18,7 @@ import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
+import { addPoint, type OpenPointsEnv } from '../src/specs/open-points/service.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
@@ -517,6 +518,32 @@ function sourceFixture(make: (source: { id: string; documentId: string; versionI
       const s = await aSource(ctx)
       const input = make(s, ctx)
       return { input, ids: s.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** REG-1: an open point of A's project with a statement on each side, a comment, and A's spec as what it concerns. */
+async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; number: string; linkId: string; updatedAt: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const reader = { userId: ctx.members.A.owner.userId }
+  const actor = { ...reader, source: 'person' as const }
+  const env: OpenPointsEnv = { db: ctx.world.t.db, events: { audit: ctx.world.deps.auditSink }, now: () => ctx.world.clock.now }
+  const title = `A secret point ${p.key}`
+  const { point } = await addPoint(env, reader, actor, ctx.orgA.id, p.projectId, {
+    title,
+    sides: ['five', 'two'].map((n) => ({ target: { kind: 'statement' as const, statement: `A secret side of ${n} days ${p.key}` } })),
+    links: [{ specId: p.specId }],
+  })
+  return { projectId: p.projectId, number: String(point.number), linkId: point.links[0]!.id, updatedAt: point.updatedAt, ids: [...p.ids, point.id, title, point.links[0]!.id] }
+}
+
+/** A fixture of a route about A's open point. */
+function openPointFixture(make: (point: { projectId: string; number: string; linkId: string; updatedAt: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await anOpenPoint(ctx)
+      const input = make(p, ctx)
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -2762,6 +2789,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
+  // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
+  'specs.openPoints.list': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { state: 'all' } })),
+  'specs.openPoints.get': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
+  'specs.openPoints.create': openPointFixture((p, ctx) => ({
+    params: { orgId: A(ctx), projectId: p.projectId },
+    body: { title: 'Made by B', sides: [{ target: { kind: 'statement', statement: 'One by B' } }, { target: { kind: 'statement', statement: 'Two by B' } }] },
+  })),
+  'specs.openPoints.update': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { title: 'Renamed by B', updatedAt: p.updatedAt } })),
+  'specs.openPoints.decide': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { outcome: 'decided', decision: 'Decided by B', reason: 'By B', updatedAt: p.updatedAt } })),
+  'specs.openPoints.comment': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { body: 'B was here' } })),
+  'specs.openPoints.link': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { specId: crypto.randomUUID() } })),
+  'specs.openPoints.unlink': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number, linkId: p.linkId } })),
   // EDT-2: A's project, where A's owner suggested in a document
   'specs.suggestions.pendingDocuments': {
     setup: async (ctx) => {

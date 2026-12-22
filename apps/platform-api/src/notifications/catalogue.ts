@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -97,6 +97,15 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
+/** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
+const OpenPointRef = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
+})
+export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable() })
+export const OpenPointDecidedPayload = OpenPointAssignedPayload.extend({ outcome: z.enum(['decided', 'dismissed']) })
+export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date() })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -480,6 +489,30 @@ export const NOTIFICATION_TYPES = {
     payload: KnowledgeSourcePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
+  },
+  // REG-1: open points. `assigned`: someone else made the recipient the person who is to decide it; `due`: its date is at
+  // most two days away (to who is to decide it, else who added it); `decided`: decided or dismissed, to who added it, who
+  // was to decide it and who commented. Never its title or the decision. To people who may still see the project.
+  'specs.open_point.assigned': {
+    category: 'specs',
+    owner: 'REG-1',
+    payload: OpenPointAssignedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.open_point.due': {
+    category: 'specs',
+    owner: 'REG-1',
+    payload: OpenPointDuePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.open_point.decided': {
+    category: 'specs',
+    owner: 'REG-1',
+    payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person

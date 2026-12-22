@@ -296,6 +296,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
+  'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
+  'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
@@ -399,6 +402,23 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
+  const params = {
+    pointKey: data.pointKey,
+    projectKey: data.projectKey,
+    ...(about.dueOn ? { dueOn: about.dueOn } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+  }
+  const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.open_point.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
 }
 
 /** SCP-8: a business case that came back on its date, or whose value to look at after the release. Never a word of the case. */

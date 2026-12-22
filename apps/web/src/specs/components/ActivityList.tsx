@@ -6,7 +6,7 @@
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
 import { useTranslation } from 'react-i18next'
-import type { SpecActivityEntry, SpecsRole } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -109,6 +109,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
+  // REG-1: open points, by their key
+  'specs.open_point.created': 'specs.project.activity.openPointCreated',
+  'specs.open_point.updated': 'specs.project.activity.openPointUpdated',
+  'specs.open_point.decided': 'specs.project.activity.openPointDecided',
+  'specs.open_point.commented': 'specs.project.activity.openPointCommented',
+  'specs.open_point.linked': 'specs.project.activity.openPointLinked',
+  'specs.open_point.unlinked': 'specs.project.activity.openPointUnlinked',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
@@ -179,8 +186,11 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (aboutDocument && docKey) values.document = t(docKey)
   const role = entry.verb === 'specs.member.role_changed' || entry.verb === 'specs.document.share_changed' ? entry.data.to : entry.data.role
   if (isRole(role)) values.role = t(ROLE_KEYS[role])
+  // REG-1: a point by its key, never its title
+  const aboutPoint = entry.verb.startsWith('specs.open_point.')
+  if (aboutPoint && typeof entry.data.point === 'string' && OPEN_POINT_KEY_PATTERN.test(entry.data.point)) values.point = entry.data.point
   const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
+  if (!key || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }

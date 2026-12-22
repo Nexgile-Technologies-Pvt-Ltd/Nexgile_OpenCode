@@ -22652,7 +22652,8 @@
                 "document",
                 "comment",
                 "work_item",
-                "test_case"
+                "test_case",
+                "open_point"
               ]
             }
           },
@@ -22697,7 +22698,8 @@
                               "document",
                               "comment",
                               "work_item",
-                              "test_case"
+                              "test_case",
+                              "open_point"
                             ]
                           },
                           "objectId": {

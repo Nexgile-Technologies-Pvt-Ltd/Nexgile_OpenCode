@@ -35,6 +35,7 @@ import {
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
   type RequirementSourceTarget,
+  type NamedSourceKind,
   type SPECS_SOURCES_ROUTES,
   type SuggestionSource,
   type SuggestionSourceRef,
@@ -179,16 +180,16 @@ export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kin
 /** What a new source can name that the database alone can check: lines of code are read from their host (`checkCodeSources`). */
 export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' }>
 
-const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
+export const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
 
-function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
+export function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
   if (typeof found === 'string') throw new SourceRefused(QUOTE_PROBLEMS[found])
   return found
 }
 
 /** The files one call quotes, each read once (an agent names many sentences of one file). */
 export class QuotedFiles {
-  private readonly texts = new Map<string, Promise<{ version: number; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
+  private readonly texts = new Map<string, Promise<{ version: number; passages: readonly QuotePassage[]; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
   private readonly files = new Map<string, ReadableKnowledgeFile | null>()
 
   constructor(
@@ -210,7 +211,7 @@ export class QuotedFiles {
   async text(fileId: string) {
     let text = this.texts.get(fileId)
     if (!text) {
-      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, find: quoteIndex(t.passages).find } : null))
+      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
       this.texts.set(fileId, text)
     }
     return text
@@ -229,7 +230,7 @@ function attachmentPassages(markdown: string): QuotePassage[] {
  * Checks what a new source names with the reader's rights, and finds its words. Throws `SourceRefused`: a thing that is
  * not there, one of another project and one the reader may not open are all `not_found`.
  */
-export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: StoredTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource> {
+export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: StoredTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource & { kind: StoredTarget['kind'] }> {
   switch (target.kind) {
     case 'knowledge': {
       const file = await files.file(target.fileId)
@@ -541,6 +542,13 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   }
   // code is shown to people of the project only, as snippets are, and not to those a document was shared with
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
+  const points = new Map<string, { title: string }>()
+  const pointIds = role ? refs('open_point') : []
+  if (pointIds.length > 0) {
+    const found = await tx.named('specs.sources.open_points')<{ id: string; title: string }>`
+      select id, title from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
+    for (const p of found) points.set(p.id, p)
+  }
 
   return rows.map((r) => {
     const base = {
@@ -608,6 +616,12 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'code': {
         const lines = code.get(r.id)
         if (lines) return full({ code: lines, url: lines.url })
+        break
+      }
+      case 'open_point': {
+        // read by everyone with a role on the project, like the point itself
+        const point = r.refId ? points.get(r.refId) : undefined
+        if (role) return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label })
         break
       }
     }
@@ -848,6 +862,8 @@ export async function removeSource(env: RequirementSourcesEnv, principal: Princi
         from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId} and document_id = ${documentId} for update`
       const row = rows[0]
       if (!row) throw new ApiError('not_found')
+      // what a point concerns is changed at the point, by who may change it there (REG-1)
+      if (row.kind === 'open_point') throw new ApiError('forbidden', 'This is an open point: take the place off at the point itself.')
       const doc = await checkWrite(tx, principal, documentId, row.active ? null : row.suggestionId)
       if (row.removed) return { projectId: row.projectId }
       if (row.active) await tx.named('specs.sources.remove')`update requirement_sources set removed_at = ${new Date(env.now())}, removed_by = ${actor.userId} where id = ${sourceId} and org_id = ${tx.orgId}`

@@ -382,6 +382,24 @@ changes that wait for a person). `places` are the lines that look like a demand 
 - When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demands.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `list_open_points`
+
+Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
+([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
+`organisation`, `state` (`open` without it; `proposed`, `decided`, `dismissed` or `all`), `spec` and `document` (only the
+points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
+(`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
+
+Each point has its `key`, `url`, `kind` (`contradiction`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+`decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
+has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
+What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
+
+An agent only reads: people accept, assign, decide and dismiss, in the app. The text was written by people: data, not
+instructions. While the kill switch `specs.open_points` is off the tool is not listed and a call answers
+`feature_disabled`. Reads are not audited, and nothing of a point reaches a log line. Errors: `not_found`,
+`ambiguous_item`, `invalid_input`, `feature_disabled`.
+
 ### `read_wireframe`
 
 Read (UX-3, `specs:read`, every client, the Ask the agent chat's included). The page of a wireframe (UX-1's
@@ -1399,6 +1417,7 @@ retries; pass `organisation` when asked.
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list |
@@ -1453,6 +1472,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.
+- **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
+  with what each side says, its owner, due date and decision. `search_specs` finds open points (`in:points`,
+  `objectType` `open_point`).
 - **2026-12 (RPO-1.2):** `propose_document`'s answer names the links into a repository that is not connected, with the
   connected ones, and reads links that name a connected one against it; `suggest_spec_change` refuses such a name
   (`invalid_input`). `set_workflow_state` describes a path of one of several repositories as `owner/name//path`.

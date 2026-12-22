@@ -635,6 +635,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
   [sources.md](../specs/sources.md).
 
+### specs.open_points
+
+- **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
+  points too often, or decisions end up as the source of the wrong criterion.
+- **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
+  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
+  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  the decision it rests on.
+- **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
+  then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
+  within the hour. Docs: [open-points.md](../specs/open-points.md).
+
 ### specs.approval_steps
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to

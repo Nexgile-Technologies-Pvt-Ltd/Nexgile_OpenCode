@@ -18,7 +18,7 @@ import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
 import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
-import { searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
+import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
 import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
@@ -54,8 +54,8 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
             ...(projectId ? { projectId } : {}),
             ...(input.type ? { type: input.type } : {}),
             limit: limit - results.length,
-            // TST-1: no test case while the Tests kill switch is off
-            ...(deps.app.flags.isEnabled('specs.tests', { orgId: org.id, userId: ctx.principal.userId }) ? {} : { without: ['test_case' as const] }),
+            // no test case and no open point while its kill switch is off
+            without: hiddenSearchTypes((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId })),
           },
           { languages: deps.app.flags.isEnabled('specs.search_languages', { orgId: org.id }) },
         )
@@ -83,7 +83,9 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
       ? `work item ${r.anchor.key}`
       : r.objectType === 'test_case'
         ? `test case ${r.anchor.key} in ${r.projectKey}`
-        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+        : r.objectType === 'open_point'
+          ? `open point ${r.anchor.key} in ${r.projectKey}`
+          : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

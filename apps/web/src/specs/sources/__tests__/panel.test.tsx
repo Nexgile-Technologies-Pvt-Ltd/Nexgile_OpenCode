@@ -7,12 +7,13 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { AddSourceFields, ChoiceList, type ChoiceListProps } from '../AddSourceDialog'
+import { AddSourceFields } from '../AddSourceDialog'
+import { ChoiceList, type ChoiceListProps } from '../SourceTarget'
 import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
 import { groupSources, placesOfList } from '../model'
-import { workItemHref } from '../SourceList'
+import { openPointHref, workItemHref } from '../SourceList'
 import { mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
-import { A, B, C, code, hidden, ORG, places, source, text } from './fixtures'
+import { A, B, C, code, DOCUMENT, hidden, ORG, places, source, text } from './fixtures'
 
 const noop = () => undefined
 const anchors = places(text([1, A], [2, B], [2, C]))
@@ -101,6 +102,19 @@ describe('a source in the list', () => {
     expect(textOf(view([source({ changedAfterNamed: true })]))).toContain(en('specs.sources.changedAfterNamed'))
     expect(textOf(view([source({ source: 'agent', sourceRef: { agentChatId: ORG } })]))).toContain('Named by')
   })
+  test('REG-1: an open point, and the decision it became, lead to the point; the point itself is not taken away here', () => {
+    const file = { fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null }
+    const open = view([source({ ...file, kind: 'open_point', name: 'OP-12 Is it 14 or 30 days?', refId: DOCUMENT, quote: null })])
+    expect(open).toContain('href="/o/acme/specs/SHOP/open-points/OP-12"')
+    expect(open).not.toContain('data-source-remove')
+    const decided = view([source({ ...file, kind: 'statement', name: 'OP-12', refId: DOCUMENT, quote: '30 days hold.' })])
+    expect(decided).toContain('href="/o/acme/specs/SHOP/open-points/OP-12"')
+    expect(decided).toContain('30 days hold.')
+    // what a person wrote is no point, whatever it starts with
+    expect(openPointHref({ kind: 'statement', name: 'OP-12', refId: null }, '/o/acme-dev/specs/NEX/s/x')).toBeNull()
+    expect(openPointHref({ kind: 'open_point', name: 'OP-x', refId: DOCUMENT }, '/o/acme-dev/specs/NEX/s/x')).toBeNull()
+  })
+
   test('the address of an item only from a page of its own project', () => {
     expect(workItemHref('SHOP-7 Ask', '/o/acme/specs/SHOP/s/x/requirements')).toBe('/o/acme/specs/SHOP/items/SHOP-7')
     for (const [name, path] of [['PAY-7 Ask', PAGE], ['Ask SHOP-7', PAGE], [null, PAGE], ['SHOP-7', '/o/acme/specs/shared/x']] as const) expect(workItemHref(name, path)).toBeNull()

@@ -266,6 +266,18 @@
   "objects": {
     "optional": true
   },
+  "open_point_events": {
+    "optional": true
+  },
+  "open_point_links": {
+    "optional": true
+  },
+  "open_point_sides": {
+    "optional": true
+  },
+  "open_points": {
+    "optional": true
+  },
   "org_ai_connection_workspaces": {
     "optional": true
   },

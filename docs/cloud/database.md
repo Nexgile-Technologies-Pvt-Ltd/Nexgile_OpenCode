@@ -881,6 +881,14 @@ The base tables:
 - `0205_gitlab_pushes.sql` (RPO-2.2, [git-hosts.md](git-hosts.md#pushes)) adds to `repositories` the head of a GitLab
   repository's default branch as last heard of (`head_branch`, `head_commit`, `head_source`, `head_checked_at`) and when a
   webhook last reported a push (`push_reported_at`). All nullable, and null for GitHub's repositories. Expand only.
+- `0206_open_points.sql` (REG-1, [../specs/open-points.md](../specs/open-points.md)) adds `open_points` (one row per point
+  of a project, with its state, owner, date and decision), `open_point_sides` (what each side says and where, with the
+  SHA-256 of each sentence it touches, so the same question is not added twice), `open_point_links` (the specs and
+  documents a point concerns as a whole) and `open_point_events` (its history, only ever added to), on the tenant
+  convention. Rows go with their project; people are set to null once they are deleted, and so are a side's file and
+  document. `requirement_sources.kind` and `spec_search_chunks.object_type` may be `open_point`. Expand only.
+- `0207_requirement_sources_ref_index.sql` (REG-1, no transaction) builds `requirement_sources_ref_idx` on `(org_id,
+  ref_id) where ref_id is not null` concurrently, dropped concurrently first: the places that name a point. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
