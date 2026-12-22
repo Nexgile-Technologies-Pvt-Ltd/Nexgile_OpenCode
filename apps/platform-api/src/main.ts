@@ -111,6 +111,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
+import { closeSpecsContracts } from './specs/contracts/runner.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
@@ -525,6 +526,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
+  deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null

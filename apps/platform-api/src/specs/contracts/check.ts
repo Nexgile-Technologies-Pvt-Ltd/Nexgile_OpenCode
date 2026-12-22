@@ -1,0 +1,92 @@
+/**
+ * The checks of a spec's API contracts for its Checks tab (DSI-1): each contract against its standard, its references
+ * and ART-23's credential rules, as findings at their lines (`contractFindings`), on worker threads. One contract
+ * whose check is stopped or fails gives a finding that says so: the other documents' findings are still shown.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { contractPath } from '@nexgile/spec-model/contracts/files'
+import { contractNotChecked } from '@nexgile/spec-model/contracts/findings'
+import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
+import type { Logger } from '../../observability/logger.ts'
+import type { Counter } from '../../observability/metrics.ts'
+import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
+import { contractWork, type ContractWork } from './runner.ts'
+import { currentText, projectFiles, TooManyReferences, withReferences, type Query } from './texts.ts'
+
+/** A contract that could not be checked is not tried again for this long. */
+const NOT_CHECKED_MS = 60_000
+
+export interface CheckedContract {
+  id: string
+  revision: number
+}
+
+export interface ContractFindings {
+  documents: CheckedContract[]
+  findings: SpecCheckFinding[]
+  omitted: number
+}
+
+export interface ContractChecksEnv {
+  now: () => number
+  logger: Logger
+  stopped: Pick<Counter, 'inc'>
+  /** `specs_checks_findings_total{code}`, once per text. */
+  counted?: Pick<Counter, 'inc'>
+  work?: ContractWork
+}
+
+/** The findings of every live contract of a spec, contract by contract in the order of their names. */
+export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec: { id: string; projectId: string; slug: string }): Promise<ContractFindings> {
+  const contracts = await tx.named('specs.contracts.checked')<{ id: string; name: string; sha: string; revision: number; bytes: number }>`
+    select id, name, markdown_sha256 as sha, revision::float8 as revision, size_bytes as bytes from spec_documents
+    where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by lower(name)`
+  if (contracts.length === 0) return { documents: [], findings: [], omitted: 0 }
+  const work = env.work ?? contractWork()
+  const query: Query = (run) => run(tx)
+  const files = projectFiles(query, spec.projectId)
+  const runs: Array<Promise<{ findings: SpecCheckFinding[]; omitted: number }>> = []
+  for (const contract of contracts) {
+    const path = contractPath(spec.slug, contract.name)
+    const own = `${path}@${contract.sha}`
+    const failed = (err: unknown) => {
+      if (err instanceof ChecksStopped) env.stopped.inc()
+      if (err instanceof ChecksStopped || (err instanceof ChecksUnavailable && err.reason === 'failed')) work.notChecked.set(own, env.now() + NOT_CHECKED_MS)
+      env.logger.warn('An API contract was not checked', { event: err instanceof ChecksStopped ? 'specs.contracts.stopped' : 'specs.contracts.unavailable', document_id: contract.id, size_bytes: contract.bytes, reason: err instanceof Error ? err.name : 'Error' })
+      return { findings: [contractNotChecked(contract.name)], omitted: 0 }
+    }
+    if ((work.notChecked.get(own) ?? 0) > env.now()) {
+      runs.push(Promise.resolve({ findings: [contractNotChecked(contract.name)], omitted: 0 }))
+      continue
+    }
+    // the texts are read one after the other (one connection); the threads then work at once
+    try {
+      const target = await withReferences(work, { path, sha: contract.sha, bytes: contract.bytes, text: () => currentText(query, contract.id) }, files)
+      const kept = work.findings.get(target.key)
+      if (kept) {
+        runs.push(Promise.resolve(kept))
+        continue
+      }
+      const input = await target.input()
+      if (!input) continue
+      const run = work.runner.run({ task: 'check', name: contract.name, contract: input }).then((result) => {
+        work.findings.set(target.key, result)
+        const codes = new Map<string, number>()
+        for (const f of result.findings) codes.set(f.code, (codes.get(f.code) ?? 0) + 1)
+        for (const [code, count] of codes) env.counted?.inc({ code }, count)
+        return result
+      }, failed)
+      runs.push(run)
+    } catch (err) {
+      // a query that failed ends the request; a run that failed is this contract's own
+      if (!(err instanceof TooManyReferences) && !(err instanceof ChecksStopped) && !(err instanceof ChecksUnavailable)) throw err
+      runs.push(Promise.resolve(failed(err)))
+    }
+  }
+  const results = await Promise.all(runs)
+  return {
+    documents: contracts.map((c) => ({ id: c.id, revision: c.revision })),
+    findings: results.flatMap((r) => r.findings),
+    omitted: results.reduce((sum, r) => sum + r.omitted, 0),
+  }
+}

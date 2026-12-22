@@ -9,7 +9,7 @@
  * `{ unchanged: true }` also runs when stored updates left the Markdown as it was (suggestion marks only: SPC-04 marks
  * vanished suggestions outdated and fills a writer's suggestion from its marks). A failing handler is logged and never
  * undoes the revision. Markdown over
- * SPECS_MAX_DOCUMENT_BYTES, or over 256 KB for a product or steering document (`documentByteLimit`, SPC-08), is not
+ * SPECS_MAX_DOCUMENT_BYTES, or over 256 KB for a product or steering document (`documentMaxBytes`, SPC-08), is not
  * written: the room refuses growing updates until the document is small again. A product or steering document whose
  * front matter changed also gets `specs.steering.front_matter_changed`, naming the fields, never their values.
  * The sources of its requirements follow their places in the same transaction (TRC-1, `source-rows.ts`).
@@ -18,7 +18,7 @@
  * copy when two instances hold the document.
  */
 import type { OrgTx } from '@nexgile/db'
-import { documentByteLimit, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentMaxBytes, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { frontMatterChanges, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -108,7 +108,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     return { status: 'unchanged', revision: current, event: { orgId: tx.orgId, projectId: row.projectId, specId: row.specId, documentId: input.documentId, kind: row.kind, revision: current, markdownChanged: false } }
   }
   const size = Buffer.byteLength(input.markdown)
-  const maxBytes = Math.min(input.maxBytes, documentByteLimit(row.kind))
+  const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
     update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now()

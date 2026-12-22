@@ -53,6 +53,8 @@ const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_C
  * requirements and bug reports have criteria, every kind has headings. An ID written twice counts once, the first.
  */
 export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] {
+  // DSI-1: an API contract is YAML or JSON: a comment there is no heading
+  if (kind === 'contract') return [];
   const out: SourceAnchor[] = [];
   const seen = new Set<string>();
   const add = (a: SourceAnchor) => {

@@ -18,3 +18,7 @@ create unique index concurrently spec_documents_contract_name_key
 drop index concurrently if exists spec_documents_contract_repository_idx;
 create index concurrently spec_documents_contract_repository_idx
   on spec_documents (org_id, repository_id) where kind = 'contract' and repository_id is not null;
+-- For the foreign key's `set null` when a version goes (with its document or organisation).
+drop index concurrently if exists spec_documents_approved_version_idx;
+create index concurrently spec_documents_approved_version_idx
+  on spec_documents (approved_version_id) where approved_version_id is not null;

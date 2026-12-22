@@ -1,5 +1,5 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, DSI-1's `contracts/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
@@ -11,6 +11,7 @@ import type {
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENTS_ROUTES,
+  SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
@@ -42,6 +43,7 @@ import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
+import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
@@ -78,6 +80,7 @@ export function specsHandlers(
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
+    typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -110,6 +113,7 @@ export function specsHandlers(
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
+    ...contractHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),

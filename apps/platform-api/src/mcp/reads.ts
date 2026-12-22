@@ -131,7 +131,7 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
     from (select id, slug, title, type, updated_at from specs
           where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and (${specId}::uuid is null or id = ${specId}::uuid)
           order by updated_at desc, id desc limit ${maxSpecs}) s
-    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null
+    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null and d.kind <> 'contract'
     order by s.updated_at desc, s.id desc, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], d.kind), d.id`
   const out: McpSpecDocuments[] = []
   for (const r of rows) {

@@ -13,7 +13,15 @@
 -- - `markdown` holds a contract's text byte for byte, up to 2 MB; every other text stays at 512 KB.
 -- - `repository_id` and the new `repository_path` say which API file of a connected repository a contract is compared
 --   with (breaking changes and the drift check); both null when none was chosen.
+-- - `approved_version_id` is the contract's version of the last approval that completed the Design phase. It stays when
+--   the phase is reopened: the next approval says what changed against it. (An `approval` version alone does not say
+--   that: where two people must approve, the first one writes such a version too.)
 alter table spec_documents add column repository_path text check (length(repository_path) between 1 and 400);
+alter table spec_documents add column approved_version_id uuid;
+alter table spec_documents
+  add constraint spec_documents_approved_version_id_fkey
+  foreign key (approved_version_id) references spec_document_versions (id) on delete set null not valid;
+alter table spec_documents validate constraint spec_documents_approved_version_id_fkey;
 
 alter table spec_documents drop constraint if exists spec_documents_kind_check;
 alter table spec_documents
@@ -39,7 +47,7 @@ alter table spec_documents drop constraint if exists spec_documents_design_field
 alter table spec_documents
   add constraint spec_documents_design_fields_check
   check ((kind = 'system_design' or (design_scope is null and export_path is null and (kind = 'contract' or repository_id is null)))
-         and (kind = 'contract' or repository_path is null)) not valid;
+         and (kind = 'contract' or (repository_path is null and approved_version_id is null))) not valid;
 
 alter table spec_documents validate constraint spec_documents_kind_check;
 alter table spec_documents validate constraint spec_documents_check;

@@ -7,9 +7,9 @@
  * GET    /api/v1/orgs/:orgId/specs/:specId/contracts                 specs.contracts.list        specs.document.read
  * POST   /api/v1/orgs/:orgId/specs/:specId/contracts                 specs.contracts.create      specs.document.edit (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/contracts      specs.contracts.ofProject   specs.document.read
- * PATCH  /api/v1/orgs/:orgId/contracts/:documentId                   specs.contracts.update      specs.document.edit
- * PUT    /api/v1/orgs/:orgId/contracts/:documentId/text              specs.contracts.replace     specs.document.edit
- * DELETE /api/v1/orgs/:orgId/contracts/:documentId                   specs.contracts.delete      specs.document.edit
+ * PATCH  /api/v1/orgs/:orgId/contracts/:documentId                   specs.contracts.update      editor of the project
+ * PUT    /api/v1/orgs/:orgId/contracts/:documentId/text              specs.contracts.replace     editor of the project
+ * DELETE /api/v1/orgs/:orgId/contracts/:documentId                   specs.contracts.delete      editor of the project
  * GET    /api/v1/orgs/:orgId/contracts/:documentId/compare           specs.contracts.compare     specs.document.read (60 a minute)
  *
  * A spec holds at most 10 contracts of at most 2 MB each (422 `limit_reached`, `contracts_per_spec`,

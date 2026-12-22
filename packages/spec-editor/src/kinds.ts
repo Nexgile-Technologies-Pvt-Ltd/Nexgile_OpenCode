@@ -49,6 +49,15 @@ export function documentByteLimit(kind: SpecDocumentKind): number {
   return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill' || kind === 'feature' ? MAX_PROJECT_DOC_BYTES : SPECS_MAX_DOCUMENT_BYTES
 }
 
+/**
+ * The largest document of a kind where the service has a configured limit for its Markdown documents
+ * (`SPECS_MAX_DOCUMENT_BYTES` of platform-api): the smaller of the two. An API contract is a file of its own size
+ * (DSI-1), so the configured limit does not count for it.
+ */
+export function documentMaxBytes(kind: SpecDocumentKind, configured: number): number {
+  return kind === 'contract' ? documentByteLimit(kind) : Math.min(configured, documentByteLimit(kind))
+}
+
 /** A document larger than {@link SPECS_MAX_DOCUMENT_BYTES}. The message carries sizes only, never document text. */
 export class SpecDocTooLarge extends Error {
   readonly code = 'spec_doc_too_large'

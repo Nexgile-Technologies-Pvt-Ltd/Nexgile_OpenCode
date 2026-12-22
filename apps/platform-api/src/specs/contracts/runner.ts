@@ -41,13 +41,19 @@ export interface ContractWork {
   files: ResultCache<string[]>
   findings: ResultCache<{ findings: SpecCheckFinding[]; omitted: number }>
   comparisons: ResultCache<ContractComparison>
+  /** Contracts whose check was stopped or failed, with the time until which it is not tried again. */
+  notChecked: ResultCache<number>
 }
 
 let shared: ContractWork | null = null
 
 export function contractWork(): ContractWork {
-  shared ??= { runner: createContractRunner(), files: new ResultCache(1024), findings: new ResultCache(256), comparisons: new ResultCache(64) }
+  shared ??= newContractWork()
   return shared
+}
+
+export function newContractWork(runner: ContractRunner = createContractRunner()): ContractWork {
+  return { runner, files: new ResultCache(1024), findings: new ResultCache(256), comparisons: new ResultCache(64), notChecked: new ResultCache(256) }
 }
 
 /** Stops the process's contract threads (shutdown and tests). */

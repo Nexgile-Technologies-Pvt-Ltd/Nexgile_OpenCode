@@ -603,6 +603,17 @@ export const FLAGS = [
     enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
   },
   {
+    key: 'specs.contracts',
+    description:
+      "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.contracts.create', 'specs.contracts.update', 'specs.contracts.replace'] },
+    enforcedIn: 'specs/contracts/routes.ts (the list says that nothing can be changed), specs/agent-jobs and mcp/tools (propose_contract)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',

@@ -39,7 +39,7 @@
  */
 import type { Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { documentByteLimit, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentMaxBytes, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { SpecsCollabConfig } from '../../config.ts'
@@ -785,7 +785,7 @@ export class Room {
    * current one when `mutate` changed nothing).
    *
    * A change that would take the document's Markdown past its size limit (SPECS_MAX_DOCUMENT_BYTES, or 256 KB for a
-   * product or steering document: `documentByteLimit`) and makes it larger is refused with 422 `limit_reached`
+   * product or steering document: `documentMaxBytes`) and makes it larger is refused with 422 `limit_reached`
    * (`document_bytes`) before anything is stored, as a person's growing update is refused (4413). Stored, it would sit
    * in the live document while its Markdown copy stayed at the last size within the limit, and the call that made it
    * (an accepted suggestion, an import) would report a change that the copy, the search and the agent never see.
@@ -847,7 +847,7 @@ export class Room {
    * to the materialization, which reports it.
    */
   private growsPastLimit(changed: Y.Doc): { sizeBytes: number; maxBytes: number } | null {
-    const maxBytes = Math.min(this.host.config.maxDocumentBytes, documentByteLimit(this.kind))
+    const maxBytes = documentMaxBytes(this.kind, this.host.config.maxDocumentBytes)
     try {
       const sizeBytes = Buffer.byteLength(yjsAdapter.toMarkdown(changed, this.kind))
       if (sizeBytes <= maxBytes) return null

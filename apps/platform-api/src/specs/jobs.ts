@@ -46,7 +46,7 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
          where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by s.deleted_at limit ${batch})
         union all
         (select d.org_id, 'document' as kind, d.id from spec_documents d join spec_projects p on p.id = d.project_id
-         where d.spec_id is null and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by d.deleted_at limit ${batch})`,
+         where (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by d.deleted_at limit ${batch})`,
       { name: 'specs.purge.due' },
     )
     if (due.length === 0) return out
@@ -68,7 +68,7 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
             ? await tx.named('specs.purge.specs')`delete from specs where org_id = ${orgId} and id = any(${uuidArray(ids.specs)}::uuid[]) and deleted_at <= ${cutoff} returning id`
             : []
           const documents = ids.documents.length
-            ? await tx.named('specs.purge.documents')`delete from spec_documents where org_id = ${orgId} and id = any(${uuidArray(ids.documents)}::uuid[]) and spec_id is null and deleted_at <= ${cutoff} returning id`
+            ? await tx.named('specs.purge.documents')`delete from spec_documents where org_id = ${orgId} and id = any(${uuidArray(ids.documents)}::uuid[]) and (spec_id is null or kind = 'contract') and deleted_at <= ${cutoff} returning id`
             : []
           return { projects: projects.length, specs: specs.length, documents: documents.length }
         },

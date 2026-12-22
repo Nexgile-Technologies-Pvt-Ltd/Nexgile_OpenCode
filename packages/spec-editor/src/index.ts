@@ -14,6 +14,7 @@ export {
   SpecDocTooLarge,
   assertSpecDocSize,
   documentByteLimit,
+  documentMaxBytes,
   isSpecDocumentKind,
   kindHasFrontMatter,
   kindIsSource,

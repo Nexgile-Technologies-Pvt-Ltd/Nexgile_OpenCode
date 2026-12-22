@@ -582,6 +582,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
   [sources.md](../specs/sources.md).
 
+### specs.contracts
+
+- **When**: API contracts (DSI-1) misbehave: a large OpenAPI file slows the service or the checks' threads
+  (`specs.contracts.stopped` in the log, the `SpecsChecksStopped` alert), or a comparison calls harmless changes
+  breaking.
+- **What people see**: **Add API contract**, rename and **Replace file** are gone from a spec, their routes answer
+  `feature_disabled`, and the agent neither drafts a contract nor takes one over from the repository. **Keeps
+  working**: reading and editing the contracts that exist, their checks and comparisons, comments, versions, export,
+  import, deleting one, and the approval of the Design phase with them.
+- **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
+  then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited

@@ -108,13 +108,13 @@ async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'w
   return { ...NO_WRITE, deleted: rows.length }
 }
 
-/** A document's chunks, from its current Markdown (none when it or its spec is deleted, and none for a knowledge note: KB-3's notes are found by the knowledge search). */
+/** A document's chunks, from its current Markdown (none when it or its spec is deleted; none for a knowledge note, which the knowledge search finds (KB-3), nor for an API contract, which is no prose (DSI-1)). */
 export async function indexDocument(tx: OrgTx, documentId: string): Promise<IndexWrite> {
   await lockObject(tx, documentId)
   const [doc] = await tx.named('specs.search.document')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; markdown: string }>`
     select d.project_id as "projectId", d.spec_id as "specId", d.kind, d.markdown
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind <> 'knowledge'`
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'contract')`
   if (!doc) return forget(tx, 'specs.search.forget_document', 'document', documentId)
   const stored = await tx.named('specs.search.stored_document')<Stored>`
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash"
@@ -131,7 +131,7 @@ interface ThreadSource {
   anchor: { type: string; quote?: { exact?: string } }
 }
 
-/** Every comment of a thread (none when the thread, its document or its spec is gone, or on a knowledge note: KB-3). */
+/** Every comment of a thread (none when the thread, its document or its spec is gone, or on a knowledge note or an API contract: see `indexDocument`). */
 export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWrite> {
   await lockObject(tx, threadId)
   const [thread] = await tx.named('specs.search.thread')<ThreadSource>`
@@ -139,7 +139,7 @@ export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWri
     from spec_comment_threads t
     join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where t.org_id = ${tx.orgId} and t.id = ${threadId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind <> 'knowledge'`
+    where t.org_id = ${tx.orgId} and t.id = ${threadId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'contract')`
   if (!thread) return forget(tx, 'specs.search.forget_thread', 'thread', threadId)
   const comments = await tx.named('specs.search.thread_comments')<{ id: string; body: string }>`
     select id, body from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId} and deleted_at is null order by seq`
