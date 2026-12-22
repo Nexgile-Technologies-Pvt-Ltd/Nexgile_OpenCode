@@ -100,6 +100,12 @@ export function attribute(element: XmlElement | null | undefined, name: string):
   return element.getAttributeNS(element.namespaceURI, name) || element.getAttribute(name)
 }
 
+/** Gives an element another name in its namespace. Unlike a move of its content, it does not cost the parent's whole length. */
+export function rename(element: XmlElement, name: string): void {
+  const tagName = element.tagName.replace(/[^:]+$/, name)
+  Object.assign(element, { tagName, nodeName: tagName, localName: name })
+}
+
 export function remove(node: XmlNode): void {
   node.parentNode?.removeChild(node)
 }

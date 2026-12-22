@@ -6,6 +6,9 @@
  * - **Struck-through text** (`w:strike`, `w:dstrike`, of the text itself or of its style) reads `~~text~~ (removed)`,
  *   so that a rule somebody struck through is not taken for one that holds. Each passage counts in `struck_text`;
  *   text of a tracked deletion does not, nor does underlined text.
+ * - **Open tracked changes** keep both texts, marked (`docx-changes.ts`), counted in `open_changes`.
+ * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
+ * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
  * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. Pictures are not unpacked; a picture's
@@ -13,21 +16,15 @@
  */
 import { strToU8, zipSync } from 'fflate'
 import mammoth from 'mammoth'
-import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
+import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { markChanges } from './docx-changes.ts'
+import { Comments } from './docx-comments.ts'
+import { pageText, shownPages, watermarks } from './docx-pages.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { openPackage, partText, relationships, type Parts, type Relationship } from './office-package.ts'
+import { allOf, hasWords, isWord, onOff, relationshipId, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, descendants, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
-
-/** The two spellings of WordprocessingML's namespace (transitional and strict files). */
-const WORD = new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'http://purl.oclc.org/ooxml/wordprocessingml/main'])
-const isWord = (el: XmlElement, name: string) => el.localName === name && WORD.has(el.namespaceURI ?? '')
-
-/** `w:strike` and its like: there without a value, or with one that is not "off". */
-function onOff(el: XmlElement | null): boolean | null {
-  if (!el) return null
-  return !['0', 'false', 'off'].includes(attribute(el, 'val'))
-}
 
 const struckHere = (properties: XmlElement | null): boolean | null => {
   const [one, two] = [onOff(child(properties, 'strike')), onOff(child(properties, 'dstrike'))]
@@ -35,10 +32,9 @@ const struckHere = (properties: XmlElement | null): boolean | null => {
 }
 
 /** Whether a style strikes its text through, by the style's id, with what it is based on. */
-function strikingStyles(styles: string | null): (id: string) => boolean {
-  if (styles === null) return () => false
+function strikingStyles(styles: XmlDocument | null): (id: string) => boolean {
   const known = new Map<string, { struck: boolean | null; basedOn: string }>()
-  for (const style of children(parseXml(styles).documentElement)) {
+  for (const style of children(styles?.documentElement)) {
     const id = attribute(style, 'styleId')
     if (isWord(style, 'style') && id && !known.has(id)) known.set(id, { struck: struckHere(child(style, 'rPr')), basedOn: attribute(child(style, 'basedOn'), 'val') })
   }
@@ -53,69 +49,44 @@ function strikingStyles(styles: string | null): (id: string) => boolean {
   }
 }
 
-/** Runs whose text is not the paragraph's own: a tracked deletion or the old place of moved text, a tick box. */
-const isApart = (el: XmlElement) => isWord(el, 'del') || isWord(el, 'moveFrom') || (isWord(el, 'sdt') && child(child(el, 'sdtPr'), 'checkbox') !== null)
-
-/** The runs of a paragraph in order, those inside links and content controls too; not the ones of a text box in it. */
-const runsOf = (paragraph: XmlElement): XmlElement[] => descendants(paragraph, (el) => !isWord(el, 'r') && !isWord(el, 'p') && !isWord(el, 'tbl') && !isApart(el)).filter((el) => isWord(el, 'r'))
-
-const runText = (run: XmlElement): string =>
-  children(run)
-    .filter((el) => isWord(el, 't'))
-    .map((el) => el.textContent ?? '')
-    .join('')
-
-/** A run that holds `text` alone, without any formatting, beside `run`. */
-function addRun(run: XmlElement, text: string, where: 'before' | 'after'): void {
-  const prefix = run.tagName.includes(':') ? `${run.tagName.split(':')[0]}:` : ''
-  const document = run.ownerDocument
-  const added = document.createElementNS(run.namespaceURI, `${prefix}r`)
-  const holder = document.createElementNS(run.namespaceURI, `${prefix}t`)
-  holder.appendChild(document.createTextNode(text))
-  added.appendChild(holder)
-  run.parentNode!.insertBefore(added, where === 'before' ? run : run.nextSibling)
-}
-
-/** Puts the marks around each struck passage; how many there are. */
-function markStruck(document: XmlDocument, styleStrikes: (id: string) => boolean): number {
+/** Puts the marks around each struck passage; how many there are. `gone` holds the runs of deleted and moved text. */
+function markStruck(document: XmlDocument, styleStrikes: (id: string) => boolean, gone: Set<XmlElement>): number {
   let passages = 0
-  for (const paragraph of descendants(document).filter((el) => isWord(el, 'p'))) {
+  for (const paragraph of allOf(document, 'p')) {
     const paragraphStrikes = styleStrikes(attribute(child(child(paragraph, 'pPr'), 'pStyle'), 'val'))
     const isStruck = (run: XmlElement): boolean => {
       const properties = child(run, 'rPr')
       // "on" in both the paragraph's and the text's style is "off" (ECMA-376, 17.7.3)
       return struckHere(properties) ?? styleStrikes(attribute(child(properties, 'rStyle'), 'val')) !== paragraphStrikes
     }
-    let passage: { first: XmlElement; last: XmlElement } | null = null
+    let passage: XmlElement[] = []
     const close = () => {
-      if (!passage) return
-      addRun(passage.first, STRUCK_START, 'before')
-      addRun(passage.last, STRUCK_END, 'after')
+      const [first, last] = [passage[0], passage.at(-1)]
+      passage = []
+      if (!first || !last) return
+      first.parentNode!.insertBefore(textRun(first, STRUCK_START), first)
+      last.parentNode!.insertBefore(textRun(last, STRUCK_END), last.nextSibling)
       passages += 1
-      passage = null
     }
     for (const run of runsOf(paragraph)) {
-      // a space or a sign alone neither begins nor ends a passage
-      if (!/[\p{L}\p{N}]/u.test(runText(run))) continue
-      if (!isStruck(run)) close()
-      else if (passage) passage = { first: (passage as { first: XmlElement }).first, last: run }
-      else passage = { first: run, last: run }
+      if (gone.has(run) || !hasWords(runText(run))) continue
+      if (isStruck(run)) passage.push(run)
+      else close()
     }
     close()
   }
   return passages
 }
 
-/** A row that starts after the table's first column (`w:gridBefore`) gets an empty cell for the columns it leaves out. */
+/** A row that starts after the table's first column (`w:gridBefore`) gets an empty cell for each column it leaves out. */
 function fillSkippedColumns(document: XmlDocument): void {
-  for (const row of descendants(document).filter((el) => isWord(el, 'tr'))) {
+  for (const row of allOf(document, 'tr')) {
     const skipped = Number(attribute(child(child(row, 'trPr'), 'gridBefore'), 'val') || '0')
     const first = child(row, 'tc')
-    if (!first || !Number.isInteger(skipped) || skipped < 1) continue
-    const prefix = first.tagName.includes(':') ? `${first.tagName.split(':')[0]}:` : ''
+    if (!first || !Number.isInteger(skipped)) continue
     for (let i = 0; i < Math.min(skipped, 62); i++) {
-      const cell = row.ownerDocument.createElementNS(first.namespaceURI, `${prefix}tc`)
-      cell.appendChild(row.ownerDocument.createElementNS(first.namespaceURI, `${prefix}p`))
+      const cell = wordElement(first, 'tc')
+      cell.appendChild(wordElement(first, 'p'))
       row.insertBefore(cell, first)
     }
   }
@@ -123,8 +94,8 @@ function fillSkippedColumns(document: XmlDocument): void {
 
 /** A link whose address the file does not hold is text; mammoth would refuse the whole file for it. */
 function dropDeadLinks(document: XmlDocument, related: readonly Relationship[]): void {
-  for (const link of descendants(document).filter((el) => isWord(el, 'hyperlink'))) {
-    const id = link.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || link.getAttributeNS('http://purl.oclc.org/ooxml/officeDocument/relationships', 'id')
+  for (const link of allOf(document, 'hyperlink')) {
+    const id = relationshipId(link)
     if (!id || related.some((r) => r.id === id)) continue
     while (link.firstChild) link.parentNode!.insertBefore(link.firstChild, link)
     remove(link)
@@ -136,40 +107,70 @@ function dropNewerCopies(document: XmlDocument): void {
   for (const el of descendants(document)) if (el.localName === 'AlternateContent' && child(el, 'Fallback')) for (const choice of children(el)) if (choice.localName === 'Choice') remove(choice)
 }
 
-interface WordFile {
-  parts: Parts
-  /** The document's own part, `word/document.xml` as a rule. */
-  main: string
-  related: Relationship[]
-}
+class WordFile {
+  readonly #related: Relationship[]
+  readonly main: string
 
-function openWordFile(bytes: Uint8Array): WordFile {
-  const parts = openPackage(bytes)
-  const main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'word/document.xml'
-  if (!Object.hasOwn(parts, main)) throw new Error('the file holds no document')
-  return { parts, main, related: relationships(parts, main) }
-}
+  constructor(readonly parts: Parts) {
+    this.main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'word/document.xml'
+    if (!Object.hasOwn(parts, this.main)) throw new Error('the file holds no document')
+    this.#related = relationships(parts, this.main)
+  }
 
-const partsOfKind = (file: WordFile, kind: string) => file.related.filter((r) => r.kind === kind && !r.external && Object.hasOwn(file.parts, r.target)).map((r) => r.target)
+  related = (path: string): Relationship[] => (path === this.main ? this.#related : relationships(this.parts, path))
+  /** The parts of a kind that the document refers to and the file holds. */
+  pathsOf = (kind: string): string[] => this.#related.filter((r) => r.kind === kind && !r.external && Object.hasOwn(this.parts, r.target)).map((r) => r.target)
+  pathOf = (id: string): string | null => this.#related.find((r) => r.id === id && !r.external && Object.hasOwn(this.parts, r.target))?.target ?? null
+  read = (path: string): XmlDocument => parseXml(withoutMarks(partText(this.parts, path)!))
+  /** The one part of a kind, such as the styles. */
+  readKind = (kind: string): XmlDocument | null => {
+    const [path] = this.pathsOf(kind)
+    return path === undefined ? null : this.read(path)
+  }
+}
 
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
 export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string; notes: KnowledgeReadingNote[] }> {
-  const file = openWordFile(bytes)
-  const styles = strikingStyles(partText(file.parts, partsOfKind(file, 'styles')[0] ?? ''))
-  let struck = 0
-  for (const path of [file.main, ...partsOfKind(file, 'footnotes'), ...partsOfKind(file, 'endnotes')]) {
-    const document = parseXml(withoutMarks(partText(file.parts, path)!))
+  const file = new WordFile(openPackage(bytes))
+  const styles = strikingStyles(file.readKind('styles'))
+  const comments = new Comments(file.readKind('comments'), file.readKind('commentsExtended'))
+  const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
+  const prepare = (path: string): XmlDocument => {
+    const document = file.read(path)
     dropNewerCopies(document)
-    dropDeadLinks(document, path === file.main ? file.related : relationships(file.parts, path))
+    const { changes, gone } = markChanges(document)
+    found.open_changes += changes
+    found.struck_text += markStruck(document, styles, gone)
+    return document
+  }
+
+  const top = new Set<string>()
+  const pages = new Set<string>()
+  for (const { kind, id } of shownPages(file.read(file.main), file.readKind('settings'))) {
+    const path = file.pathOf(id)
+    if (path === null || pages.has(path)) continue
+    pages.add(path)
+    const page = prepare(path)
+    const text = pageText(page)
+    if (text) top.add(`Page ${kind}: ${text}`)
+    for (const words of watermarks(page)) top.add(`Page watermark: ${words}`)
+  }
+
+  for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
+    const document = prepare(path)
+    dropDeadLinks(document, file.related(path))
     fillSkippedColumns(document)
-    struck += markStruck(document, styles)
+    comments.mark(document)
     file.parts[path] = strToU8(writeXml(document))
   }
   const { value: html } = await mammoth.convertToHtml(
     { buffer: Buffer.from(zipSync(file.parts, { level: 0 })) },
     { includeEmbeddedStyleMap: false, externalFileAccess: false, convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
   )
-  const notes: KnowledgeReadingNote[] = []
-  if (struck > 0) notes.push({ code: 'struck_text', count: struck, places: [] })
-  return { markdown: renderMarks(htmlToMarkdown(html)), notes }
+  const markdown = [...top, htmlToMarkdown(html), ...comments.rest()].filter((part) => part !== '').join('\n\n')
+  found.comments = comments.texts.length
+  return {
+    markdown: renderMarks(markdown, comments.texts),
+    notes: Object.entries(found).flatMap(([code, count]) => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : [])),
+  }
 }

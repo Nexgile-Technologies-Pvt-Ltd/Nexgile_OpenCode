@@ -16,6 +16,25 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     expect: ['~~Refunds within 14 days~~ (removed) Refunds within 30 days', 'Underlined words and words struck no more still hold.'],
     notes: [['struck_text', 2]],
   },
+  {
+    file: 'word-changes.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['We answer within [deleted: 2 days][inserted: 5 days].'],
+    not: ['Example'],
+    notes: [['open_changes', 2]],
+  },
+  {
+    file: 'word-comments.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['We answer within 2 days.\n\n[Comment 1: Operations says 5 days, not 2] [Reply to comment 1: Agreed, change it]\n\nBy email only.\n\n[Comment 2: And by phone?] (resolved)\n\nEverything'],
+    not: ['Example', 'Sample'],
+    notes: [['comments', 2]],
+  },
+  {
+    file: 'word-header.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    expect: ['Page header: DRAFT, superseded by policy 12\n\nPage footer: Internal\n\n# Refund policy\n\nRefunds within 14 days.'],
+  },
   { file: 'rate-limits.pdf', type: 'application/pdf', expect: ['Rate limits', '600 requests a minute', 'Burst allowance'] },
   { file: 'handbook-80-pages.pdf', type: 'application/pdf', expect: ['Session handbook scope'] },
   // two pages that are pictures of text, as a scanner makes them

@@ -2667,7 +2667,9 @@ anyone else gets 404, signed out 401.
   `processing` and looks again in 10 minutes.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
-  as `~~text~~ (removed)`, counted in the note `struck_text`. Marks are characters no file can hold (`convert/marks.ts`)
+  as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
+  (`convert/docx-changes.ts`, `open_changes`); comments after their paragraph, without names (`convert/docx-comments.ts`,
+  `comments`); page headers, footers and watermarks once at the top (`convert/docx-pages.ts`). Marks are characters no file can hold (`convert/marks.ts`)
   until the text is Markdown. Tables become Markdown tables. Only the XML parts are unpacked, at most 256 MB of them
   (`convert/office-package.ts`). `__tests__/word-file.ts` writes the made-up files of the tests.
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,

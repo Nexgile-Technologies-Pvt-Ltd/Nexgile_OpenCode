@@ -1,6 +1,7 @@
 /**
  * DRD-2: Word files to Markdown (`convert/docx.ts`), on files `word-file.ts` makes: tables with empty, merged, framed
- * and nested cells, struck-through text of the text and of its style, and what a crafted or damaged file cannot do.
+ * and nested cells, struck-through text of the text and of its style, open changes, comments, page headers, and what a
+ * crafted or damaged file cannot do.
  * `ingest-worker.test.ts` and `extract-service.test.ts` convert the fixtures in the child process and the service.
  */
 import { describe, expect, test } from 'bun:test'
@@ -10,7 +11,7 @@ import { strToU8, zipSync } from 'fflate'
 import { convertDocx } from '../convert/docx.ts'
 import { openPackage } from '../convert/office-package.ts'
 import { chunkMarkdown } from '../chunker.ts'
-import { cell, heading, p, row, run, table, WORD_FIXTURES, wordFile, type WordParts } from './word-file.ts'
+import { cell, change, comment, commentHere, commentState, field, heading, p, row, run, section, table, WORD_FIXTURES, wordFile, type WordParts } from './word-file.ts'
 
 const convert = (parts: WordParts | string) => convertDocx(wordFile(typeof parts === 'string' ? { body: parts } : parts))
 const markdownOf = async (parts: WordParts | string) => (await convert(parts)).markdown
@@ -122,7 +123,7 @@ describe('struck-through text', () => {
 
   test('underlined text, a struck space or comma, and text in a tracked deletion are not counted', async () => {
     const deleted = '<w:del w:id="1" w:author="A. Reviewer"><w:r><w:rPr><w:strike/></w:rPr><w:delText>gone</w:delText></w:r></w:del>'
-    expect((await convert(p(run('Under', '<w:u w:val="single"/>') + run(', ', STRIKE) + run('line') + deleted))).notes).toEqual([])
+    expect((await convert(p(run('Under', '<w:u w:val="single"/>') + run(', ', STRIKE) + run('line') + deleted))).notes).toEqual([{ code: 'open_changes', count: 1, places: [] }])
   })
 
   test('in a table, a list, a link, a note and a text box, each counted once', async () => {
@@ -136,6 +137,143 @@ describe('struck-through text', () => {
     expect(markdown.split('~~boxed~~ (removed)')).toHaveLength(2)
     expect(notes).toEqual([{ code: 'struck_text', count: 3, places: [] }])
   })
+})
+
+describe('open tracked changes', () => {
+  /** The text and how many changes the note counts. */
+  const changed = async (body: string) => {
+    const { markdown, notes } = await convert(body)
+    return [markdown, notes.find((n) => n.code === 'open_changes')?.count ?? 0]
+  }
+  const ended = (kind: string) => `<w:rPr><w:${kind} w:id="9" w:author="Ada Example"/></w:rPr>`
+
+  test('one change that Word split into runs, or around a bookmark, is one; two authors made two; a change inside another counts too', async () => {
+    const split = change('ins', run('new ') + run('bold', '<w:b/>')) + '<w:bookmarkStart w:id="1" w:name="b"/><w:proofErr w:type="spellStart"/>' + change('ins', ' words')
+    expect(await changed(p(run('The ') + split + run(' stay.')))).toEqual(['The [inserted: new **bold** words] stay.', 1])
+    expect(await changed(p(change('ins', 'one', 'Ada Example') + change('ins', ' two', 'Ben Sample')))).toEqual(['[inserted: one] [inserted: two]', 2])
+    expect(await changed(p(change('ins', run('a ') + change('del', 'b', 'Ben Sample') + run(' c'))))).toEqual(['[inserted: a [deleted: b] c]', 2])
+    expect(await changed(p(change('del', 'one') + run(' and ') + change('del', 'two')))).toEqual(['[deleted: one] and [deleted: two]', 2])
+  })
+
+  test('an insertion over several paragraphs is one, with the paragraphs apart; other text beside it ends it', async () => {
+    const insertion = p(run('Before.') + change('ins', ' First.'), ended('ins')) + p('', ended('ins')) + p(change('ins', 'Second.'), ended('ins')) + p(change('ins', 'Third.') + run(' After.'))
+    expect(await changed(insertion)).toEqual(['Before. [inserted: First.]\n\n[inserted: Second.]\n\n[inserted: Third.] After.', 1])
+    expect(await changed(p(change('ins', 'One.') + run(' Kept.'), ended('ins')) + p(change('ins', 'Two.')))).toEqual(['[inserted: One.] Kept.\n\n[inserted: Two.]', 2])
+    expect(await changed(p(change('ins', 'One.')) + p(change('ins', 'Two.')))).toEqual(['[inserted: One.]\n\n[inserted: Two.]', 2])
+  })
+
+  test('two paragraphs whose end was deleted between them stay two; that alone, or new formatting, is no change', async () => {
+    const formatted = '<w:r><w:rPr><w:b/><w:rPrChange w:id="3" w:author="Ada Example"><w:rPr/></w:rPrChange></w:rPr><w:t>bold</w:t></w:r>'
+    expect(await changed(p('One.', ended('del')) + p('Two.') + p(formatted))).toEqual(['One.\n\nTwo.\n\n**bold**', 0])
+  })
+
+  test('moved text is in both places and counts once', async () => {
+    const from = `<w:moveFromRangeStart w:id="1" w:name="move1" w:author="Ada Example"/>${change('moveFrom', 'Moved text.')}<w:moveFromRangeEnd w:id="1"/>`
+    const to = `<w:moveToRangeStart w:id="2" w:name="move1" w:author="Ada Example"/>${change('moveTo', 'Moved text.')}<w:moveToRangeEnd w:id="2"/>`
+    expect(await changed(p(from) + p('Between.') + p(to))).toEqual(['[moved away from here: Moved text.]\n\nBetween.\n\n[moved here: Moved text.]', 1])
+    expect(await changed(p(change('moveFrom', 'x1')) + p(change('moveTo', 'x1')))).toEqual(['[moved away from here: x1]\n\n[moved here: x1]', 1])
+  })
+
+  test('a deleted row stays in the table, marked; rows next to each other are one change, also when their text has no change of its own', async () => {
+    const mark = (kind: string) => `<w:${kind} w:id="5" w:author="Ada Example"/>`
+    const rows = [['Plan', 'Price'], row([cell(p(change('del', 'Old'))), cell(p(change('del', '10')))], mark('del')), row(['Older', '20'], mark('del')), ['Kept', '30'], row(['New', ''], mark('ins'))]
+    expect(await changed(table(rows))).toEqual(['| Plan | Price |\n| --- | --- |\n| [deleted: Old] | [deleted: 10] |\n| [deleted: Older] | [deleted: 20] |\n| Kept | 30 |\n| [inserted: New] |  |', 2])
+    expect(await changed(table([['A', 'B'], ['1', cell('two', mark('cellIns'))]]))).toEqual(['| A | B |\n| --- | --- |\n| 1 | [inserted: two] |', 1])
+  })
+
+  test('a deleted picture is named; struck-through words that stay do not take a deleted word in; a note has changes too', async () => {
+    const picture = '<w:r><w:drawing/></w:r>'
+    expect(await changed(p(run('Plan') + change('del', picture)))).toEqual(['Plan[deleted: picture]', 1])
+    const { markdown, notes } = await convert({
+      body: p(run('old ', STRIKE) + change('del', run('gone ', STRIKE)) + run('rule', STRIKE) + '<w:r><w:footnoteReference w:id="2"/></w:r>'),
+      parts: { footnotes: `<w:footnote w:id="2">${p(run('Since ') + change('ins', '2027'))}</w:footnote>` },
+    })
+    expect(markdown).toStartWith('~~old [deleted: gone] rule~~ (removed)')
+    expect(markdown).toContain('Since [inserted: 2027]')
+    expect(notes).toEqual([{ code: 'struck_text', count: 1, places: [] }, { code: 'open_changes', count: 2, places: [] }])
+  })
+
+  test('a file whose changes were all accepted has none', async () => {
+    expect(await changed(p('We answer within 5 days.'))).toEqual(['We answer within 5 days.', 0])
+  })
+})
+
+describe('comments', () => {
+  test('in a list, a table, a heading and a note a comment stands where it does not break them; its lines are one', async () => {
+    const list = (text: string, id?: number) => p(run(text) + (id === undefined ? '' : commentHere(id)), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>')
+    const { markdown, notes } = await convert({
+      body:
+        p(run('Rules') + commentHere(1), '<w:pStyle w:val="Heading1"/>') +
+        list('first', 2) +
+        list('second') +
+        table([['A', cell(p(run('B') + commentHere(3)), '<w:gridSpan w:val="2"/>')], ['1', '2', '3']]) +
+        p(run('Text') + '<w:r><w:footnoteReference w:id="2"/></w:r>'),
+      parts: {
+        comments: comment(1, 'about the title') + comment(2, 'line one\nline two') + comment(3, 'a | b') + comment(4, 'in the note') + comment(5, ''),
+        footnotes: `<w:footnote w:id="2">${p(run('Note') + commentHere(4))}</w:footnote>`,
+        numbering: '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
+      },
+    })
+    expect(markdown).toBe(
+      '# Rules\n\n[Comment 1: about the title]\n\n1.  first [Comment 2: line one / line two]\n2.  second\n\n| A | B [Comment 3: a \\| b] | B |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n\nText\\[1\\]\n\n1.  Note [Comment 4: in the note] ↑\n\n[Comment 5: (no text)]',
+    )
+    expect(notes).toEqual([{ code: 'comments', count: 5, places: [] }])
+    // the heading's comment is not part of the heading in search
+    expect(chunkMarkdown(markdown).every((c) => c.headingText === 'Rules')).toBe(true)
+  })
+
+  test('replies in their order, also a reply to a reply; a state that answers itself is no loop', async () => {
+    const parts = {
+      comments: comment(1, 'question') + comment(2, 'first answer') + comment(3, 'second answer') + comment(4, 'alone'),
+      commentsExtended: commentState(1, { resolved: true }) + commentState(2, { answers: 1 }) + commentState(3, { answers: 2 }) + commentState(4, { answers: 4 }),
+    }
+    expect(await markdownOf({ body: p(run('Text.') + commentHere(1) + commentHere(2) + commentHere(3)) + p(run('More.') + commentHere(4)), parts })).toBe(
+      'Text.\n\n[Comment 1: question] [Reply to comment 1: first answer] [Reply to comment 1: second answer] (resolved)\n\nMore.\n\n[Comment 2: alone]',
+    )
+  })
+
+  test('2,000 comments with replies', async () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => i)
+    const started = performance.now()
+    const { markdown, notes } = await convert({ body: ids.map((i) => p(run(`Paragraph ${i}.`) + commentHere(i))).join(''), parts: { comments: ids.map((i) => comment(i, `Remark ${i}`)).join('') } })
+    expect(performance.now() - started).toBeLessThan(10_000)
+    expect(notes).toEqual([{ code: 'comments', count: 2000, places: [] }])
+    expect(markdown).toContain('Paragraph 1999.\n\n[Comment 2000: Remark 1999]')
+  }, 20_000)
+})
+
+describe('page headers and footers', () => {
+  const both = '<w:headerReference w:type="default" r:id="header1"/><w:headerReference w:type="first" r:id="header2"/><w:headerReference w:type="even" r:id="header3"/><w:footerReference w:type="default" r:id="footer1"/>'
+  const parts = { header1: p('Policy 7') + p('DRAFT'), header2: p('Cover'), header3: p('Even'), footer1: p(run('Seite ') + field('PAGE \\* MERGEFORMAT', '3') + run(' von ') + field('NUMPAGES', '9')) }
+
+  test('each that Word shows, once; one for the first or the even pages only when it is switched on', async () => {
+    expect(await markdownOf({ body: p('Text.') + section(both), parts })).toBe('Page header: Policy 7 / DRAFT\n\nText.')
+    expect(await markdownOf({ body: p('Text.') + section(both + '<w:titlePg/>'), parts })).toBe('Page header: Policy 7 / DRAFT\n\nPage header: Cover\n\nText.')
+    expect(await markdownOf({ body: p('Text.') + section(both + '<w:titlePg w:val="0"/>'), parts: { ...parts, settings: '<w:evenAndOddHeaders/>' } })).toBe('Page header: Policy 7 / DRAFT\n\nPage header: Even\n\nText.')
+    // a second section with the same text, and one that has none of its own
+    const later = { ...parts, header4: p('Policy 7') + p('DRAFT') }
+    expect(await markdownOf({ body: p('One.', section(both)) + p('Two.', section('<w:headerReference w:type="default" r:id="header4"/>')) + p('Three.') + section(''), parts: later })).toBe('Page header: Policy 7 / DRAFT\n\nOne.\n\nTwo.\n\nThree.')
+  })
+
+  test('a page number goes with the words around it, other fields and numbers stay; a watermark and an open change are read', async () => {
+    const simple = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>4</w:t></w:r></w:fldSimple>'
+    const header = {
+      header1: p(run('Contract 4711 – p. ') + simple + run(' | ') + field('DATE', '1 May 2026')) + p(run('Valid ') + change('del', 'until 2025') + run(' always')),
+      footer1: p(simple) + `<w:p><w:r><w:pict><v:shape><v:textpath string="DO NOT  COPY"/></v:shape></w:pict></w:r></w:p>`,
+    }
+    const { markdown, notes } = await convert({ body: p('Text.') + section(both), parts: header })
+    expect(markdown).toBe('Page header: Contract 4711 – | 1 May 2026 / Valid [deleted: until 2025] always\n\nPage watermark: DO NOT COPY\n\nText.')
+    expect(notes).toEqual([{ code: 'open_changes', count: 1, places: [] }])
+  })
+})
+
+test('changes, comments, struck-through text and a header in one file; right-to-left text', async () => {
+  const { markdown, notes } = await convert({
+    body: p(run('العودة خلال ') + change('del', 'يومين') + change('ins', 'خمسة أيام') + commentHere(0), '<w:bidi/>') + p(run('Refunds within 14 days', STRIKE)) + section('<w:headerReference w:type="default" r:id="header1"/>'),
+    parts: { header1: p('مسودة'), comments: comment(0, 'لا') },
+  })
+  expect(markdown).toBe('Page header: مسودة\n\nالعودة خلال [deleted: يومين][inserted: خمسة أيام]\n\n[Comment 1: لا]\n\n~~Refunds within 14 days~~ (removed)')
+  expect(notes.map((n) => [n.code, n.count])).toEqual([['struck_text', 1], ['open_changes', 2], ['comments', 1]])
 })
 
 describe('files made to do harm, or damaged', () => {

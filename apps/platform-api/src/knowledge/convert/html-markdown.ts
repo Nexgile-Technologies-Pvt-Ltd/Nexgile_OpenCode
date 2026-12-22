@@ -11,7 +11,7 @@
  * - A table of one cell is a frame around its text, not a table: the text stands as it is.
  */
 import TurndownService, { type TurndownNode } from 'turndown'
-import { CELL_END, CELL_START, CELL_TEXT, ROW_START, TABLE_END, TABLE_START } from './marks.ts'
+import { CELL_END, CELL_START, CELL_TEXT, ROW_START, TABLE_END, TABLE_START, withoutComments } from './marks.ts'
 
 /** Columns of a Word table at most; a larger number of merged columns is a damaged file. */
 const MAX_COLUMNS = 63
@@ -55,7 +55,7 @@ function gridOf(rows: Cell[][]): string[][] {
     let c = 0
     for (const cell of row) {
       while (grid[r]![c] !== undefined) c++
-      for (let y = r; y < Math.min(rows.length, r + cell.down); y++) for (let x = c; x < Math.min(MAX_COLUMNS, c + cell.across); x++) grid[y]![x] ??= cell.text
+      for (let y = r; y < Math.min(rows.length, r + cell.down); y++) for (let x = c; x < Math.min(MAX_COLUMNS, c + cell.across); x++) grid[y]![x] ??= y === r && x === c ? cell.text : withoutComments(cell.text)
       c += Math.min(MAX_COLUMNS, cell.across)
     }
   })

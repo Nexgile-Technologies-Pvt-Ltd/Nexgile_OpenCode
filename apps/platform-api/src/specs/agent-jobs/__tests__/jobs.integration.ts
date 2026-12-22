@@ -60,6 +60,7 @@ import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { change, comment, commentHere, heading, p, run, wordFile } from '../../../knowledge/__tests__/word-file.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
@@ -1831,13 +1832,13 @@ describe('the Specs read tools (KB-1.2)', () => {
     '',
   ].join('\n')
 
-  /** A PDF of `project` uploaded as the owner, its bytes PUT to the signed URL, completed and converted. */
-  async function uploadPdf(project: string, name: string, bytes: Uint8Array): Promise<string> {
+  /** A file of `project` uploaded as the owner, its bytes PUT to the signed URL, completed and converted. */
+  async function uploadFile(project: string, name: string, bytes: Uint8Array, contentType = 'application/pdf'): Promise<string> {
     const out = await w.t.db.withOrg(
       A,
       (tx) =>
         createUploads(tx, { audit: w.deps.auditSink, config: w.config.knowledge }, w.deps.objects, { userId: P.owner.userId }, project, [
-          { name, contentType: 'application/pdf', sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') },
+          { name, contentType, sizeBytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') },
         ]),
       { userId: P.owner.userId },
     )
@@ -1889,9 +1890,34 @@ describe('the Specs read tools (KB-1.2)', () => {
 
   beforeAll(async () => {
     await cancelActive()
-    handbook = await uploadPdf(projectId, HANDBOOK_NAME, HANDBOOK)
-    hidden = await uploadPdf(otherProjectId, 'other-project-handbook.pdf', HANDBOOK)
+    handbook = await uploadFile(projectId, HANDBOOK_NAME, HANDBOOK)
+    hidden = await uploadFile(otherProjectId, 'other-project-handbook.pdf', HANDBOOK)
   }, 120_000)
+
+  test('DRD-2: a draft gets the words of a Word file that no longer hold, or are not decided yet, with their marks, and is told what they mean', async () => {
+    const word = `refund${Date.now().toString(36)}`
+    const body = [
+      heading('Refund rule'),
+      p(run(`The ${word} rule: `) + run('Refunds within 14 days', '<w:strike/>') + run('. Refunds within 30 days.')),
+      p(run('Answered within ') + change('del', '2 days') + change('ins', '5 days') + run('.') + commentHere(0)),
+    ].join('')
+    const file = wordFile({ body, parts: { comments: comment(0, 'Operations says 5 days, not 2', 'Ada Example') } })
+    const fileId = await uploadFile(projectId, `${word}.docx`, file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+    const spec = await newSpec()
+    script = () => ({ reply: DRAFT_REPLY })
+    const id = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Follow ${word}` })
+    await dispatchAll()
+    const prompt = requestOf(id)!.prompt
+    const own = prompt.slice(prompt.indexOf(`file-id="${fileId}"`)).split('</untrusted_knowledge>')[0]!
+    expect(own).toContain(`The ${word} rule: ~~Refunds within 14 days~~ (removed). Refunds within 30 days.`)
+    expect(own).toContain('Answered within [deleted: 2 days][inserted: 5 days].')
+    expect(own).toContain('[Comment 1: Operations says 5 days, not 2]')
+    for (const text of ['they no longer hold', 'nobody accepted or rejected yet', 'They are remarks about the text']) expect(own).toContain(text)
+    // the words of the rule that is gone are nowhere without their mark, and nobody's name is anywhere
+    expect(prompt.replaceAll('~~Refunds within 14 days~~ (removed)', '')).not.toContain('14 days')
+    expect(prompt).not.toContain('within 2 days')
+    expect(prompt).not.toContain('Ada Example')
+  })
 
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {
     const spec = await newSpec()
