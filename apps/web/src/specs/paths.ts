@@ -21,6 +21,7 @@
  *                                        feedback-form (SAG-05), templates (DOC-5), design-categories (DOC-3),
  *                                        test-accounts (#793)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
+ *   '<KEY>/s/<specSlug>/contract/<id>'   an API contract of a spec (DSI-1), by its document's id
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/design'                       the project's system design documents (SPC-09)
@@ -88,6 +89,8 @@ export type SpecsRoute =
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
+  /** DSI-1: an API contract of a spec, by its document's id (a UUID). */
+  | { page: 'contract'; key: string; specSlug: string; documentId: string }
   | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'design'; key: string }
@@ -162,6 +165,8 @@ const SKILLS_LIBRARY_SEGMENT = 'skills-library'
 const SHARED_SEGMENT = 'shared'
 /** A knowledge note's part of the address (KB-3); lower case, so never a project key either. */
 const KNOWLEDGE_SEGMENT = 'knowledge'
+/** Between a spec's slug and the id of its API contract (DSI-1). */
+const CONTRACT_SEGMENT = 'contract'
 
 /** An automation's or a run's id (a UUID). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -183,7 +188,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const parts = rest === '' ? [] : rest.split('/')
   if (parts.length === 0) return { page: 'home' }
   const [first, second, third, fourth, ...more] = parts as [string, string | undefined, string | undefined, string | undefined, ...string[]]
-  if (more.length > 0) return NOT_FOUND
+  // DSI-1: `<KEY>/s/<spec>/contract/<id>` is the only address of five parts
+  const contractId = second === 's' && fourth === CONTRACT_SEGMENT && more.length === 1 ? more[0]! : undefined
+  if (more.length > 0 && contractId === undefined) return NOT_FOUND
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
@@ -214,6 +221,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 's') {
     if (third === undefined || !isSpecSlug(third)) return NOT_FOUND
     if (fourth === undefined) return { page: 'spec', key, specSlug: third, documentKind: null }
+    if (contractId !== undefined) return UUID.test(contractId) ? { page: 'contract', key, specSlug: third, documentId: contractId.toLowerCase() } : NOT_FOUND
     return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
   }
   if (second === 'product') {
@@ -333,6 +341,22 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/**
+ * DSI-1: an API contract of a spec, by its document's id, with a comment thread open (SPC-05's `?thread=`) or on one
+ * of its views when given. The id and not the file name: what serves the web app answers an address that ends in
+ * `.yaml` with a file, so a reload would be a 404 (`infra/cloudflare/worker/site.ts`).
+ */
+export function specContractPath(orgSlug: string, key: string, specSlug: string, documentId: string, to: { threadId?: string | null; view?: 'read' | 'changes' | null } = {}): string {
+  const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${CONTRACT_SEGMENT}/${enc(documentId)}`
+  return to.threadId ? `${base}?thread=${enc(to.threadId)}` : to.view ? `${base}?view=${to.view}` : base
+}
+
+/** The page of a spec's document of any kind: its own by its kind, an API contract by its id (DSI-1); null for a kind a spec does not have. */
+export function specPartPath(orgSlug: string, key: string, specSlug: string, part: { kind: string; documentId: string }): string | null {
+  if (part.kind === 'contract') return specContractPath(orgSlug, key, specSlug, part.documentId)
+  return isDocumentKind(part.kind) ? specPath(orgSlug, key, specSlug, part.kind) : null
 }
 
 /** The project's product and steering documents (SPC-08). */

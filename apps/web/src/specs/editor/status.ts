@@ -23,7 +23,7 @@ export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kin
 /**
  * The line for a provider status; `pending` is the number of local edits the server has not been sent yet. `kind`
  * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08, and skills, SSK-1; 200 KB for a
- * knowledge note, KB-3).
+ * knowledge note, KB-3; 2 MB for an API contract, DSI-1).
  */
 export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind): StatusLine {
   switch (status) {
@@ -43,6 +43,7 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
     case 'too-large':
       // KB-3: a knowledge note stops at 200 KB, and says so
       if (kind === 'knowledge') return { key: 'specs.knowledge.editor.tooLarge', tone: 'danger', status }
+      if (kind === 'contract') return { key: 'specs.contracts.source.tooLarge', tone: 'danger', status }
       return { key: kind && documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.status.tooLarge' : 'specs.editor.status.tooLarge', tone: 'danger', status }
     case 'signed-out':
       return { key: 'specs.editor.status.signedOut', tone: 'warning', status }
@@ -112,12 +113,22 @@ export function caretLabelColours(color: string): { background: string; text: st
 export const PASTE_MAX_BYTES = 256 * 1024
 
 /**
- * Why a paste is refused (`pasteTooLarge`), or null: over 256 KB, or the document would pass its limit (`maxBytes`:
+ * The most one paste may add to an API contract (DSI-1), a file people paste whole: what one message of the document
+ * socket holds. A larger file replaces the contract's text through the API (Replace with a file).
+ */
+export const CONTRACT_PASTE_MAX_BYTES = 900 * 1024
+
+export function pasteByteLimit(kind: SpecDocumentKind): number {
+  return kind === 'contract' ? CONTRACT_PASTE_MAX_BYTES : PASTE_MAX_BYTES
+}
+
+/**
+ * Why a paste is refused (`pasteTooLarge`), or null: over `pasteMaxBytes` (256 KB; `pasteByteLimit(kind)`), or the document would pass its limit (`maxBytes`:
  * 512 KB, or `documentByteLimit(kind)`, 256 KB for product and steering documents).
  */
-export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes: number = SPECS_MAX_DOCUMENT_BYTES): 'pasteTooLarge' | null {
+export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes: number = SPECS_MAX_DOCUMENT_BYTES, pasteMaxBytes: number = PASTE_MAX_BYTES): 'pasteTooLarge' | null {
   const bytes = utf8Length(pastedText)
-  if (bytes > PASTE_MAX_BYTES) return 'pasteTooLarge'
+  if (bytes > pasteMaxBytes) return 'pasteTooLarge'
   if (documentBytes + bytes > maxBytes) return 'pasteTooLarge'
   return null
 }
@@ -125,6 +136,7 @@ export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes
 /** The sentence of a refused paste in a document of `kind` (it names that document's limit). */
 export function pasteRefusalKey(kind: SpecDocumentKind): string {
   if (kind === 'skill') return 'specs.skills.pasteTooLarge'
+  if (kind === 'contract') return 'specs.contracts.source.pasteTooLarge'
   if (kind === 'knowledge') return 'specs.knowledge.editor.pasteTooLarge'
   return documentByteLimit(kind) < SPECS_MAX_DOCUMENT_BYTES ? 'specs.productDocs.pasteTooLarge' : 'specs.editor.pasteTooLarge'
 }

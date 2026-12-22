@@ -432,14 +432,18 @@ interface DocumentLink {
   specSlug: string | null
   documentKind: SpecDocumentKind
   documentId: string
+  /** An API contract's (DSI-1). */
+  fileName?: string
 }
 
 async function documentLink(tx: OrgTx, documentId: string): Promise<DocumentLink | null> {
-  const rows = await tx.named('specs.comments.document_link')<DocumentLink>`
-    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId"
+  const rows = await tx.named('specs.comments.document_link')<Omit<DocumentLink, 'fileName'> & { fileName: string | null }>`
+    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId", case when d.kind = 'contract' then d.name end as "fileName"
     from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId}`
-  return rows[0] ?? null
+  if (!rows[0]) return null
+  const { fileName, ...link } = rows[0]
+  return { ...link, ...(fileName ? { fileName } : {}) }
 }
 
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'

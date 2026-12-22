@@ -12,7 +12,7 @@ import {
   type WorkItemContextTargetKind,
 } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
-import { designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPath, themePath } from '../paths'
+import { designDocPath, feedbackItemPath, knowledgePath, projectDocPath, specPartPath, specPath, themePath } from '../paths'
 import { workItemProblem, type WorkItemProblem } from './errors'
 
 /** The most links an item's Context holds (documents, knowledge files, feedback and themes together). */
@@ -59,7 +59,7 @@ export function contextHref(orgSlug: string, projectKey: string, link: Linkable)
       const d = link.document
       if (!d) return null
       const hash = link.heading && !link.heading.missing ? `#${encodeURIComponent(link.heading.slug)}` : ''
-      if (d.specSlug) return `${specPath(orgSlug, projectKey, d.specSlug, d.kind as Parameters<typeof specPath>[3])}${hash}`
+      if (d.specSlug) return `${specPartPath(orgSlug, projectKey, d.specSlug, { kind: d.kind, documentId: d.id }) ?? specPath(orgSlug, projectKey, d.specSlug)}${hash}`
       if (!d.name) return null
       return `${d.kind === 'system_design' ? designDocPath(orgSlug, projectKey, d.name) : projectDocPath(orgSlug, projectKey, d.name)}${hash}`
     }
