@@ -3,6 +3,8 @@
  * project's and the organisation's files, and the project's own files (`KnowledgePanel`). Everyone with a role on the
  * project reads and searches them; its Editors, Admins and Owners add, retry and delete. Agents read them too: a
  * draft or refine job quotes the best passages, and coding agents read them with the `read_knowledge_file` tool.
+ *
+ * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one.
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
@@ -14,6 +16,8 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
+import { KnowledgeSources } from './KnowledgeSources'
+import { canDecideKnowledge } from './sources-model'
 
 export default function KnowledgePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectKnowledge key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -28,6 +32,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
+        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} client={client} />
         <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
       </section>
     </ProjectFrame>

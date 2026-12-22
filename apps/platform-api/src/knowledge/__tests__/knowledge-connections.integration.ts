@@ -610,7 +610,10 @@ describe('pausing', () => {
     const s = await sourceOf(mine.id, 2)
     const run = await w.t.db.withOrg(A, (tx) => startSync(tx, s.id, { now: new Date(w.clock.now) }))
     expect(run).not.toBeNull()
+    // SRC-5: an original that failed before, which this run took over to try it again
+    await w.t.admin`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item, error_code, again) values (${A}, ${s.id}, 'failed-before', ${run!.id}, 'copy', 'pending', '{}'::jsonb, 'unavailable', true)`
     const paused = await call(P.admin, 'POST', `${base()}/${mine.id}/pause`)
+    expect((await w.t.admin`select state, error_code, again from knowledge_sync_items where source_id = ${s.id}`)[0]).toEqual({ state: 'failed', error_code: 'unavailable', again: true })
     expect(paused.body.connection).toMatchObject({ state: 'paused', sourceCount: 1, fileCount: 2 })
     expect(await sourceRow(s.id)).toMatchObject({ state: 'connection_paused', connection_id: mine.id })
     expect((await w.t.admin`select state, error_code, finished_at is not null as ended from knowledge_sync_runs where id = ${run!.id}`)[0]).toEqual({ state: 'stopped', error_code: 'source_paused', ended: true })
@@ -629,6 +632,8 @@ describe('pausing', () => {
     const row = await sourceRow(s.id)
     expect(row!.state).toBe('active')
     expect(row!.next_sync_at!.getTime()).toBe(w.clock.now)
+    // SRC-5: it is not late for the time it was paused
+    expect(((await w.t.admin`select sync_began_at from knowledge_sources where id = ${s.id}`)[0] as { sync_began_at: Date }).sync_began_at.getTime()).toBe(w.clock.now)
     expect(Buffer.from(row!.change_marker!).toString()).toBe('marker')
     expect((await call(P.admin, 'POST', `${base()}/${mine.id}/resume`)).body.connection.state).toBe('ok')
     expect((await audits('connection_paused', mine.id)).map((r) => r.details)).toEqual([{ kind: 'sharepoint', sources: 1 }])
@@ -651,14 +656,18 @@ describe('removing', () => {
     const mine = await connection()
     const s = await sourceOf(mine.id, 3)
     await w.t.db.withOrg(A, (tx) => startSync(tx, s.id, { now: new Date(w.clock.now) }))
+    // SRC-5: a sync asks whether two files are gone, which nobody can say without the connection
+    await w.t.admin`update knowledge_sources set withdrawal_id = ${Bun.randomUUIDv7()}, withdrawal_asked_at = now() where id = ${s.id}`
+    await w.t.admin`update knowledge_files set source_id = ${s.id}, external_id = id::text, source_state = 'current', source_missing = 'asked' where id in (${s.files[0]!}, ${s.files[1]!})`
     expect((await call(P.owner, 'DELETE', `${base()}/${mine.id}?copies=keep`)).status).toBe(204)
+    expect(await w.t.admin`select 1 from knowledge_files where source_missing is not null and source_id = ${s.id}`).toHaveLength(0)
     expect(await stored()).toBe(0)
     expect((await call(P.owner, 'GET', `${base()}/${mine.id}`)).status).toBe(404)
     expect(await sourceRow(s.id)).toEqual({ state: 'disconnected', connection_id: null, change_marker: null, next_sync_at: null })
     expect(await w.t.admin`select 1 from knowledge_sync_runs where source_id = ${s.id} and finished_at is null`).toHaveLength(0)
     for (const file of s.files) expect((await call(P.viewer, 'GET', `/api/v1/orgs/${A}/knowledge/${file}`)).status).toBe(200)
     const list = await call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`)
-    expect(list.body.sources[0]).toMatchObject({ id: s.id, state: 'disconnected', connectionName: null, fileCount: 3 })
+    expect(list.body.sources[0]).toMatchObject({ id: s.id, state: 'disconnected', connectionName: null, fileCount: 3, withdrawnCount: 0, sync: { withdrawal: null } })
     expect(await removalJobs(s.id)).toEqual([])
     expect((await audits('connection_removed', mine.id)).map((r) => r.details)).toEqual([{ kind: 'sharepoint', copies: 'keep', sources: 1, files: 3 }])
     expect((await audits('source_disconnected', s.id)).map((r) => r.details)).toEqual([{ project_id: project, kind: 'sharepoint', files: 3 }])

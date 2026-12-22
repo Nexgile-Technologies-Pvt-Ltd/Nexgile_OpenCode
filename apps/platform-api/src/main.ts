@@ -146,6 +146,7 @@ import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
+import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -667,7 +668,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      notifier: deps.notifier,
+      metrics: { items: metrics.knowledgeSyncItems, bytes: metrics.knowledgeSyncBytes, waits: metrics.knowledgeSyncWaits, runs: metrics.knowledgeSyncRuns },
     })
+    // SRC-5: knowledge_sync_late_seconds every minute
+    startSyncLateGauge({ db, enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }), gauge: metrics.knowledgeSyncLate, lifecycle: deps.lifecycle, logger })
     // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too

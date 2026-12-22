@@ -37,6 +37,7 @@ import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-dat
 import type { Logger } from '../../observability/logger.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { recordSource } from '../sources.ts'
+import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
 import { confluenceAddressOf, ConnectionProblem, credentialKindOf, placesOf, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
@@ -383,7 +384,7 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
       const sources = await lockSourcesOf(tx, id)
       await storeState(tx, id, found.problem ? 'failing' : 'ok')
       await tx.named('knowledge.connections.resume_sources')`
-        update knowledge_sources set state = 'active', next_sync_at = ${new Date(deps.now())}, updated_at = now()
+        update knowledge_sources set state = 'active', next_sync_at = ${new Date(deps.now())}, sync_began_at = ${new Date(deps.now())}, updated_at = now()
         where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
       await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length }, tx)
       return keepCheck(deps, caller, tx, id, mark, found)
@@ -403,6 +404,7 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
     update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
     where org_id = ${tx.orgId} and connection_id = ${id}`
   await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  await dropWithdrawals(tx, sources.map((s) => s.id))
   for (const source of sources) {
     await recordSource(tx, ctx, caller, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
     if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)

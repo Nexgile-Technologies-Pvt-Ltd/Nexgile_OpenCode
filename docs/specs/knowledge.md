@@ -123,6 +123,24 @@ described; none can in this release. For these files:
   ([limits.md](../cloud/limits.md)).
 - A deleted file comes back when its original changes, or with the next sync that lists everything.
 
+**Connected sources** stands above the files of a place that has one. Everyone who reads the files sees for each source
+what it is doing now, when it was last synced and when it is next, and what the last sync did. While it syncs, the page
+shows how far it is. When the source asked for time, the page says so ("Team site asked us to wait until 14:32"); the sync
+goes on by itself after that.
+
+- **Sync now**, how often a source is synced, and the files that could not be copied are for the people who may change the
+  files. **Show which** lists these files with the reason, their folder and a link to the original. **Try the failed ones
+  again** reads them once more, also those that were left out. Both buttons start a sync at most every 5 minutes; pressed
+  during a sync, the files are tried in the next one.
+- **Many files gone at once.** When more than 20 % of a source's files, and at least 50, are not there any more, nothing is
+  marked. That is how a deleted folder looks, and also a folder we may not read any more. The source says "Needs a
+  decision", and its Owners and Admins are told (of the project, or of the organisation for its own files). They answer
+  **No, keep them as they are**, or **Yes, they are gone**, which marks the files as "No longer at the source" after one
+  more question. The copies stay either way.
+- **A sync that fails** is tried again with the next one, and the files that were copied stay. The page says why it failed.
+  After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
+  again meanwhile.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The

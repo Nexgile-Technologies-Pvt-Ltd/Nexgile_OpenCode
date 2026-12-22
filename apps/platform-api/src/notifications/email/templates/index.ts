@@ -297,6 +297,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
+  'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
+  'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -403,6 +405,24 @@ function themeCaseEmail(kind: 'returned' | 'value_check', data: NotificationPayl
     heading: subject,
     paragraphs: [{ key: `${P}.specs.theme_case.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.theme_case.action` }, href: `${feedbackThemePath(ctx, data)}#case` },
+    reason: reason(ctx),
+  }
+}
+
+/** SRC-5: the sources of a project's knowledge, or of the organisation's own. */
+export function knowledgeSourcesPath(ctx: RenderContext, data: { projectKey: string | null }): string {
+  return `${orgPath(ctx)}${data.projectKey ? `/specs/${enc(data.projectKey)}/knowledge` : '/settings/knowledge'}#sources`
+}
+
+/** SRC-5: a document source that keeps failing, or that waits for an answer. Its name is only in a full email. */
+function knowledgeSourceEmail(kind: 'failing' | 'withdrawal', data: NotificationPayload<'specs.knowledge_source.failing'>, ctx: RenderContext): EmailBody {
+  const params = { sourceName: ctx.detail === 'full' ? data.sourceName : String(ctx.t(`${P}.specs.knowledge_source.someSource`)) }
+  const subject: Msg = { key: `${P}.specs.knowledge_source.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.knowledge_source.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.knowledge_source.action` }, href: knowledgeSourcesPath(ctx, data) },
     reason: reason(ctx),
   }
 }

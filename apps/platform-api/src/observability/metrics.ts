@@ -452,6 +452,12 @@ export interface HttpMetrics {
   knowledgeEmbedSeconds: Histogram
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
+  /** SRC-5: what the syncs of connected sources did with each original, the bytes they stored, how often a source asked them to wait, how their runs ended, and how late the worst source is. */
+  knowledgeSyncItems: Counter
+  knowledgeSyncBytes: Counter
+  knowledgeSyncWaits: Counter
+  knowledgeSyncRuns: Counter
+  knowledgeSyncLate: Gauge
   /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
   skillsLibraryPublish: Counter
   /** SAG-03: bytes of each stored Skills Library bundle (its canonical tar). */
@@ -684,6 +690,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
     specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),
     specsSearchTimeouts: registry.counter('specs_search_timeouts_total', 'Specs searches stopped at the 3 s statement timeout, by where they were asked: rest or mcp (SPC-14).', ['route']),
+    knowledgeSyncItems: registry.counter('knowledge_sync_items_total', 'Originals of connected document sources, by what a sync did with them (added, changed, updated, unchanged, withdrawn, left_out, failed; SRC-5).', ['result']),
+    knowledgeSyncBytes: registry.counter('knowledge_sync_bytes_total', 'Bytes of originals that syncs of connected document sources stored (SRC-5).'),
+    knowledgeSyncWaits: registry.counter('knowledge_sync_waits_total', 'Times a document source asked a sync to wait, by whether it named the time itself (asked) or the wait grew by our own rule (growing; SRC-5).', ['time']),
+    knowledgeSyncRuns: registry.counter('knowledge_sync_runs_total', 'Syncs of connected document sources that ended, by state (done, failed, stopped; SRC-5).', ['state']),
+    knowledgeSyncLate: registry.gauge('knowledge_sync_late_seconds', 'How late the worst connected document source is: seconds since its next good sync was due, 0 when none is late, sampled every minute by the worker (SRC-5).'),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     skillsLibraryPublish: registry.counter('skills_library_publish_total', 'Skills Library publishes, by result: approved, pending, bundle_invalid or scan_blocked (SAG-03).', ['result']),
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),

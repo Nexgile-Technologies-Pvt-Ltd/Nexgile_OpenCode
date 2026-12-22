@@ -85,6 +85,16 @@ export const ThemeCasePayload = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   themeKey: z.string().regex(THEME_KEY_PATTERN),
 })
+/**
+ * SRC-5: a connected document source, by its name, and where it is: a project, or (both null) the organisation's own
+ * knowledge. Never the name of a file.
+ */
+export const KnowledgeSourcePayload = z.strictObject({
+  sourceId: Id,
+  sourceName: Display,
+  projectId: Id.nullable(),
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
+})
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -442,6 +452,23 @@ export const NOTIFICATION_TYPES = {
     payload: ThemeCasePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SRC-5: a connected document source. `failing`: three syncs in a row failed, once until one ends well, to the
+  // organisation's Owners and Admins; `withdrawal`: a sync stopped because it would have marked many files as withdrawn,
+  // to everyone who may answer it.
+  'specs.knowledge_source.failing': {
+    category: 'specs',
+    owner: 'SRC-5',
+    payload: KnowledgeSourcePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'knowledge.read', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
+  },
+  'specs.knowledge_source.withdrawal': {
+    category: 'specs',
+    owner: 'SRC-5',
+    payload: KnowledgeSourcePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
   },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
