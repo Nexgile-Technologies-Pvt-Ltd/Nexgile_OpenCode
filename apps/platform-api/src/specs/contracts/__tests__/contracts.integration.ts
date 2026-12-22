@@ -406,7 +406,7 @@ describe('comparing', () => {
 
     const releases = `/spec-projects/${x.projectId}/releases`
     const planned = await x.call(x.owner, 'POST', releases, { name: 'Planned only', kind: 'release' })
-    const frozen = await x.call(x.owner, 'POST', releases, { name: 'June "2"', kind: 'release', freeze: true })
+    const frozen = await x.call(x.owner, 'POST', releases, { name: 'June "2"', kind: 'release', freeze: true, scope: { type: 'specs', specIds: [sharedId, specId] } })
     expect({ status: frozen.status, error: frozen.status === 201 ? null : frozen.body }).toEqual({ status: 201, error: null })
     const june = frozen.body.release as { id: string; frozenAt: string }
     expect((await contractsOf(specId)).items.map((c) => c.releases)).toEqual([[{ id: june.id, name: 'June "2"', at: june.frozenAt }]])
