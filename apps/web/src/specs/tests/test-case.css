@@ -1,19 +1,20 @@
-/* Align the case and project badges with the folder, even when the title wraps. */
-div:has(> h1 > [data-case-heading]) {
+/* Align the case and project badges with the folder, even when the title wraps. The page's frame draws the row, so
+ * :has() asks for the case in it: by class and on the row alone. By attribute, or on every div, each element added
+ * anywhere in the app styles its surroundings again (shell/__tests__/has-selectors.test.ts). */
+.project-title-row:has(> h1 > .case-heading) {
   align-items: flex-start;
 }
 
-h1:has(> [data-case-heading]) {
+.project-title-row:has(> h1 > .case-heading) > h1 {
   flex: 1 1 11rem;
   min-width: 0;
 }
 
-h1:has(> [data-case-heading]),
-h1:has(> [data-case-heading]) ~ :is([data-project-key], [data-role]) {
+.project-title-row:has(> h1 > .case-heading) > :is(h1, [data-project-key], [data-role]) {
   margin-block-start: 0.5rem;
 }
 
-[data-case-heading] [data-case-status] {
+.case-heading [data-case-status] {
   font-weight: 500;
   letter-spacing: normal;
 }

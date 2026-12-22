@@ -222,7 +222,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
               {count}
             </span>
             {actions && (
-              <span className={`shrink-0 items-center gap-0.5 ${isActive ? 'flex' : 'hidden group-focus-visible/folder:flex has-focus-visible:flex has-[[aria-expanded=true]]:flex'}`}>
+              <span className={`shrink-0 items-center gap-0.5 ${isActive ? 'flex' : 'hidden group-focus-visible/folder:flex has-focus-visible:flex has-[.folder-action-open]:flex'}`}>
                 {actions}
               </span>
             )}
@@ -384,14 +384,15 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     { action: 'delete', label: t('specs.knowledge.folders.deleteOf', { name: folder.name }), text: t('specs.knowledge.folders.delete'), Icon: Trash2, disabled: false },
   ] as const).map(({ action, label, text, Icon, disabled }) => {
     const Button = action === 'delete' ? DangerButton : SecondaryButton
+    const expanded = open === action && actionId === folder.id
     return (
       <Button
         key={action}
-        className={renderTree ? 'size-6 !p-0 focus-visible:ring-offset-0' : undefined}
+        className={renderTree ? `size-6 !p-0 focus-visible:ring-offset-0 ${expanded ? 'folder-action-open' : ''}` : undefined}
         title={renderTree ? label : undefined}
         aria-label={label}
         aria-haspopup={renderTree ? 'dialog' : undefined}
-        aria-expanded={open === action && actionId === folder.id}
+        aria-expanded={expanded}
         aria-controls={formId}
         disabled={disabled}
         data-knowledge-folder-rename={action === 'rename' ? '' : undefined}
