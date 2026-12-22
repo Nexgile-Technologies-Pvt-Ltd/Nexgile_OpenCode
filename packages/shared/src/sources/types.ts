@@ -497,6 +497,11 @@ export interface McpServerSettings {
   disabledTools?: string[];
   /** Network Timeout in seconds for a tool call (default 60). */
   timeoutSeconds?: number;
+  /**
+   * The server's tools are what the session is for (the Specs agent's own source), so Load tools when needed (MCP-09) on
+   * Auto keeps them declared: the model sees them without searching, up to `MCP_ALWAYS_LOAD_SHARE` of its context.
+   */
+  alwaysLoad?: boolean;
 }
 
 export interface FolderSourceConfig {

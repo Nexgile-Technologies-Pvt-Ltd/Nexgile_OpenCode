@@ -12,18 +12,20 @@ import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Info_Section } from '@/components/info'
-import { EARS_PATTERNS, lintEarsRequirements, parseRequirementsMd } from '@nexgile/shared/specs/ears'
+import { earsPatterns, lintEarsRequirements, parseRequirementsMd } from '@nexgile/shared/specs/ears'
 
 export function EarsCheck({ markdown }: { markdown: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState<string | null>(null)
-  const { total, ears, issues } = React.useMemo(() => {
+  const { total, ears, issues, language } = React.useMemo(() => {
     const parsed = parseRequirementsMd(markdown)
     const criteria = parsed.requirements.flatMap(r => r.criteria)
     return {
       total: criteria.length,
       ears: criteria.filter(c => c.ears).length,
       issues: lintEarsRequirements(parsed),
+      // the templates below are those of the document's language (LNG-3)
+      language: parsed.language ?? 'en',
     }
   }, [markdown])
 
@@ -63,7 +65,7 @@ export function EarsCheck({ markdown }: { markdown: string }) {
 
       <Info_Section title={t('specs.ears.templates')} description={t('specs.ears.templatesDescription')}>
         <ul className="divide-y divide-separator">
-          {EARS_PATTERNS.map(pattern => (
+          {earsPatterns(language).map(pattern => (
             <li key={pattern.id} className="flex items-start gap-3 px-4 py-2.5" data-ears-pattern={pattern.id}>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="text-sm font-medium">{t(`specs.ears.pattern.${pattern.id}`)}</div>

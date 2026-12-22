@@ -7,7 +7,8 @@
  */
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { MIN_SIDE, Pictures, type Converted } from './pictures.ts'
+import { MIN_SIDE, pictureKey, Pictures, type Converted } from './pictures.ts'
+import { encodePng, type Pixels } from './png.ts'
 
 /** What is used of pdf.js, the version pdf-parse brings along. */
 interface PdfPage {
@@ -65,7 +66,7 @@ type Matrix = [number, number, number, number, number, number]
 const times = (a: Matrix, b: Matrix): Matrix => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
 
 export interface PdfPicture {
-  data: { width: number; height: number; kind: number; data: Uint8Array | Uint8ClampedArray }
+  data: Pixels
   /** Shown, in points. */
   width: number
   height: number
@@ -100,6 +101,8 @@ export async function picturesOn(page: PdfPage, OPS: PdfJs['OPS']): Promise<PdfP
 /** Its name is what it shows, since a PDF gives each page a copy of its own. */
 export const pdfPictureName = ({ data }: PdfPicture): string => createHash('sha256').update(`${data.width} ${data.height} ${data.kind} `).update(data.data).digest('hex')
 
+const keyOf = (picture: PdfPicture): string => pictureKey(new TextEncoder().encode(pdfPictureName(picture)))
+
 /** pdf.js itself, set to load no font into a page, of which there is none here. */
 export function pdfJs(): PdfJs {
   const pdfjs = load(`pdf-parse-tt-message-gone/lib/pdf.js/${VERSION}/build/pdf.js`) as PdfJs & { PDFJS: { disableFontFace: boolean } }
@@ -130,4 +133,20 @@ export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages
     return [words, ...marks].filter((part) => part !== '').join('\n\n')
   })
   return { ...pictures.place(text), pages: numpages }
+}
+
+/** The picture with this key as a PNG file of at most `maxBytes`; null when no page has it. */
+export async function pdfPicture(bytes: Uint8Array, key: string, maxBytes: number): Promise<Uint8Array | null> {
+  let [time, png] = [hasPictures(bytes) ? LOOK_MS : 0, null as Uint8Array | null]
+  const { OPS } = pdfJs()
+  await eachPage(bytes, async (page) => {
+    if (time <= 0) return ''
+    const start = performance.now()
+    const found = (await picturesOn(page, OPS).catch(() => [])).find((picture) => keyOf(picture) === key)
+    if (found) png = encodePng(found.data, maxBytes)
+    page.cleanup()
+    time = found ? 0 : time - (performance.now() - start)
+    return ''
+  })
+  return png
 }

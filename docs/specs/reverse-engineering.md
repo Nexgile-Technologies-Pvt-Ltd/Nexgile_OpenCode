@@ -19,7 +19,7 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    minute or two. Any question to the agent starts it.
 2. **Ask.** On the project's **Agent** page, type "/" in the question box, choose **Reverse engineering**, and ask, for
    example "Write this project's documents from its code." (**Get started** sends you here when you say the product
-   exists.) Add "autonomously" to skip the cards.
+   exists, and for each area that stays of a product [partly built, partly new](getting-started.md#partly-built-partly-new).) Add "autonomously" to skip the cards.
 3. **Choose how to work**, then **confirm the scope** and **the feature tree** on their cards (cooperative), or let it
    settle them (autonomous). Nothing is written before both are settled.
 4. **Review what it wrote.** The answer ends with its suggestions on the product, tech and structure documents and a

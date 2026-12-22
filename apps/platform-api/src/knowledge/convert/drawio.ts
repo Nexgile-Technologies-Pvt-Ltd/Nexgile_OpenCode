@@ -17,9 +17,9 @@ import { howManyToHowMany, labelLine, type FlowEnd, type Point } from './flow.ts
 import { elementsOf, isElement, parseHtml, type HtmlNode } from './html-dom.ts'
 import { withoutMarks } from './marks.ts'
 import { OFFICE_XML_MAX_BYTES } from './office-package.ts'
-import { pictureBytes, Pictures, type Converted } from './pictures.ts'
+import { pictureBytes, pictureKey, Pictures, type Converted } from './pictures.ts'
 import type { Box } from './pptx-order.ts'
-import { attribute, child, children, parseXml, type XmlElement } from './xml.ts'
+import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
 
 /** draw.io draws 100 points an inch. */
 const PER_INCH = 100
@@ -168,10 +168,9 @@ class PageReader {
     return [{ words, box, inside: cell.below.flatMap((inner) => this.#read(inner, corner, name, false)) }]
   }
 
-  /** A picture that somebody put into the drawing stands in its style: `image=data:image/png,iVBOR…`. */
   #pictureMark(cell: Cell, geometry: XmlElement | null): string {
-    const [, data] = /(?:^|;)image=data:image\/[\w.+-]+(?:;base64)?,([A-Za-z0-9+/=]+)/.exec(attribute(cell.el, 'style')) ?? []
-    if (!data) return ''
+    const data = styledPicture(cell.el)
+    if (data === null) return ''
     const place = this.page.name ? `on page ${this.page.name}` : null
     return this.pictures.mark({ name: data, bytes: pictureBytes(() => new Uint8Array(Buffer.from(data, 'base64'))), width: number(geometry, 'width'), height: number(geometry, 'height'), place })
   }
@@ -237,15 +236,36 @@ function modelOf(diagram: XmlElement): XmlElement | null {
   return parseXml(withoutMarks(text.startsWith('%') ? decodeURIComponent(text) : text)).documentElement
 }
 
-/** The drawing's text as Markdown, and the notes of what it holds beside plain text. */
-export function convertDrawio(text: string): Converted {
+/** A picture that somebody put into a drawing stands in its shape's style: `image=data:image/png,iVBOR…`. */
+const PICTURE_IN_STYLE = /(?:^|;)image=data:image\/[\w.+-]+(?:;base64)?,([A-Za-z0-9+/=]+)/
+const styledPicture = (cell: XmlElement): string | null => PICTURE_IN_STYLE.exec(attribute(cell, 'style'))?.[1] ?? null
+
+/** The file's pages, unpacked. */
+function diagramsOf(text: string): Array<{ name: string; model: XmlElement | null }> {
   const root = parseXml(withoutMarks(text)).documentElement
   if (!['mxfile', 'mxGraphModel'].includes(root.localName)) throw new Error('the file holds no drawing')
   // the parser closes what a file cut short leaves open
   if (!text.trimEnd().endsWith(`</${root.localName}>`)) throw new Error('the file is not whole')
-  const diagrams = root.localName === 'mxGraphModel' ? [{ name: '', model: root as XmlElement | null }] : children(root).flatMap((el) => (el.localName === 'diagram' ? [{ name: oneLine(attribute(el, 'name')), model: modelOf(el) }] : []))
+  if (root.localName === 'mxGraphModel') return [{ name: '', model: root }]
+  return children(root).flatMap((el) => (el.localName === 'diagram' ? [{ name: oneLine(attribute(el, 'name')), model: modelOf(el) }] : []))
+}
+
+/** The picture with this key, or null. */
+export function drawioPicture(text: string, key: string): Uint8Array | null {
+  for (const { model } of diagramsOf(text)) {
+    for (const cell of model ? descendants(model) : []) {
+      const data = cell.localName === 'mxCell' ? styledPicture(cell) : null
+      const bytes = data === null ? null : new Uint8Array(Buffer.from(data, 'base64'))
+      if (bytes && pictureKey(bytes) === key) return bytes
+    }
+  }
+  return null
+}
+
+/** The drawing's text as Markdown, and the notes of what it holds beside plain text. */
+export function convertDrawio(text: string): Converted {
   const pictures = new Pictures()
-  const pages = diagrams.map(({ name, model }) => new PageReader(name, model, pictures))
+  const pages = diagramsOf(text).map(({ name, model }) => new PageReader(name, model, pictures))
   const hidden = pages.reduce((sum, page) => sum + page.hidden, 0)
   const placed = pictures.place(drawingMarkdown(pages))
   return { ...placed, notes: [...(hidden > 0 ? [{ code: 'hidden_text' as const, count: hidden, places: [] }] : []), ...placed.notes] }

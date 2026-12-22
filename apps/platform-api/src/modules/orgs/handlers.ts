@@ -9,6 +9,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
  * GET    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.get   org.read (AGT-8)
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
+ * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
+ * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
  * PUT    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.set     org.update (DSI-6)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
@@ -121,6 +123,8 @@ export function orgHandlers(
   'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
   'orgs.specsWebSearch.get': HandlerDef<Routes['orgs.specsWebSearch.get']>
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
+  'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
+  'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
   'orgs.personalData.set': HandlerDef<Routes['orgs.personalData.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
@@ -263,6 +267,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setSpecsWebSearch(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // DRD-8: whether the agent may look at pictures in knowledge files
+    'orgs.describePictures.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.describePictures(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.describePictures.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setDescribePictures(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

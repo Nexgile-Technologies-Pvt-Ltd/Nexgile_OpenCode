@@ -34,6 +34,7 @@ import {
   agentChatHeadingSlugs,
   agentChatHeadingSection,
   agentChatHeadings,
+  agentChatLanguageLines,
   agentChatReferenceLines,
   agentChatReferenceSummary,
   agentChatRulesLines,
@@ -1481,5 +1482,43 @@ describe('GRN-7: Plan first', () => {
     expect(skip).toContain('they have not picked an option. Change nothing');
     expect(skip).toContain('not even the one you recommended');
     expect(skip).not.toContain('may write');
+  });
+});
+
+describe('LNG-3: the language of the documents', () => {
+  it('front matter that says the language is no section of a proposed document', () => {
+    const text = '# Anforderungsdokument: Kasse\n\n## Einleitung\n\nKunden bezahlen.\n\n## Anforderungen\n\n### Anforderung 1: Zahlen';
+    expect(agentChatDocumentSections(`---\nlanguage: de\n---\n\n${text}\n`)).toEqual(agentChatDocumentSections(text));
+    expect(agentChatDocumentSections('---\nlanguage: de\n---\n')).toEqual([]);
+    expect(agentChatDocumentSections('---\r\nlanguage: de\r\n---\r\n\r\nNur ein Absatz.\r\n')).toEqual(['Nur ein Absatz.']);
+    // any other line of dashes is the text it always was
+    expect(agentChatDocumentSections('---\n\nText')).toEqual(['---\n\nText']);
+  });
+
+  it('an English project and document add nothing to the instructions', () => {
+    expect(agentChatLanguageLines({ project: 'en' })).toEqual([]);
+    expect(agentChatLanguageLines({ project: 'en', document: 'en' })).toEqual([]);
+    expect(agentChatLanguageLines({ project: 'en', document: null }, true)).toEqual([]);
+  });
+
+  it('a German project: the language, what stays as it is, and the German names of headings and keywords', () => {
+    const text = agentChatLanguageLines({ project: 'de' }).join('\n');
+    expect(text).toContain('The project writes its documents in German (Deutsch).');
+    expect(text).toContain('when the sources, the code or this chat are in another language');
+    for (const word of ['Akzeptanzkriterien', 'Anforderung', 'WENN', 'SOLANGE', 'MUSS']) expect(text).toContain(word);
+    expect(text).not.toContain('DOIT');
+  });
+
+  it("a document in another language than the project's is changed in its own", () => {
+    const lines = agentChatLanguageLines({ project: 'de', document: 'fr' }).join('\n');
+    expect(lines).toContain('The document this question is about is in French (Français): what you write for it is too.');
+    for (const word of ['MUSS', 'DOIT']) expect(lines).toContain(word);
+    const english = agentChatLanguageLines({ project: 'fr', document: 'en' }).join('\n');
+    expect(english).toContain('is in English: what you write for it is too.');
+    expect(english).not.toContain('MUSS');
+  });
+
+  it('a follow-up question names the languages only', () => {
+    expect(agentChatLanguageLines({ project: 'de', document: 'de' }, true)).toEqual(['## The language of the documents', '', 'The project writes its documents in German (Deutsch).', '']);
   });
 });

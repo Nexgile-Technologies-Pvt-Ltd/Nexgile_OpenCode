@@ -57,7 +57,6 @@ import {
   checkTestCaseFields,
   knowledgeNameProblem,
   normalizeExternalUrl,
-  PROJECT_DOC_NAME_PATTERN,
   TEST_BUG_KEY_PATTERN,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
@@ -69,6 +68,7 @@ import {
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
@@ -177,18 +177,8 @@ export function codeSpanPathsNote(markdown: string): string {
   return ` Note: the design names code only in code spans (${named}) and links none, and a path in a code span is no link: the Code coverage panel and the link check do not read it. Where that code exists, write each path as #[[file:<path>]] or #[[folder:<path>]] in plain text, never in backticks, and propose the design again under the same name in this answer, telling the person to create only the later one.`
 }
 
-/** A project document's file name from its title: lower-case letters, digits and dashes (null when nothing is left). */
-export function docNameOf(title: string): string | null {
-  const name = title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64)
-    .replace(/-+$/, '')
-  return PROJECT_DOC_NAME_PATTERN.test(name) ? name : null
-}
+/** A project document's file name from its title (null when nothing is left). */
+export const docNameOf = projectDocNameOf
 
 /** The person who asked, with their role's rights and none of the token's narrowing: what applying will check. */
 const personOf = (ctx: McpToolContext): SpecsActor => ({ userId: ctx.actor.userId, source: ctx.actor.source })

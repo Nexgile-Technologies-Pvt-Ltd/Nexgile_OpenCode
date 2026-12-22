@@ -23,8 +23,9 @@ import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, ty
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
 import { updateFolder } from '../../knowledge/folders.ts'
@@ -37,6 +38,7 @@ import { checkNamedSources, sourcesByPart, type SourceOfText } from '../requirem
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
 import { linkBugCase } from '../../testing/regression.ts'
@@ -318,8 +320,9 @@ export async function createProposedDocument(
     const type = proposal.specType ?? 'feature'
     // GRN-1.2: the document the agent's text goes into starts with its title only (the starter's first line), so that
     // once the suggestions are accepted it holds the agent's sections once, without the starter's placeholders
-    const titleLine = agentChatDocumentSections(proposal.markdown).length > 0 ? buildStarterDocument(kind, proposal.title, undefined, type).split('\n')[0] : undefined
-    const markdown = titleLine?.startsWith('# ') ? { markdown: { [kind]: `${titleLine}\n` } } : {}
+    // LNG-3: in the language of the agent's text, else the project's
+    const language = writingLanguageOf({ kind, markdown: proposal.markdown }, [], (await projectWritingStandard(tx, projectId)).language)
+    const markdown = agentChatDocumentSections(proposal.markdown).length > 0 ? { markdown: { [kind]: starterTitleOnly(kind, proposal.title, type, language) } } : {}
     const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')

@@ -247,7 +247,7 @@ export const FLAGS = [
   {
     key: 'specs.agent_workflows',
     description:
-      "The agent's guided workflows (GRN-1, Get started): while off, the Ask the agent chat is not offered the Specs tools get_workflow_state and set_workflow_state (not listed; a call answers feature_disabled), so a chat neither reads nor saves a workflow's progress. Progress already saved is kept for when it is on again; the chat itself keeps working.",
+      "The agent's guided workflows (GRN-1, Get started): while off, the Ask the agent chat is not offered the Specs tools get_workflow_state and set_workflow_state (not listed; a call answers feature_disabled), so a chat neither reads nor saves a workflow's progress, and the project's home shows neither Get started nor the next steps of a product's areas (RPL-4). Progress already saved is kept for when it is on again; the chat itself keeps working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -490,6 +490,17 @@ export const FLAGS = [
     created: '2026-12-19',
     gates: { routes: ['specs.knowledge.document'] },
     enforcedIn: 'the route gate of specs.knowledge.document, knowledge/files.ts createNote (each New note, per organisation and person), and agent-chat/proposals.ts createProposedNote (each note the agent proposed, KB-4)',
+  },
+  {
+    key: 'specs.knowledge_drawings',
+    description:
+      "Descriptions of the pictures in knowledge files (DRD-8): while off, Describe the drawings, confirming, writing and taking away a description answer 403 feature_disabled, a job that waits ends feature_disabled, and view_knowledge_image does not show a picture inside a file (notShown: disabled). What was confirmed stays in the files' text, and converting a file again keeps it. Whether an organisation allows the agent to look at all is its own setting (off at first).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.pictures.describe', 'specs.knowledge.pictures.confirm', 'specs.knowledge.pictures.forget'] },
+    enforcedIn: 'the route gate of the three changes, knowledge/pictures/describe-kind.ts (a job when it is asked for and when it starts) and mcp/tools/view-knowledge-image.ts (each call), each per organisation and person',
   },
   {
     key: 'specs.knowledge_folders',

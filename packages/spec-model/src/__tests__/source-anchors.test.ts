@@ -272,3 +272,20 @@ describe('changedPlaces (what a suggestion writes or changes)', () => {
     expect(changed(`${before}\n### Requirement 1: Gifts\n\n1.1 WHEN asked THE SYSTEM SHALL answer.\n`, '1.1', '1', '2')).toEqual([])
   })
 })
+
+describe('a German or French document (LNG-3)', () => {
+  const german = '---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\n\n## Anforderungen\n\n### Anforderung 1: Zahlen\n\n#### Akzeptanzkriterien\n\n1. WENN der Kunde zahlt, MUSS das System die Bestellnummer anzeigen\n\n### REQ-KS-002: Gutschein\n\n#### Akzeptanzkriterien\n\n1. Das System MUSS Gutscheine annehmen\n'
+
+  test('its places have the ids of an English one, and its headings their own slugs', () => {
+    expect(places(german).map((a) => a.id)).toEqual(['#anforderungsdokument-kasse', '#anforderungen', '1', '#akzeptanzkriterien', '1.1', 'REQ-KS-002', '#akzeptanzkriterien-1', 'AC-KS-002.1'])
+  })
+
+  test('a requirement is found by its name in any language', () => {
+    const anchors = places(german)
+    for (const written of ['1', 'Anforderung 1', 'Anforderung 1: Zahlen', '#anforderung-1-zahlen', 'anforderung-1-zahlen', 'Exigence 1', 'Requirement 1', '#requirement-1-pay']) expect({ written, id: resolveSourceAnchor(written, anchors)?.id }).toEqual({ written, id: '1' })
+    expect(resolveSourceAnchor('Anforderung REQ-KS-002: Gutschein', anchors)?.id).toBe('REQ-KS-002')
+    expect(resolveSourceAnchor('Akzeptanzkriterien', anchors)?.id).toBe('#akzeptanzkriterien')
+    expect(resolveSourceAnchor('Anforderung 9', anchors)).toBeNull()
+    expect(resolveSourceAnchor('Anforderungen', anchors)?.id).toBe('#anforderungen')
+  })
+})

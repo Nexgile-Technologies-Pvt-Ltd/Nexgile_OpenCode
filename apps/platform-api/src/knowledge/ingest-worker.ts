@@ -8,7 +8,8 @@
  * DSI-6: before it converts, it looks for personal data in the file's own bytes and prints `{ personalData }` (kinds,
  * counts and columns, never a value) on a line of its own; the answer's `personalData` adds what only the text shows.
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
- * one whose values cannot be), and `… examples` a few values of each kind, partly covered.
+ * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
+ * prints the picture of the file with that key (exit 4 when there is none).
  *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
  * environment, so a parser bug in a crafted file reaches no database URL, storage key or token; it kills it after
@@ -25,7 +26,7 @@
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { Converted } from './convert/pictures.ts'
-import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT } from './converter-exits.ts'
+import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
@@ -99,6 +100,12 @@ async function main(): Promise<void> {
     if (process.argv[3] === 'hide') {
       const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest
       await Bun.write(Bun.stdout, hideInFile(bytes, contentType, { kinds: hide, leaveOut }).bytes)
+      return
+    }
+    if (process.argv[3] === 'picture') {
+      const picture = await (await import('./convert/picture-bytes.ts')).pictureIn(bytes, contentType, process.argv[4] ?? '')
+      if (picture) await Bun.write(Bun.stdout, picture)
+      else process.exitCode = NO_PICTURE_EXIT
       return
     }
     if (process.argv[3] === 'examples') {

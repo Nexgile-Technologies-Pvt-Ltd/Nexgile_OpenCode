@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 4
+version: 5
 ---
 
 # Requirements writing rules
@@ -65,6 +65,18 @@ A good criterion:
 `IF the uploaded file is larger than 25 MB THEN THE system SHALL refuse the file with the message "Files can be at most 25 MB"`
 
 Not a criterion: "The system should handle large files quickly and show an appropriate error." It says should, holds three behaviours, and "large", "quickly" and "appropriate" cannot be tested.
+
+## In German or French
+
+A project can write its documents in German or French (Project settings, Templates), and one document can say its own language at its top (`language: de`). These rules hold there too, with that language's headings and keywords, as the starting text and the editor's **Insert** menu have them. The keywords stay in capitals:
+
+| English | German | French |
+|---|---|---|
+| WHEN, IF, WHILE, WHERE, THEN | WENN, FALLS, SOLANGE, SOFERN, DANN | QUAND, SI, TANT QUE, LÀ OÙ, ALORS |
+| SHALL, SHALL NOT | MUSS, DARF NICHT | DOIT, NE DOIT PAS |
+| Never should, must, will or may | Never sollte, soll, wird or kann | Never devrait, devra, peut or pourrait |
+
+`WENN der Kunde die Zahlung bestätigt, MUSS das System innerhalb von 2 Sekunden die Bestellnummer anzeigen` is a good criterion. Keep one language in a document, and quote a source in its own. IDs are the same in every language.
 
 ## Bug reports
 

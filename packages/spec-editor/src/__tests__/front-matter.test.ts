@@ -274,7 +274,7 @@ describe('in a document', () => {
   })
 
   it('refuses a kind without front matter', () => {
-    const state = stateOf('# Requirements\n', 'requirements')
+    const state = stateOf('# Design\n', 'design')
     expect(() => replaceFrontMatter(state.tr, 'inclusion: manual')).toThrow(TypeError)
   })
 })

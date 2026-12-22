@@ -4,20 +4,23 @@
  *
  * - **Requirement IDs**: numbered (`Requirement 3`, criteria `3.1`), as before, or stable (`REQ-CHK-003`, criteria
  *   `AC-CHK-003.1`): an ID that never changes, and a new requirement takes the next free number.
+ * - **Language** (LNG-3): what new specs and system design documents start in and the agent writes them in. A document
+ *   that says or shows its own language keeps it.
  * - **Sections**: a Terminology section before the requirements, and a Behaviour and rules section after them.
  *
  * New specs' requirements and the agent's Draft and Refine follow it; documents already written keep their IDs and
  * sections, and a project's own requirements template is used as it is. Saving reloads the built-in requirements
- * template on the tab (`onSaved`), which follows the standard, and tells this tab's Insert requirement the new ID style.
+ * template on the tab (`onSaved`), which follows the standard, and tells this tab's Insert requirement and checks.
  *
  * Save and Discard turn themselves off once nothing is left to save; when one of them had the focus, the focus goes to
  * Save if it is on again (a failed save) or else to the chosen ID style, so a keyboard user stays in the section.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { REQUIREMENT_ID_STYLES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
+import { REQUIREMENT_ID_STYLES, SPEC_LANGUAGES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
+import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { rememberIdStyle } from '../checks/id-style'
+import { rememberStandard } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -37,7 +40,7 @@ const SECTION_KEYS = {
 } as const
 
 export function sameStandard(a: WritingStandard, b: WritingStandard): boolean {
-  return a.requirementIds === b.requirementIds && a.terminology === b.terminology && a.behaviourRules === b.behaviourRules
+  return a.requirementIds === b.requirementIds && a.terminology === b.terminology && a.behaviourRules === b.behaviourRules && a.language === b.language
 }
 
 export function WritingStandardSettings({
@@ -124,7 +127,7 @@ export function WritingStandardSettings({
     try {
       const answer = await client.call('specs.writingStandard.put', { params: { orgId, projectId: project.id }, body })
       setLoaded({ status: 'ready', value: answer })
-      rememberIdStyle(project.id, answer.requirementIds)
+      rememberStandard(project.id, answer)
       // a choice changed while the save ran stays unsaved
       setDraft((now) => (now === null || sameStandard(now, body) || sameStandard(now, answer) ? null : now))
       setSaved(true)
@@ -139,7 +142,7 @@ export function WritingStandardSettings({
 
   const disabled = !editable || busy
   return (
-    <section ref={sectionRef} aria-labelledby={`${id}-title`} className={`${PROJECT_SETTINGS_SECTION} grid gap-4 @2xl:grid-cols-2`} data-writing-standard="" data-writing-standard-ids={loaded.value.requirementIds}>
+    <section ref={sectionRef} aria-labelledby={`${id}-title`} className={`${PROJECT_SETTINGS_SECTION} grid gap-4 @2xl:grid-cols-2`} data-writing-standard="" data-writing-standard-ids={loaded.value.requirementIds} data-writing-standard-language={loaded.value.language}>
       <div className="col-span-full flex flex-col gap-1">
         <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.project.writingStandard.title')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.description')}</p>
@@ -184,6 +187,26 @@ export function WritingStandardSettings({
             </span>
           </label>
         ))}
+      </fieldset>
+      <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={disabled} aria-describedby={`${id}-language-hint`}>
+        <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.language.label')}</legend>
+        <div className="grid gap-2 @sm:grid-cols-3">
+          {SPEC_LANGUAGES.map((language) => (
+            <label key={language} className="flex items-center gap-2 rounded-lg border border-border bg-raised p-2.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
+              <input
+                type="radio"
+                name={`${id}-language`}
+                value={language}
+                checked={current.language === language}
+                onChange={() => change({ language })}
+                className="size-4 shrink-0 accent-accent-solid"
+                data-writing-standard-language-choice={language}
+              />
+              <span lang={language} className="font-medium">{EARS_LANGUAGES[language].name}</span>
+            </label>
+          ))}
+        </div>
+        <p id={`${id}-language-hint`} className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.language.hint')}</p>
       </fieldset>
       <div className="col-span-full empty:-mt-4" aria-live="polite">
         {saved && <Notice tone="info">{t('specs.project.writingStandard.saved')}</Notice>}

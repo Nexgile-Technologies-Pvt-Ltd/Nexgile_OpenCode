@@ -17,8 +17,9 @@
  *   goes after the base block before it, after this job's own pending blocks there, so a split run keeps its order.
  */
 import type { SuggestedSources } from '../requirement-sources.ts'
-import { blockSuggestionOf, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { blockSuggestionOf, kindHasLanguageOnly, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
+import { keepLanguageFrontMatter } from '@nexgile/spec-model/writing-language'
 
 /** A ProseMirror document as SPC-15's adapter reads it. */
 export type LiveDoc = ReturnType<CollabDocAdapter['read']>
@@ -186,7 +187,9 @@ function touches(h: BlockHunk, s: { first: number; last: number }): boolean {
  */
 export function planSuggestions(input: { base: string; reply: string; kind: SpecDocumentKind; selection?: SelectionQuote }): SuggestionPlan {
   const base = textBlocks(input.base, input.kind)
-  const reply = textBlocks(input.kind === 'tasks' ? plainTaskMetaLines(input.reply) : input.reply, input.kind)
+  const answer = input.kind === 'tasks' ? plainTaskMetaLines(input.reply) : input.reply
+  // LNG-3: the front matter that says the document's language stays as it is, whatever the answer has in its place
+  const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, answer) : answer, input.kind)
   const eol = input.base.includes('\r\n') ? '\r\n' : '\n'
   const hunks = diffBlocks(base, reply).flatMap((h) => splitInsertion(h, reply))
   let kept = hunks

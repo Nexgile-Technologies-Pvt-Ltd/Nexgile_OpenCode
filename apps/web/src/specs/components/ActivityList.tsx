@@ -32,6 +32,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project.updated': 'specs.project.activity.projectUpdated',
   // SPJ-1: the project was made as a copy of another (which the entry does not name: the reader may not see it)
   'specs.project.copied': 'specs.project.activity.projectCopied',
+  // RPL-4: the next step of an area of a product partly built, partly new (the entry holds no area's name)
+  'specs.area_step.dismissed': 'specs.project.activity.areaStepDismissed',
+  'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',

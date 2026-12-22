@@ -20,6 +20,8 @@
  * - `POST /v1/embed` (LNG-1.2, `embed/service.ts`), with the same token: vectors of passages and questions, from the model
  *   in KNOWLEDGE_EMBED_MODEL_DIR; 503 without one. Its processes and their queue are its own, so a file being converted
  *   and passages being computed do not wait for each other.
+ * - `POST /v1/picture` with the key of a picture in `x-nexgile-picture` (DRD-8): 200 with the picture, 204 when the file
+ *   has none with it.
  * - `GET /healthz`: 200.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
@@ -31,9 +33,10 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { isPersonalDataKind } from '@nexgile/shared/personal-data'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
+import { PICTURE_KEY } from './convert/pictures.ts'
 import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
-import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
+import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PICTURE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { parsePageNumbers, type PageResult } from './recognise/pages.ts'
 
@@ -59,6 +62,8 @@ export interface ExtractServiceOptions {
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
+const file = (bytes: Uint8Array) => new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+
 const digest = (s: string) => createHash('sha256').update(s).digest()
 
 /** Whether the request carries the token (both sides hashed first, so the comparison takes the same time for any length). */
@@ -68,7 +73,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/recognise', '/v1/embed'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -143,8 +148,13 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       if (url.pathname === '/v1/personal-data/hide') {
         const request = hideRequestOf(req.headers.get(HIDE_HEADER))
         if (!request) return json(400, { error: 'validation_failed' })
-        const hidden = await options.extractor.hide(bytes, contentType, request)
-        return new Response(hidden, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+        return file(await options.extractor.hide(bytes, contentType, request))
+      }
+      if (url.pathname === '/v1/picture') {
+        const key = req.headers.get(PICTURE_HEADER) ?? ''
+        if (!PICTURE_KEY.test(key)) return json(400, { error: 'validation_failed' })
+        const picture = await options.extractor.picture(bytes, contentType, key)
+        return picture ? file(picture) : new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
       }
       if (url.pathname === '/v1/recognise') {
         const pages = parsePageNumbers(req.headers.get(PAGES_HEADER))

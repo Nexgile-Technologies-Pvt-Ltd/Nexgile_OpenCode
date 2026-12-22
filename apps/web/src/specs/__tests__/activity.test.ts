@@ -26,6 +26,11 @@ const say = (e: SpecActivityEntry) => {
 }
 
 describe('activityWords', () => {
+  test("RPL-4: an area's next step dismissed and brought back (no name in the entry)", () => {
+    expect(say(entry({ verb: 'specs.area_step.dismissed', data: { answer: 'replaced' } }))).toBe('Alice dismissed the next step of an area')
+    expect(say(entry({ verb: 'specs.area_step.restored', actorUserId: null, data: { answer: 'replaced' } }))).toBe('Someone brought back the next step of an area')
+  })
+
   test('each verb SPC-01 records', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")

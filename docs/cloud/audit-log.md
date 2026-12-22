@@ -281,6 +281,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
+| `org.describe_pictures_changed` | `organization` | `enabled` |  | The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8). |
 | `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
@@ -396,6 +397,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.skill.library_kept` | `spec_document` | `project_id`, `library_skill_id`, `version` |  | A person kept a project's copy of an organisation library skill as it is: the notice of that library version (and older ones) no longer shows. |
 | `specs.skill.library_merged` | `spec_document` | `project_id`, `library_skill_id`, `version`, `suggestions`, `conflicts`, `skipped` |  | A person merged an organisation library skill's newer version into the project's copy (Merge with mine): how many agent suggestions were made, how many passages both had changed (each with an agent comment) and how many differences were not offered. |
 | `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed. |
+| `specs.area_step.dismissed` | `spec_project` | `answer` |  | The next step of an area of the product was dismissed on the project's home: what happens with the area (never its name). |
+| `specs.area_step.restored` | `spec_project` | `answer` |  | A dismissed next step of an area of the product shows on the project's home again. |
 | `specs.project_document.moved` | `spec_document` | `project_id`, `kind`, `level`, `top`, `spread` |  | A feature document was moved in the feature tree: the level it is at now, whether it is at the top, and whether its siblings got new order keys. |
 | `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |
@@ -406,7 +409,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.template.updated` | `spec_template` | `project_id`, `template_type`, `size_bytes` |  | A project's template of a document type was saved: new documents of that type start from it (its type and size). |
 | `specs.template.reset` | `spec_template` | `project_id`, `template_type` |  | A project's template of a document type was reset to the built-in text. |
 | `specs.template.copied` | `spec_project` | `project_id`, `count` |  | A new project copied the organisation's templates as its own (how many). |
-| `specs.writing_standard.updated` | `spec_project` | `project_id`, `changed`, `requirement_ids`, `terminology`, `behaviour_rules` |  | A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents. |
+| `specs.writing_standard.updated` | `spec_project` | `project_id`, `changed`, `requirement_ids`, `terminology`, `behaviour_rules`, `language` |  | A project's writing standard for requirements was saved: stable or numbered IDs, the Terminology and Behaviour and rules sections of new requirements documents, and the language of new documents. |
 | `specs.org_template.updated` | `organization` | `template_type`, `size_bytes` |  | An organisation template of a document type was saved: projects created afterwards copy it (its type and size). |
 | `specs.org_template.reset` | `organization` | `template_type` |  | An organisation template was reset to the built-in text; projects that copied it keep their copy. |
 | `specs.term.created` | `spec_term` | `project_id`, `language`, `state` |  | A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word). |
@@ -572,6 +575,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.file_added` | `knowledge_file` | `project_id`, `version`, `kind`, `size_bytes`, `content_type` |  | A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. |
 | `specs.knowledge.file_renamed` | `knowledge_file` | `project_id` |  | A knowledge file was renamed (neither name is recorded). |
 | `specs.knowledge.file_described` | `knowledge_file` | `project_id`, `described` |  | An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it. |
+| `specs.knowledge.picture_described` | `knowledge_file` | `project_id`, `by_agent`, `corrected` |  | A person confirmed what the agent wrote about a picture in a knowledge file (`by_agent`; `corrected`: with other words), or wrote it (DRD-8). The words are not recorded. |
+| `specs.knowledge.picture_description_removed` | `knowledge_file` | `project_id`, `by_agent`, `confirmed` |  | A person took away the description of a picture in a knowledge file (`confirmed`), or refused what the agent proposed (DRD-8). |
 | `specs.knowledge.file_moved` | `knowledge_file` | `from_project_id`, `to_project_id` |  | A knowledge file was moved between a project and the organisation's own files (null: the organisation). |
 | `specs.knowledge.file_deleted` | `knowledge_file` | `project_id`, `versions` |  | A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes. |
 | `specs.knowledge.ingest_retried` | `knowledge_file` | `version` |  | A person asked to convert a failed knowledge file again. |

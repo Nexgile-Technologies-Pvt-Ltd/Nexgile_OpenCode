@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools } from '@nexgile/shared/mcp-config/tool-settings'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
@@ -53,6 +54,15 @@ describe('the tools clients see', () => {
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
+  })
+
+  test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
+    // past a quarter of the context the runner puts them behind a search, and a skill's text names tools the model does
+    // not see (packages/shared/src/mcp-config/tool-settings.ts): shorten descriptions before raising anything here
+    const tools = (await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => ({ name: `mcp__specs-chat-000000000000__${String(t.name)}`, description: String(t.description ?? ''), inputSchema: t.inputSchema }))
+    const tokens = estimateToolDefinitionTokens(tools)
+    expect(tokens).toBeGreaterThan(10_000)
+    expect(shouldDeferMcpTools('auto', tokens, 128_000, MCP_ALWAYS_LOAD_SHARE)).toBe(false)
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {

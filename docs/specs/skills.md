@@ -146,7 +146,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 3 (GRN-1.3, #673: work items in phases, with assignees; GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 4 (RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 1 |
@@ -217,8 +217,8 @@ agent:
 2. **Read.** Lists the knowledge base (`list_knowledge_folders`) and reads each note, the files attached to the
    question and the five product documents (Product, Problem and goals, Users and journeys, Measures of success,
    Constraints and non-goals), then names each note it read and which documents are still empty. Its card asks "Is
-   this a new product, or an existing product with code?". An existing product is pointed to Reverse engineering
-   (BRN-1) and nothing is written.
+   this a new product, or an existing product with code?", with a third answer, "Partly built, partly new" (below). An
+   existing product is pointed to Reverse engineering (BRN-1) and nothing is written.
 3. **Interview.** One card of at most 8 questions, about what the notes do not settle, each with options drawn from
    the notes and the one they support recommended. After the answers, one suggestion per section of each product
    document, replacing its line of guidance (each with a note naming the answer or the note it comes from). The
@@ -237,6 +237,19 @@ agent:
    name (`phase`: an existing phase, or one **Create** makes) and each item's `assignee` (a project member who may
    take work items, by name or email). A name the tool does not know, or one that two members share, is refused, and
    the agent asks for the email. Version 1 said who takes which item in its answer only.
+
+**Partly built, partly new** (version 4, RPL-4, #1040;
+[what people see](getting-started.md#partly-built-partly-new)). The agent finds the product's areas from the connected
+code (`get_code_index_status`, `get_code_coverage`, then `get_code_coverage` with `lastChanged` for the day each area
+last changed), or asks for them in words when no repository is connected. It asks what happens with each: it stays, it
+is being replaced, it is new, or not known yet. It recommends an answer only when a note, a document or the code says
+so, never from the age of the code alone. Then, in one answer, it proposes a folder (a `feature` document) for each area
+that has none, suggests **Where we stand** in the Product document, saves the areas with `set_workflow_state` and says
+each one's next step, which the project's home shows until it is done or dismissed. "Change the areas" asks again with
+the saved answers chosen. `partlyBuiltProblems`
+([`rubric-checks.ts`](../../packages/spec-model/src/skills/rubric-checks.ts)) checks such a run: the scripted runs of
+`apps/platform-api/test/skill-harness` start it on `brownfield-shop` with an area added, on a project without a
+repository, and again with a changed answer.
 
 - It writes only suggestions and proposals, never approves a phase or accepts a suggestion, and says what the team
   does next after each step. A skipped card is not a yes: nothing is written for that step.
@@ -1365,7 +1378,8 @@ and nightly with a real model scored by a rubric.
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
   (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
-  Q&A skills, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
+  Q&A skills, `greenfield-german` (**Kasse**, `KAS`: a project whose documents are in German, LNG-3), used by
+  `german.test.ts`, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
   holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
   library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
   (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file

@@ -38,7 +38,7 @@ import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { effectiveRole, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { CommentsEnv } from '../comments.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
@@ -80,7 +80,7 @@ export interface AgentJobsEnv {
    * and when the answer arrives, and so does TRC-1 `specs.requirement_sources` and IMP-3 `specs.rule_states`.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -159,6 +159,8 @@ export interface CreateAgentJobInput {
   workItemIds?: string[]
   /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
   driftCheckId?: string
+  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described (never taken from a request body). */
+  knowledgeFileId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -218,6 +220,8 @@ export interface AgentJobRequestPlan {
    * request's `mcp`, and revokes it when the job ends.
    */
   specsTools?: boolean
+  /** DRD-8: without those tools the turn has nothing to go by: the job fails (`turn_failed`, `no_tools`) instead of going on. */
+  needsTools?: boolean
 }
 
 export interface AgentJobBuildContext {
@@ -234,6 +238,8 @@ export interface AgentJobBuildContext {
    * or no longer theirs; null for a job without any, or while `specs.agent_job_sources` is off.
    */
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
+  /** DRD-8: `specs.knowledge_drawings` is on for the person who asked. */
+  drawings?: boolean
   /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
   guesses?: boolean
   /**
@@ -276,6 +282,8 @@ export interface AgentJobKind {
   automatable?: boolean
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
+  /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
+  knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
   authorize(tx: OrgTx, actor: SpecsActor, input: CreateAgentJobInput, env: AgentJobsEnv): Promise<AgentJobTargetInfo>
   /** The prompt, from the stored Markdown of the documents (pending suggestions excluded), in the dispatcher's transaction. */
@@ -372,7 +380,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   if (input.instruction !== undefined && input.instruction.length > 4000) throw invalid('body.instruction', 'must be at most 4000 characters')
   const cap = input.maxCostUsd ?? env.config.jobMaxCostUsd
   if (!(cap > 0) || cap > env.config.jobMaxCostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${env.config.jobMaxCostUsd}`)
-  if (!(await findLiveProject(tx, input.projectId))) throw new ApiError('not_found')
+  if (!(await (kind.knowledgeProject ? findLiveDocumentProject : findLiveProject)(tx, input.projectId))) throw new ApiError('not_found')
 
   if (input.sources !== undefined) {
     if (!kind.takesSources) throw invalid('body.sources', 'is only for draft and refine')

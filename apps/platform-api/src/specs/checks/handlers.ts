@@ -27,6 +27,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { documentResource, specResource, traceProject } from '../http.ts'
 import { getSpecRow } from '../store.ts'
+import { projectWritingStandard } from '../templates.ts'
 import { usableTerms } from '../terms.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
 
@@ -77,22 +78,23 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, the options the grammar reads, and the terms. */
+/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, and the terms. */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const terms = options.terms?.length ? new Bun.CryptoHasher('sha256').update(JSON.stringify(options.terms)).digest('hex') : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${terms}`
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}`
 }
 
-/** The options of a project's checks: its agreed terms beside `options`. */
-async function withTerms(deps: AppDeps, tx: OrgTx, projectId: string, options: Omit<SpecChecksOptions, 'secrets' | 'terms'>): Promise<Omit<SpecChecksOptions, 'secrets'>> {
+/** The options of a project's checks: its agreed terms and the language of its documents (LNG-3) beside `options`. */
+async function projectOptions(deps: AppDeps, tx: OrgTx, projectId: string, options: Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language'>): Promise<Omit<SpecChecksOptions, 'secrets'>> {
   const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
-  return terms.length > 0 ? { ...options, terms } : options
+  const { language } = await projectWritingStandard(tx, projectId)
+  return { ...options, language, ...(terms.length > 0 ? { terms } : {}) }
 }
 
-async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: Omit<SpecChecksOptions, 'secrets' | 'terms'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
+async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
   const { runner, cache } = checksOf()
-  const options = await withTerms(deps, tx, projectId, given)
+  const options = await projectOptions(deps, tx, projectId, given)
   const key = checksKey(documents, options)
   let result = cache.get(key)
   deps.metrics.specsChecksCache.inc({ result: result ? 'hit' : 'miss' })

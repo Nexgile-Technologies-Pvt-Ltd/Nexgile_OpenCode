@@ -51,6 +51,16 @@ describe('McpClientPool server settings (MCP-05)', () => {
     expect(createSourceProxyServers(pool)).toEqual({});
   }, 20_000);
 
+  test("a server the session is for: the pool says so, and Claude's proxy never puts its tools behind tool search", async () => {
+    const settings = await connect(null);
+    const loadedAlways = () => JSON.stringify(Object.values((createSourceProxyServers(pool).tools!.instance as unknown as { _registeredTools: Record<string, { _meta?: unknown }> })._registeredTools).map(t => t._meta ?? null));
+    expect(pool.isAlwaysLoaded('tools')).toBe(false);
+    expect(loadedAlways()).toBe('[null,null]');
+    settings.set({ alwaysLoad: true });
+    expect(pool.isAlwaysLoaded('tools')).toBe(true);
+    expect(loadedAlways()).toBe('[{"anthropic/alwaysLoad":true},{"anthropic/alwaysLoad":true}]');
+  }, 20_000);
+
   test('the Network Timeout fails a slower call with "This server took too long to respond."', async () => {
     await connect({ timeoutSeconds: 1 });
     const slow = await pool.callTool(proxyToolName('tools', 'sleep'), { ms: 3000 });

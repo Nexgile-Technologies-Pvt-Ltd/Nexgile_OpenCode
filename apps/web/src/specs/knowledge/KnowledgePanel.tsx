@@ -27,6 +27,7 @@
  *   keyboard's way). On a project's page the folders and the list follow the project's event stream, so another
  *   person's change shows at once; the organisation's page reads them again every 30 seconds and on focus.
  *
+ * - DRD-8: a file with pictures that its text does not hold has a button that opens them (FilePictures.tsx).
  * - DSI-6: a file with personal data says what was found and what became of it (PersonalDataLine.tsx); people who may
  *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
  *   and take away an earlier version nobody decided about. A note with personal data is saved with the values hidden or
@@ -60,6 +61,7 @@ import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
 import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
+import { FilePicturesDialog } from './FilePictures'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, type KnowledgeScope, type StatusTone } from './model'
@@ -139,6 +141,8 @@ export interface FileRowProps {
   onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
   /** DSI-6: opens the decision about the personal data in the file. */
   onDecide?(): void
+  /** DRD-8: opens the pictures in the file; without it a file with pictures has no button. */
+  onPictures?(): void
   /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
   onDiscardVersion?(version: number): void
 }
@@ -295,6 +299,11 @@ export function FileRow(p: FileRowProps) {
             data-knowledge-preview-toggle=""
           >
             {t(previewing ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
+          </SecondaryButton>
+        )}
+        {p.file.pictures > 0 && p.onPictures && (
+          <SecondaryButton onClick={p.onPictures} aria-haspopup="dialog" aria-label={t('specs.knowledge.pictures.openOf', { name: p.file.name, count: p.file.pictures })} data-knowledge-pictures="">
+            {t('specs.knowledge.pictures.open', { count: p.file.pictures })}
           </SecondaryButton>
         )}
         {!inEditor && (
@@ -498,6 +507,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [noteReason, setNoteReason] = useState('')
   // DSI-6: the file a person decides about, how many wait, and whether only those are listed
   const [deciding, setDeciding] = useState<KnowledgeFile | null>(null)
+  // DRD-8: the file whose pictures are open
+  const [looking, setLooking] = useState<KnowledgeFile | null>(null)
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
   const [undecidedOnly, setUndecidedOnly] = useState(false)
   // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
@@ -1251,6 +1262,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
                     onDecide={() => setDeciding(file)}
+                    {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}
                     onDiscardVersion={(version) => void discardVersion(file, version)}
                   />
                 ))}
@@ -1264,6 +1276,26 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           </div>
         </section>
       </div>
+      {looking && orgSlug && (
+        <FilePicturesDialog
+          orgId={orgId}
+          orgSlug={orgSlug}
+          file={looking}
+          canManage={canManage}
+          client={client}
+          problemOf={knowledgeProblem}
+          onClose={() => {
+            setLooking(null)
+            // its note counts the pictures that nobody described
+            refreshQuietly()
+          }}
+          onGone={(problem) => {
+            setLooking(null)
+            setActionProblem(problem)
+            refreshQuietly()
+          }}
+        />
+      )}
       {deciding && (
         <PersonalDataDialog
           orgId={orgId}

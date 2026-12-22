@@ -1,6 +1,6 @@
 /**
  * GRN-1.3: **Get started** and the drawer's progress strip without a browser: the strip's steps from the run's step
- * (knowledge and product are Product overview; done marks every step done), when the strip shows, the project's copy
+ * (knowledge and product are Product overview; areas has a strip of its own; done marks every step done), when the strip shows, the project's copy
  * of the skill, what a press does to the drawer's chat (a new chat with the skill chosen and "Get started" sent; left in
  * the box when chips, the person's own words, a question being sent or no copy of the skill would go with it, or when
  * the send is refused; nothing at all when the drawer was closed meanwhile; one press at a time per project), and the
@@ -46,7 +46,13 @@ const run = (step: GetStartedStep): SpecWorkflowView['run'] => ({ step, updatedA
 describe('the strip', () => {
   test("the run's steps: knowledge and product are Product overview, then one step each; done is past the last", () => {
     expect(GET_STARTED_STAGES.map((s) => en(STAGE_KEYS[s]))).toEqual(['Product overview', 'Features', 'Requirements', 'Design', 'Work items'])
-    expect(GET_STARTED_STEPS.map(stageOf)).toEqual(['overview', 'overview', 'features', 'requirements', 'design', 'work_items', 'done'])
+    expect(GET_STARTED_STEPS.map(stageOf)).toEqual(['overview', 'areas', 'overview', 'features', 'requirements', 'design', 'work_items', 'done'])
+  })
+
+  test('RPL-4: while the agent asks about the areas of a product partly built, partly new, the strip has steps of its own', () => {
+    expect(stripOf('areas').map((s) => [en(STAGE_KEYS[s.stage]), s.mark])).toEqual([['Areas of the product', 'current'], ['Next steps', 'todo']])
+    expect(textOf(render(<GetStartedStrip step="areas" />))).toContain('Areas of the product (current step) › Next steps')
+    expect(runUnderWay({ run: run('areas') })).toEqual({ step: 'areas' })
   })
 
   test('the steps before the run is at are done, its own is current, the rest to do; at done every step is done', () => {

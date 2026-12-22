@@ -189,10 +189,12 @@ export async function projectRunnerFacts(
   tx: OrgTx,
   projectId: string,
 ): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[]; workspaceRepositoryIds: string[] }> {
-  const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null }>`
-    select agent_workspace_id as "workspaceId", created_by as "createdBy" from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
-  // The owner: the project's creator while still an owner, else its longest-standing owner.
-  const owners = await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
+  const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null; kind: string }>`
+    select agent_workspace_id as "workspaceId", created_by as "createdBy", kind from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
+  // knowledge project (DRD-8) has no members: the organisation's longest-standing owner.
+  const owners = project?.kind === 'org_knowledge' ? await tx.named('specs.agent_jobs.org_owners')<{ userId: string }>`
+    select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
     select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
   const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
@@ -298,6 +300,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           repositoryAvailable: facts.repositoryIds.length > 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
+          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
@@ -553,6 +556,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
+  if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))
   let waiting = false
   try {
     await callAndWait(env, ctx, p, { workspaceId, target, actingFor, runnerWs, prompt, token, onWait: () => (waiting = true) })
@@ -617,6 +621,12 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     const commit = answer.checkout?.commit
     if (typeof commit === 'string' && COMMIT.test(commit)) baseCommit = commit
     if (typeof answer.toolsReachable === 'boolean') toolsReachable = answer.toolsReachable
+    if (p.plan.needsTools && toolsReachable === false) {
+      abort.abort()
+      await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' })
+      await stopRunnerJob(env, { ...job, workspaceId }, runnerWs.id)
+      return
+    }
   } catch (err) {
     abort.abort()
     if (err instanceof RunnerCallError && err.reason === 'runner_error') {

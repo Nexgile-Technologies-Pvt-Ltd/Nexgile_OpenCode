@@ -63,6 +63,12 @@ RUN set -eu; cd node_modules; \
       @hyzyla/pdfium/dist/*base64* @hyzyla/pdfium/dist/index.cjs @hyzyla/pdfium/dist/index.esm.browser.js \
       @hyzyla/pdfium/dist/index.esm.cdn.js @hyzyla/pdfium/dist/index.esm.worker.js @hyzyla/pdfium/dist/worker @hyzyla/pdfium/dist/vendor; \
     test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
+# SGN-3.1: the font packages hold every weight, 75 MB of them; only the files apps/platform-api/src/doc-files/fonts.ts names stay.
+COPY apps/platform-api/src/doc-files/fonts.ts /tmp/fonts.ts
+RUN set -eu; cd node_modules; \
+    find @expo-google-fonts -name '*.ttf' | while read -r font; do grep -qF "'$font'" /tmp/fonts.ts || rm "$font"; done; \
+    test "$(find @expo-google-fonts -name '*.ttf' | wc -l)" = "$(grep -c "\.ttf'" /tmp/fonts.ts)"
+
 # LNG-1.2: onnxruntime-node brings its library for every system and processor, 290 MB of them; the image keeps its own.
 RUN set -eu; \
     case "$(uname -m)" in x86_64) cpu=x64 ;; aarch64) cpu=arm64 ;; *) echo "no onnxruntime for $(uname -m)" >&2; exit 1 ;; esac; \

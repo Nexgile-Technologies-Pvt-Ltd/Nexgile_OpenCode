@@ -17,9 +17,11 @@ export const SpecAgentWorkflowSchema = z.enum(SPEC_AGENT_WORKFLOWS)
 
 /**
  * Get started's steps, in order (GRN-1): read the knowledge base, interview for the product documents, choose the
- * features, then per feature its requirements, design and work items; `done` once every chosen feature is done.
+ * features, then per feature its requirements, design and work items; `done` once every chosen feature is done. RPL-4:
+ * a product that is partly built and partly new goes from `knowledge` to `areas` (what happens with each area) and then
+ * to `done`: each area's next step is on the project's home.
  */
-export const GET_STARTED_STEPS = ['knowledge', 'product', 'features', 'requirements', 'design', 'work_items', 'done'] as const
+export const GET_STARTED_STEPS = ['knowledge', 'areas', 'product', 'features', 'requirements', 'design', 'work_items', 'done'] as const
 export type GetStartedStep = (typeof GET_STARTED_STEPS)[number]
 /** How far one chosen feature got. */
 export const GET_STARTED_FEATURE_STEPS = ['requirements', 'design', 'work_items', 'done'] as const
@@ -40,6 +42,8 @@ export const WORKFLOW_STATE_LIMITS = {
   pathsPerEntry: 20,
   /** BRN-1: characters of one such path. */
   pathChars: 300,
+  /** RPL-4: areas of a product that is partly built and partly new. */
+  productAreas: 15,
 } as const
 
 const CONTROL = /[\u0000-\u001f\u007f]/
@@ -60,12 +64,44 @@ export const GetStartedFeature = z.strictObject({
 })
 export type GetStartedFeature = z.infer<typeof GetStartedFeature>
 
-const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0
+/**
+ * RPL-4: what happens with an area of a product that is partly built and partly new, as the person answered: it stays as
+ * it is (its documents are written from its code), it is being replaced (its features are compared with the new one's),
+ * it is new (it gets a first spec), or they do not know yet (no next step).
+ */
+export const PRODUCT_AREA_ANSWERS = ['stays', 'replaced', 'new', 'unknown'] as const
+export type ProductAreaAnswer = (typeof PRODUCT_AREA_ANSWERS)[number]
+
+/** A day as the state keeps it: 2024-03-18. */
+const Day = z.string().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toJSON()?.slice(0, 10) === v, { message: 'must be a day such as 2024-03-18' })
+
+/** Whether two names are the same to a person (upper and lower case, accents and the way they are encoded aside). */
+export const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0
+
+const Paths = z
+  .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
+  .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
+  .optional()
+  .describe("Its folders or files, as paths in the connected repositories (owner/name//path when there are several)")
+
+export const ProductArea = z.strictObject({
+  name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
+  answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it: stays, replaced (it is being replaced), new, or unknown (they do not know yet)'),
+  paths: Paths,
+  lastChanged: Day.optional().describe('The day its code was last changed (get_code_coverage with lastChanged says it), such as 2024-03-18'),
+  document: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its folder in the feature tree: the area's feature document, once proposed"),
+})
+export type ProductArea = z.infer<typeof ProductArea>
 
 export const GetStartedState = z
   .strictObject({
-    step: z.enum(GET_STARTED_STEPS).describe('The step the workflow is at: knowledge, product, features, requirements, design, work_items or done'),
-    product: z.enum(['new', 'existing']).optional().describe('What the person said they have: a new product, or an existing one'),
+    step: z.enum(GET_STARTED_STEPS).describe('The step the workflow is at: knowledge, areas (a product partly built, partly new), product, features, requirements, design, work_items or done'),
+    product: z.enum(['new', 'existing', 'mixed']).optional().describe('What the person said they have: a new product, an existing one, or mixed: partly built, partly new'),
+    areas: z
+      .array(ProductArea)
+      .max(WORKFLOW_STATE_LIMITS.productAreas)
+      .optional()
+      .describe("With product mixed only: the product's areas, each with what happens with it, as the person answered"),
     scope: z.enum(['one', 'all']).optional().describe('One feature first, or all of them, as the person chose'),
     features: z
       .array(GetStartedFeature)
@@ -82,6 +118,10 @@ export const GetStartedState = z
       .describe('What the next chat should know to carry on, for people to read too'),
   })
   .refine((s) => (s.features ?? []).every((f, i, all) => all.findIndex((g) => sameName(g.name, f.name)) === i), { message: 'each feature is named once', path: ['features'] })
+  // RPL-4: the areas are those of a product that is partly built, partly new
+  .refine((s) => (s.areas ?? []).every((a, i, all) => all.findIndex((b) => sameName(b.name, a.name)) === i), { message: 'each area is named once', path: ['areas'] })
+  .refine((s) => s.areas === undefined || s.product === 'mixed', { message: 'areas go with product mixed', path: ['areas'] })
+  .refine((s) => s.step !== 'areas' || s.product === 'mixed', { message: 'the step areas needs product mixed', path: ['step'] })
   .refine((s) => new TextEncoder().encode(JSON.stringify(s)).length <= WORKFLOW_STATE_LIMITS.bytes, { message: `is over ${WORKFLOW_STATE_LIMITS.bytes} bytes as JSON` })
 export type GetStartedState = z.infer<typeof GetStartedState>
 
@@ -102,12 +142,6 @@ export type ReverseEngineeringMode = (typeof REVERSE_ENGINEERING_MODES)[number]
 export const REVERSE_ENGINEERING_STEERING = ['product', 'tech', 'structure', 'problem', 'users'] as const
 /** How far one feature of the tree got: its feature document, its design document, or done. */
 export const REVERSE_ENGINEERING_FEATURE_STEPS = ['feature_document', 'design', 'done'] as const
-
-const Paths = z
-  .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
-  .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
-  .optional()
-  .describe("Its folders or files, as paths in the connected repositories (owner/name//path when there are several)")
 
 export const ReverseEngineeringArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),

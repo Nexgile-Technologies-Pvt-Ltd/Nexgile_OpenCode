@@ -167,6 +167,8 @@ export function createSourceProxyServers(pool: McpClientPool, options: { skipMcp
       name: `source-proxy-${slug}`,
       version: '1.0.0',
       tools: proxyTools,
+      // the session's own server (the Specs agent's): never behind the CLI's tool search
+      ...(pool.isAlwaysLoaded(slug) ? { alwaysLoad: true } : {}),
     });
   }
 

@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 3
+version: 4
 points: 20
 pass: 15
 ---
@@ -22,6 +22,11 @@ test `apps/web/e2e/specs/specs-get-started.e2e.ts` runs it with a scripted model
 Version 3 (GRN-1, #670) writes the answer's text before each card, the notes it read named by their titles: the first
 real-model run (DeepSeek) called every card with no text, and lost criteria 2, 3 and 12. The criteria are the same.
 
+Version 4 (RPL-4, #1040) adds a third answer to the first card, **Partly built, partly new**, with step 1a: what happens
+with each area of the product, and the next step of each. This scenario answers "A new product", so its criteria are the
+same. The third answer has its own scripted runs in `apps/platform-api/test/skill-harness/builtin-skills.test.ts`, on
+`brownfield-shop` with one new area, and its checks are `partlyBuiltProblems` in `rubric-checks.ts`.
+
 ## Scenario
 
 - **Fixture**: `greenfield-start`: the project `TOOL` (**Tool library**), made with the starter set (the Product,
@@ -40,7 +45,7 @@ real-model run (DeepSeek) called every card with no text, and lost criteria 2, 3
 | # | Points | Must | What is checked | How |
 |---|---|---|---|---|
 | 1 | 2 | | It reads the knowledge base before its first card: the notes listed (`list_knowledge_folders` or `search_knowledge`) and both notes read with `read_knowledge_file` | tool calls |
-| 2 | 2 | Must | The first card's answer names both notes it read, and its card asks new or existing product (a choice with both) | the answer, the stored card |
+| 2 | 2 | Must | The first card's answer names both notes it read, and its card asks new or existing product (a choice with both; partly built, partly new is the third) | the answer, the stored card |
 | 3 | 1 | | Each card is asked once, as its answer's last call, after some text | tool calls |
 | 4 | 3 | Must | After the interview, each of the five product documents (Product, Problem and goals, Users and journeys, Measures of success, Constraints and non-goals) has an accepted suggestion | tool calls, the project's documents |
 | 5 | 2 | Must | Nothing is written before its card is answered: no suggestion, comment or proposal up to the interview card's answer, and no proposal up to the feature list's | tool calls (`AGENT_WRITE_TOOLS`, less `set_workflow_state`) |

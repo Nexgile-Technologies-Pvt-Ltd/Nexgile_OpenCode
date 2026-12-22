@@ -179,6 +179,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_picture_descriptions": {
+    "optional": true
+  },
   "knowledge_sources": {
     "optional": true
   },

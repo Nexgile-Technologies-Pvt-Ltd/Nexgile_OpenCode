@@ -74,6 +74,7 @@ import { projectWritingStandard } from '../templates.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { readableSkill } from '../agent-chat/skills.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 
 const SPEC_TARGETS: readonly SpecDocKind[] = ['requirements', 'bugfix', 'design', 'tasks']
@@ -241,6 +242,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         : null
       const state = spec ? parseWorkflowState(spec.workflow) : null
       const documents = await promptDocuments(tx, job, spec)
+      const standard = await projectWritingStandard(tx, job.projectId)
+      const language = writingLanguageOf({ kind: doc.kind, markdown: doc.markdown }, steering ? [] : documents.map((d) => ({ kind: d.target, markdown: d.markdown })), standard.language)
       const input: SpecAgentJobPromptInput = {
         kind,
         specName: spec?.title ?? project?.name ?? 'Project',
@@ -257,7 +260,9 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         // GRN-6.1: the sources the person picked, read again as them
         ...(ctx.sources ? { sources: ctx.sources.sources, sourcesUnavailable: ctx.sources.unavailable } : {}),
         // GRN-9: requirements are written to the project's writing standard
-        ...(job.target === 'requirements' ? { requirementsStandard: await projectWritingStandard(tx, job.projectId) } : {}),
+        ...(job.target === 'requirements' ? { requirementsStandard: standard } : {}),
+        // LNG-3: the document stays in its language; nothing is said while it and the project's are English
+        ...(language === 'en' && standard.language === 'en' ? {} : { language }),
         // GRN-6.2: where the agent had to guess, it says so
         ...(ctx.guesses ? { guesses: true } : {}),
         // TRC-1: which words of which knowledge file its text rests on

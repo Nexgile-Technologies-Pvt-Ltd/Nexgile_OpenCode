@@ -31,7 +31,10 @@
  *   `first_feature` (a live spec's requirements or bug report approved, or GRN-1's Get started run at `done`); when
  *   neither holds, of the 20 newest live specs one whose requirements or bug report hold no template placeholder and a
  *   line of their own beyond the starter text (built-in, with the project's writing standard, or the project's
- *   template).
+ *   template). A run of a product that is partly built and partly new ends once its areas are answered, with no feature
+ *   written, so it does not count.
+ * - `areas` (RPL-4, people with `document.suggest`, while `specs.agent_workflows` is on): the next step of each area of
+ *   such a product (area-steps.ts); null when Get started asked about none.
  *
  * Nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
@@ -43,6 +46,7 @@ import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import { orgScope } from '../authz/authorize.ts'
@@ -56,6 +60,7 @@ import { policyOf } from './approval-policy.ts'
 import { roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
+import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 
@@ -273,14 +278,19 @@ async function hasItemsWithoutPhase(tx: OrgTx, projectId: string): Promise<boole
   return rows.length > 0
 }
 
-/** The starter text a spec's design may have begun with: headings alone, the two levels, a bug fix design. */
+/**
+ * The starter text a spec's design may have begun with: headings alone, the two levels, a bug fix design; in every
+ * language, since the project's may have been another one when the spec was made (LNG-3).
+ */
 function designStarters(title: string): Set<string> {
-  return starterLines([
-    buildStarterDocument('design', title, undefined, 'feature'),
-    buildDesignTemplate(title, 'high-level'),
-    buildDesignTemplate(title, 'low-level'),
-    buildBugfixDesignTemplate(title),
-  ])
+  return starterLines(
+    SPEC_LANGUAGES.flatMap((language) => [
+      buildStarterDocument('design', title, undefined, 'feature', undefined, undefined, { language }),
+      buildDesignTemplate(title, 'high-level', language),
+      buildDesignTemplate(title, 'low-level', language),
+      buildBugfixDesignTemplate(title, language),
+    ]),
+  )
 }
 
 /** Of the newest specs whose requirements (or bug report) are approved and whose design is not, one has an empty design. */
@@ -362,14 +372,17 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
-    const starters = [buildStarterDocument(r.kind, r.title, undefined, r.type)]
-    if (r.kind === 'requirements') starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard }))
+    // LNG-3: in every language, since the project's may have been another one when the spec was made
+    const starters = SPEC_LANGUAGES.flatMap((language) => [
+      buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, undefined, { language }),
+      ...(r.kind === 'requirements' ? [buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language })] : []),
+    ])
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
     if (r.kind === 'requirements') {
       // RPL-2: a spec that moves data starts with criteria of its own
       const migration = templates.get('spec-migration-requirements')
-      starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
-      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, starter: 'data_migration' }))
+      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
+      for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
     }
     return hasOwnText(r.markdown, starters)
   })
@@ -392,7 +405,8 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
             and (workflow -> 'approvals' -> 'requirements' is not null or workflow -> 'approvals' -> 'bugfix' is not null))
         or exists (
           select 1 from spec_workflow_runs
-          where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done')
+          where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'get_started' and state ->> 'step' = 'done'
+            and state ->> 'product' is distinct from 'mixed')
       ) as "featureSettled"`
   const row = rows[0]!
   // the audit log is read through src/audit/ only (the module-boundary test)
@@ -436,8 +450,10 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
+          areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
         }
       },
     },
+    ...areaStepHandlers(deps),
   }
 }

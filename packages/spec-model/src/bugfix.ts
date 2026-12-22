@@ -15,8 +15,9 @@
  * LNG-3: the headings are read in German and French too (`ears-languages.ts`).
  * Pure: no filesystem access.
  */
-import { parseEarsStatement } from './ears.ts';
-import { criterionLanguage, documentLanguage, EARS_LANGUAGES, isTranslatedHeading, type SpecLanguage } from './ears-languages.ts';
+import { parseEarsStatement, renderEars } from './ears.ts';
+import { criterionLanguage, documentLanguage, EARS_LANGUAGES, isTranslatedHeading, labelled, languageFrontMatter, systemWord, type SpecLanguage } from './ears-languages.ts';
+import { STARTER_TEXTS } from './starter-texts.ts';
 
 export type BugfixSectionId = 'current' | 'expected' | 'unchanged' | 'rootCause';
 
@@ -143,72 +144,65 @@ export interface BugfixTemplateInput {
 }
 
 /** A `bugfix.md` skeleton: a Summary, then the four sections. */
-export function buildBugfixTemplate(input: BugfixTemplateInput): string {
-  const out = [`# Bugfix Document: ${input.title}`, '', '## Summary', '', input.report?.trim() || '<Describe the bug in one or two sentences.>', ''];
-  for (const s of BUGFIX_SECTIONS) {
-    out.push(`## ${s.heading}`, '');
-    if (s.id === 'current') {
-      out.push('### Steps to Reproduce', '', '1. <step>', '2. <step>', '', s.placeholder);
-    } else {
-      out.push(s.placeholder);
-    }
+export function buildBugfixTemplate(input: BugfixTemplateInput, language: SpecLanguage = 'en'): string {
+  const { headings } = EARS_LANGUAGES[language];
+  const texts = STARTER_TEXTS[language].bugfix;
+  const [summary, summaryHint] = texts.summary;
+  const out = [`${languageFrontMatter(language)}# ${labelled(language, headings.bugfixDocument.text, input.title)}`, '', `## ${summary}`, '', input.report?.trim() || summaryHint, ''];
+  for (const { id } of BUGFIX_SECTIONS) {
+    out.push(`## ${headings[id].text}`, '');
+    if (id === 'current') out.push(`### ${texts.steps}`, '', `1. ${texts.step}`, `2. ${texts.step}`, '', texts.current);
+    else out.push(id === 'expected' ? renderEars('event', { ...texts.expected, system: systemWord(language) }, language) : texts[id]);
     out.push('');
   }
   return out.join('\n');
 }
 
 /** `design.md` skeleton for a bug spec: the fix design. */
-export function buildBugfixDesignTemplate(title: string): string {
+export function buildBugfixDesignTemplate(title: string, language: SpecLanguage = 'en'): string {
+  const texts = STARTER_TEXTS[language].fixDesign;
   return [
-    `# Fix Design: ${title}`,
+    `# ${labelled(language, texts.title, title)}`,
     '',
-    '## Root Cause Analysis',
+    ...texts.sections.flatMap(([heading, hint]) => [`## ${heading}`, '', hint, '']),
+    `## ${texts.testPlan}`,
     '',
-    '<Confirmed cause, with the code path that produces the current behaviour.>',
-    '',
-    '## Fix Approach',
-    '',
-    '<The change, the files and functions it touches, and why it fixes the cause rather than the symptom.>',
-    '',
-    '## Alternatives Considered',
-    '',
-    '<Other fixes and why they were not chosen.>',
-    '',
-    '## Regression Risk',
-    '',
-    '<What else uses this code, and how the Unchanged Behaviour stays intact.>',
-    '',
-    '## Test Plan',
-    '',
-    '- A test that reproduces the bug and fails before the fix',
-    '- Tests that guard each item of Unchanged Behaviour',
+    ...texts.tests.map((test) => `- ${test}`),
     '',
   ].join('\n');
 }
 
 /** `tasks.md` skeleton for a bug spec. */
-export function buildBugfixTasksTemplate(): string {
+export function buildBugfixTasksTemplate(language: SpecLanguage = 'en'): string {
+  const texts = STARTER_TEXTS[language].fixTasks;
   return [
-    '# Implementation Plan',
+    `# ${STARTER_TEXTS[language].tasks.title}`,
     '',
-    '- [ ] 1. Write a failing test that reproduces the bug',
-    '  - Follow the Steps to Reproduce in bugfix.md',
-    '- [ ] 2. Fix the root cause',
+    `- [ ] 1. ${texts.reproduce}`,
+    `  - ${texts.steps}`,
+    `- [ ] 2. ${texts.fix}`,
     '  - _Depends: 1_',
-    '- [ ] 3. Add tests that guard the Unchanged Behaviour',
+    `- [ ] 3. ${texts.guard}`,
     '  - _Depends: 1_',
-    '- [ ] 4. Run the full test suite and confirm the expected behaviour',
+    `- [ ] 4. ${texts.run}`,
     '  - _Depends: 2, 3_',
     '',
   ].join('\n');
 }
 
-/** Guidance for the agent while it writes bugfix.md. */
-export const BUGFIX_PROMPT_GUIDE = [
-  'Write bugfix.md with a short "## Summary", then exactly these sections:',
-  '- "## Current Behaviour": what happens now, with a "### Steps to Reproduce" numbered list, the environment and any error output. Investigate the code and reproduce the bug if you can.',
-  '- "## Expected Behaviour": the correct behaviour as EARS criteria ("WHEN <steps> THEN THE system SHALL <response>").',
-  '- "## Unchanged Behaviour": what must keep working exactly as today, so the fix causes no regression.',
-  '- "## Root Cause": the file and function at fault and why, from reading the code (say how sure you are).',
-  'Do not change any code while writing the spec.',
-].join('\n');
+/** Guidance for the agent while it writes bugfix.md, with the headings and the EARS form of its language. */
+export function bugfixPromptGuide(language: SpecLanguage = 'en'): string {
+  const { headings, patterns } = EARS_LANGUAGES[language];
+  const { summary, steps } = STARTER_TEXTS[language].bugfix;
+  return [
+    `Write bugfix.md with a short "## ${summary[0]}", then exactly these sections:`,
+    `- "## ${headings.current.text}": what happens now, with a "### ${steps}" numbered list, the environment and any error output. Investigate the code and reproduce the bug if you can.`,
+    `- "## ${headings.expected.text}": the correct behaviour as EARS criteria ("${language === 'en' ? 'WHEN <steps> THEN THE system SHALL <response>' : patterns.event.template}").`,
+    `- "## ${headings.unchanged.text}": what must keep working exactly as today, so the fix causes no regression.`,
+    `- "## ${headings.rootCause.text}": the file and function at fault and why, from reading the code (say how sure you are).`,
+    'Do not change any code while writing the spec.',
+  ].join('\n');
+}
+
+/** The guide of a bug report in English. */
+export const BUGFIX_PROMPT_GUIDE = bugfixPromptGuide();

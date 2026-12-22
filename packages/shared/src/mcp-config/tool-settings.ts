@@ -5,7 +5,8 @@
  *   MCP servers' tools are left out of each request and the model loads the ones it needs with a
  *   search tool. Claude uses the CLI's own tool search (`ENABLE_TOOL_SEARCH`), Pi its
  *   `tool_search` tool with the MCP tools registered `deferred`. Auto does this only when the
- *   tools would take more than a tenth of the model's context.
+ *   tools would take more than a tenth of the model's context, and leaves the tools of a server
+ *   the session is for alone (`alwaysLoad`, the Specs agent's source) up to a quarter of it.
  * - **Call MCP tools as code** (`mcpToolScripting`, default off): the model gets one
  *   `run_tool_script` tool instead of the MCP tools, and calls them from a script
  *   (agent/tool-script/).
@@ -85,6 +86,12 @@ export function resetMcpToolSettingsCache(): void {
   cache = null
 }
 
+/**
+ * The same share for a server whose tools the session is for (`McpServerSettings.alwaysLoad`): Auto keeps them declared
+ * until they would leave the model too little room.
+ */
+export const MCP_ALWAYS_LOAD_SHARE = 0.25
+
 /** Rough token count of tool definitions (characters / 4), as the Auto threshold measures them. */
 export function estimateToolDefinitionTokens(tools: ReadonlyArray<{ name: string; description?: string; inputSchema?: unknown }>): number {
   let chars = 0
@@ -97,15 +104,16 @@ export function estimateToolDefinitionTokens(tools: ReadonlyArray<{ name: string
 /**
  * Whether tool search defers the MCP tools: always with `on`, never with `off`, and with `auto`
  * when their definitions would take more than a tenth of the context window (unknown window:
- * 200,000 tokens).
+ * 200,000 tokens); `share` is another share than a tenth.
  */
 export function shouldDeferMcpTools(
   mode: McpToolSearchMode,
   toolTokens: number,
   contextWindow: number | undefined,
+  share: number = MCP_TOOL_SEARCH_AUTO_SHARE,
 ): boolean {
   if (mode === 'on') return toolTokens > 0
   if (mode === 'off') return false
   const window = contextWindow && contextWindow > 0 ? contextWindow : 200_000
-  return toolTokens > window * MCP_TOOL_SEARCH_AUTO_SHARE
+  return toolTokens > window * share
 }

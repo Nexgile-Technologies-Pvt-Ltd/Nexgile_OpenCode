@@ -42,13 +42,26 @@ standard**.
 - **Sections**: **Terminology**, a section before the requirements for the feature's terms a reader could take another
   way (`- **<term>**: <definition>`), and **Behaviour and rules**, a section after them on how the requirements behave
   together (defaults, limits, edge cases across them).
+- **Language of documents** (LNG-3): English, Deutsch or Français. It is the language new documents start in, the
+  agent writes them in, and a document that shows no language of its own is checked in
+  ([Languages](checks.md#languages)). It never changes a document that exists: a spec already written stays as it is,
+  and a document that says or shows another language keeps it. Nothing is translated.
+
+In a project in German or French, these start in that language: the requirements, design and tasks of a new spec (a
+data migration's and a bug report's too), a new system design document, and a new requirement or criterion that an
+insert adds. A new requirements document or bug report begins with the front matter `language: de`, so every reader of
+the file knows it ([a repository](repository.md#the-language-of-a-document)). The built-in templates of these documents
+on this tab are shown in the language; a template of the project's own is used as it is. The starting texts of product
+and steering documents and of work items stay English, as do the names that programs read (`_Requirements: 1.1_`, IDs,
+file names, front matter keys).
 
 New specs' requirements follow it, the built-in **Requirements** template on this tab shows it, and the agent's Draft
 and Refine of a requirements document are told it. Documents already written keep their IDs and sections: nothing is
 renumbered. A requirements template of the project's own is used as it is, so a project that keeps one and wants
 stable IDs writes `REQ-{{prefix}}-001` in it. A project that never saved a standard has the default (numbered, neither
-section) and writes exactly what it wrote before. The project's **Activity** and the audit log record each save as
-`specs.writing_standard.updated`, with the switches that changed.
+section, English) and writes exactly what it wrote before. The project's **Activity** and the audit log record each save as
+`specs.writing_standard.updated`, with the switches that changed and, when it changed, the language. There is no kill
+switch for the language: the setting is one, for each project, and with English everything is as it was before.
 
 ## Placeholders
 
@@ -98,6 +111,6 @@ it. Every member of the organisation may read the organisation's templates.
 ## Activity and audit
 
 A project's changes are in its **Activity** and the audit log: `specs.template.updated` (the type and its size),
-`specs.template.reset`, `specs.writing_standard.updated` (the switches) and, when a project is created with the
+`specs.template.reset`, `specs.writing_standard.updated` (the switches and the language) and, when a project is created with the
 organisation's templates, `specs.template.copied` (how many). The organisation's changes are in the audit log as `specs.org_template.updated` and
 `specs.org_template.reset`. None of them holds the text.

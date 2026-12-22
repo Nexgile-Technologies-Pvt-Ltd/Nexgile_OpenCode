@@ -440,6 +440,19 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
   // ACC-3.1's project home: whoever may view the project
   'specs.projects.home': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/home`) },
+  // RPL-4: the next step of an area dismissed for the project, by whoever may edit its documents
+  'specs.projects.areaStep': {
+    action: 'document.edit',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await w.t.admin`
+        insert into spec_workflow_runs (org_id, project_id, workflow, state)
+        values (${A}, ${s.projectId}, 'get_started', ${{ step: 'done', product: 'mixed', areas: [{ name: 'Billing', answer: 'stays' }] }}::jsonb)
+        on conflict (org_id, project_id, workflow) do nothing`
+      return api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/area-steps`, { area: 'Billing', answer: 'stays', dismissed: true })
+    },
+  },
   // GRN-1.3: a project's Get started run, for anyone who may view the project
   'specs.workflows.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/workflows/get_started`) },
   'specs.projects.update': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Renamed' }) },
@@ -1236,6 +1249,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_STANDARDS_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
+            // SCP-8: a theme's business case takes the feedback.* actions, with its own (src/feedback/__tests__/theme-cases.integration.ts)
+            !(id in SPECS_THEME_CASES_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&

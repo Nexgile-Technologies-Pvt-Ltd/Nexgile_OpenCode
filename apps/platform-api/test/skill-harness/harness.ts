@@ -75,6 +75,7 @@ import {
   type AgentChatPromptDocument,
   type AgentChatPromptRuleSkill,
   type AgentChatTurnMessage,
+  agentChatLanguageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
@@ -104,9 +105,10 @@ import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { itemMentionsOfLinks } from '../../src/specs/design-docs/mentions.ts'
@@ -266,6 +268,8 @@ export interface SkillChatOptions {
   workItems?: readonly ExtractedWorkItem[]
   /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
   codeIndex?: 'ready' | 'indexing'
+  /** RPL-4: the day each folder of the fixture's repository was last changed (`get_code_coverage` with `lastChanged`). */
+  lastChanged?: Readonly<Record<string, string>>
   /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
   now?: string
   /**
@@ -715,6 +719,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: prompted.context!, headingId: null, selection: null } : null
     // DSI-4: the agreed terms that occur in the document and the question (turns.ts)
     const termLines = switches.terms === false ? [] : termsPromptLines(termsUsedIn([person.text, contextDocument?.markdown ?? '', ...person.attachments.map((a) => a.text ?? '')], projectTerms))
+    // LNG-3: the language of the project's documents and of this one, when one is not English (turns.ts)
+    const languageLines = agentChatLanguageLines({
+      project: fixture.language,
+      document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
+    })
     const prompts = agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -742,8 +751,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       wireframes: switches.tools && switches.writes && switches.wireframes !== false,
       terms: switches.tools && switches.terms !== false,
       messages: conversation(),
-      skill: (withTools) => [...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
-      followUpSkill: [...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
+      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
+      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
@@ -1025,6 +1034,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           workflow,
           run: run ? { state: run.state, startedBy: person, startedAt: run.startedAt, updatedBy: person, updatedAt: run.updatedAt } : null,
           ...(name === 'get_workflow_state' && run && workflow === 'reverse_engineering' ? { held: heldOf(run.state) } : {}),
+          // RPL-4: where the folder of each area of Get started's run is
+          ...(name === 'get_workflow_state' && run && workflow === 'get_started' && Array.isArray(run.state.areas)
+            ? { held: heldOf({ features: (run.state.areas as Array<{ name: string; document?: string }>).map((a) => ({ name: a.name, featureDocument: a.document ?? docNameOf(a.name) ?? a.name })) }) }
+            : {}),
         }
       }
       case 'ask_questions': {
@@ -1577,7 +1590,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // BRN-2.1's tool: the fixture's repository at FIXTURE_COMMIT, counted as coverage.ts counts it (`coverageOf`)
         // over its files, covered by the code links of the project's documents (those made from proposals too)
         project(str('project'))
-        return { project: projectOut(), ...coverage(), url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design` }
+        const paths = input.lastChanged as string[] | undefined
+        return {
+          project: projectOut(),
+          ...coverage(),
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design`,
+          // RPL-4: the day each folder was last changed (every file of a fixture has the same day, but those of `options.lastChanged`)
+          ...(paths
+            ? {
+                lastChanges: paths.map((path) => {
+                  const there = fixture.repositoryFiles.some((f) => f === path || f.startsWith(`${path}/`))
+                  return { path, repository: there ? fixture.repository : null, changedAt: there ? `${options.lastChanged?.[path] ?? STAMP.slice(0, 10)}T10:00:00.000Z` : null }
+                }),
+              }
+            : {}),
+        }
       }
       case 'get_code_index_status': {
         // BRN-1.1's tool: the fixture's repositories (ready, or still indexing), or none connected
@@ -2167,8 +2194,7 @@ function createdDocuments(fixture: SkillFixture, proposal: SkillProposal, turn: 
     const first: SpecDocKind = type === 'bugfix' ? 'bugfix' : input.flow === 'design-first' ? 'design' : 'requirements'
     const kinds: SpecDocKind[] = type === 'bugfix' ? ['bugfix', 'design', 'tasks'] : ['requirements', 'design', 'tasks']
     return kinds.map((kind) => {
-      const starter = buildStarterDocument(kind, input.title, undefined, type)
-      const markdown = kind === first ? body(starter.split('\n')[0]!) : starter
+      const markdown = kind === first ? body(starterTitleOnly(kind, input.title, type, fixture.language).trimEnd()) : buildStarterDocument(kind, input.title, undefined, type, undefined, undefined, { language: fixture.language })
       return { id: id('spec', kind), kind, title: /^# +(.+?)\s*$/m.exec(markdown)?.[1] ?? kind, name: null, spec, markdown, revision: 1, skillSource: null }
     })
   }

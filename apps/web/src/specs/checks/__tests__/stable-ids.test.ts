@@ -11,7 +11,7 @@ import { runSpecChecks } from '@nexgile/spec-model/checks'
 import { parseRequirements } from '@nexgile/spec-model/grammar'
 import { criteriaPlaceAt, earsCriterionText, insertEarsCriterion, requirementIdOfHeading, writtenItemOf } from '../ears-insert'
 import { platform } from '../../../shell/platform'
-import { forgetIdStyles, knownIdStyle, loadIdStyle, rememberIdStyle, warmIdStyle } from '../id-style'
+import { forgetStandards, knownStandard, loadStandard, rememberStandard, warmStandard } from '../id-style'
 import { insertRequirement, REQUIREMENT_TITLE_PLACEHOLDER, requirementIdsOf, requirementPlace } from '../requirement-insert'
 
 const schema = specSchema('requirements')
@@ -174,43 +174,45 @@ describe('GRN-9 Insert requirement', () => {
   })
 })
 
-describe('the project\'s ID style is known before Insert requirement is pressed', () => {
-  afterEach(() => forgetIdStyles())
+describe('the project\'s ID style and language are known before Insert requirement is pressed', () => {
+  const NUMBERED = { requirementIds: 'numbered', language: 'en' } as const
+  const STABLE_GERMAN = { requirementIds: 'stable', language: 'de' } as const
+  afterEach(() => forgetStandards())
 
   test('one read per project however often the action shows; a press reads again; a save in this tab sets it at once', async () => {
-    const call = spyOn(platform, 'call').mockImplementation((async () => ({ requirementIds: 'stable', terminology: false, behaviourRules: false })) as never)
+    const call = spyOn(platform, 'call').mockImplementation((async () => ({ ...STABLE_GERMAN, terminology: false, behaviourRules: false })) as never)
     try {
-      expect(knownIdStyle('p1')).toBeUndefined()
-      warmIdStyle('o1', 'p1')
-      warmIdStyle('o1', 'p1')
+      expect(knownStandard('p1')).toBeUndefined()
+      warmStandard('o1', 'p1')
+      warmStandard('o1', 'p1')
       expect(call).toHaveBeenCalledTimes(1)
       expect(call.mock.calls[0]).toEqual(['specs.writingStandard.get', { params: { orgId: 'o1', projectId: 'p1' } }] as never)
-      expect(await loadIdStyle('o1', 'p1')).toBe('stable')
+      expect(await loadStandard('o1', 'p1')).toEqual(STABLE_GERMAN)
       expect(call).toHaveBeenCalledTimes(1)
-      expect(knownIdStyle('p1')).toBe('stable')
-      warmIdStyle('o1', 'p1')
+      expect(knownStandard('p1')).toEqual(STABLE_GERMAN)
+      warmStandard('o1', 'p1')
       expect(call).toHaveBeenCalledTimes(1)
-      await loadIdStyle('o1', 'p1')
+      await loadStandard('o1', 'p1')
       expect(call).toHaveBeenCalledTimes(2)
-      rememberIdStyle('p1', 'numbered')
-      expect(knownIdStyle('p1')).toBe('numbered')
-      expect(knownIdStyle('p2')).toBeUndefined()
+      rememberStandard('p1', NUMBERED)
+      expect(knownStandard('p1')).toEqual(NUMBERED)
+      expect(knownStandard('p2')).toBeUndefined()
     } finally {
       call.mockRestore()
     }
   })
 
-  test('a read that fails counts as numbered, or keeps the last known style, and the toolbar does not try again', async () => {
+  test('a read that fails counts as numbered and English, or keeps the last known standard, and the toolbar does not try again', async () => {
     const call = spyOn(platform, 'call').mockImplementation((async () => {
       throw new Error('offline')
     }) as never)
     try {
-      warmIdStyle('o1', 'p1')
-      expect(await loadIdStyle('o1', 'p1')).toBe('numbered')
-      warmIdStyle('o1', 'p1')
+      warmStandard('o1', 'p1')
+      expect(await loadStandard('o1', 'p1')).toEqual(NUMBERED)
+      warmStandard('o1', 'p1')
       expect(call).toHaveBeenCalledTimes(1)
-      rememberIdStyle('p2', 'stable')
-      expect(await loadIdStyle('o1', 'p2')).toBe('stable')
+      rememberStandard('p2', STABLE_GERMAN)
+      expect(await loadStandard('o1', 'p2')).toEqual(STABLE_GERMAN)
     } finally {
       call.mockRestore()
     }

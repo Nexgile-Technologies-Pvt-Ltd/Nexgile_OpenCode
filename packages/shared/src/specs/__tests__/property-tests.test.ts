@@ -188,3 +188,55 @@ describe('parsePropertiesDoc', () => {
     expect(loadSpec(project, 'cart')!.propertyTests).toHaveLength(5);
   });
 });
+
+describe('a German or French document (LNG-3)', () => {
+  const GERMAN = `---
+language: de
+---
+
+# Anforderungsdokument: Warenkorb
+
+## Einleitung
+
+1. Kein Kriterium.
+
+## Anforderungen
+
+### Anforderung 1: Artikel hinzufügen
+
+**User Story:** Als Kunde möchte ich Artikel hinzufügen, damit ich sie kaufen kann
+
+#### Akzeptanzkriterien
+
+1. WENN der Kunde einen Artikel hinzufügt, MUSS der Warenkorb diesen Artikel enthalten
+2. FALLS der Artikel ausverkauft ist, DANN MUSS der Warenkorb den Artikel
+   ablehnen
+
+### Anforderung 2: Summe
+
+**Akzeptanzkriterien:**
+
+1. Der Warenkorb MUSS die Summe anzeigen
+`;
+
+  it('has a property for each criterion, in its own words', () => {
+    const requirements = parseRequirements(GERMAN);
+    expect(requirements.map((r) => [r.id, r.title, r.criteria.map((c) => c.kind)])).toEqual([
+      ['1', 'Artikel hinzufügen', ['event', 'unwanted']],
+      ['2', 'Summe', ['ubiquitous']],
+    ]);
+    expect(requirements[0]!.userStory).toBe('Als Kunde möchte ich Artikel hinzufügen, damit ich sie kaufen kann');
+    const properties = deriveProperties(requirements);
+    expect(properties.map((p) => p.id)).toEqual(['P1.1', 'P1.2', 'P2.1']);
+    // never half English: the criterion is the property
+    expect(properties[1]!.statement).toBe('For every valid input: FALLS der Artikel ausverkauft ist, DANN MUSS der Warenkorb den Artikel ablehnen.');
+    expect(classifyEars('Der Warenkorb sollte schnell sein')).toBe('other');
+  });
+
+  it('a French one with stable IDs, and a bug report', () => {
+    const french = "# Document d'exigences : Panier\n\n## Introduction\n\n## Exigences\n\n### Exigence 3 : Total\n\n#### Critères d'acceptation\n\n1. LÀ OÙ la remise est activée, le panier DOIT l'afficher\n";
+    expect(parseRequirements(french).map((r) => [r.id, r.title, r.criteria.map((c) => c.kind)])).toEqual([['3', 'Total', ['optional']]]);
+    const bug = '# Fehlerbericht: Summe\n\n## Aktuelles Verhalten\n\n1. Die Summe fehlt.\n\n## Erwartetes Verhalten\n\n1. WENN der Warenkorb geöffnet wird, MUSS die Summe erscheinen\n';
+    expect(parseRequirements(bug).flatMap((r) => r.criteria.map((c) => c.kind))).toEqual(['event']);
+  });
+});

@@ -570,6 +570,7 @@ export const FolderSourceConfigSchema = z.object({
   mcpSettings: z.object({
     disabledTools: z.array(z.string()).optional(),
     timeoutSeconds: z.number().min(1).max(3600).optional(),
+    alwaysLoad: z.boolean().optional(),
   }).optional(),
   isAuthenticated: z.boolean().optional(),
   lastTestedAt: z.number().int().min(0).optional(),

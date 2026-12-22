@@ -133,27 +133,30 @@ const SPEC_TEMPLATE_SOURCES: Readonly<Record<SpecTemplateType, { kind: SpecDocKi
  * The built-in text of a template type: what the code writes for it, with {@link TITLE_PLACEHOLDER} for the title
  * and {@link DESCRIPTION_PLACEHOLDER} where a spec's description goes. A work item's description has no built-in
  * text (a new work item starts empty, as it always has). GRN-9: with a project's writing `standard`, the requirements
- * template follows it, {@link PREFIX_PLACEHOLDER} standing for the prefix of stable IDs.
+ * template follows it, {@link PREFIX_PLACEHOLDER} standing for the prefix of stable IDs. LNG-3: the templates of spec
+ * and system design documents are in the standard's language; the starter product and steering documents, which coding
+ * agents read, are English.
  */
 export function builtInTemplate(type: TemplateType, standard?: RequirementsStandard): string {
   const title = TITLE_PLACEHOLDER;
   const description = DESCRIPTION_PLACEHOLDER;
+  const language = standard?.language ?? 'en';
   const spec = SPEC_TEMPLATE_SOURCES[type as SpecTemplateType];
   if (spec) {
     // GRN-9: the requirements follow the project's writing standard, with `{{prefix}}` where stable IDs' prefix goes
     // (RPL-2: so do a data migration's requirements, and its tasks, which cite them)
     const follows = type === 'spec-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks';
-    const options = { ...(follows && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {}), ...(spec.starter ? { starter: spec.starter } : {}) };
+    const options = { language, ...(follows && standard ? { standard, idPrefix: PREFIX_PLACEHOLDER } : {}), ...(spec.starter ? { starter: spec.starter } : {}) };
     return buildStarterDocument(spec.kind, title, description, spec.type, spec.designLevel, undefined, options);
   }
   switch (type) {
     case 'system-design-overview':
     case 'system-design-service':
     case 'system-design-module':
-      return newDesignDocMarkdown(type.slice('system-design-'.length) as DesignScope, title);
+      return newDesignDocMarkdown(type.slice('system-design-'.length) as DesignScope, title, { language });
     // DOC-3: the day a decision is made stays a placeholder, filled in when a document starts from it
     case 'system-design-decision':
-      return newDesignDocMarkdown('decision', title, { today: TODAY_PLACEHOLDER });
+      return newDesignDocMarkdown('decision', title, { language, today: TODAY_PLACEHOLDER });
     case 'work-item':
       return '';
     default: {

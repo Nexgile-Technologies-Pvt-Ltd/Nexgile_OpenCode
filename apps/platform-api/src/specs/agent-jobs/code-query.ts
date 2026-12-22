@@ -8,6 +8,8 @@
  * identifiers (`tokenize`), so a heading like "Mention parser" meets `parseMentions`.
  */
 import type { SpecAgentDocument } from '@nexgile/spec-model'
+import { englishRequirementHeading, SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { starterHeadings } from '@nexgile/spec-model/starter-texts'
 
 export const CODE_QUERY_MAX_CHARS = 500
 
@@ -21,6 +23,9 @@ const GENERIC = new Set([
   'summary', 'task', 'tasks', 'testing', 'tests', 'to', 'user', 'stories', 'and', 'the', 'of', 'a', 'an', 'for', 'in',
 ])
 
+/** LNG-3: the headings a document in German or French starts with; one of them as it is says nothing either. */
+const STARTER_HEADINGS = new Set(SPEC_LANGUAGES.filter((language) => language !== 'en').flatMap((language) => starterHeadings(language).map((heading) => heading.toLowerCase())))
+
 const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/gm
 /** Fenced code blocks: a `# comment` in one is not a heading. */
 const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm
@@ -30,7 +35,9 @@ const LABEL = /^(?:requirement|req|user story|story|task|bug|issue|step|phase)\s
 
 /** The words of a heading worth searching, or '' when every word is generic. */
 function headingText(heading: string): string {
-  const text = heading.replace(/[`*~[\]()<>]/g, ' ').replace(/\s+/g, ' ').trim().replace(LABEL, '')
+  const text = englishRequirementHeading(heading.replace(/[`*~[\]()<>]/g, ' ').replace(/\s+/g, ' ').trim()).replace(LABEL, '')
+  // `Designdokument: Kasse` is its document's name and the spec's
+  if (STARTER_HEADINGS.has(text.toLowerCase()) || STARTER_HEADINGS.has(text.split(/\s?:/)[0]!.toLowerCase())) return ''
   const words = text.split(' ').filter((w) => /[\p{L}]/u.test(w))
   return words.some((w) => !GENERIC.has(w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))) ? text : ''
 }

@@ -94,6 +94,10 @@ export const EgressSettings = z.strictObject({
 export const SpecsWebSearchSettings = z.strictObject({ enabled: z.boolean() })
 export type SpecsWebSearchSettings = z.infer<typeof SpecsWebSearchSettings>
 
+/** DRD-8: whether the organisation's agent may look at the pictures in knowledge files to describe them (off in a new organisation). */
+export const DescribePicturesSettings = z.strictObject({ enabled: z.boolean() })
+export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
+
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
   confirmSlug: z.string().min(1).max(40),
@@ -193,6 +197,25 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: SpecsWebSearchSettings,
     response: SpecsWebSearchSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.describePictures.get': defineRoute({
+    id: 'orgs.describePictures.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/describe-pictures',
+    params: OrgParams,
+    response: DescribePicturesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.describePictures.set': defineRoute({
+    id: 'orgs.describePictures.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/describe-pictures',
+    params: OrgParams,
+    body: DescribePicturesSettings,
+    response: DescribePicturesSettings,
     auth: 'session',
     scope: 'org',
   }),

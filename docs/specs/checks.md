@@ -42,6 +42,9 @@ existing numbers never change, since a criterion's id is its number as written. 
 Criteria heading but no list gets a list starting at 1; with the cursor in an empty item of the list, the criterion
 fills that item. A part left empty stays `<placeholder>`, and the checks list it as `SPEC_PLACEHOLDER`.
 
+The six patterns, their examples and the criterion are in the document's language (LNG-3): in a German document,
+Event-driven is `WENN …, MUSS … …`. The names and descriptions of the patterns stay in the app's language.
+
 Under a requirement with a stable ID (`### REQ-CHK-003: …`) the dialog names the new criterion's ID
 (`AC-CHK-003.3`). Criteria written with their ID first (`- AC-CHK-003.2: …`, `- 3.2 …`) count when the next number is
 worked out, so it is never one already written; when such a bulleted list is a stable requirement's only list, the new
@@ -56,7 +59,8 @@ its Requirements section). The document's own IDs decide the form: `### REQ-CHK-
 `REQ-CHK-001` to `REQ-CHK-003` (whatever their order), `### Requirement 4: …` after numbered ones. A document without
 any follows the project's [writing standard](templates.md#writing-standard-for-requirements), a stable ID then taking a
 prefix made from the document's title. The requirement comes with its user story's placeholders and an Acceptance
-Criteria list holding one event-driven criterion; its title placeholder is selected, so typing replaces it.
+Criteria list holding one event-driven criterion; its title placeholder is selected, so typing replaces it. All of it
+is in the document's language (`### Anforderung 4: …`, `#### Akzeptanzkriterien`).
 
 ## Requirement IDs
 
@@ -122,8 +126,15 @@ A requirements document or a bug report is read in one language, the first of th
 
 1. the `language` of its front matter (`language: de`; a region, `de-AT`, and a name, `Deutsch`, are read too);
 2. the language most of its criteria are written in;
-3. the project's language;
+3. the project's language ([Writing standard](templates.md#writing-standard-for-requirements));
 4. English.
+
+The **Checks** tab shows it at its top, **Language of this document**. A person who may edit the document chooses another
+there: it writes `language: fr` in the front matter (one edit of the shared document, so the others see it and Ctrl+Z
+undoes it) and translates nothing. Others read "This document is checked in Deutsch.". The front matter itself cannot be
+typed in, and only front matter with a `language` is front matter here: a requirements document that starts with a line of
+dashes for another reason keeps it as text. In the desktop app the language is read the same way, and the patterns its
+Requirements check shows are those of the document's language.
 
 `# Anforderungsdokument`, `### Anforderung 3: …`, `#### Akzeptanzkriterien` and their French forms are read like the
 English headings, also in a document of another language, so an import or a paste keeps its requirements and IDs. IDs
@@ -142,6 +153,13 @@ A check that a language has no words for is left out, never run with English wor
 French have every check. To add a language, add its entry: the tests in
 [`ears-languages.test.ts`](../../packages/spec-model/src/__tests__/ears-languages.test.ts) fail while a key is missing,
 and each language has 60 criteria both linters must read alike and 20 sentences they must refuse.
+
+**The agent** (LNG-3) is told the language when it is not English: Draft, Refine, Ask agent and Analyze requirements get
+the headings and patterns of the document's language, and write in it also when the sources, the code or the instruction
+are in English. A design or a task list follows its spec's requirements. The front matter is never the agent's to change:
+an answer without it, or with another language, leaves the document's as it is. In Ask the agent and the built-in skills,
+a new document is in the project's language and a change to a document is in that document's. In a project in English none
+of this is in a prompt.
 
 The sentences of the findings are in English; the words they quote (`MUSS`, `DARF NICHT`, the suggested form) are the
 document's.

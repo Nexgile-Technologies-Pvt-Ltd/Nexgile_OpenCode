@@ -22,6 +22,12 @@
  * - **Without a turn**: words typed in the box, or a project without its copy of the skill, leave "Get started" in the
  *   drawer's box and send nothing; a spec made in another tab takes the button away; each kill switch the button needs
  *   (`specs.agent_workflows`, `specs.agent_chat_skills`) takes it away, and the first the strip too.
+ * - **Partly built, partly new** (RPL-4 (#1040), Chromium): the `brownfield-shop` fixture with its repository. The third
+ *   answer: each area with the day its code was last changed, a card with one question for each and one for areas without
+ *   code; a folder for each area and **Where we stand** in the Product document, accepted there by a person; the home's
+ *   **Next steps for each area**: the right step for each, what its button puts in the drawer (nothing sent), Dismiss
+ *   and Undo, gone by itself once done; the answers changed in a new chat without a second folder; who sees what, 320 px,
+ *   axe, a failed request and the kill switch.
  *
  * Firefox and WebKit run the first test only where the run has them (a Claude Code web session has Chromium alone).
  */
@@ -74,16 +80,19 @@ function stepInTurn(body: unknown): number {
  * (text, tool calls, or both) at that point of the turn; a turn past its last step ends with a short text.
  */
 async function getStartedModel(scriptedModel: StartScriptedModel) {
-  const script: { turn: Step[]; offered: Set<string>; requests: number } = { turn: [], offered: new Set(), requests: 0 }
+  /** `read`: the last request's messages, so what the tools answered. */
+  const script: { turn: Step[]; offered: Set<string>; requests: number; read: string } = { turn: [], offered: new Set(), requests: 0, read: '' }
   const model = await scriptedModel(body => {
     if (!JSON.stringify((body as { messages?: unknown })?.messages ?? []).includes('Get started')) return undefined
     script.requests++
+    script.read = JSON.stringify((body as { messages?: unknown }).messages)
     if (process.env.GRN_DEBUG) console.log(`[grn-debug] step ${stepInTurn(body)} last ${lastMessageRole(body)}: ${JSON.stringify(((body as { messages?: Array<{ role?: string; content?: unknown }> }).messages ?? []).slice(-3).map(m => [m.role, typeof m.content === 'string' ? m.content.slice(0, 300) : JSON.stringify(m.content).slice(0, 300)]))}`)
     for (const t of (body as { tools?: Array<{ function?: { name?: string }; name?: string }> })?.tools ?? []) script.offered.add(t.function?.name ?? t.name ?? '')
     const step = script.turn[stepInTurn(body)]
     if (!step) return { content: lastMessageRole(body) === 'tool' ? 'Done.' : 'Nothing to do.' }
     const calls = (step.calls ?? []).map(([tool, args]) => ({ tool, name: offeredToolName(body, new RegExp(`__${tool}$`)), arguments: args }))
     const missing = calls.filter(c => !c.name).map(c => c.tool)
+    if (missing.length > 0 && process.env.GRN_DEBUG) console.log(`[grn-debug] offered: ${[...script.offered].join(' ')}`)
     if (missing.length > 0) return { content: `Not offered: ${missing.join(', ')}` }
     const toolCalls = calls.map(c => ({ name: c.name!, arguments: c.arguments }))
     return { ...(step.text ? { content: step.text } : {}), ...(toolCalls.length > 0 ? { toolCalls } : {}) }
@@ -121,8 +130,8 @@ interface Journey {
 }
 
 /** The fixture with Ana and Ben as Editors, Cal as a Commenter and Victor as a Viewer. */
-async function setUp(team: SpecsTeam, fakeGithub: Parameters<typeof buildSkillProject>[2]['fakeGithub']): Promise<Journey> {
-  const project = await buildSkillProject(team, 'greenfield-start', { editor: ANA, fakeGithub })
+async function setUp(team: SpecsTeam, fakeGithub: Parameters<typeof buildSkillProject>[2]['fakeGithub'], folder = 'greenfield-start'): Promise<Journey> {
+  const project = await buildSkillProject(team, folder, { editor: ANA, fakeGithub })
   for (const [email, role] of [[BEN, 'editor'], [CAL, 'commenter'], [VIEWER, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.projectId, email, role)
   const list = (await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: project.projectId }, query: {} })).items as Array<{ id: string; kind: string; name: string }>
   return { project, home: specsPaths.project(team.orgSlug, project.key), docs: Object.fromEntries(list.map(d => [`${d.kind}/${d.name}`, d.id])) }
@@ -151,7 +160,7 @@ const PRODUCT_TEXT: Record<(typeof PRODUCT_DOCS)[number], string> = {
 }
 
 const OPENING_TEXT = 'I read the two notes of the project: Neighbour interviews (tools bought and used once) and Pilot plan (40 households from March). The five product documents still hold their lines of guidance.'
-const NEW_OR_EXISTING: Call = ['ask_questions', { questions: [{ question: 'Is this a new product, or an existing product with code?', options: ['A new product', 'An existing product with code'], recommended: 0 }] }]
+const NEW_OR_EXISTING: Call = ['ask_questions', { questions: [{ question: 'Is this a new product, or an existing product with code?', options: ['A new product', 'An existing product with code', 'Partly built, partly new'], recommended: 0 }] }]
 const INTERVIEW: Call = ['ask_questions', { questions: [{ question: 'Who is the first release for?', options: ['The 40 households of the Elm Street pilot', 'Any street'], recommended: 0, other: true }, { question: 'What stays out of the first release?', options: ['Payments, deposits and ratings', 'Only payments'], recommended: 0, other: true }] }]
 const FEATURE_LIST: Call = ['ask_questions', { questions: [{ question: 'Which features should I write first?', options: ['One feature first: Tool catalogue', 'All of the first release’s features'], recommended: 0, other: true }] }]
 const GO_ON: Call = ['ask_questions', { questions: [{ question: 'When the requirements are accepted and approved, shall I go on to the design?', options: ['Go on to the design', 'Not yet'], recommended: 0 }] }]
@@ -251,8 +260,9 @@ async function ownerApproves(team: SpecsTeam, specId: string, phase: 'requiremen
 
 /** The strip's current step (`data-stage` of the item marked `aria-current`), or null when no strip shows. */
 async function stripStage(page: Page): Promise<string | null> {
-  if ((await strip(page).count()) === 0) return null
-  return strip(page).locator('[aria-current="step"]').getAttribute('data-stage')
+  // read at once: the strip can go between a count and a wait for its step
+  const [stage] = await strip(page).locator('[aria-current="step"]').evaluateAll(items => items.map(item => item.getAttribute('data-stage')))
+  return stage ?? null
 }
 
 test.describe('Get started with runner containers', () => {
@@ -556,6 +566,214 @@ test.describe('Get started with runner containers', () => {
     // the agent never approves or accepts: no such tool was offered, and the phases were approved by the owner only
     for (const n of script.offered) expect(n, 'no deciding tool is offered').not.toMatch(/approve|accept|reject_suggestion|withdraw/)
     console.log(`[grn-1.3] journey: ${times.join(', ')}; ${script.requests} model request(s); ${script.offered.size} tool(s) offered`)
+  })
+})
+
+// ── a product partly built, partly new (RPL-4) ──────────────────────────────
+
+interface Area {
+  name: string
+  answer: 'stays' | 'replaced' | 'new' | 'unknown'
+  paths?: string[]
+  document: string
+}
+const SHOP_AREAS: Area[] = [
+  { name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], document: 'catalogue' },
+  { name: 'Cart and checkout', answer: 'replaced', paths: ['src/checkout'], document: 'cart-and-checkout' },
+  { name: 'Accounts', answer: 'unknown', paths: ['src/accounts'], document: 'accounts' },
+  { name: 'Loyalty points 🎁', answer: 'new', document: 'loyalty-points' },
+]
+const AREA_OPTIONS = ['It stays', 'It is being replaced', 'It is new', 'I do not know yet']
+const saveAreas = (state: Record<string, unknown>): Call => ['set_workflow_state', { project: 'SHP', workflow: 'get_started', state: { product: 'mixed', ...state } }]
+const whereWeStand = (areas: Area[]) => ['## Where we stand', '', '| Area | What happens with it | Last changed | Next step |', '| --- | --- | --- | --- |', ...areas.map(a => `| ${a.name} | ${{ stays: 'It stays', replaced: 'It is being replaced', new: 'It is new', unknown: 'Not known yet' }[a.answer]} | ${a.paths ? 'In this demo' : 'No code yet'} | ${{ stays: 'Reverse engineering', replaced: 'A parity list', new: 'Its first spec', unknown: 'Ask Ben' }[a.answer]} |`)].join('\n')
+
+const areasBlock = (page: Page) => page.locator('[data-home-areas]')
+const areaRow = (page: Page, answer: Area['answer'], name: string) => areasBlock(page).locator(`[data-area-row="${answer}:${name}"]`)
+const question = (page: Page) => chat(page).locator('[data-chat-question]')
+
+test.describe('Get started for a product partly built, partly new', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('the areas of the shop asked and answered, a folder for each, the next step of each on the home until done or dismissed, and the answers changed without a second folder', async ({ browser, browserName, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    test.skip(browserName !== 'chromium', 'the journey runs in Chromium')
+    test.setTimeout(1_200_000)
+    const { model, script } = await getStartedModel(scriptedModel)
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: BEN, orgRole: 'editor' }, { email: CAL, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const j = await setUp(team, fakeGithub, 'brownfield-shop')
+    const projectId = j.project.projectId
+    const client = clientOf(team)
+    const product = j.docs['steering/product']!
+    const shp = (tool: string, args: Record<string, unknown> = {}): Call => [tool, { project: 'SHP', ...args }]
+
+    // 1. the third answer
+    script.turn = [
+      { calls: [shp('get_workflow_state', { workflow: 'get_started' }), shp('list_knowledge_folders')] },
+      { calls: [['set_workflow_state', { project: 'SHP', workflow: 'get_started', state: { step: 'knowledge' } }]] },
+      { text: 'I read the note Old checkout spec. The Product document is still empty.', calls: [NEW_OR_EXISTING] },
+    ]
+    const ana = team.people[ANA]!.page
+    await ana.goto(j.home)
+    await button(ana).click()
+    await settled(ana)
+    script.turn = [
+      { calls: [saveAreas({ step: 'areas' }), shp('get_code_index_status')] },
+      { calls: [shp('get_code_coverage', { lastChanged: ['src/catalog', 'src/checkout', 'src/accounts', 'src/not-there'] })] },
+      { text: 'The code has three areas: Catalogue, Cart and checkout, and Accounts.', calls: [['ask_questions', { questions: [...SHOP_AREAS.slice(0, 3).map(a => ({ question: `What happens with ${a.name}?`, options: AREA_OPTIONS })), { question: 'Is there an area that is new and has no code yet? Write one on each line, or leave it empty.' }] }]] },
+    ]
+    await answerCard(ana, { q1: 'c' })
+    await settled(ana)
+    // the days came from the repository's own history
+    for (const path of ['src/catalog', 'src/checkout', 'src/accounts']) expect(script.read).toMatch(new RegExp(`${path}[^\\n]{0,80}last changed on \\d{4}-\\d{2}-\\d{2}`))
+    await expect.poll(() => stripStage(ana), { timeout: 30_000 }).toBe('areas')
+    await expect(strip(ana)).toContainText(en('specs.agent.getStarted.stage.nextSteps'))
+    await expect(strip(ana)).not.toContainText(en('specs.agent.getStarted.stage.workItems'))
+    // nothing is on the home before an area is answered
+    await expect(areasBlock(ana)).toHaveCount(0)
+
+    // 2. each area answered: a folder for each and Where we stand
+    script.turn = [
+      { calls: [...SHOP_AREAS.map((a): Call => ['propose_document', { type: 'feature', title: a.name, summary: `The folder of ${a.name}`, markdown: `## Overview\n\n${a.name} of the shop.\n` }]), ['suggest_spec_change', { document: product, kind: 'insert', at: 'end', text: whereWeStand(SHOP_AREAS), note: 'From your answers.' }], saveAreas({ step: 'done', areas: SHOP_AREAS })] },
+      { text: 'I proposed a folder for each area and suggested the table Where we stand.' },
+    ]
+    await answerCard(ana, { q1: 'a', q2: 'b', q3: 'd' }, { q4: 'Loyalty points 🎁' })
+    await settled(ana)
+    const proposals = answer(ana).locator('[data-chat-proposal]')
+    await expect(proposals).toHaveCount(4)
+    await expect.poll(() => stripStage(ana), { timeout: 30_000 }).toBeNull()
+    for (const a of SHOP_AREAS) {
+      const p = proposals.filter({ hasText: `The folder of ${a.name}` })
+      await p.locator('[data-proposal-apply]').click()
+      await expect(p.locator('[data-proposal-applied]')).toBeVisible({ timeout: 30_000 })
+    }
+    const folders = async () => ((await client.call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId }, query: { kind: 'feature' } })).items)
+    expect((await folders()).map(d => d.name).sort()).toEqual(SHOP_AREAS.map(a => a.document).sort())
+    // the table at the end of the Product document, accepted there by a person
+    const doc = await ana.context().newPage()
+    await doc.goto(`${j.home}/product/product`)
+    await doc.locator('[data-side-panel-tab="suggestions"]').click()
+    const suggestion = doc.locator('[data-suggestion-source="agent"]')
+    await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
+    await suggestion.locator('[data-suggestion-accept]').click()
+    await untilStored(team, product, md => md.includes('## Where we stand') && /\| *Cart and checkout *\| *It is being replaced *\|/.test(md), 'the accepted table')
+    await expect(doc.locator('table').last()).toContainText('Loyalty points 🎁')
+    await doc.close()
+
+    // 3. the home: the right next step for each area, in place of Start with the agent
+    await drawer(ana).locator('[data-agent-drawer-close]').click()
+    await expect(areasBlock(ana)).toBeVisible({ timeout: 60_000 })
+    await expect(block(ana)).toHaveCount(0)
+    await expect(areasBlock(ana).locator('[data-area-row]')).toHaveCount(3)
+    for (const [answerOf, name, action] of [['stays', 'Catalogue', 'specs.project.areas.staysAction'], ['replaced', 'Cart and checkout', 'specs.project.areas.replacedAction'], ['new', 'Loyalty points 🎁', 'specs.project.areas.newAction']] as const) {
+      await expect(areaRow(ana, answerOf, name).locator('[data-area-start]')).toHaveText(en(action))
+      await expect(areaRow(ana, answerOf, name).locator('[data-area-folder]')).toHaveText(name)
+    }
+    await expect(areaRow(ana, 'replaced', 'Cart and checkout').locator('[data-area-paths]')).toContainText('src/checkout')
+    await expect(areasBlock(ana).locator('[data-areas-undecided]')).toContainText('Accounts')
+    await expectNoSeriousViolations(ana)
+    await areasBlock(ana).screenshot({ path: test.info().outputPath('areas.png') })
+    const wide = ana.viewportSize()!
+    await ana.setViewportSize({ width: 320, height: 800 })
+    expect(await ana.evaluate(() => document.documentElement.scrollWidth), 'the block fits 320 px').toBeLessThanOrEqual(320)
+    await areasBlock(ana).screenshot({ path: test.info().outputPath('areas-320.png') })
+    await ana.setViewportSize(wide)
+
+    // 4. a button fills the drawer and sends nothing: Reverse engineering for an area that stays, no skill for the others
+    const chatsBefore = (await chatsOf(team, ANA, projectId)).length
+    await areaRow(ana, 'stays', 'Catalogue').locator('[data-area-start]').click()
+    await expect(question(ana)).toHaveValue(/^Write the documents of the area “Catalogue” from its code[^\n]*\nIts code is in: src\/catalog\nIts folder in the feature tree is the feature document “catalogue”\.$/)
+    await expect(chat(ana).locator('[data-chat-skill="reverse-engineering"]')).toBeVisible()
+    await ana.keyboard.press('Escape')
+    await expect(areaRow(ana, 'stays', 'Catalogue').locator('[data-area-start]')).toBeFocused()
+    await areaRow(ana, 'replaced', 'Cart and checkout').locator('[data-area-start]').click()
+    await expect(question(ana)).toHaveValue(/^“Cart and checkout” is being replaced\./)
+    await expect(chat(ana).locator('[data-chat-skill]')).toHaveCount(0)
+    await ana.keyboard.press('Escape')
+    await areaRow(ana, 'new', 'Loyalty points 🎁').locator('[data-area-start]').focus()
+    await ana.keyboard.press('Enter')
+    await expect(question(ana)).toHaveValue(/^Write the first spec of the new area “Loyalty points 🎁” with me\./)
+    await expect(question(ana)).not.toHaveValue(/is being replaced/)
+    await question(ana).fill('')
+    await ana.keyboard.press('Escape')
+    expect((await chatsOf(team, ANA, projectId)).length, 'nothing was sent').toBe(chatsBefore)
+
+    // 5. who sees what: a Commenter the steps without Dismiss, a Viewer nothing
+    const cal = team.people[CAL]!.page
+    await cal.goto(j.home)
+    await expect(areasBlock(cal).locator('[data-area-start]')).toHaveCount(3, { timeout: 60_000 })
+    await expect(areasBlock(cal).locator('[data-area-dismiss]')).toHaveCount(0)
+    const viewer = team.people[VIEWER]!.page
+    await viewer.goto(j.home)
+    await expect(viewer.locator('[data-spec-list-section]')).toBeVisible({ timeout: 60_000 })
+    await expect(areasBlock(viewer)).toHaveCount(0)
+
+    // 6. dismissed for the project: a double click dismisses once, Undo takes it back, by keyboard too
+    const cart = areaRow(ana, 'replaced', 'Cart and checkout')
+    await cart.locator('[data-area-dismiss]').dblclick()
+    await expect(cart).toHaveAttribute('data-area-dismissed', '')
+    await expect(cart.locator('[data-area-undo]')).toBeFocused()
+    await expect(areaRow(cal, 'replaced', 'Cart and checkout'), 'gone in another person’s open page').toHaveCount(0, { timeout: 30_000 })
+    await ana.keyboard.press('Enter')
+    await expect(cart.locator('[data-area-start]')).toBeFocused()
+    await expect(areaRow(cal, 'replaced', 'Cart and checkout')).toHaveCount(1, { timeout: 30_000 })
+    // a request that fails says so (a passing fault is a toast), and the step stays
+    team.people[ANA]!.consoleGuard.allow(/\/area-steps$/)
+    await ana.route('**/area-steps', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Try again', requestId: 'r' } }) }))
+    await cart.locator('[data-area-dismiss]').click()
+    await expect(ana.locator('.web-request-error')).toContainText(en('specs.project.errors.unavailable'))
+    await expect(cart).toHaveAttribute('data-area-answer', 'replaced')
+    await ana.unroute('**/area-steps')
+    await cart.locator('[data-area-dismiss]').click()
+    await expect(cart).toHaveAttribute('data-area-dismissed', '')
+    await expect(ana.locator('.web-request-error')).toHaveCount(0)
+    await ana.reload()
+    await expect(areasBlock(ana).locator('[data-area-row]')).toHaveCount(2, { timeout: 60_000 })
+    await expect(ana.locator('[data-activity-verb="specs.area_step.dismissed"]').first()).toContainText('dismissed the next step of an area')
+
+    // 7. done: a feature under the Catalogue's folder takes its step away, without a reload
+    const catalogue = (await folders()).find(d => d.name === 'catalogue')!
+    const search = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name: 'product-search', title: 'Product search' } })
+    await client.call('specs.features.move', { params: { orgId: team.orgId, documentId: search.id }, body: { parentId: catalogue.id } })
+    await expect(areaRow(ana, 'stays', 'Catalogue')).toHaveCount(0, { timeout: 60_000 })
+
+    // 8. the answers changed in a new chat: the saved ones are chosen, no folder is made twice
+    const changed = SHOP_AREAS.map(a => (a.name === 'Accounts' ? { ...a, answer: 'replaced' as const } : a))
+    script.turn = [
+      { calls: [shp('get_workflow_state', { workflow: 'get_started' })] },
+      { text: 'The areas as saved:', calls: [['ask_questions', { questions: SHOP_AREAS.map(a => ({ question: `What happens with ${a.name}?`, options: AREA_OPTIONS, recommended: ['stays', 'replaced', 'new', 'unknown'].indexOf(a.answer), preselect: true })) }]] },
+    ]
+    await areasBlock(ana).locator('[data-areas-change]').click()
+    await expect(question(ana)).toHaveValue(en('specs.project.areas.changePrompt'))
+    await expect(chat(ana).locator('[data-chat-skill="get-started"]')).toBeVisible()
+    await chat(ana).locator('[data-chat-send]').click()
+    await settled(ana)
+    for (const a of SHOP_AREAS) expect(script.read, `${a.name}'s folder is known`).toContain(`folder \\"${a.document}\\" (created)`)
+    await expect(card(ana).locator('[data-question-option="q1:a"] input')).toBeChecked()
+    await expect(card(ana).locator('[data-question-option="q3:d"] input')).toBeChecked()
+    script.turn = [{ calls: [saveAreas({ step: 'done', areas: changed })] }, { text: 'Accounts is being replaced now: its next step is a parity list.' }]
+    await answerCard(ana, { q3: 'b' })
+    await settled(ana)
+    await expect(answer(ana).locator('[data-chat-proposal]')).toHaveCount(0)
+    await drawer(ana).locator('[data-agent-drawer-close]').click()
+    await expect(areaRow(ana, 'replaced', 'Accounts')).toBeVisible({ timeout: 60_000 })
+    await expect(areasBlock(ana).locator('[data-areas-undecided]')).toHaveCount(0)
+    // what was dismissed stays dismissed, and the folders are the four and the feature made above
+    await expect(areaRow(ana, 'replaced', 'Cart and checkout')).toHaveCount(0)
+    expect((await folders()).map(d => d.name).sort()).toEqual([...SHOP_AREAS.map(a => a.document), 'product-search'].sort())
+
+    // 9. guided workflows off: the block goes
+    team.people[ANA]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/workflows\/get_started$/)
+    await setFlag('specs.agent_workflows', '--deny-org', team.orgSlug)
+    try {
+      await expect(async () => {
+        await ana.reload()
+        await expect(ana.locator('[data-spec-list-section]')).toBeVisible()
+        await expect(areasBlock(ana)).toHaveCount(0, { timeout: 2_000 })
+      }).toPass({ timeout: 90_000 })
+    } finally {
+      await setFlag('specs.agent_workflows', '--remove-deny-org', team.orgSlug)
+    }
   })
 })
 

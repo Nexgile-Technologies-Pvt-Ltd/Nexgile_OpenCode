@@ -4,7 +4,8 @@
  * reads; another organisation gets 404), the activity and audit rows (the switches only), and what follows it: a new
  * spec's requirements (stable IDs, Terminology, Behaviour and rules), the built-in requirements template on the
  * Templates tab, a project's own template with `{{prefix}}`, and the guide of the agent's Draft. A project with the
- * default standard writes byte for byte what it wrote before. Run by `bun run test:platform`.
+ * default standard writes byte for byte what it wrote before. LNG-3: the language of a project's documents, in the
+ * same setting: what starts in it, what keeps its own, and who may change it. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { WritingStandard } from '@nexgile/platform-client'
@@ -14,7 +15,7 @@ import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-i
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 
 setDefaultTimeout(30_000)
@@ -67,7 +68,7 @@ async function aProject(): Promise<string> {
 }
 
 const standard = (projectId: string, orgId = A) => `${org(orgId)}/spec-projects/${projectId}/writing-standard`
-const STABLE_ALL = { requirementIds: 'stable', terminology: true, behaviourRules: true } as const
+const STABLE_ALL = { requirementIds: 'stable', terminology: true, behaviourRules: true, language: 'en' } as const
 
 async function newSpec(projectId: string, name: string, extra: Record<string, unknown> = {}): Promise<Record<string, string>> {
   const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name, type: 'feature', ...extra })
@@ -142,7 +143,7 @@ describe("a project's writing standard", () => {
     expect(again.status).toBe(200)
     expect(await activity(projectId)).toHaveLength(1)
     const off = await w.call(P.owner, 'PUT', standard(projectId), { requirementIds: 'numbered', terminology: false, behaviourRules: true })
-    expect(off.body).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: true })
+    expect(off.body).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: true, language: 'en' })
     expect((await activity(projectId)).at(-1)!.data).toMatchObject({ changed: ['requirement_ids', 'terminology'] })
     const docs = await newSpec(projectId, 'Search')
     expect(docs.requirements).toContain('### Requirement 1: <requirement title>')
@@ -207,5 +208,144 @@ describe("a project's writing standard", () => {
     expect(read).toEqual(STABLE_ALL)
     expect(requirementsPromptGuide(read)).toContain('REQ-<PREFIX>-NNN')
     expect(requirementsPromptGuide(await w.t.db.withOrg(A, (tx) => projectWritingStandard(tx, Bun.randomUUIDv7()), { userId: P.owner.userId }))).toBe(EARS_PROMPT_GUIDE)
+  })
+})
+
+describe("LNG-3: the language of a project's documents", () => {
+  const GERMAN = { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' } as const
+  const docsOf = async (specId: string) =>
+    (await w.t.admin`select kind, markdown, revision from spec_documents where spec_id = ${specId} order by kind`) as Array<{ kind: string; markdown: string; revision: string }>
+
+  test('changing it changes new documents only: a spec written before stays as it is, and one made after is in the new language', async () => {
+    const projectId = await aProject()
+    const before = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: 'Checkout', type: 'feature' })
+    const was = await docsOf(before.body.id)
+    const saved = await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    expect(saved.status).toBe(200)
+    expect(saved.body).toEqual(GERMAN)
+    expect(await docsOf(before.body.id)).toEqual(was)
+
+    const docs = await newSpec(projectId, 'Kasse', { description: 'In einem Schritt bezahlen.' })
+    expect(docs.requirements).toStartWith('---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\n')
+    for (const heading of ['## Einleitung', '## Anforderungen', '### Anforderung 1:', '#### Akzeptanzkriterien', '**User Story:** Als ']) expect(docs.requirements).toContain(heading)
+    expect(docs.requirements).toContain('In einem Schritt bezahlen.')
+    expect(docs.design).toStartWith('# Designdokument: Kasse\n')
+    expect(docs.tasks).toStartWith('# Umsetzungsplan')
+    // it reads as the same grammar: a requirement with its criteria
+    const parsed = parseRequirements(docs.requirements!)
+    expect(parsed.diagnostics).toEqual([])
+    expect(parsed.criteria.map((criterion) => criterion.id)).toEqual(['1.1', '1.2', '1.3'])
+    // a bug fix too
+    const bug = await newSpec(projectId, 'Absturz', { type: 'bugfix' })
+    expect(bug.bugfix).toStartWith('---\nlanguage: de\n---\n')
+    expect(bug.bugfix).toContain('## Aktuelles Verhalten')
+    expect(bug.design).toContain('## Ursache')
+
+    // the built-in templates of the Templates tab are in it, the steering documents stay in English
+    const builtIn = async (type: string) => (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/templates/${type}`)).body.builtIn as string
+    expect(await builtIn('spec-requirements')).toBe(builtInTemplate('spec-requirements', GERMAN))
+    expect(await builtIn('spec-requirements')).toContain('# Anforderungsdokument: {{title}}')
+    expect(await builtIn('spec-design')).toContain('# Designdokument')
+    expect(await builtIn('steering-tech')).toBe(builtInTemplate('steering-tech'))
+  })
+
+  test('with stable IDs: the ID, and everything else in French', async () => {
+    const projectId = await aProject()
+    await w.call(P.owner, 'PUT', standard(projectId), { ...STABLE_ALL, language: 'fr' })
+    const docs = await newSpec(projectId, 'Paiement')
+    expect(docs.requirements).toStartWith('---\nlanguage: fr\n---\n')
+    expect(docs.requirements).toMatch(/### REQ-[A-Z]+-001 ?: /)
+    const parsed = parseRequirements(docs.requirements!)
+    expect(parsed.diagnostics).toEqual([])
+    expect(parsed.criteria).toHaveLength(3)
+    expect(parsed.criteria[0]!.id).toMatch(/^AC-[A-Z]+-001\.1$/)
+  })
+
+  test("a project's own template wins over the language", async () => {
+    const projectId = await aProject()
+    await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    const own = '# Requirements: {{title}}\n\nOur own words.\n'
+    expect((await w.call(P.admin, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: own })).status).toBe(200)
+    expect((await newSpec(projectId, 'Kasse')).requirements).toBe('# Requirements: Kasse\n\nOur own words.\n')
+  })
+
+  test('only a project admin or owner changes it; the change is in the activity and the audit log, with the language only', async () => {
+    const projectId = await aProject()
+    const put = (who: Person, body: unknown = GERMAN) => w.call(who, 'PUT', standard(projectId), body)
+    expect((await put(P.viewer)).status).toBe(403)
+    expect((await put(P.editor)).status).toBe(403)
+    expect((await put(P.orgEditor)).status).toBe(404)
+    expect((await put(P.outsider)).status).toBe(404)
+    expect((await w.call(P.viewer, 'GET', standard(projectId))).body.language).toBe('en')
+    expect((await put(P.admin, { ...GERMAN, language: 'es' })).status).toBe(400)
+    expect((await put(P.admin, { ...GERMAN, language: null })).status).toBe(400)
+    expect(await activity(projectId)).toHaveLength(0)
+
+    expect((await put(P.admin)).status).toBe(200)
+    expect((await w.call(P.viewer, 'GET', standard(projectId))).body).toEqual(GERMAN)
+    const data = { project_id: projectId, changed: ['language'], requirement_ids: 'numbered', terminology: false, behaviour_rules: false, language: 'de' }
+    expect(await activity(projectId)).toEqual([{ actor: P.admin.userId, data }])
+    const audit = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.writing_standard.updated' and details->>'project_id' = ${projectId}`) as Array<{ details: Record<string, unknown> }>
+    expect(audit.map((row) => row.details)).toEqual([data])
+  })
+
+  test('a save without a language (a page loaded before this setting) keeps the one saved', async () => {
+    const projectId = await aProject()
+    await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    const kept = await w.call(P.admin, 'PUT', standard(projectId), { requirementIds: 'numbered', terminology: true, behaviourRules: false })
+    expect(kept.body).toEqual({ ...GERMAN, terminology: true })
+    expect((await activity(projectId)).at(-1)!.data).toMatchObject({ changed: ['terminology'], language: 'de' })
+  })
+
+  test("a document that shows no language is checked in the project's; one that says its language keeps it", async () => {
+    const projectId = await aProject()
+    const languageOf = async (specId: string) => {
+      const checks = await w.call(P.viewer, 'GET', `${org()}/specs/${specId}/checks`)
+      expect(checks.status).toBe(200)
+      return (checks.body.languages as Array<{ file: string; language: string }>).map((l) => `${l.file}:${l.language}`)
+    }
+    const create = async (name: string) => (await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name, type: 'feature' })).body.id as string
+    await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    const german = await create('Deutsch')
+    await w.call(P.admin, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: 'x\n' })
+    const bare = await create('Leer')
+    expect(await languageOf(german)).toEqual(['requirements:de'])
+    expect(await languageOf(bare)).toEqual(['requirements:de'])
+    await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language: 'fr' })
+    expect(await languageOf(german)).toEqual(['requirements:de'])
+    expect(await languageOf(bare)).toEqual(['requirements:fr'])
+  })
+  test('tasks, the traceability and test cases name the criteria of a German document by their ids', async () => {
+    const projectId = await aProject()
+    await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    const requirements = `---
+language: de
+---
+
+# Anforderungsdokument: Kasse
+
+## Anforderungen
+
+### Anforderung 1: Zahlen
+
+#### Akzeptanzkriterien
+
+1. WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen
+2. FALLS die Karte abgelehnt wird, DANN DARF die Kasse den Warenkorb NICHT leeren
+`
+    const tasks = '# Umsetzungsplan: Kasse\n\n- [ ] 1. Zahlung anzeigen\n  - _Requirements: 1.1_\n- [ ] 2. Falscher Verweis\n  - _Requirements: 4.1_\n'
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const { spec } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, actor, projectId, { name: 'Kasse', type: 'feature', markdown: { requirements, tasks } }), { userId: P.owner.userId })
+    const trace = await w.call(P.viewer, 'GET', `${org()}/specs/${spec.id}/traceability`)
+    expect(trace.status).toBe(200)
+    expect(trace.body.criteria.map((x: { id: string; tasks: Array<{ id: string }> }) => [x.id, x.tasks.map((t) => t.id)])).toEqual([['1.1', ['1']], ['1.2', []]])
+    const checks = await w.call(P.viewer, 'GET', `${org()}/specs/${spec.id}/checks`)
+    expect((checks.body.findings as Array<{ code: string; message: string }>).filter((f) => f.code.startsWith('EARS') || f.code === 'SPEC102').map((f) => f.message)).toEqual([expect.stringContaining('4.1')])
+
+    const made = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/test-cases`, { title: 'Bestellnummer nach dem Zahlen', steps: [{ action: 'Zahlen', expected: 'Die Bestellnummer steht da' }], status: 'active', criteria: [`${spec.slug}:1.1`] })
+    expect(made.status, made.text).toBe(201)
+    expect(made.body.testCase.criteria).toEqual([expect.objectContaining({ ref: `${spec.slug}:1.1`, text: 'WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen' })])
+    const unknown = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/test-cases`, { title: 'x', steps: [], criteria: [`${spec.slug}:9.9`] })
+    expect(unknown.status).toBe(422)
   })
 })

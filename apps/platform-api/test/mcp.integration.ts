@@ -971,6 +971,7 @@ describe('knowledge images (KB-1)', () => {
         width: 1440,
         height: 900,
         description: 'The checkout screen: card number field and the green Pay now button.',
+        picture: null,
         shown: true,
         notShown: null,
       })

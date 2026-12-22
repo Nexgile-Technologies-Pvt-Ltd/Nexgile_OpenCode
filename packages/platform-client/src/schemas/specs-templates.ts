@@ -92,6 +92,10 @@ export const PutTemplateBody = z.strictObject({
  * `REQUIREMENT_ID_STYLES`; a test keeps them equal): `numbered` (`Requirement 3`, criteria `3.1`) or `stable`
  * (`REQ-CHK-003`, criteria `AC-CHK-003.1`, never renumbered).
  */
+/** The languages a project's documents can be in (`SPEC_LANGUAGES` of `@nexgile/spec-model`; a test keeps them equal). */
+export const SPEC_LANGUAGES = ['en', 'de', 'fr'] as const
+export type SpecLanguageName = (typeof SPEC_LANGUAGES)[number]
+
 export const REQUIREMENT_ID_STYLES = ['numbered', 'stable'] as const
 export type RequirementIdStyleName = (typeof REQUIREMENT_ID_STYLES)[number]
 
@@ -99,17 +103,20 @@ export type RequirementIdStyleName = (typeof REQUIREMENT_ID_STYLES)[number]
  * A project's writing standard for requirements documents: the ID style, and whether the built-in requirements
  * template has a Terminology section and a Behaviour and rules section. A project that never saved one has the
  * default (numbered, neither section): new requirements documents start as they always have. A project's own
- * requirements template is used as it is (it may write `REQ-{{prefix}}-001`).
+ * requirements template is used as it is (it may write `REQ-{{prefix}}-001`). LNG-3: `language` is what new spec and
+ * system design documents start in and what the agent writes in a document that does not show its own; documents
+ * already written keep theirs.
  */
 export const WritingStandard = z.strictObject({
   requirementIds: z.enum(REQUIREMENT_ID_STYLES),
   terminology: z.boolean(),
   behaviourRules: z.boolean(),
+  language: z.enum(SPEC_LANGUAGES),
 })
 export type WritingStandard = z.infer<typeof WritingStandard>
 
-/** The whole standard, as the settings tab saves it. */
-export const PutWritingStandardBody = WritingStandard
+/** The whole standard, as the settings tab saves it; without `language` the saved one stays. */
+export const PutWritingStandardBody = WritingStandard.partial({ language: true })
 export type PutWritingStandardBody = z.infer<typeof PutWritingStandardBody>
 
 export type TemplateSummary = z.infer<typeof TemplateSummary>

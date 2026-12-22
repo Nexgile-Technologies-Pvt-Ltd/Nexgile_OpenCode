@@ -96,6 +96,8 @@ export async function makeSpecsMcpSource(
     provider: 'nexgile-specs',
     type: 'mcp',
     mcp: { transport: 'http', url: mcp.url, authType: 'bearer' },
+    // a chat's skills and prompt name these tools: they stay declared though they are over a tenth of a model's context
+    mcpSettings: { alwaysLoad: true },
     isAuthenticated: true,
     icon: look.icon,
     createdAt: at,

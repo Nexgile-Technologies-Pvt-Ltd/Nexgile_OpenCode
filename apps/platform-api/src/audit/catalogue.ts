@@ -71,6 +71,7 @@ import {
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  SPEC_LANGUAGES,
   SPEC_TERM_LANGUAGES,
   SPEC_TERM_STATES,
   TEMPLATE_TYPES,
@@ -532,6 +533,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ enabled: z.boolean() }),
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
+  },
+  'org.describe_pictures_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8).',
+    sample: { enabled: true },
   },
   'org.personal_data_policy_changed': {
     targetType: ORG,
@@ -1406,6 +1413,19 @@ export const AUDIT_ACTIONS = {
     description: "A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'product', fields: ['title'] },
   },
+  // RPL-4: the next step of an area on the project's home, dismissed for everyone or shown again (never the area's name).
+  'specs.area_step.dismissed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ answer: z.enum(['stays', 'replaced', 'new']) }),
+    description: "The next step of an area of the product was dismissed on the project's home: what happens with the area (never its name).",
+    sample: { answer: 'stays' },
+  },
+  'specs.area_step.restored': {
+    targetType: 'spec_project',
+    details: z.strictObject({ answer: z.enum(['stays', 'replaced', 'new']) }),
+    description: "A dismissed next step of an area of the product shows on the project's home again.",
+    sample: { answer: 'stays' },
+  },
   // DOC-2.1: a feature's place in the feature tree (its level, whether it is at the top, whether the siblings' keys were spread again).
   'specs.project_document.moved': {
     targetType: 'spec_document',
@@ -1475,13 +1495,14 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_project',
     details: z.strictObject({
       project_id: Uuid,
-      changed: z.array(z.enum(['requirement_ids', 'terminology', 'behaviour_rules'])).min(1).max(3),
+      changed: z.array(z.enum(['requirement_ids', 'terminology', 'behaviour_rules', 'language'])).min(1).max(4),
       requirement_ids: z.enum(['numbered', 'stable']),
       terminology: z.boolean(),
       behaviour_rules: z.boolean(),
+      language: z.enum(SPEC_LANGUAGES),
     }),
-    description: "A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents.",
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['requirement_ids'], requirement_ids: 'stable', terminology: false, behaviour_rules: false },
+    description: "A project's writing standard for requirements was saved: stable or numbered IDs, the Terminology and Behaviour and rules sections of new requirements documents, and the language of new documents.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['requirement_ids'], requirement_ids: 'stable', terminology: false, behaviour_rules: false, language: 'en' },
   },
   'specs.org_template.updated': {
     targetType: 'organization',
@@ -2712,6 +2733,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), described: z.boolean() }),
     description: "An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', described: true },
+  },
+  'specs.knowledge.picture_described': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_agent: z.boolean(), corrected: z.boolean() }),
+    description: "A person confirmed what the agent wrote about a picture in a knowledge file (`by_agent`; `corrected`: with other words), or wrote it (DRD-8). The words are not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_agent: true, corrected: false },
+  },
+  'specs.knowledge.picture_description_removed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_agent: z.boolean(), confirmed: z.boolean() }),
+    description: "A person took away the description of a picture in a knowledge file (`confirmed`), or refused what the agent proposed (DRD-8).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_agent: true, confirmed: false },
   },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',

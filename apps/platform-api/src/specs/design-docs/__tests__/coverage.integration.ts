@@ -441,6 +441,61 @@ describe('get_code_coverage', () => {
     }
   })
 
+  test('RPL-4: with lastChanged it says when each folder was last changed, in the first repository that has it or the one named; a path nowhere says so; paths stay out of the logs', async () => {
+    const m = await aProject()
+    // one more commit changes the billing folder alone
+    await pushFiles(ALPHA, { 'src/billing/rates.md': 'rates\n' })
+    sharedTrees.clear()
+    w.clock.now += 61_000
+    const asked = ['src/billing', 'src/auth/', 'src/greet.ts', `${BETA}//README.md`, `${ALPHA}//src/greet.ts`, 'src/nowhere', '../etc', '.']
+    const before = githubCalls()
+    const out = await callTool(P.viewer, { project: m.key, lastChanged: asked })
+    expect(out.isError).toBeUndefined()
+    const { lastChanges } = out.structuredContent as { lastChanges: Array<{ path: string; repository: string | null; changedAt: string | null }> }
+    expect(lastChanges.map((l) => [l.path, l.repository])).toEqual([
+      ['src/billing', ALPHA],
+      ['src/auth/', ALPHA],
+      ['src/greet.ts', BETA],
+      [`${BETA}//README.md`, BETA],
+      [`${ALPHA}//src/greet.ts`, null],
+      ['src/nowhere', null],
+      ['../etc', null],
+      ['.', null],
+    ])
+    for (const l of lastChanges) expect(l.changedAt === null).toBe(l.repository === null)
+    const days = lastChanges.map((l) => l.changedAt?.slice(0, 10))
+    // one read of the commits for each path a repository has, none for the others
+    const commitReads = gh.requests.filter((r) => /\/repos\/octo-org\/[a-z]+\/commits$/.test(r.path))
+    expect(commitReads).toHaveLength(4)
+    expect(githubCalls()).toBeGreaterThan(before)
+    const text = out.content[0]!.text
+    expect(text).toContain('Last changes (at each default branch head):')
+    expect(text).toContain(`- \`src/billing\`: last changed on ${days[0]}.`)
+    expect(text).toContain('- `src/nowhere`: not found in a connected repository that is read.')
+    // without lastChanged nothing is said and nothing more is read
+    const plain = await callTool(P.viewer, { project: m.key })
+    expect(plain.structuredContent).not.toHaveProperty('lastChanges')
+    expect(plain.content[0]!.text).not.toContain('Last changes')
+    expect(gh.requests.filter((r) => /\/repos\/octo-org\/[a-z]+\/commits$/.test(r.path))).toHaveLength(4)
+    // at most 15, none twice, one line each
+    for (const lastChanged of [[], ['a', 'a'], Array.from({ length: 16 }, (_, i) => `f${i}`), ['a\nb'], ['']]) {
+      expect((await callTool(P.viewer, { project: m.key, lastChanged }).catch(() => ({ isError: true }) as ToolAnswer)).isError).toBe(true)
+    }
+  })
+
+  test('RPL-4: GitHub failing for the commits leaves the day out and the rest of the answer in', async () => {
+    const m = await aProject([git.alpha])
+    await coverage(P.owner, m.projectId)
+    gh.fault({ path: /\/repos\/octo-org\/alpha\/commits$/, status: 500, body: { message: 'Server Error' } })
+    const out = await callTool(P.owner, { project: m.key, lastChanged: ['src/auth'] })
+    expect(out.isError).toBeUndefined()
+    expect(out.structuredContent).toMatchObject({ lastChanges: [{ path: 'src/auth', repository: ALPHA, changedAt: null }] })
+    expect(out.content[0]!.text).toContain('- `src/auth`: the day of its last change is not known.')
+    gh.clearFaults()
+    // the kill switch off: nothing is read
+    expect((await coverage(P.owner, m.projectId, off)).body).toMatchObject({ paused: true })
+  })
+
   test('a person who cannot open the project gets not_found', async () => {
     const m = await aProject([git.alpha])
     for (const who of [P.stranger, P.outsider]) {

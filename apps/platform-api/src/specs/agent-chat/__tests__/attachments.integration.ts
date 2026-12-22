@@ -71,7 +71,7 @@ const secrets = new Set<string>()
 const kept = (text: string) => (secrets.add(text), text)
 
 /** What converts documents: a fake that returns the bytes as text, unless a test sets another. */
-const noHiding = { hide: async (b: Uint8Array) => b, examples: async () => ({}), recognise: async function* () {} }
+const noHiding = { hide: async (b: Uint8Array) => b, examples: async () => ({}), picture: async () => null, recognise: async function* () {} }
 const echo: KnowledgeExtractor = { ...noHiding, mode: 'process', extract: async (b) => ({ markdown: new TextDecoder().decode(b), report: [], converterVersion: 1 }) }
 let extractor: KnowledgeExtractor = echo
 const jobsEnv = (): ChatAttachmentJobsEnv => ({ objects: w.deps.objects, extractor, concurrency: 2, metrics: createChatAttachmentMetrics(w.deps.metrics.registry) })

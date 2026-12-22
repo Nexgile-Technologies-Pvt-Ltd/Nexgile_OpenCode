@@ -304,8 +304,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   progress over and over, or reads a saved note as instructions.
 - **What people see**: the Ask the agent chat is not offered the Specs tools `get_workflow_state` and
   `set_workflow_state` (not listed; a call answers `feature_disabled`), so a chat neither reads nor saves a workflow's
-  progress and starts it afresh. **Keeps working**: the chat itself, and the progress already saved (kept in
-  `spec_workflow_runs` for when the switch is on again).
+  progress and starts it afresh. The project's home shows neither **Start with the agent** nor **Next steps for each
+  area** (RPL-4). **Keeps working**: the chat itself, and the progress already saved (kept in `spec_workflow_runs`, with
+  the steps people dismissed, for when the switch is on again).
 - **Command and back on**: `kill specs.agent_workflows` (or `set specs.agent_workflows --deny-org <slug>` for one
   organisation), then `set specs.agent_workflows --enabled true`. Runbook: [specs-agent-chat.md](specs-agent-chat.md).
 
@@ -685,6 +686,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   search; drafting; chats and coding agents keep their tools (`specs.mcp` turns off the tools of every agent).
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`. Runbooks:
   [specs-knowledge.md](specs-knowledge.md), [specs-agent-jobs.md](specs-agent-jobs.md).
+
+### specs.knowledge_drawings
+
+- **When**: the descriptions of pictures in knowledge files (DRD-8) misbehave: the agent proposes what is not in the
+  pictures, its jobs cost too much, or pictures must not reach an AI provider for now.
+- **What people see**: **Describe the drawings** is replaced by a sentence, and confirming, writing and taking away a
+  description answer 403 "This feature is turned off for now.". A job that waits ends `feature_disabled`, and
+  `view_knowledge_image` does not show a picture inside a file (`notShown: disabled`). **Keeps working**: the list of a
+  file's pictures and what was confirmed before, which stays in the file's text and in search. To stop only the agent for
+  one organisation, its owner can turn off the setting **The agent may look at pictures in files**.
+- **Command and back on**: `kill specs.knowledge_drawings`, then `set specs.knowledge_drawings --enabled true`. Runbook:
+  [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.agent_job_sources
 

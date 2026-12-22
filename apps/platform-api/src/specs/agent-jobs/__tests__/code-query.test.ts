@@ -39,4 +39,13 @@ describe('codeQueryOf', () => {
     expect(codeQueryOf('', [])).toBe('')
     expect(codeQueryOf('Design', [doc('design', '# Design\n\n## Overview\n\n## Testing Strategy\n')])).toBe('')
   })
+
+  test('LNG-3: the headings every German or French document starts with say nothing either', () => {
+    const german = [
+      doc('design', '# Designdokument: Kasse\n\n## Überblick\n\n## Zahlungsdienst\n\n## Fehlerbehandlung\n\n## Teststrategie\n'),
+      doc('requirements', '---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\n\n## Einleitung\n\n### Anforderung 1: Gutschein einlösen\n\n#### Akzeptanzkriterien\n\n### Anforderung 2\n'),
+    ]
+    expect(codeQueryOf('Kasse', german)).toBe('Kasse Zahlungsdienst Gutschein einlösen')
+    expect(codeQueryOf('Caisse', [doc('requirements', "# Document d'exigences : Caisse\n\n## Exigences\n\n### Exigence 1 : Bon d'achat\n\n#### Critères d'acceptation\n")])).toBe("Caisse Bon d'achat")
+  })
 })

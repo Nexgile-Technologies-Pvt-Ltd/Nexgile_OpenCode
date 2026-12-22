@@ -110,7 +110,8 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET`, `PATCH`, `DELETE /specs/:specId`, `POST /specs/:specId/restore` | `specs.specs.get`, `.update`, `.delete`, `.restore` | `specs.document.read`, `specs.document.edit`, `specs.spec.delete` (delete and restore) |
 | `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
 | `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |
-| `GET …/:projectId/home` | `specs.projects.home` (ACC-3: the project home, session only. `needsAttention`: review requests asking the person that they may still approve, documents with pending suggestions of others (people who may decide them), documents with comment threads of the person's that others wrote in since they opened them, open status proposals (people who may change work items) and the person's blocked work items, each its count and first 10; `prompts`: the prompt chips that apply and the person may act on; `checklist` (ACC-4, people with `spec.create`, empty for others): the five getting-started steps (knowledge, repository, first feature, work items, coding agent), each done or not from the project's state, the coding agent from `audit_events` through 0127's partial index. `packages/platform-client/src/schemas/specs-home.ts`) | `specs.project.view` |
+| `GET …/:projectId/home` | `specs.projects.home` (ACC-3: the project home, session only. `needsAttention`: review requests asking the person that they may still approve, documents with pending suggestions of others (people who may decide them), documents with comment threads of the person's that others wrote in since they opened them, open status proposals (people who may change work items) and the person's blocked work items, each its count and first 10; `prompts`: the prompt chips that apply and the person may act on; `checklist` (ACC-4, people with `spec.create`, empty for others): the five getting-started steps (knowledge, repository, first feature, work items, coding agent), each done or not from the project's state, the coding agent from `audit_events` through 0127's partial index; `areas` (RPL-4, people who may suggest, null without any): the next step of each area Get started saved, until done or dismissed, and the areas not decided (`src/specs/area-steps.ts`). `packages/platform-client/src/schemas/specs-home.ts`) | `specs.project.view` |
+| `PUT …/:projectId/area-steps` `{ area, answer, dismissed }` | `specs.projects.areaStep` (RPL-4: dismisses the next step of an area for the project, or takes that back; answers the areas as the home has them. 404 when the area is gone or has another answer now, or while `specs.agent_workflows` is off. Recorded as `specs.area_step.dismissed` and `specs.area_step.restored`, with the answer and never the area's name; the same press twice records once. Migration `0177_area_steps.sql`) | `specs.document.edit` |
 | `GET …/:projectId/workflows/:workflow` | `specs.workflows.get` (GRN-1.3: the step of the project's run of a guided workflow, `get_started` or `reverse_engineering`, from `spec_workflow_runs`, with when it was last saved, null before it started, for the agent drawer's progress strip (the step only: the run's names stay with the chat's tools); and `offer`: whether the **Get started** button shows for the person: `get_started` only, the project has no live spec, no product or steering document holds text of its own, the person has `document.suggest`, `specs.agent_chat`, `specs.agent_chat_skills` and `specs.agent_writes` are on, and the run is not `done`. 404 while `specs.agent_workflows` is off; session only, `READS` rate. `packages/platform-client/src/schemas/specs-workflows.ts`) | `specs.project.view` |
 
 Lists are cursor-paginated (`?cursor=&limit=`, 1 to 100, default 25). Limits are `SPECS_MAX_*`
@@ -2918,6 +2919,15 @@ and per organisation (partial unique indexes), forced row-level security with th
   (`requirementsPromptGuide`, `agent-jobs/document-kinds.ts`). An archived project answers 404. A save that changes
   nothing writes nothing; otherwise `specs.writing_standard.updated` (activity and audit, the keys changed and the
   new values) and the log line `specs.writing_standard.updated`.
+- **Language of documents** (LNG-3, #951): `language` of the same setting (`en`, `de`, `fr`; absent: `en`; a save
+  without it keeps the one stored). `createSpec`, `createProjectDoc` (system design documents) and
+  `createProposedDocument` pass it to the starting texts (`@nexgile/spec-model/starter-texts`), which begin a
+  requirements document or a bug report with `language: de` as front matter. It is only the default for a document
+  that shows no language of its own: `writingLanguageOf` (`@nexgile/spec-model/writing-language`) decides for the agent
+  jobs (`agent-jobs/document-kinds.ts`, `kinds/analyze.ts`) and the chat (`agent-chat/turns.ts`,
+  `agentChatLanguageLines`), `documentLanguage` for the checks (`checks/handlers.ts`, whose cache key holds it). While
+  the project and the document are in English, no prompt says a word of it. `planSuggestions` keeps the document's front
+  matter whatever an agent answers (`keepLanguageFrontMatter`).
 - **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
   (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
 - **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
@@ -2932,8 +2942,11 @@ organisations, save and reset, sizes, a new spec, product and design document an
 existing ones unchanged, organisation templates copied into new projects only), the route matrix of
 `src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
 default, stable IDs and both sections in a new spec, a save that changes nothing, `{{prefix}}`, every role, an
-archived project, the agent's guide), and the web app's `src/specs/templates/__tests__/`,
-`e2e/specs/specs-templates.e2e.ts` and `e2e/specs/specs-writing-standard.e2e.ts`.
+archived project, the agent's guide; LNG-3: the language), `agent-jobs/__tests__/jobs.integration.ts` and
+`checks.integration.ts` (Draft, Refine and the analysis in German), `repo-sync/__tests__/apply.integration.ts` (a German
+spec out and in again), `test/skill-harness/german.test.ts`, and the web app's `src/specs/templates/__tests__/`,
+`e2e/specs/specs-templates.e2e.ts`, `e2e/specs/specs-writing-standard.e2e.ts` and
+`e2e/specs/specs-criteria-language.e2e.ts`.
 
 ## Knowledge files
 
@@ -3029,6 +3042,15 @@ anyone else gets 404, signed out 401.
   them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
   and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
   `__tests__/drawing-file.ts` writes one flow chart in every format.
+- **Descriptions of pictures** (DRD-8, `pictures/`). `knowledge_versions.pictures` keeps the pictures of a version, and
+  `knowledge_picture_descriptions` at most one description of each, by the picture's key: `proposed` by the agent or
+  `confirmed` by a person. `specs.knowledge.pictures.*` (`pictures/routes.ts`) lists them, shows one, starts the agent
+  job `describe_drawings` (`pictures/describe-kind.ts`, on SAG-01's pipeline; the prompt is `@nexgile/shared`'s
+  `specs/describe-drawings.ts`), and confirms or takes away. A confirmed one becomes text in `storeConversion`
+  (`ingest.ts`), which every conversion runs, and in the job `knowledge.pictures` (`pictures/apply.ts`), which converts the
+  file again for it. The bytes of a picture come out of the stored file each time (`KnowledgeExtractor.picture`, in the
+  converter process or by the extract service's `POST /v1/picture`; `convert/picture-bytes.ts`), and are kept nowhere.
+  The agent may look only while the organisation allows it (`orgs.describePictures`, `settings.specs.describePictures`).
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is

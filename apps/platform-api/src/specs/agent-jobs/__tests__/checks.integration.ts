@@ -410,6 +410,30 @@ describe('analyze requirements', () => {
     expect(report.agent).toBeUndefined()
   })
 
+  test('LNG-3: a German document: its findings are those of the German words, the prompt asks for German rewrites, and a German rewrite becomes a suggestion', async () => {
+    const markdown = '---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\n\n## Anforderungen\n\n### Anforderung 1: Zahlen\n\n**User Story:** Als Kunde möchte ich zahlen, damit ich die Ware bekomme.\n\n#### Akzeptanzkriterien\n\n1. Die Kasse sollte schnell sein\n2. WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen\n'
+    const spec = await newSpec({ markdown: { requirements: markdown } })
+    const rewrite = 'WENN der Kunde zahlt, MUSS die Kasse innerhalb von 3 Sekunden antworten'
+    script = () => ({
+      reply: fenced({
+        findings: [
+          { category: 'ambiguity', severity: 'warning', criterionId: '1.1', message: 'Wie schnell?', rewrite },
+          { category: 'ambiguity', severity: 'warning', criterionId: '1.2', message: 'Wo?', rewrite: 'Die Kasse zeigt es an.' },
+        ],
+      }),
+    })
+    const id = await created(P.editor, { kind: 'analyze_requirements', specId: spec.specId })
+    await dispatchAll()
+    const report = (await api.call(P.viewer, 'GET', jobPath(id))).body.job.result
+    expect(report.deterministic.findings.some((f: { criterionId?: string }) => f.criterionId === '1.1')).toBe(true)
+    expect(report.agent.findings[0].suggestionId).toBeString()
+    expect(report.agent.findings[1]).toMatchObject({ criterionId: '1.2', rewriteDropped: 'not_ears' })
+    for (const words of ['The document is in German: write each rewrite and each message in it.', 'WENN', 'MUSS']) expect(requestOf(id)!.prompt).toContain(words)
+    const accepted = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${spec.docs.requirements}/suggestions/decide`, { decision: 'accept', ids: [report.agent.findings[0].suggestionId] })
+    expect(accepted.status, accepted.text).toBe(200)
+    expect((await api.call(P.owner, 'GET', `/api/v1/orgs/${A}/documents/${spec.docs.requirements}/markdown`)).text).toBe(markdown.replace('Die Kasse sollte schnell sein', rewrite))
+  })
+
   test('C11: a bugfix spec is analyzed on its bugfix document', async () => {
     const spec = await newSpec({ type: 'bugfix', markdown: { bugfix: '# Bugfix: Login loop\n\nThe login page reloads forever.\n' } })
     const res = await create(P.editor, { kind: 'analyze_requirements', specId: spec.specId })

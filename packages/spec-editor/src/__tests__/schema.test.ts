@@ -15,7 +15,8 @@ describe('the editor schema', () => {
       }
       for (const name of [N.specTaskList, N.specTaskItem, N.specMetaLine, N.specListLine, N.specCodeBlock, N.rawBlock]) expect(schema.nodes[name]).toBeDefined()
       for (const name of [N.link, N.bold, N.italic, N.strike, N.code, N.suggestionInsert, N.suggestionDelete]) expect(schema.marks[name]).toBeDefined()
-      expect(Boolean(schema.nodes[N.frontMatter])).toBe(kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill')
+      // LNG-3: requirements and a bug report hold the front matter that says their language
+      expect(Boolean(schema.nodes[N.frontMatter])).toBe(['steering', 'product', 'system_design', 'skill', 'requirements', 'bugfix'].includes(kind))
       // StarterKit's own code block, underline and task nodes are not part of a spec document.
       expect(schema.nodes.codeBlock).toBeUndefined()
       expect(schema.marks.underline).toBeUndefined()
@@ -48,13 +49,13 @@ describe('the editor schema', () => {
     }
   })
 
-  it('holds front matter only first, and only in steering and product documents', () => {
+  it('holds front matter only first, and not in a design or a task list', () => {
     const steering = specSchema('steering')
     const front = { type: N.frontMatter, content: [{ type: N.text, text: 'inclusion: always' }] }
     const paragraph = { type: N.paragraph, content: [{ type: N.text, text: 'x' }] }
     steering.nodeFromJSON({ type: N.doc, content: [front, paragraph] }).check()
     expect(() => steering.nodeFromJSON({ type: N.doc, content: [paragraph, front] }).check()).toThrow()
-    expect(() => specSchema('requirements').nodeFromJSON({ type: N.doc, content: [front, paragraph] })).toThrow()
+    for (const kind of ['design', 'tasks'] as const) expect(() => specSchema(kind).nodeFromJSON({ type: N.doc, content: [front, paragraph] })).toThrow()
   })
 
   it('does not draw the source attributes on the page, and does not copy them to a node split off', () => {

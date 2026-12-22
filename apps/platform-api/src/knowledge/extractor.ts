@@ -16,7 +16,8 @@
  *
  * DSI-6: the same process looks for personal data (personal-data/file.ts) before it converts, and says so on a line of
  * its own, so that the findings of a file it then cannot convert are known too. `hide` gives the file with the chosen
- * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits.
+ * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits. So does
+ * `picture` (DRD-8), which gives one picture of a file.
  *
  * DRD-5: `recognise` reads the text of scanned pages (recognise/run.ts), page after page.
  */
@@ -24,9 +25,10 @@ import { fileURLToPath } from 'node:url'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
-import { CANNOT_HIDE_EXIT } from './converter-exits.ts'
+import { CANNOT_HIDE_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
 import type { FilePicture } from './convert/pictures.ts'
+import { IMAGE_MAX_BYTES } from './limits.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
 import { linesOf, PAGES_PER_REQUEST, parsePageResult, type PageResult } from './recognise/pages.ts'
@@ -84,6 +86,8 @@ export interface KnowledgeExtractor {
   extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<ExtractResult>
   /** The file with the chosen values hidden; `CannotHide` for one whose values cannot be. */
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
+  /** The picture of a file with this key (`FilePicture.key`), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
+  picture(bytes: Uint8Array, contentType: string, key: string, opts?: { signal?: AbortSignal }): Promise<Uint8Array | null>
   /** A few values of each kind, partly covered. */
   examples(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<PersonalDataExamples>
   /**
@@ -104,12 +108,19 @@ export function parseExamples(value: unknown): PersonalDataExamples {
   return out
 }
 
+/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks move with it. */
+function withoutNulls(markdown: string, pictures: FilePicture[]): { markdown: string; pictures: FilePicture[] } {
+  if (!markdown.includes('\u0000')) return { markdown, pictures }
+  const clean = (text: string) => text.replaceAll('\u0000', '')
+  return { markdown: clean(markdown), pictures: pictures.map((p) => ({ ...p, at: clean(markdown.slice(0, p.at)).length })) }
+}
+
 /** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
 export function parseExtractAnswer(value: unknown): ExtractResult | null {
   const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown }
   if (typeof body.markdown !== 'string') return null
-  const markdown = body.markdown.toWellFormed()
-  const pictures = parsePictures(body.pictures, markdown)
+  const written = body.markdown.toWellFormed()
+  const { markdown, pictures } = withoutNulls(written, parsePictures(body.pictures, written))
   return {
     markdown,
     report: parseReadingReport(body.report),
@@ -197,6 +208,14 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       if (code !== 0) throw new ExtractError('convert_error')
       return out
     },
+    async picture(bytes, contentType, key, opts = {}) {
+      const { out, failure, code } = await run([contentType, 'picture', key], bytes, IMAGE_MAX_BYTES, opts.signal)
+      // a picture above the cap is one that nobody can be shown
+      if (code === NO_PICTURE_EXIT || out.byteLength > IMAGE_MAX_BYTES) return null
+      if (failure) throw new ExtractError(failure)
+      if (code !== 0) throw new ExtractError('convert_error')
+      return out
+    },
     async examples(bytes, contentType, opts = {}) {
       const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)
@@ -219,6 +238,8 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
 export const HIDE_HEADER = 'x-nexgile-hide'
 /** The scanned pages to read, as `3,4,9` (`parsePageNumbers`). */
 export const PAGES_HEADER = 'x-nexgile-pages'
+/** The key of the picture that is asked for. */
+export const PICTURE_HEADER = 'x-nexgile-picture'
 
 export interface ServiceExtractorOptions {
   url: string
@@ -280,6 +301,11 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
     async *recognise(bytes, contentType, pages, opts = {}) {
       for (let i = 0; i < pages.length; i += PAGES_PER_REQUEST) yield* recognisePages(bytes, contentType, pages.slice(i, i + PAGES_PER_REQUEST), opts.signal)
     },
+    picture: (bytes, contentType, key, opts = {}) =>
+      counted(async () => {
+        const res = await call('/v1/picture', bytes, contentType, opts.signal, { [PICTURE_HEADER]: key })
+        return res.status === 204 ? null : new Uint8Array(await res.arrayBuffer())
+      }),
     examples: (bytes, contentType, opts = {}) =>
       counted(async () => parseExamples(await (await call('/v1/personal-data/examples', bytes, contentType, opts.signal)).json().catch(() => undefined))),
   }
@@ -335,7 +361,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
       if (body.reason && (EXTRACT_FAILURES as readonly string[]).includes(body.reason)) throw new ExtractError(body.reason as ExtractFailure, Array.isArray(body.personalData) ? parseFindings(body.personalData) : null)
       throw new ExtractUnavailable('the extract service answered 422 without a reason')
     }
-    if (res.status !== 200) {
+    if (res.status !== 200 && res.status !== 204) {
       await res.body?.cancel().catch(() => undefined)
       throw new ExtractUnavailable(`the extract service answered ${res.status}`)
     }

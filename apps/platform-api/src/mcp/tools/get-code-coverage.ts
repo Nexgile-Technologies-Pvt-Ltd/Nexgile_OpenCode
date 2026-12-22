@@ -7,11 +7,14 @@
  * What is not counted is said too, by reason (CIX-1, `leftOut`), with a warning when many files are of a type nothing
  * here reads: a share of the files counted says little about such a repository.
  *
+ * RPL-4: with `lastChanged` (at most 15 folders or files) it also says when each was last changed, for Get started's list of
+ * a product's areas.
+ *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
 import { coveredPercent, type CodeCoverage, type CodeCoverageError } from '@nexgile/platform-client'
-import { projectCoverage } from '../../specs/design-docs/coverage.ts'
+import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { codeSpan } from './code-span.ts'
@@ -74,6 +77,12 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
   return out.join('\n')
 }
 
+/** RPL-4: the last change of each folder asked for, one a line. */
+export function lastChangesText(changes: readonly LastChange[]): string {
+  const said = (c: LastChange) => (c.changedAt ? `last changed on ${c.changedAt.slice(0, 10)}` : c.repository ? 'the day of its last change is not known' : 'not found in a connected repository that is read')
+  return ['Last changes (at each default branch head):', ...changes.map((c) => `- ${codeSpan(c.path)}: ${said(c)}.`)].join('\n')
+}
+
 export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -82,8 +91,9 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const scope = await personScopeCheck({ db: deps.app.db, git: deps.app.git })({ orgId: found.org.id, projectId: found.hit.id, userId: ctx.principal.userId })
   const skip = new Set(scope?.notRead.map((n) => n.id.toLowerCase()) ?? [])
   const coverage = await projectCoverage(coverageEnv(deps.app), found.org.id, found.hit.id, { skip })
+  const lastChanges = input.lastChanged ? await projectLastChanges(coverageEnv(deps.app), found.org.id, found.hit.id, input.lastChanged, { skip }) : null
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/design`
-  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url }
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(lastChanges ? { lastChanges } : {}) }
   const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
-  return { result, text: coverageText(found.hit.key, coverage, url) + notRead }
+  return { result, text: coverageText(found.hit.key, coverage, url) + (lastChanges ? `\n${lastChangesText(lastChanges)}` : '') + notRead }
 })

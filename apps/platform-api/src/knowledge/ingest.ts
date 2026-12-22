@@ -22,7 +22,8 @@
  *    is there to ask; one it masks, or a person chose to hide, is hidden: the file without the values takes the
  *    original's place in the store, the original is deleted at once, and the new file is converted from the start.
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
- *    this version's, the version keeps its reading report and its converter's version (DRD-1, reading-report.ts), the
+ *    this version's, with what people confirmed about its pictures (DRD-8, pictures/), the version keeps its reading
+ *    report, its converter's version (DRD-1, reading-report.ts) and its pictures, the
  *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
  *    or the current one; their objects go through PLT-17's `delete`).
  *
@@ -34,6 +35,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
+import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
@@ -52,6 +54,8 @@ import { countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, t
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
 import { enqueueIngest, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
+import { confirmedDescriptions, markInText, storePictures } from './pictures/store.ts'
+import { withDescriptions } from './pictures/text.ts'
 import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
@@ -96,7 +100,7 @@ interface VersionRow {
 }
 
 /** A file that was read, and whether nothing was found that the policy looks for. */
-interface ReadFile extends Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion'> {
+interface ReadFile extends Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion' | 'pictures'> {
   clear: boolean
 }
 
@@ -220,6 +224,25 @@ export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'de
   return drop.size
 }
 
+/**
+ * What a conversion of a version gave, in the caller's transaction, which has locked the file: its chunks, its reading
+ * report and its pictures, with the descriptions that a person confirmed in their places (DRD-8).
+ */
+export async function storeConversion(
+  tx: OrgTx,
+  at: { fileId: string; version: number; projectId: string | null },
+  read: Pick<ExtractResult, 'markdown' | 'report' | 'converterVersion' | 'pictures'>,
+): Promise<{ chunks: number; described: number; report: KnowledgeReadingNote[] }> {
+  const pictures = read.pictures ?? []
+  const text = withDescriptions(read, pictures.length > 0 ? await confirmedDescriptions(tx, at.fileId) : new Map())
+  const chunks = chunkMarkdown(text.markdown)
+  await replaceChunks(tx, { ...at, chunks })
+  await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: text.report, converterVersion: read.converterVersion })
+  await storePictures(tx, at, pictures)
+  await markInText(tx, at.fileId, text.keys)
+  return { chunks: chunks.length, described: text.keys.length, report: text.report }
+}
+
 function parsePayload(payload: Record<string, unknown>): { fileId: string; version: number } {
   const fileId = payload.fileId
   const version = payload.version
@@ -297,26 +320,24 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         throw err
       }
       if (typeof read === 'string') return read
-      const { markdown, report, converterVersion, clear } = read
-
-      const chunks = chunkMarkdown(markdown)
+      const converted = read
       const done = await db.withOrg(
         orgId,
         async (tx) => {
           const now = await stillProcessing(tx, fileId, version)
           if (!now) return null
-          await replaceChunks(tx, { fileId, version, projectId: now.projectId, chunks })
-          await storeReadingReport(tx, { fileId, version, report, converterVersion })
-          if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
+          const stored = await storeConversion(tx, { fileId, version, projectId: now.projectId }, converted)
+          if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
-          return { pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
+          return { ...stored, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.ready' },
       )
       if (!done) return 'skipped'
+      const { report } = done
       for (const note of report) d.metrics?.notes.inc({ code: note.code })
-      return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
+      return finished('ready', { chars: converted.markdown.length, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
     }
@@ -368,7 +389,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           if (!(err instanceof ExtractError)) throw err
           failed = err
         }
-        const markdown = read?.markdown.replace(/\u0000/g, '') ?? ''
+        const markdown = read?.markdown ?? ''
         const secret = findSecretsInContent(markdown)[0]
         if (secret) return finishSecret(secret.rule, secret.line ?? 0, markdown.length)
         const found = read ? (read.personalData ?? null) : failed!.personalData
@@ -389,7 +410,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           clear = !hidden && !left && lookedFor(policy, found).length === 0
         }
         if (failed) return finishFailed(failed.reason, clear)
-        return { markdown, report: read!.report, converterVersion: read!.converterVersion, clear }
+        return { ...read!, clear }
       }
     }
 

@@ -21,6 +21,9 @@
  * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
  * the agent drawer. This page is the project's Specs tab too, so the button shows once.
+ *
+ * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
+ * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,9 +49,11 @@ import { SPECS_CONTROL, SPECS_PAGE } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
-import { startGetStarted } from '../agent/chat/get-started'
+import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
+import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
 import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
@@ -61,6 +66,7 @@ import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
+import { openChatWithSkill } from '../tests/draft-with-agent'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
 export const PROJECT_REFRESH_MS = 60_000
@@ -232,6 +238,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     setChecklistState(next)
   }
   const checklist = home.status === 'ready' ? home.home.checklist : null
+  // RPL-4: the next step of each area of a product partly built, partly new
+  const areas = home.status === 'ready' ? home.home.areas : null
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
@@ -279,9 +287,23 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         focusOnShow={checklistFocus === 'checklist'}
       />
       <ShowChecklistButton items={checklist} state={checklistState} onShow={() => changeChecklist('open')} focusOnMount={checklistFocus === 'show'} />
-      <GetStartedBlock
-        view={getStarted}
-        onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && (
+        <GetStartedBlock
+          view={getStarted}
+          onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
+        />
+      )}
+      <AreaSteps
+        areas={areas}
+        place={place}
+        mayDismiss={projectAllows(project, 'document.edit')}
+        onStart={(step, from) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: areaRequest(step, t), source: AREA_WORDS[step.answer].skill, from })}
+        onChange={from => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.project.areas.changePrompt'), source: GET_STARTED_SOURCE, from })}
+        onDismiss={async (step, dismissed) => {
+          await client.call('specs.projects.areaStep', { params: { orgId: org.orgId, projectId: project.id }, body: { area: step.name, answer: step.answer, dismissed } })
+          await refreshHome()
+        }}
+        onRefresh={() => void refreshHome()}
       />
       <HomeAsk
         place={place}
