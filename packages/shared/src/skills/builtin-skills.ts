@@ -10,6 +10,7 @@
  */
 
 import { existsSync, statSync } from 'fs';
+import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 
 /** The folder's name in the app's resources. */
@@ -36,17 +37,17 @@ export function builtinSkillsDir(): string | undefined {
 
 /**
  * Built-in skills that are about one tool, by name, with that tool. Without the tool the
- * skill is never offered: every step of `cortex-graph` names `nxgraph_explore`.
+ * skill is never offered: every step of `code-graph` names `nxgraph_explore`.
  */
 export const BUILTIN_SKILL_NEEDS_TOOL: Readonly<Record<string, string>> = {
-  'cortex-graph': 'nxgraph_explore',
+  'code-graph': 'nxgraph_explore',
 };
 
-/** Tools OpenCode offers among those `BUILTIN_SKILL_NEEDS_TOOL` names (no code graph tool yet). */
-const OFFERED_TOOLS = new Set<string>();
+/** Whether chats have a tool `BUILTIN_SKILL_NEEDS_TOOL` names. */
+const isToolOffered = (tool: string): boolean => tool === 'nxgraph_explore' && isCodeGraphOffered();
 
 /** Whether a built-in skill can be used here: its tool, if it needs one, is offered. */
-export function isBuiltinSkillUsable(name: string, toolOffered: (tool: string) => boolean = tool => OFFERED_TOOLS.has(tool)): boolean {
+export function isBuiltinSkillUsable(name: string, toolOffered: (tool: string) => boolean = isToolOffered): boolean {
   const tool = Object.prototype.hasOwnProperty.call(BUILTIN_SKILL_NEEDS_TOOL, name) ? BUILTIN_SKILL_NEEDS_TOOL[name] : undefined;
   return tool === undefined || toolOffered(tool);
 }

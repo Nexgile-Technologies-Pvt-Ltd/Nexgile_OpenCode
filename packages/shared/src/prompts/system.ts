@@ -8,6 +8,7 @@ import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
 import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
+import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
@@ -1009,6 +1010,15 @@ Every step of a subagent re-sends its whole context, so a subagent that reads a 
 - Ask for a short result: findings with \`file:line\` references in a few hundred words, or a file in the session data folder plus its path for anything longer.
 - Leave \`model\` unset unless the task needs a specific model, so the user's subagent model setting applies.`;
 
+/** `## Code Graph` (both base prompts), while this host offers the nxgraph_* tools. */
+function codeGraphSection(): string {
+  return isCodeGraphOffered() ? `
+## Code Graph
+
+\`nxgraph_explore\` looks code up in an index of this repository's symbols and of how they call each other. For how code works, where something is, or what a change touches, call it before Grep or an \`Explore\` subagent: one call usually answers it, with the current source. Before changing code that others use, check \`nxgraph_impact\`. For text, configuration, documentation and code you just wrote, use the search tools.
+` : '';
+}
+
 /** `## Document Tools` (both base prompts): the bundled document CLIs on the agent's PATH. */
 function documentToolsSection(sheetArtifacts: boolean): string {
   const excel = sheetArtifacts ? 'Excel files, only when one is named (else a sheet artifact)' : 'Excel files';
@@ -1312,7 +1322,7 @@ Use \`decide\` for typed judgments over text or JSON: classify, route, score or 
 Rules: confidence below 0.5 means "unsure" — report it or ask instead of guessing. An answer is never permission: re-check before acting on it. The state is sent to the user's configured decision provider, so keep secrets out of it.
 
 Reference: \`${DOC_REFS.decisions}\`
-` : ''}${browserToolsSection}${computerUseSection}
+` : ''}${codeGraphSection()}${browserToolsSection}${computerUseSection}
 ## Session Self-Management
 
 Use session tools to inspect or update Nexgile Code sessions/tasks:
@@ -1441,7 +1451,7 @@ ${backendName === 'Claude Code' ? `
 ${SUBAGENTS_SECTION}
 ` : ''}
 ${LLM_TOOL_SECTION}
-${browserToolsSection}${computerUseSection}
+${codeGraphSection()}${browserToolsSection}${computerUseSection}
 ${artifactsSection}
 
 ${documentToolsSection(artifactsSectionAutoCreates(artifactsSection))}

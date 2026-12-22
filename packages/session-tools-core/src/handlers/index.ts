@@ -8,6 +8,7 @@
 // Modes (switch_mode, plan_exit)
 export { handleSwitchMode, handlePlanExit, handleSpecCheckpoint, PLAN_FILE_EXTENSIONS } from './modes.ts';
 export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-command.ts';
+export { handleCodeGraph } from './code-graph.ts';
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
 export { handleBatchStartWorkers, type BatchStartWorkersArgs } from './batch-start-workers.ts';
 export { handleRunJourneys, type RunJourneysToolArgs } from './run-journeys.ts';

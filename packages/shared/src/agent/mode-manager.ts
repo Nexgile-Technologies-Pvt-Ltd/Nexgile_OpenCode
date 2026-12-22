@@ -2088,6 +2088,8 @@ export function shouldAllowToolInMode(
         includeDecide: true,
         // Same for the read-only Office add-in tools (office_list_documents / office_get_context).
         includeOffice: true,
+        // The code graph tools only read.
+        includeCodeGraph: true,
         // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
         includeThreadReport: true,
         // A team's messages and shared list (Agent Teams) change only the team's in-memory state.

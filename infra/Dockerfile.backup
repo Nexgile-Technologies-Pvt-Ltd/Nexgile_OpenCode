@@ -34,6 +34,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/

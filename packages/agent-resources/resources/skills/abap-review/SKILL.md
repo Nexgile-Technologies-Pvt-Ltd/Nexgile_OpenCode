@@ -13,7 +13,7 @@ with its file and line, why it matters, and the corrected code.
 
 ## 1. Find what the code touches
 
-Use the Cortex code graph first.
+Use the code graph first.
 
 - `nxgraph_explore` with the report, class, method, function module and table names returns
   their source with line numbers and the calls between them. Treat what it returns as read.

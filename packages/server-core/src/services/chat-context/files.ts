@@ -8,11 +8,12 @@ import { execFile } from 'node:child_process'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { CODE_GRAPH_WORK_FOLDER } from '@nexgile/shared/code-graph/work-folder'
 
 /** Folders never worth listing or reading. */
 const SKIP_DIRS = new Set([
   '.git', 'node_modules', '.hg', '.svn', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache',
-  '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', 'target', 'coverage', '.idea', '.gradle',
+  '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', 'target', 'coverage', '.idea', '.gradle', CODE_GRAPH_WORK_FOLDER,
 ])
 
 /** Longest run of git, so a huge repository can't hang the composer. */

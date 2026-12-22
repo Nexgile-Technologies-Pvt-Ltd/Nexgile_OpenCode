@@ -14,7 +14,7 @@ that are not failures; list those separately, if at all.
 ## 1. Find the screens and components
 
 - `nxgraph_explore` with the page, route or component names returns their source and the
-  components they render (Cortex follows JSX children, so a page's whole tree comes back).
+  components they render (the graph follows JSX children, so a page's whole tree comes back).
   Treat what it returns as already read.
 - No index: `Glob` and `Grep` for the route or component name. Say that the
   component tree comes from text search.

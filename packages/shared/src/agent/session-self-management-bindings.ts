@@ -143,6 +143,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'codeGraph', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.codeGraphFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'startBatchWorkers', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.startBatchWorkersFn;

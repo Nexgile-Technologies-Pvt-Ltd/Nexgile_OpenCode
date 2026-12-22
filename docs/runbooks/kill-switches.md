@@ -147,6 +147,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: listing, reading output, closing and stopping terminals; the rest of the workspace.
 - **Back on**: `bun run admin flags set cloud.terminal --enabled true …`
 
+### cloud.code_graph
+
+- **When**: graph builds slow runners down or fill their volumes (`runner_code_graph_build_seconds`,
+  `runner_code_graph_errors_total{code="memory"|"disk_full"}`, `code_graph.build` lines), or the graph gives wrong answers.
+- **Command**: `bun run admin flags kill cloud.code_graph …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: the agent no longer has the `nxgraph_*` tools; a call in a chat that is running answers that code
+  graphs are switched off. A build that runs is stopped and the graphs on the volume are deleted.
+- **What keeps working**: everything else; the agent searches and reads files instead.
+- **Back on**: `bun run admin flags set cloud.code_graph --enabled true …`; each graph is built again (minutes).
+
 ### cloud.signin
 
 - **When**: the Claude, ChatGPT or Copilot sign-in in the runner is broken or abused (RUN-11).

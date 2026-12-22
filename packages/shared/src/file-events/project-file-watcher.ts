@@ -14,6 +14,7 @@
 
 import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'fs';
 import { join, relative, resolve, sep } from 'path';
+import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts';
 
 export type ProjectFileEventType = 'create' | 'save' | 'delete';
 
@@ -40,7 +41,7 @@ export interface ProjectFileWatcherOptions {
 /** Folders whose contents never trigger file hooks. */
 export const WATCHER_SKIPPED_DIRS = new Set([
   '.git', 'node_modules', '.hg', '.svn', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache',
-  'coverage', '__pycache__', '.venv', 'venv', 'target', '.idea', '.gradle', '.DS_Store',
+  'coverage', '__pycache__', '.venv', 'venv', 'target', '.idea', '.gradle', '.DS_Store', CODE_GRAPH_WORK_FOLDER,
 ]);
 
 function toRelative(root: string, path: string): string {

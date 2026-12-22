@@ -25,6 +25,7 @@ export const FLAG_KEYS = [
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',
+  'cloud.code_graph',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

@@ -375,6 +375,13 @@
         "pdfjs-dist": "5.4.296",
       },
     },
+    "packages/code-graph": {
+      "name": "@nexgile/code-graph",
+      "version": "0.15.11",
+      "optionalDependencies": {
+        "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.1-62da4e013c03-be41bbdc.tgz",
+      },
+    },
     "packages/core": {
       "name": "@nexgile/core",
       "version": "0.15.11",
@@ -459,6 +466,7 @@
       "dependencies": {
         "@earendil-works/pi-ai": "1.11.0",
         "@nexgile/agent-resources": "workspace:*",
+        "@nexgile/code-graph": "workspace:*",
         "@nexgile/core": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
@@ -1186,6 +1194,8 @@
 
     "@napi-rs/canvas-win32-x64-msvc": ["@napi-rs/canvas-win32-x64-msvc@0.1.88", "", { "os": "win32", "cpu": "x64" }, "sha512-ROVqbfS4QyZxYkqmaIBBpbz/BQvAR+05FXM5PAtTYVc0uyY8Y4BHJSMdGAaMf6TdIVRsQsiq+FG/dH9XhvWCFQ=="],
 
+    "@nexgile-technologies-pvt-ltd/nxgraph": ["@nexgile-technologies-pvt-ltd/nxgraph@./vendor/nxgraph-2.13.1-62da4e013c03-be41bbdc.tgz", { "dependencies": { "ignore": "^7.0.5", "jsonc-parser": "^3.3.1", "picomatch": "^4.0.3", "web-tree-sitter": "^0.25.3" } }, "sha512-AVFzmCLf+SHlawY9EtmoH8Xz5HV4kjW06DrxVwe3HAnr/AiFRG6W9CKvorsTyAVtOJRGy2Bk/tYuPSwbRmL4hA=="],
+
     "@nexgile/agent-resources": ["@nexgile/agent-resources@workspace:packages/agent-resources"],
 
     "@nexgile/app-ui": ["@nexgile/app-ui@workspace:packages/app-ui"],
@@ -1195,6 +1205,8 @@
     "@nexgile/cli": ["@nexgile/cli@workspace:apps/cli"],
 
     "@nexgile/cloud-runner": ["@nexgile/cloud-runner@workspace:apps/cloud-runner"],
+
+    "@nexgile/code-graph": ["@nexgile/code-graph@workspace:packages/code-graph"],
 
     "@nexgile/core": ["@nexgile/core@workspace:packages/core"],
 
@@ -2952,6 +2964,8 @@
 
     "json5": ["json5@2.2.3", "", { "bin": { "json5": "lib/cli.js" } }, "sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg=="],
 
+    "jsonc-parser": ["jsonc-parser@3.3.1", "", {}, "sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ=="],
+
     "jsonfile": ["jsonfile@6.2.0", "", { "dependencies": { "universalify": "^2.0.0" }, "optionalDependencies": { "graceful-fs": "^4.1.6" } }, "sha512-FGuPw30AdOIUTRMC2OMRtQV+jkVj2cfPqSeWXv1NEAJ1qZ5zb1X6z1mFhbfOB/iy3ssJCD+3KuZ8r8C3uVFlAg=="],
 
     "jsonwebtoken": ["jsonwebtoken@9.0.3", "", { "dependencies": { "jws": "^4.0.1", "lodash.includes": "^4.3.0", "lodash.isboolean": "^3.0.3", "lodash.isinteger": "^4.0.4", "lodash.isnumber": "^3.0.3", "lodash.isplainobject": "^4.0.6", "lodash.isstring": "^4.0.1", "lodash.once": "^4.0.0", "ms": "^2.1.1", "semver": "^7.5.4" } }, "sha512-MT/xP0CrubFRNLNKvxJ2BYfy53Zkm++5bX9dtuPbqAeQpTVe0MQTFhao8+Cp//EmJp244xt6Drw/GVEGCUj40g=="],
@@ -4007,6 +4021,8 @@
     "web-namespaces": ["web-namespaces@2.0.1", "", {}, "sha512-bKr1DkiNa2krS7qxNtdrtHAmzuYGFQLiQ13TsorsdT6ULTkPLKuu5+GsFpDlg6JFjUTwX2DyhMPG2be8uPrqsQ=="],
 
     "web-streams-polyfill": ["web-streams-polyfill@3.3.3", "", {}, "sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw=="],
+
+    "web-tree-sitter": ["web-tree-sitter@0.25.10", "", { "peerDependencies": { "@types/emscripten": "^1.40.0" }, "optionalPeers": ["@types/emscripten"] }, "sha512-Y09sF44/13XvgVKgO2cNDw5rGk6s26MgoZPXLESvMXeefBf7i6/73eFurre0IsTW6E14Y0ArIzhUMmjoc7xyzA=="],
 
     "webidl-conversions": ["webidl-conversions@3.0.1", "", {}, "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ=="],
 

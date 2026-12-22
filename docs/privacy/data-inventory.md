@@ -436,6 +436,7 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | Volume `/data/config/browser/` (RUN-06, RUN-18): browser profiles, recordings and traces | personal, customer-content | instructions | profiles Proposed deleted after 30 days unused (RUN-06); all with the volume | as above | no |
 | Volume `/data/home/.bash_history` (RUN-07), `/data/workspace` checkouts and artifact posters (RUN-15), sessions and threads | customer-content | instructions | with the volume | as above | only through `sessions:export` (OPS-07 M2) |
 | Volume `/data/workspace/.index/` and `/data/config/code-index/` (SAG-07): a checkout of each repository's default branch and its search index (words, symbols and passages of the code) | customer-content | instructions | with the volume | as above | no |
+| Volume `/data/workspace/.code-graph/`: the code graph of each repository's default branch (names of files and symbols, their signatures, and the links between them; [code-graph.md](../cloud/code-graph.md)) | customer-content | instructions | with the volume; a repository's graph when it is disconnected, every graph when code graphs are switched off | as above | no |
 | Volume snapshots (OPS-06): copies of the volume | as the volume | as the volume | last 3 stop snapshots, last 4 running ones, 7 daily copies in the backup region | every snapshot of the volume, in every region (deletion step `runners`) | no |
 
 ## Secrets manager and key management (PLT-09, OPS-02)

@@ -641,6 +641,8 @@ export const CHANNEL_MAP = {
   // Tools settings
   getBrowserToolEnabled: invoke(RPC_CHANNELS.tools.GET_BROWSER_TOOL_ENABLED),
   setBrowserToolEnabled: invoke(RPC_CHANNELS.tools.SET_BROWSER_TOOL_ENABLED),
+  getCodeGraphSettings: invoke(RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS),
+  setCodeGraphEnabled: invoke(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED),
   getComputerUseSettings: invoke(RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS),
   setComputerUseSettings: invoke(RPC_CHANNELS.tools.SET_COMPUTER_USE_SETTINGS),
   getComputerUseStatus: invoke(RPC_CHANNELS.tools.GET_COMPUTER_USE_STATUS),

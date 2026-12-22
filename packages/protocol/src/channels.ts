@@ -813,6 +813,8 @@ export const RPC_CHANNELS = {
   tools: {
     GET_BROWSER_TOOL_ENABLED: 'tools:getBrowserToolEnabled',
     SET_BROWSER_TOOL_ENABLED: 'tools:setBrowserToolEnabled',
+    GET_CODE_GRAPH_SETTINGS: 'tools:getCodeGraphSettings',
+    SET_CODE_GRAPH_ENABLED: 'tools:setCodeGraphEnabled',
     GET_COMPUTER_USE_SETTINGS: 'tools:getComputerUseSettings',
     SET_COMPUTER_USE_SETTINGS: 'tools:setComputerUseSettings',
     /** Whether computer use can work on this machine (missing tool, OS permission). */

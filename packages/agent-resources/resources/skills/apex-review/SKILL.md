@@ -14,7 +14,7 @@ matters, and the corrected code.
 
 ## 1. Find what the code reaches
 
-Use the Cortex code graph first. It understands Apex classes, triggers, SOQL and DML, Lightning
+Use the code graph first. It understands Apex classes, triggers, SOQL and DML, Lightning
 components that call `@AuraEnabled` methods, and flows that call invocable methods.
 
 - `nxgraph_explore` with the trigger, class, method and object names (`AccountTrigger

@@ -38,6 +38,7 @@ import { createSpawnSessionTool, type SpawnSessionFn } from './spawn-session-too
 import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
+import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
@@ -332,6 +333,8 @@ export function getSessionScopedTools(
       // in this chat), and is not offered while the desktop app knows it cannot work here (no
       // X11/xdotool, macOS permissions).
       includeComputerUse: isComputerUseOffered(sessionId),
+      // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
+      includeCodeGraph: isCodeGraphOffered(),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
       includeArtifacts: getArtifactsPolicyState().enabled,
       // Tools that cannot run on this platform (script_sandbox on Windows) are not offered

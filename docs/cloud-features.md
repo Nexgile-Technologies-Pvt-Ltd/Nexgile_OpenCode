@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-929 channels.
+931 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 726 | 0 |
+| Served by runner | 728 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1173,7 +1173,7 @@ Works in the cloud:
 
 ### tools
 
-5 channels: 2 work, 3 not offered.
+7 channels: 4 work, 3 not offered.
 
 Works in the cloud:
 
@@ -1181,6 +1181,8 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `tools:getBrowserToolEnabled` | Served by runner | viewer and up | The agent's browser tool, on headless Chromium in the runner (RUN-06). |
 | `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
+| `tools:getCodeGraphSettings` | Served by runner | viewer and up | Whether the agent looks code up in an index of each repository; the runner keeps one per connected repository. |
+| `tools:setCodeGraphEnabled` | Served by runner | owner and up | A setting for every member: turns the code graph on or off in every chat of the workspace. |
 
 Not offered:
 

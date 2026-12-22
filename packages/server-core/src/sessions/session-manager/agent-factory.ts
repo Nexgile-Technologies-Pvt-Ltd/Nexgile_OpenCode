@@ -63,6 +63,7 @@ import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-executi
 import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
+import { isCodeGraphOffered } from '@nexgile/shared/code-graph'
 import { buildAutoModeHost } from './auto-mode-host'
 import { buildSubagentModelPicker } from '../../decisions/subagent-models'
 import { assessPermissionRisks } from '../../decisions/permission-risks'
@@ -72,6 +73,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
+import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -1368,6 +1370,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // security_scan (MSH-08): the diff scan `/security-review` calls, on this session's project
       securityScanFn: async (args: { scope: string; base?: string | null; commit?: string | null }) =>
         runSecurityScanForAgent(managed.id, resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory }), args),
+      // nxgraph_*: the repository's code graph, less what the agent may not read
+      codeGraphFn: async (tool, args) => {
+        const access = getCodeGraphAccess()
+        if (!access || !isCodeGraphOffered()) return 'The code graph is turned off. Use the search and read tools for this.'
+        return await answerCodeGraph(access, { tool, args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath })
+      },
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project
       runJourneysFn: async (args) => {

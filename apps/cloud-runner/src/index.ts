@@ -827,6 +827,8 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
 // SAG-07: the hosted code index, one per connected repository, caught up to its default branch after each sync
 // (so pushes made while the runner slept are applied at wake); served to platform-api's code-index service only.
 let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
+/** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
+let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 if (github) {
   const g = github
   const { createRunnerCodeIndex } = await import('./code-index.ts')
@@ -835,10 +837,22 @@ if (github) {
     cacheDir: join(cfg.configDir, 'code-index'),
     checkouts: () => g.checkouts.connected(),
     gitTransportArgs: () => g.gitTransportArgs(),
+    onIndexed: (root, commit) => codeGraph?.indexed(root, commit),
   })
   codeIndex = index
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
-  g.onSynced(() => { void index.catchUp() })
+  const { startRunnerCodeGraphs } = await import('./code-graph.ts')
+  const graph = startRunnerCodeGraphs({
+    workspaceRoot: cfg.workspaceRoot,
+    roots: () => index.roots(),
+    commitOf: repository => index.indexes.commitOf(repository),
+  })
+  codeGraph = graph
+  if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
+  g.onSynced(() => {
+    graph?.synced()
+    void index.catchUp()
+  })
 }
 
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
@@ -1322,6 +1336,7 @@ const shutdown = createShutdown({
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
         codeIndex?.indexes.dispose()
+        await codeGraph?.dispose()
         librarySkills?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good

@@ -26,6 +26,7 @@ on:
       - "packages/agent-resources/**"
       - "packages/app-ui/**"
       - "packages/browser-host/**"
+      - "packages/code-graph/**"
       - "packages/core/**"
       - "packages/curry/**"
       - "packages/db/**"

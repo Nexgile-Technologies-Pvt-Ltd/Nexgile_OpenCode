@@ -1,6 +1,6 @@
 ---
 name: cobol-modernization
-description: "Load this before you explain, review, document, refactor or plan the migration of COBOL code (programs, copybooks, .cbl/.cob/.cpy files), including moving it to Java, C# or another language. It maps the program, its copybooks and callers with the Cortex code graph, writes characterisation tests first, maps PIC clauses to exact types, and never changes behaviour while translating."
+description: "Load this before you explain, review, document, refactor or plan the migration of COBOL code (programs, copybooks, .cbl/.cob/.cpy files), including moving it to Java, C# or another language. It maps the program, its copybooks and callers with the code graph, writes characterisation tests first, maps PIC clauses to exact types, and never changes behaviour while translating."
 paths:
   - "**/*.{cbl,cob,cpy,CBL,COB,CPY}"
 ---
@@ -13,7 +13,7 @@ the order below and say which step you are on.
 
 ## 1. Map before you read line by line
 
-Use the Cortex code graph first. It indexes COBOL programs, copybooks, `CALL` targets and the
+Use the code graph first. It indexes COBOL programs, copybooks, `CALL` targets and the
 JCL steps that run each program.
 
 - `nxgraph_explore` with the program, copybook and paragraph names you know (for example
@@ -23,10 +23,9 @@ JCL steps that run each program.
   step that runs it. `nxgraph_impact` on a copybook or program before you propose changing it:
   it lists what breaks. These two are offered only when the workspace turns them on; when they
   are not in your tools, ask `nxgraph_explore` for "what calls X" instead.
-- No index (the tool says the workspace is not indexed, or the graph tools are not offered):
+- No graph (the tool says there is none yet, or the graph tools are not offered):
   use `Grep` for `COPY <name>`, `CALL '<name>'`, `PGM=<name>` and `EXEC CICS` /
-  `EXEC SQL`, say in your answer that the map comes from text search, and mention that the
-  person can build the Cortex index from the Cortex panel.
+  `EXEC SQL`, and say in your answer that the map comes from text search.
 
 Write the map down before anything else:
 

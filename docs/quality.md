@@ -211,24 +211,26 @@ The budgets are the sizes measured in the Release dry run
 [46274085563](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46274085563)
 (29 Nov 2026, unsigned builds) plus 10%, rounded up to a whole MiB. The
 installed size is the same for every format of one build, since they all
-install the same unpacked app:
+install the same unpacked app. `maxInstalledMb` has 215 MiB more than that since the code graph engine ships with the
+app (22 December 2026: 195 MiB of files, most of it the grammars of 38 languages, plus 10%;
+[code-graph.md](cloud/code-graph.md)). It adds about 14 MiB to a download, which stays within the budgets:
 
 | Key | Installer | Download (MiB) | `maxDownloadMb` | Installed (MiB) | `maxInstalledMb` |
 |---|---|---:|---:|---:|---:|
-| `darwin-arm64` | `Nexgile-Code-arm64.dmg` | 372.1 | 410 | 1,022.4 | 1,125 |
-| `darwin-arm64-zip` | `Nexgile-Code-arm64.zip` | 359.8 | 396 | 1,022.4 | 1,125 |
-| `darwin-x64` | `Nexgile-Code-x64.dmg` | 388.8 | 428 | 1,056.7 | 1,163 |
-| `darwin-x64-zip` | `Nexgile-Code-x64.zip` | 376.3 | 414 | 1,056.7 | 1,163 |
-| `win32-x64` | `Nexgile-Code-x64.exe` | 338.8 | 373 | 1,326.5 | 1,460 |
-| `win32-arm64` | `Nexgile-Code-arm64.exe` | 334.7 | 369 | 1,279.6 | 1,408 |
-| `linux-x64` | `Nexgile-Code-x64.AppImage` | 390.7 | 430 | 1,131.3 | 1,245 |
-| `linux-x64-deb` | `Nexgile-Code-x64.deb` | 326.9 | 360 | 1,131.3 | 1,245 |
-| `linux-x64-rpm` | `Nexgile-Code-x64.rpm` | 281.2 | 310 | 1,131.3 | 1,245 |
-| `linux-x64-pacman` | `Nexgile-Code-x64.pacman` | 393.4 | 433 | 1,131.3 | 1,245 |
-| `linux-arm64` | `Nexgile-Code-arm64.AppImage` | 389.2 | 429 | 1,118.0 | 1,230 |
-| `linux-arm64-deb` | `Nexgile-Code-arm64.deb` | 307.9 | 339 | 1,118.0 | 1,230 |
-| `linux-arm64-rpm` | `Nexgile-Code-arm64.rpm` | 266.6 | 294 | 1,118.0 | 1,230 |
-| `linux-arm64-pacman` | `Nexgile-Code-arm64.pacman` | 390.2 | 430 | 1,118.0 | 1,230 |
+| `darwin-arm64` | `Nexgile-Code-arm64.dmg` | 372.1 | 410 | 1,022.4 | 1,340 |
+| `darwin-arm64-zip` | `Nexgile-Code-arm64.zip` | 359.8 | 396 | 1,022.4 | 1,340 |
+| `darwin-x64` | `Nexgile-Code-x64.dmg` | 388.8 | 428 | 1,056.7 | 1,378 |
+| `darwin-x64-zip` | `Nexgile-Code-x64.zip` | 376.3 | 414 | 1,056.7 | 1,378 |
+| `win32-x64` | `Nexgile-Code-x64.exe` | 338.8 | 373 | 1,326.5 | 1,675 |
+| `win32-arm64` | `Nexgile-Code-arm64.exe` | 334.7 | 369 | 1,279.6 | 1,623 |
+| `linux-x64` | `Nexgile-Code-x64.AppImage` | 390.7 | 430 | 1,131.3 | 1,460 |
+| `linux-x64-deb` | `Nexgile-Code-x64.deb` | 326.9 | 360 | 1,131.3 | 1,460 |
+| `linux-x64-rpm` | `Nexgile-Code-x64.rpm` | 281.2 | 310 | 1,131.3 | 1,460 |
+| `linux-x64-pacman` | `Nexgile-Code-x64.pacman` | 393.4 | 433 | 1,131.3 | 1,460 |
+| `linux-arm64` | `Nexgile-Code-arm64.AppImage` | 389.2 | 429 | 1,118.0 | 1,445 |
+| `linux-arm64-deb` | `Nexgile-Code-arm64.deb` | 307.9 | 339 | 1,118.0 | 1,445 |
+| `linux-arm64-rpm` | `Nexgile-Code-arm64.rpm` | 266.6 | 294 | 1,118.0 | 1,445 |
+| `linux-arm64-pacman` | `Nexgile-Code-arm64.pacman` | 390.2 | 430 | 1,118.0 | 1,445 |
 
 Since a budget of the measured size plus 10% leaves the file at 91% of it, every
 Release build job shows the 90% warning for its files from the start (the dry

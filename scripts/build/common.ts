@@ -14,7 +14,7 @@ import {
   readdirSync,
   readFileSync,
 } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, relative } from 'path';
 import { createHash } from 'crypto';
 import { BUNDLE_FILES as PI_AGENT_SERVER_BUNDLE_FILES } from '../../packages/pi-agent-server/build.ts';
 
@@ -597,6 +597,45 @@ export function copyLanguageServers(config: BuildConfig): void {
     for (const part of parts) {
       if (existsSync(join(source, part))) cpSync(join(source, part), join(target, part), { recursive: true, dereference: true });
     }
+  }
+}
+
+/** The CodeGraph engine's package, and the libraries it loads (scripts/vendor-code-graph.ts LIBRARY_DEPENDENCIES). */
+const CODE_GRAPH_ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph';
+
+/**
+ * Copy the CodeGraph engine (the agent's nxgraph_* tools) with the libraries it loads inside its own node_modules, so
+ * none of them can meet another version. Its helper process runs on the app's own Electron as Node, from
+ * packages/code-graph/host/host.cjs, which electron-builder.yml ships as resources/code-graph/host.cjs.
+ */
+export function copyCodeGraph(config: BuildConfig): void {
+  const { rootDir, electronDir } = config;
+  const source = join(rootDir, 'node_modules', CODE_GRAPH_ENGINE);
+  if (!existsSync(join(source, 'package.json'))) {
+    throw new Error(`The CodeGraph engine is not installed at ${source}. Run 'bun install' first.`);
+  }
+  const target = join(electronDir, 'node_modules', CODE_GRAPH_ENGINE);
+  console.log('Copying the CodeGraph engine...');
+  rmSync(target, { recursive: true, force: true });
+  cpSync(source, target, { recursive: true, dereference: true });
+  const { dependencies } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf-8')) as { dependencies: Record<string, string> };
+  for (const name of Object.keys(dependencies)) {
+    const own = join(source, 'node_modules', name);
+    const from = existsSync(own) ? own : join(rootDir, 'node_modules', name);
+    const pkg = JSON.parse(readFileSync(join(from, 'package.json'), 'utf-8')) as { version: string; dependencies?: Record<string, string> };
+    if (!Bun.semver.satisfies(pkg.version, dependencies[name]!)) {
+      throw new Error(`The CodeGraph engine needs ${name} ${dependencies[name]}, but ${from} is ${pkg.version}`);
+    }
+    if (Object.keys(pkg.dependencies ?? {}).length > 0) {
+      throw new Error(`${name} has dependencies of its own now: copyCodeGraph must copy them too`);
+    }
+    if (from === own) continue;
+    // web-tree-sitter ships a debug build and its sources, which nothing loads
+    cpSync(from, join(target, 'node_modules', name), {
+      recursive: true,
+      dereference: true,
+      filter: path => !/\.(?:map|d\.ts|d\.cts|d\.mts)$/.test(path) && !['debug', 'lib', 'src'].includes(name === 'web-tree-sitter' ? relative(from, path) : ''),
+    });
   }
 }
 

@@ -136,6 +136,15 @@ export const FLAGS = [
     enforcedIn: 'also the runner, through the heartbeat (RUN-11)',
   },
   {
+    key: 'cloud.code_graph',
+    description: "The agent's code graph tools in the runner and the graphs behind them: off, no graph is built, the graphs are deleted and the agent works with its other tools.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-graph.ts)',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

@@ -173,6 +173,7 @@ export type {
   TeamTasksInput,
   TeamPlanInput,
   RunSlashCommandResult,
+  CodeGraphToolName,
   SecurityScanToolResult,
   BatchStartWorkersToolResult,
   RunJourneysToolResult,
@@ -318,6 +319,7 @@ export {
   // Modes
   handleSwitchMode,
   handleRunSlashCommand,
+  handleCodeGraph,
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,
@@ -454,6 +456,7 @@ export {
   CODING_PROFILE_TOOLS,
   CODING_ONLY_TOOLS,
   ARTIFACT_SURFACE_TOOLS,
+  CODE_GRAPH_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TEAM_TOOLS,

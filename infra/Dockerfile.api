@@ -34,6 +34,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
@@ -84,6 +85,7 @@ COPY --from=deps /app /app
 # install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).
 COPY packages/agent-resources/src packages/agent-resources/src
 COPY packages/agent-resources/resources packages/agent-resources/resources
+COPY packages/code-graph/src packages/code-graph/src
 COPY packages/core/src packages/core/src
 COPY packages/curry/src packages/curry/src
 COPY packages/db/src packages/db/src

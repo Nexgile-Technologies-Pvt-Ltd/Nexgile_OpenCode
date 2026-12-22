@@ -1,11 +1,11 @@
 ---
-name: cortex-graph
-description: "Load this before you answer how code reaches other code (how does X reach Y, trace a flow or request), who calls a function, what a change would affect or break (impact, blast radius), or where something is implemented in a codebase larger than a few files. It answers with one or two Cortex code graph calls and tells you when to stop reading files."
+name: code-graph
+description: "Load this before you answer how code reaches other code (how does X reach Y, trace a flow or request), who calls a function, what a change would affect or break (impact, blast radius), or where something is implemented in a codebase larger than a few files. It answers with one or two code graph calls and tells you when to stop reading files."
 ---
 
-# Answering with the Cortex code graph
+# Answering with the code graph
 
-Cortex keeps a graph of this workspace: every symbol, call, import, inheritance edge, route,
+The app keeps a graph of this repository: every symbol, call, import, inheritance edge, route,
 message queue and JCL step, parsed from the code itself. Most questions about how code fits
 together are answered by one or two calls to it, faster and more completely than by reading
 files. Reading files one by one to rebuild a flow is the slow way, and it misses the dynamic
@@ -22,10 +22,6 @@ hops (callbacks, events, framework routing) the graph has already joined up.
 - `nxgraph_impact`: everything that breaks if a symbol changes, grouped by distance, with a
   risk level.
 
-The last three are offered only when the workspace turns them on. When they are not in your
-tools, ask `nxgraph_explore` the same question ("what calls computePay", "what depends on
-EMPREC"): its blast-radius summary covers it.
-
 ## Recipes
 
 **"How does X reach Y?" / trace a flow.** One `nxgraph_explore` call naming both ends and any
@@ -33,8 +29,7 @@ step you know: `"PAYJOB STEP020 PAYROLL TAXCALC"`, `"handleSubmit saveInvoice In
 Read the Flow section it leads with: that is the path. If the path breaks, call again naming the
 last symbol it reached and the target. Do not reconstruct the flow file by file.
 
-**"Who calls X?" / "is X still used?"** `nxgraph_callers` on X (or `nxgraph_explore "what calls
-X"`). For a rename, raise its `limit` to get every site.
+**"Who calls X?" / "is X still used?"** `nxgraph_callers` on X. For a rename, raise its `limit` to get every site.
 
 **"What breaks if I change X?"** `nxgraph_impact` on X before you edit, with `depth` 2. Then
 read only the direct dependents you will actually change. After the edit, run it again to
@@ -50,20 +45,20 @@ returned, finishes it.
   files or re-check them with `Grep`: the graph comes from a full parse.
 - Read a file only for what the graph does not cover: configuration, documentation, data
   files, generated code, or a language it cannot parse.
-- If a response starts with a staleness banner, read only the files it lists; trust the rest.
-- "Already sent earlier in this conversation" means the lines are above: scroll back.
+- If a response says that files changed since they were indexed, their source is current but the
+  links to and from them may not be: search for what you wrote in this chat.
 
 On a small repository, one call answers a flow question; on a large one, plan for three to five,
 each naming more precisely what the last one returned. If you are on your sixth call or
 reading file after file, stop and answer with what you have, saying what is still unknown.
 
-## Without an index
+## Without a graph
 
-If `nxgraph_explore` says the workspace is not indexed, or the graph tools are not offered,
-stop calling them for the rest of the task. Use `Glob`, `Grep` (the symbol's
-name, its call pattern `name(`, its import) and `Read`, and say in the answer that the
-result comes from text search and may miss dynamic calls. Mention once that the person can
-build the index from the Cortex panel.
+The first question about a repository starts its graph, which takes from seconds to several
+minutes. If the answer says it is being built, work with `Glob`, `Grep` (the symbol's name, its
+call pattern `name(`, its import) and `Read` for now, and ask the graph again later. If it says
+that this repository has none, do not ask again. When you answered from text search, say so: it
+may miss dynamic calls.
 
 ## What to answer with
 

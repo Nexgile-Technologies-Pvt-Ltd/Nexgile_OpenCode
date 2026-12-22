@@ -204,6 +204,13 @@ mac:
       to: app/node_modules/typescript-language-server
     - from: node_modules/typescript
       to: app/node_modules/typescript
+    # The CodeGraph engine with its libraries in its own node_modules (the agent's nxgraph_* tools, staged by
+    # the build script's copyCodeGraph), and the helper that runs it. The scope folder is copied, not the
+    # package: electron-builder leaves out a node_modules folder at the root of what it copies.
+    - from: node_modules/@nexgile-technologies-pvt-ltd
+      to: app/node_modules/@nexgile-technologies-pvt-ltd
+    - from: ../../packages/code-graph/host
+      to: app/resources/code-graph
     # Crafty (spike): selection-hook, loaded by dist/crafty-native.cjs, plus node-gyp-build, which
     # finds its prebuilt N-API binary. Declared in the root package.json, like ripgrep: as an app
     # dependency, @electron/rebuild compiles it from source (it doesn't recognise the prebuild's
@@ -313,6 +320,13 @@ win:
       to: app/node_modules/typescript-language-server
     - from: node_modules/typescript
       to: app/node_modules/typescript
+    # The CodeGraph engine with its libraries in its own node_modules (the agent's nxgraph_* tools, staged by
+    # the build script's copyCodeGraph), and the helper that runs it. The scope folder is copied, not the
+    # package: electron-builder leaves out a node_modules folder at the root of what it copies.
+    - from: node_modules/@nexgile-technologies-pvt-ltd
+      to: app/node_modules/@nexgile-technologies-pvt-ltd
+    - from: ../../packages/code-graph/host
+      to: app/resources/code-graph
     - from: vendor/bun/bun.exe
       to: vendor/bun/bun.exe
     - from: resources/bin/win32-${arch}
@@ -384,6 +398,13 @@ linux:
       to: app/node_modules/typescript-language-server
     - from: node_modules/typescript
       to: app/node_modules/typescript
+    # The CodeGraph engine with its libraries in its own node_modules (the agent's nxgraph_* tools, staged by
+    # the build script's copyCodeGraph), and the helper that runs it. The scope folder is copied, not the
+    # package: electron-builder leaves out a node_modules folder at the root of what it copies.
+    - from: node_modules/@nexgile-technologies-pvt-ltd
+      to: app/node_modules/@nexgile-technologies-pvt-ltd
+    - from: ../../packages/code-graph/host
+      to: app/resources/code-graph
   # Exclude binaries for other platforms. The first entry repeats a root
   # pattern on purpose: a platform `files` list made only of exclusions makes
   # electron-builder add "**/*", which packaged the whole source tree.

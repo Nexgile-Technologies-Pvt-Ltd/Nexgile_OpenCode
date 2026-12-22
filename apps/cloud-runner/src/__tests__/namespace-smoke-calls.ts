@@ -194,6 +194,8 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   tools: [
     { channel: 'tools:getBrowserToolEnabled', args: none },
     { channel: 'tools:setBrowserToolEnabled', args: () => [true] },
+    { channel: 'tools:getCodeGraphSettings', args: none },
+    { channel: 'tools:setCodeGraphEnabled', args: () => [true] },
   ],
   memory: [
     { channel: 'memory:getOverview', args: ws },

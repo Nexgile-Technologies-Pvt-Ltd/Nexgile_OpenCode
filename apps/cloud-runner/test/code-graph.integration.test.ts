@@ -1,0 +1,191 @@
+/**
+ * The code graph on a running runner (docs/cloud/code-graph.md): the real runner in `platform` mode, a repository of
+ * OPS-01's fake GitHub, and the real engine on this machine's Node.js. Where bubblewrap can start a sandbox, the engine
+ * runs in the forced one (`NEXGILE_SANDBOX_REQUIRED=1`), as in the image.
+ *
+ * The runner clones the repository, builds its graph without being asked, and the agent's `nxgraph_callers` is answered
+ * from it; a push to the default branch reaches the graph after the next sync; `cloud.code_graph` in the heartbeat's
+ * `disabledFeatures` takes the tools away and deletes the graphs.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
+import { detectSandboxBackend } from '@nexgile/shared/sandbox'
+import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
+import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
+import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from '../../electron/e2e/support/fake-llm-server.ts'
+import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
+import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
+import { startNameProxy } from '../src/__tests__/helpers/name-proxy.ts'
+import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
+import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
+import { storySteps } from '../src/__tests__/helpers/story.ts'
+
+const REPO = 'acme-dev/hello-world'
+const FAKE_MODEL = 'fake-model'
+/** The fake GitHub's name: a sandbox has its own loopback, so the runner's Git reaches it by name, through a proxy. */
+const GITHUB_NAME = 'fake-github.test'
+
+const skipReason = process.platform !== 'linux' ? 'Linux only (the runner image)'
+  : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
+  : !resolveCodeGraphRuntime().ok ? 'no Node.js 22.5 or later'
+  : null
+const sandboxed = !skipReason && !!(await detectSandboxBackend()).kind
+if (!skipReason && !sandboxed) console.log('code-graph.integration.test: without the sandbox, bubblewrap cannot start one here')
+if (skipReason) console.log(`code-graph.integration.test: skipped, ${skipReason}`)
+
+describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
+  let gh: FakeGitHub
+  let platform: FakePlatform
+  let llm: FakeLlmServer
+  let proxy: Awaited<ReturnType<typeof startNameProxy>> | undefined
+  let runner: RunnerProcess
+  let owner: RpcConn
+  let wsId: string
+  // A sandbox has a /tmp of its own: the workspace is elsewhere, as in the image
+  const dirs = runnerDirs(sandboxed ? '/var/tmp' : tmpdir())
+  const runnerTmp = join(dirs.root, 'tmp')
+  const author = mkdtempSync(join(tmpdir(), 'code-graph-author-'))
+  const graphs = join(dirs.workspace, '.code-graph')
+
+  const git = (...args: string[]) => {
+    const run = spawnSync('git', ['-c', 'user.name=A Person', '-c', 'user.email=person@acme.test', '-c', 'commit.gpgsign=false', ...args], { cwd: author, encoding: 'utf8' })
+    if (run.status !== 0) throw new Error(`git ${args[0]}: ${run.stderr}`)
+    return run.stdout.trim()
+  }
+  /** A person pushes `files` to the default branch; answers the commit. */
+  const push = (files: Record<string, string>): string => {
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(author, name)), { recursive: true })
+      writeFileSync(join(author, name), content)
+    }
+    git('add', '-A')
+    git('commit', '-q', '-m', 'A change')
+    git('push', '-q', 'origin', 'HEAD:main')
+    return git('rev-parse', 'HEAD')
+  }
+  const builds = () => runnerEvents(runner.output(), 'code_graph.build')
+  const until = async (what: string, check: () => boolean, ms = 90_000) => {
+    for (const end = performance.now() + ms; !check();) {
+      if (performance.now() > end) throw new Error(`waited for ${what}\n${runner.output().slice(-3000)}`)
+      await Bun.sleep(100)
+    }
+  }
+  const callers = () => llm.requests.flatMap(request => toolResultTexts(request.body)).filter(text => text.includes('applyDiscount')).at(-1)
+  const ask = async () => {
+    const projects = await owner.invoke<Array<{ config: { id: string } }>>('projects:get', wsId)
+    const session = await owner.invoke<{ id: string }>('sessions:create', wsId, { projectId: projects[0]!.config.id, permissionMode: 'ask', llmConnection: 'fake-llm' })
+    const from = owner.events.length
+    await owner.invoke('sessions:sendMessage', session.id, 'WHO_CALLS please')
+    await until('the end of the turn', () => owner.events.slice(from).some(e => {
+      const event = e.args?.[0] as { type?: string; sessionId?: string } | undefined
+      return e.channel === 'session:event' && event?.sessionId === session.id && event.type === 'complete'
+    }))
+  }
+  const storyIt = storySteps()
+
+  beforeAll(async () => {
+    gh = await startFakeGitHub({ port: 0 })
+    git('clone', '-q', bareRepoPath(gh.gitRoot, REPO), '.')
+    push({
+      'src/discount.ts': 'export function applyDiscount(total: number): number {\n  return total * 0.9\n}\n',
+      'src/checkout.ts': "import { applyDiscount } from './discount'\n\nexport function checkoutTotal(total: number) {\n  return applyDiscount(total)\n}\n",
+    })
+    mkdirSync(runnerTmp, { recursive: true })
+    const webUrl = sandboxed ? `http://${GITHUB_NAME}:${gh.port}` : gh.webUrl
+    if (sandboxed) proxy = await startNameProxy(GITHUB_NAME, gh.port)
+    platform = await startFakePlatform({
+      heartbeatSeconds: 5,
+      onBootstrapReissued: () => {},
+      github: { apiUrl: gh.apiUrl, webUrl, appId: gh.appId, appSlug: gh.appSlug, privateKeyPem: gh.privateKeyPem, installationId: 1001, repositories: [REPO], mountRoot: dirs.workspace },
+    })
+    llm = await startFakeLlmServer({
+      reply: 'Done.',
+      model: FAKE_MODEL,
+      respond: toolCallsOnPrompt({ WHO_CALLS: [{ name: 'nxgraph_callers', arguments: { symbol: 'applyDiscount' } }] }),
+    })
+    const credential = join(mkdtempSync(join(tmpdir(), 'code-graph-cred-')), 'runner-credential')
+    platform.writeCredentialFile(credential)
+    giveToChild(dirname(credential))
+    runner = await spawnRunner({
+      mode: 'platform',
+      dirs,
+      unprivileged: true,
+      env: {
+        PATH: `${dirname(unprivilegedBun())}${delimiter}${process.env.PATH ?? ''}`,
+        NEXGILE_WORKSPACE_ID: platform.workspaceId,
+        NEXGILE_RUNNER_ID: platform.runnerId,
+        NEXGILE_PLATFORM_URL: platform.url,
+        NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer,
+        NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl,
+        NEXGILE_RUNNER_CREDENTIAL_FILE: credential,
+        GITHUB_API_URL: gh.apiUrl,
+        GITHUB_WEB_URL: webUrl,
+        NEXGILE_GIT_CREDENTIAL_SOCKET: join(dirs.root, 'git.sock'),
+        NO_PROXY: 'localhost,127.0.0.1,::1',
+        no_proxy: 'localhost,127.0.0.1,::1',
+        TMPDIR: runnerTmp,
+        ...(proxy ? {
+          NEXGILE_SANDBOX_REQUIRED: '1',
+          NEXGILE_EGRESS_ALLOWED_DOMAINS: GITHUB_NAME,
+          HTTP_PROXY: proxy.url,
+          http_proxy: proxy.url,
+          HTTPS_PROXY: proxy.url,
+          https_proxy: proxy.url,
+        } : {}),
+        ...devEndpointEnv(llm.baseUrl),
+      },
+    })
+    await runner.waitReady(60_000)
+    wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)?.id)
+    owner = await connectRpc(runner.rpcUrl, await platform.mintClientToken({ sub: randomUUID(), role: 'owner' }), { workspaceId: wsId })
+    await owner.invoke('window:switchWorkspace', wsId)
+    await owner.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
+    await owner.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-code-graph-fake', baseUrl: llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: FAKE_MODEL, models: [FAKE_MODEL] })
+    await owner.invoke('LLM_Connection:setDefault', 'fake-llm')
+  }, 120_000)
+
+  afterAll(async () => {
+    await owner?.close().catch(() => {})
+    if (runner && runner.proc.exitCode === null) await runner.stop('SIGKILL')
+    await platform?.stop()
+    await llm?.close()
+    await gh?.stop()
+    await proxy?.close()
+    for (const dir of [dirs.root, author]) rmSync(dir, { recursive: true, force: true })
+  })
+
+  storyIt('builds the connected repository\'s graph at start, and answers the agent from it', async () => {
+    await until('the first build', () => builds().length > 0)
+    expect(builds()[0]).toMatchObject({ repository: REPO, commit: git('rev-parse', 'HEAD').slice(0, 12), mode: 'full', result: 'ok' })
+    expect(readdirSync(graphs)).toHaveLength(1)
+    await ask()
+    expect(callers()).toContain('checkoutTotal')
+    expect(callers()).toContain('src/checkout.ts')
+    // A line of the log names the repository, never a file or the question
+    expect(JSON.stringify(runnerEvents(runner.output(), 'code_graph.build'))).not.toMatch(/checkout\.ts|applyDiscount/)
+  }, 180_000)
+
+  storyIt('follows a push to the default branch', async () => {
+    const commit = push({ 'src/refund.ts': "import { applyDiscount } from './discount'\n\nexport function refundTotal(total: number) {\n  return applyDiscount(total)\n}\n" })
+    await owner.invoke('cloud-workspace:sync-repositories')
+    await until('the update', () => builds().some(build => build.commit === commit.slice(0, 12)))
+    expect(builds().at(-1)).toMatchObject({ mode: 'update', result: 'ok' })
+    await ask()
+    expect(callers()).toContain('refundTotal')
+  }, 180_000)
+
+  storyIt('has no tools and no graphs once the platform switches it off', async () => {
+    platform.setHeartbeatAnswer({ disabledFeatures: ['cloud.code_graph'] })
+    await until('the switch', () => existsSync(graphs) && readdirSync(graphs).length === 0)
+    const from = llm.requests.length
+    await ask()
+    const offered = llm.requests.slice(from).flatMap(request => (request.body?.tools ?? []) as Array<{ function?: { name?: string } }>).map(tool => tool.function?.name ?? '')
+    expect(offered.length).toBeGreaterThan(0)
+    expect(offered.filter(name => name.includes('nxgraph_'))).toEqual([])
+  }, 180_000)
+})

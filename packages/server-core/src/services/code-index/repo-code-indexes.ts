@@ -82,6 +82,8 @@ export interface RepoCodeIndexesOptions {
   maxPauseMs?: number
   now?: () => number
   log?: (event: string, fields: Record<string, unknown>, level?: 'info' | 'warn' | 'error') => void
+  /** The worktree is at `commit` and the index follows it (after each job, also one that found nothing new). */
+  onIndexed?: (root: CodeIndexRoot, commit: string) => void
   /** The `root` the status shows instead of the worktree's path. */
   displayRoot?: (root: CodeIndexRoot) => string
 }
@@ -233,6 +235,11 @@ export class RepoCodeIndexes {
   /** The connected repositories' names, as the input checks compare them. */
   repositories(): string[] {
     return this.opts.roots().map(r => r.repository)
+  }
+
+  /** The commit a repository's worktree was last brought to; '' before the first job of this process ended. */
+  commitOf(repository: string): string {
+    return this.repos.get(repository)?.commit ?? ''
   }
 
   /** One status per connected repository. */
@@ -519,6 +526,7 @@ export class RepoCodeIndexes {
       if (mode !== 'none') await index.save()
       repo.commit = target
       delete repo.lastError
+      try { this.opts.onIndexed?.(root, target) } catch { /* what follows the index never fails it */ }
       this.opts.log?.('code_index.refresh', {
         repository: repo.name,
         commit: shortCommit(target),

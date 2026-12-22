@@ -47,6 +47,7 @@ const NOTIFICATION_TYPE_LABELS: Record<NotificationKind, { label: string; descri
   success: { label: 'settings.notifications.success', description: 'settings.notifications.successDesc' },
   failure: { label: 'settings.notifications.failure', description: 'settings.notifications.failureDesc' },
 }
+import { CodeGraphSettings } from './CodeGraphSettings'
 import { ComputerUseSettings } from './ComputerUseSettings'
 import { ArtifactKitLicences } from './ArtifactKitLicences'
 import { CraftySettingsSection } from './CraftySettingsSection'
@@ -382,6 +383,8 @@ export default function AppSettingsPage() {
           </SettingsCard>
         </SettingsSection>
       )}
+      {/* Code graph: the agent's index of each repository, where the host can keep one */}
+      <CodeGraphSettings />
       {/* Computer use: the agent operating desktop apps by screen */}
       <ComputerUseSettings />
       {/* Crafty (spike): macOS desktop only, renders nothing elsewhere */}

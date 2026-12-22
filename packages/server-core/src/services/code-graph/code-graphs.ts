@@ -1,0 +1,556 @@
+/**
+ * The code graphs of this process: one per repository, kept in `storeDir`, built and read by helper processes.
+ *
+ * - **Questions** (`ask`) are answered from the last finished graph in milliseconds, also while a newer one is being
+ *   built. A first question about a repository without a graph starts the build and waits `firstBuildWaitMs` for it: a
+ *   small project then answers at once, a larger one says that the graph is being built.
+ * - **Builds** run one at a time, at low priority, in a process that ends itself at its memory or time limit. A build
+ *   that fails leaves the graph people read as it was.
+ * - **Freshness.** A folder people work in (the desktop) is compared again when it is asked about and the last
+ *   comparison is `updateAfterMs` old, and at least ten times as long as an update takes, so a large repository is not
+ *   indexed all day. Where a graph follows commits (the cloud), the host says when there is a new one (`request` with
+ *   `commit`). A file that changed since is still answered correctly: the engine compares each file it shows.
+ * - **Failures** are remembered beside the graph, also over a restart: a repository too large for the machine is not
+ *   tried again until the machine can give a quarter more memory or a week has passed, any other failure waits longer
+ *   each time (10 minutes, doubled, a day at most).
+ * - **Logs** say what a build did, never a path, a question or code (`log`; the host adds the repository's name).
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  BUILD_FAILURES,
+  ENGINE_ID,
+  graphDatabase,
+  readGraphManifest,
+  removeAbandonedWork,
+  type CodeGraphTool,
+  type GraphManifest,
+} from '@nexgile/code-graph'
+import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
+import { storeName } from './folders.ts'
+import { GraphReader, runBuild, type BuildHandle, type BuildOutcome } from './helper.ts'
+import type { BuildLimits } from './limits.ts'
+import type { CodeGraphRuntime } from './runtime.ts'
+
+/** Why a graph could not be built: the engine's reasons, and those of this process. */
+export const CODE_GRAPH_FAILURES = [...BUILD_FAILURES, 'not_started', 'no_memory', 'interrupted'] as const
+export type CodeGraphFailure = (typeof CODE_GRAPH_FAILURES)[number]
+
+export interface CodeGraphRoot {
+  /** The folder the graph is built from (absolute, real). */
+  path: string
+  /** What logs call it (`owner/repo` in the cloud); the desktop gives none. */
+  label?: string
+  /** The commit `path` is at, where the host moves it (the cloud). */
+  commit?: string
+}
+
+export interface CodeGraphProgress {
+  phase: 'waiting' | 'starting' | 'scanning' | 'parsing' | 'resolving' | 'linking' | 'finishing'
+  current: number
+  total: number
+}
+
+export interface CodeGraphStatus {
+  state: 'none' | 'building' | 'ready' | 'failed'
+  manifest: GraphManifest | null
+  /** While a build runs or waits, also when a finished graph answers meanwhile. */
+  progress: CodeGraphProgress | null
+  /** The last build's failure; a graph beside it still answers. */
+  failure: { code: CodeGraphFailure; at: number; retryAt: number } | null
+}
+
+export type CodeGraphReply =
+  | { state: 'answered'; text: string; manifest: GraphManifest; updating: boolean }
+  | { state: 'building'; progress: CodeGraphProgress }
+  | { state: 'failed'; code: CodeGraphFailure }
+  | { state: 'error'; code: 'timeout' | 'engine_error' }
+
+export interface CodeGraphsOptions {
+  /** The graphs' folder: one folder a repository. */
+  storeDir: string
+  runtime: CodeGraphRuntime
+  /** Read before each build, so it follows what the machine has free. Null: too little for any build. */
+  limits: () => BuildLimits | null
+  launcher?: CommandLauncher | null
+  /** A build waits while this says so (the runner near its memory limit), at most `maxPauseMs`. */
+  shouldPause?: () => boolean
+  pauseCheckMs?: number
+  maxPauseMs?: number
+  /** A running build is stopped once this says so twice in a row: the machine needs its memory for the agent. */
+  mustStop?: () => boolean
+  stopCheckMs?: number
+  firstBuildWaitMs?: number
+  /** Compare the folder again when a question comes this long after the last time; null: only when the host asks. */
+  updateAfterMs?: number | null
+  readerIdleMs?: number
+  readerHeapMb?: number
+  answerTimeoutMs?: number
+  /** Graphs nobody asked about for this long are deleted. */
+  unusedMs?: number
+  /** Free space a build must leave on the store's disk. */
+  minFreeBytes?: number
+  now?: () => number
+  log?: (event: 'code_graph.build' | 'code_graph.reader', fields: Record<string, unknown>, level: 'info' | 'warn') => void
+}
+
+interface FailureRecord {
+  engineId: string
+  code: CodeGraphFailure
+  at: number
+  attempts: number
+  /** The memory limit of the build that failed. */
+  maxRssMb: number
+}
+
+interface Waiter {
+  done(): void
+}
+
+interface Graph {
+  root: CodeGraphRoot
+  store: string
+  /** Waiting for its turn, with what the host asked for. */
+  queued: boolean
+  /** The next build starts from nothing. */
+  force: boolean
+  build: BuildHandle | null
+  running: boolean
+  progress: CodeGraphProgress | null
+  failure: FailureRecord | null
+  waiters: Set<Waiter>
+  /** How long the last build or update took, for how often a folder is compared. */
+  lastDurationMs: number
+  removed: boolean
+}
+
+const FAILURE_FILE = 'failure.json'
+const USED_FILE = 'used'
+const DAY = 24 * 60 * 60_000
+const FIRST_RETRY_MS = 10 * 60_000
+/** `follow` keeps a graph up to date for this long after the last question. */
+const FOLLOW_WHILE_USED_MS = 7 * DAY
+/** Failures that come from the repository's size against the machine's memory, not from chance. */
+const SIZE_FAILURES: ReadonlySet<CodeGraphFailure> = new Set(['memory', 'too_large', 'no_memory'])
+const PHASES: ReadonlySet<string> = new Set(['scanning', 'parsing', 'resolving', 'linking'])
+
+export class CodeGraphs {
+  private readonly graphs = new Map<string, Graph>()
+  private readonly queue: Graph[] = []
+  /** The files of the newest graphs asked about, by database */
+  private readonly listed = new Map<string, readonly string[]>()
+  private working = false
+  private disposed = false
+  private readonly reader: GraphReader
+  private readonly now: () => number
+
+  constructor(private readonly options: CodeGraphsOptions) {
+    this.now = options.now ?? Date.now
+    mkdirSync(options.storeDir, { recursive: true, mode: 0o700 })
+    this.reader = new GraphReader({
+      runtime: options.runtime,
+      ...(options.launcher !== undefined ? { launcher: options.launcher } : {}),
+      cwd: options.storeDir,
+      ...(options.readerHeapMb ? { heapMb: options.readerHeapMb } : {}),
+      ...(options.readerIdleMs ? { idleMs: options.readerIdleMs } : {}),
+      ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}),
+      onExit: () => this.options.log?.('code_graph.reader', { result: 'ended' }, 'warn'),
+    })
+  }
+
+  private graph(root: CodeGraphRoot): Graph {
+    let graph = this.graphs.get(root.path)
+    if (!graph) {
+      const store = join(this.options.storeDir, storeName(root.path))
+      graph = { root, store, queued: false, force: false, build: null, running: false, progress: null, failure: readFailure(store), waiters: new Set(), lastDurationMs: 0, removed: false }
+      this.graphs.set(root.path, graph)
+    }
+    graph.root = { ...graph.root, ...root }
+    return graph
+  }
+
+  status(root: CodeGraphRoot): CodeGraphStatus {
+    const graph = this.graph(root)
+    const manifest = readGraphManifest(graph.store)
+    return {
+      state: manifest ? 'ready' : graph.progress ? 'building' : graph.failure ? 'failed' : 'none',
+      manifest,
+      progress: graph.progress,
+      failure: graph.failure ? { code: graph.failure.code, at: graph.failure.at, retryAt: this.retryAt(graph.failure) } : null,
+    }
+  }
+
+  /** How many files the graphs known to this process hold (the runner's gauge). */
+  fileCount(): number {
+    let files = 0
+    for (const graph of this.graphs.values()) files += readGraphManifest(graph.store)?.files ?? 0
+    return files
+  }
+
+  /**
+   * Builds or updates a repository's graph in the background: at once when nothing else is being built. Nothing
+   * happens when the graph already is at `root.commit`, or when the last build failed and its time has not come.
+   */
+  request(root: CodeGraphRoot, options: { force?: boolean } = {}): void {
+    if (this.disposed) return
+    const graph = this.graph(root)
+    if (options.force) {
+      graph.failure = clearFailure(graph.store)
+      graph.force = true
+    }
+    if (graph.queued) return
+    if (!options.force) {
+      if (graph.failure && this.now() < this.retryAt(graph.failure)) return
+      if (!graph.running && root.commit && readGraphManifest(graph.store)?.commit === root.commit) return
+    }
+    graph.queued = true
+    graph.progress ??= { phase: 'waiting', current: 0, total: 0 }
+    this.queue.push(graph)
+    void this.work()
+  }
+
+  /**
+   * The host moved `root` to a new commit. The first graph is made at once, so it is there when it is asked about; an
+   * existing one is updated only while it is in use. One nobody asked about for a week follows at its next question.
+   */
+  follow(root: CodeGraphRoot): void {
+    const graph = this.graph(root)
+    if (readGraphManifest(graph.store) && this.now() - this.usedAt(graph) > FOLLOW_WHILE_USED_MS) return
+    this.request(root)
+  }
+
+  private usedAt(graph: Graph): number {
+    try {
+      return statSync(join(graph.store, USED_FILE)).mtimeMs
+    } catch {
+      return readGraphManifest(graph.store)?.builtAt ?? 0
+    }
+  }
+
+  /** Deletes the graphs of every folder that is not one of `paths` (repositories no longer connected). */
+  retain(paths: readonly string[]): void {
+    const kept = new Set(paths)
+    for (const path of [...this.graphs.keys()]) if (!kept.has(path)) this.remove(path)
+    const names = new Set(paths.map(storeName))
+    this.deleteStores(name => !names.has(name))
+  }
+
+  /** When a failure may be tried again. */
+  private retryAt(failure: FailureRecord): number {
+    if (failure.engineId !== ENGINE_ID) return 0
+    if (SIZE_FAILURES.has(failure.code)) {
+      const limits = this.options.limits()
+      return limits && limits.maxRssMb >= failure.maxRssMb * 1.25 ? 0 : failure.at + 7 * DAY
+    }
+    return failure.at + Math.min(DAY, FIRST_RETRY_MS * 2 ** Math.max(0, failure.attempts - 1))
+  }
+
+  /**
+   * Every file of a graph `ask` answered from, relative to its root; null when it was replaced meanwhile or cannot be
+   * read. Kept for the newest graphs, since each answer is checked against it.
+   */
+  async files(root: CodeGraphRoot, view: string, manifest: GraphManifest): Promise<readonly string[] | null> {
+    const store = this.graph(root).store
+    const database = graphDatabase(store, manifest)
+    let listed = this.listed.get(database)
+    if (!listed) {
+      const answer = await this.reader.ask({ database, view, tool: 'files', args: {} })
+      if (!answer.ok) return null
+      try {
+        listed = JSON.parse(answer.text) as string[]
+      } catch {
+        return null
+      }
+      this.listed.set(database, listed)
+      if (this.listed.size > 4) this.listed.delete(this.listed.keys().next().value!)
+    }
+    return listed
+  }
+
+  /** Answers one question with a tool of the engine. `view` is the asker's checkout. */
+  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool, args: Record<string, unknown>): Promise<CodeGraphReply> {
+    const graph = this.graph(root)
+    let manifest = readGraphManifest(graph.store)
+    if (!manifest) {
+      this.request(root)
+      if (graph.progress) await this.finished(graph, this.options.firstBuildWaitMs ?? 20_000)
+      manifest = readGraphManifest(graph.store)
+      if (!manifest) {
+        if (graph.progress) return { state: 'building', progress: graph.progress }
+        return { state: 'failed', code: graph.failure?.code ?? 'not_started' }
+      }
+    } else {
+      this.updateWhenOld(graph, manifest)
+    }
+    this.touch(graph)
+    const once = () => this.reader.ask({ database: graphDatabase(graph.store, manifest!), view, tool, args })
+    let answer = await once()
+    if (!answer.ok && answer.code === 'engine_error') {
+      // A newer graph may have replaced the file between the two steps, or the process ended: once more, afresh
+      manifest = readGraphManifest(graph.store) ?? manifest
+      answer = await once()
+    }
+    if (answer.ok) return { state: 'answered', text: answer.text, manifest, updating: graph.progress !== null }
+    // The engine's own refusal is an answer (a symbol with too many matches, a bad argument)
+    if (answer.text) return { state: 'answered', text: answer.text, manifest, updating: graph.progress !== null }
+    return { state: 'error', code: answer.code === 'timeout' ? 'timeout' : 'engine_error' }
+  }
+
+  private updateWhenOld(graph: Graph, manifest: GraphManifest): void {
+    if (graph.root.commit) {
+      if (manifest.commit !== graph.root.commit) this.request(graph.root)
+      return
+    }
+    const after = this.options.updateAfterMs
+    if (after === null || after === undefined) return
+    if (this.now() - manifest.checkedAt >= Math.max(after, graph.lastDurationMs * 10)) this.request(graph.root)
+  }
+
+  private touch(graph: Graph): void {
+    const file = join(graph.store, USED_FILE)
+    const at = new Date(this.now())
+    try {
+      if (!existsSync(file)) writeFileSync(file, '')
+      utimesSync(file, at, at)
+    } catch { /* only decides when an unused graph is deleted */ }
+  }
+
+  /** Resolves when the graph has no build running or waiting, or after `ms`. */
+  private finished(graph: Graph, ms: number): Promise<void> {
+    return new Promise(resolve => {
+      const waiter: Waiter = {
+        done: () => {
+          clearTimeout(timer)
+          graph.waiters.delete(waiter)
+          resolve()
+        },
+      }
+      const timer = setTimeout(waiter.done, ms)
+      graph.waiters.add(waiter)
+    })
+  }
+
+  private async work(): Promise<void> {
+    if (this.working) return
+    this.working = true
+    try {
+      for (let graph = this.queue.shift(); graph && !this.disposed; graph = this.queue.shift()) {
+        if (graph.removed) continue
+        await this.pause()
+        if (this.disposed) break
+        if (graph.removed) continue
+        try {
+          await this.buildOne(graph)
+        } catch (error) {
+          this.broke(graph, error)
+        }
+      }
+    } finally {
+      this.working = false
+    }
+    if (this.queue.length && !this.disposed) void this.work()
+  }
+
+  /** Ends `build` when the machine runs short of memory; `stop` ends the watch and says whether it did that. */
+  private watchPressure(build: BuildHandle): { stop(): boolean } {
+    const mustStop = this.options.mustStop
+    if (!mustStop) return { stop: () => false }
+    let times = 0
+    let stopped = false
+    const timer = setInterval(() => {
+      times = mustStop() ? times + 1 : 0
+      if (times < 2 || stopped) return
+      stopped = true
+      build.cancel()
+    }, this.options.stopCheckMs ?? 1_000)
+    timer.unref?.()
+    return { stop: () => { clearInterval(timer); return stopped } }
+  }
+
+  /** Waits for memory before a build, at most `maxPauseMs`. */
+  private async pause(): Promise<void> {
+    const until = Date.now() + (this.options.maxPauseMs ?? 10 * 60_000)
+    while (!this.disposed && this.options.shouldPause?.() && Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, this.options.pauseCheckMs ?? 15_000))
+    }
+  }
+
+  private async buildOne(graph: Graph): Promise<void> {
+    graph.queued = false
+    const root = graph.root
+    const published = readGraphManifest(graph.store)
+    if (!graph.force && root.commit && published?.commit === root.commit) {
+      // Asked for while the build before it ran, and that one already read this commit
+      this.settled(graph)
+      return
+    }
+    // An update that failed starts from nothing the next time: the copy it started from may be the reason
+    const force = graph.force || graph.failure?.code === 'engine_error'
+    graph.force = false
+    graph.running = true
+    graph.progress = { phase: 'starting', current: 0, total: 0 }
+    const startedAt = this.now()
+    const limits = this.options.limits()
+    let outcome: BuildOutcome | { ok: false; code: 'no_memory' | 'disk_full' | 'interrupted'; detail: string }
+    if (!limits) outcome = { ok: false, code: 'no_memory', detail: '' }
+    else if (!this.hasSpace(graph, published)) outcome = { ok: false, code: 'disk_full', detail: '' }
+    else {
+      mkdirSync(graph.store, { recursive: true, mode: 0o700 })
+      graph.build = runBuild(
+        { runtime: this.options.runtime, ...(this.options.launcher !== undefined ? { launcher: this.options.launcher } : {}) },
+        {
+          root: root.path,
+          store: graph.store,
+          engineId: ENGINE_ID,
+          commit: root.commit ?? null,
+          force,
+          maxRssMb: limits.maxRssMb,
+          maxFiles: limits.maxFiles,
+          timeoutMs: limits.timeoutMs,
+          niceness: 10,
+          env: limits.env,
+        },
+        limits.heapMb,
+        message => {
+          if (message.type === 'progress' && PHASES.has(message.phase)) graph.progress = { phase: message.phase as CodeGraphProgress['phase'], current: message.current, total: message.total }
+        },
+      )
+      const pressure = this.watchPressure(graph.build)
+      outcome = await graph.build.result
+      if (pressure.stop() && !outcome.ok && outcome.code === 'cancelled') outcome = { ok: false, code: 'interrupted', detail: '' }
+      graph.build = null
+      // A build that was killed could not clean up behind itself
+      if (!outcome.ok) removeAbandonedWork(root.path)
+    }
+
+    graph.running = false
+    graph.lastDurationMs = this.now() - startedAt
+    if (outcome.ok) {
+      graph.failure = clearFailure(graph.store)
+      const { done } = outcome
+      this.options.log?.('code_graph.build', {
+        ...(root.label ? { repository: root.label } : {}),
+        ...(root.commit ? { commit: root.commit.slice(0, 12) } : {}),
+        mode: done.mode, result: done.changed ? 'ok' : 'unchanged', files: done.manifest.files, symbols: done.manifest.symbols, links: done.manifest.links,
+        bytes: done.manifest.bytes, seconds: Math.round(done.durationMs / 100) / 10, peak_rss_mb: done.peakRssMb,
+      }, 'info')
+    } else if (outcome.code !== 'cancelled') {
+      graph.failure = { engineId: ENGINE_ID, code: outcome.code, at: this.now(), attempts: (graph.failure?.attempts ?? 0) + 1, maxRssMb: limits?.maxRssMb ?? 0 }
+      writeFailure(graph.store, graph.failure)
+      this.options.log?.('code_graph.build', {
+        ...(root.label ? { repository: root.label } : {}),
+        mode: published ? 'update' : 'full', result: 'failed', code: outcome.code, seconds: Math.round(graph.lastDurationMs / 100) / 10, max_rss_mb: limits?.maxRssMb ?? 0,
+      }, 'warn')
+    }
+    if (graph.removed) this.deleteStore(graph)
+    this.settled(graph)
+  }
+
+  /** A step around the build threw (the store's disk is full or read-only): the graph is tried again like any failure. */
+  private broke(graph: Graph, error: unknown): void {
+    graph.running = false
+    graph.build = null
+    graph.failure = { engineId: ENGINE_ID, code: 'not_started', at: this.now(), attempts: (graph.failure?.attempts ?? 0) + 1, maxRssMb: 0 }
+    this.options.log?.('code_graph.build', {
+      ...(graph.root.label ? { repository: graph.root.label } : {}),
+      mode: 'full', result: 'failed', code: 'not_started', detail: (error as NodeJS.ErrnoException)?.code ?? 'error',
+    }, 'warn')
+    this.settled(graph)
+  }
+
+  private settled(graph: Graph): void {
+    graph.progress = graph.queued ? { phase: 'waiting', current: 0, total: 0 } : null
+    if (!graph.progress) for (const waiter of [...graph.waiters]) waiter.done()
+  }
+
+  /** An update holds the graph twice more while it works: its copy, and the finished one beside the old. */
+  private hasSpace(graph: Graph, published: GraphManifest | null): boolean {
+    try {
+      const disk = statfsSync(this.options.storeDir)
+      return disk.bavail * disk.bsize - (published?.bytes ?? 0) * 2.5 >= (this.options.minFreeBytes ?? 1024 ** 3)
+    } catch {
+      return true
+    }
+  }
+
+  /** Stops a repository's build and deletes its graph (it left the workspace). */
+  remove(path: string): void {
+    const graph = this.graphs.get(path)
+    if (!graph) return
+    graph.removed = true
+    this.graphs.delete(path)
+    if (graph.build) graph.build.cancel()
+    else this.deleteStore(graph)
+    for (const waiter of [...graph.waiters]) waiter.done()
+  }
+
+  private deleteStore(graph: Graph): void {
+    // The same repository may have come back meanwhile
+    if (this.graphs.has(graph.root.path)) return
+    try { rmSync(graph.store, { recursive: true, force: true }) } catch { /* the next sweep */ }
+  }
+
+  /** Deletes the graphs nobody asked about for a month and those whose folder is gone. Called once, at start. */
+  sweep(): void {
+    for (const name of readdirSync(this.options.storeDir)) {
+      const store = join(this.options.storeDir, name)
+      if ([...this.graphs.values()].some(graph => graph.store === store)) continue
+      try {
+        const manifest = JSON.parse(readFileSync(join(store, 'graph.json'), 'utf8')) as GraphManifest
+        const used = existsSync(join(store, USED_FILE)) ? statSync(join(store, USED_FILE)).mtimeMs : manifest.builtAt
+        if (existsSync(manifest.root) && this.now() - used < (this.options.unusedMs ?? 30 * DAY)) continue
+        rmSync(store, { recursive: true, force: true })
+      } catch { /* a store without a finished graph holds next to nothing */ }
+    }
+  }
+
+  /** Deletes every graph and stops what runs: the person turned code graphs off. A later question starts anew. */
+  clear(): void {
+    for (const path of [...this.graphs.keys()]) this.remove(path)
+    this.reader.rest()
+    this.listed.clear()
+    this.deleteStores(() => true)
+  }
+
+  private deleteStores(gone: (name: string) => boolean): void {
+    try {
+      for (const name of readdirSync(this.options.storeDir)) {
+        // A build that is being stopped deletes its own folder when it has ended
+        if (gone(name)) rmSync(join(this.options.storeDir, name), { recursive: true, force: true })
+      }
+    } catch { /* the next sweep, or the next time the list of repositories changes */ }
+  }
+
+  /** Stops every process. A build in progress is lost; the graph people read stays. */
+  async dispose(): Promise<void> {
+    this.disposed = true
+    this.queue.length = 0
+    this.reader.close()
+    const running = [...this.graphs.values()].flatMap(graph => (graph.build ? [graph] : []))
+    for (const graph of running) graph.build?.cancel()
+    await Promise.all(running.map(graph => this.finished(graph, 5_000)))
+    for (const graph of this.graphs.values()) for (const waiter of [...graph.waiters]) waiter.done()
+  }
+}
+
+function readFailure(store: string): FailureRecord | null {
+  try {
+    const record = JSON.parse(readFileSync(join(store, FAILURE_FILE), 'utf8')) as FailureRecord
+    return typeof record.code === 'string' && typeof record.at === 'number' ? record : null
+  } catch {
+    return null
+  }
+}
+
+function writeFailure(store: string, record: FailureRecord): void {
+  try {
+    mkdirSync(store, { recursive: true, mode: 0o700 })
+    writeFileSync(join(store, `${FAILURE_FILE}.tmp`), JSON.stringify(record))
+    renameSync(join(store, `${FAILURE_FILE}.tmp`), join(store, FAILURE_FILE))
+  } catch { /* it is still remembered while this process runs */ }
+}
+
+function clearFailure(store: string): null {
+  rmSync(join(store, FAILURE_FILE), { force: true })
+  return null
+}

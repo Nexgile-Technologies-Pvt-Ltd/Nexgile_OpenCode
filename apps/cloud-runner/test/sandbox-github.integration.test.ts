@@ -18,8 +18,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { createServer, request as httpRequest, type Server } from 'node:http'
-import { connect as netConnect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
@@ -28,6 +26,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
+import { startNameProxy } from '../src/__tests__/helpers/name-proxy.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
@@ -40,52 +39,6 @@ const GITHUB_NAME = 'fake-github.test'
 
 function tool(command: string, args: string[]): boolean {
   return spawnSync(command, args, { encoding: 'utf8' }).status === 0
-}
-
-/**
- * The upstream proxy the runner and the sandboxes' egress proxies use (HTTP_PROXY): it sends requests for `name` to
- * 127.0.0.1:`port` and refuses every other host, and records each host:port it was asked for.
- */
-async function startNameProxy(name: string, port: number): Promise<{ url: string; asked: string[]; close(): Promise<void> }> {
-  const asked: string[] = []
-  const server: Server = createServer((req, res) => {
-    let target: URL
-    try {
-      target = new URL(req.url ?? '')
-    } catch {
-      res.writeHead(400).end()
-      return
-    }
-    asked.push(target.host)
-    if (target.hostname !== name) {
-      res.writeHead(403).end()
-      return
-    }
-    const up = httpRequest({ host: '127.0.0.1', port, method: req.method, path: `${target.pathname}${target.search}`, headers: req.headers }, (answer) => {
-      res.writeHead(answer.statusCode ?? 502, answer.headers)
-      answer.pipe(res)
-    })
-    up.on('error', () => res.writeHead(502).end())
-    req.pipe(up)
-  })
-  server.on('connect', (req, socket) => {
-    const host = req.url ?? ''
-    asked.push(host)
-    if (host.split(':')[0] !== name) {
-      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
-      return
-    }
-    const up = netConnect(port, '127.0.0.1', () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      up.pipe(socket)
-      socket.pipe(up)
-    })
-    up.on('error', () => socket.destroy())
-    socket.on('error', () => up.destroy())
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const { port: own } = server.address() as { port: number }
-  return { url: `http://127.0.0.1:${own}`, asked, close: () => new Promise<void>(resolve => server.close(() => resolve())) }
 }
 
 const skipReason = !(!isRoot() || canDropRoot()) ? 'root cannot drop to uid 65534 here (no setpriv)'

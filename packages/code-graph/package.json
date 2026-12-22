@@ -1,0 +1,17 @@
+{
+  "name": "@nexgile/code-graph",
+  "version": "0.15.11",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Our CodeGraph engine (NxGraph) as Nexgile Code runs it: the packed engine and the helper process that builds and reads graphs",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "optionalDependencies": {
+    "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.1-62da4e013c03-be41bbdc.tgz"
+  }
+}

@@ -28,6 +28,7 @@ import { handleAskFollowupQuestion, handleAskQuestions } from './handlers/questi
 import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, handleNewTask, MAX_PARALLEL_CHILDREN } from './handlers/delegation.ts';
 import { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
+import { handleCodeGraph } from './handlers/code-graph.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -256,6 +257,30 @@ export const AttemptCompletionSchema = z.object({
 export const RunSlashCommandSchema = z.object({
   name: z.string().describe('The command to run, e.g. "deploy-notes", "review" or "mcp__github__summarize" (the slash is optional)'),
   arguments: z.string().optional().describe('What would follow the command name: its arguments ($ARGUMENTS, $1, $2… or key=value for MCP prompts)'),
+});
+
+/** The code graph tools: the engine's own names (CodeGraph, packages/code-graph), so prompts and skills read the same everywhere. */
+export const CodeGraphExploreSchema = z.object({
+  query: z.string().describe('The symbol and file names the question is about, as many as it spans, e.g. "OrderService.place chargeCard payment-gateway.ts". For a flow, name both ends and what lies between. A plain question works too, but names find more.'),
+  maxFiles: z.number().nullable().optional().describe('At most this many files with source, 1 to 20. null: as many as fit the project (4 to 8).'),
+});
+
+const codeGraphSymbol = z.string().describe('The name of a function, method or class; Class.method for one of several with that name.');
+const codeGraphFile = z.string().nullable().optional().describe('The file that defines it (its path, or the end of it), when several symbols have this name. null: all of them.');
+
+export const CodeGraphRelationsSchema = z.object({
+  symbol: codeGraphSymbol,
+  file: codeGraphFile,
+  limit: z.number().nullable().optional().describe('At most this many, 1 to 100. null: 20.'),
+  offset: z.number().nullable().optional().describe('Skip this many first, to see what comes after `limit`. null: none.'),
+});
+
+export const CodeGraphImpactSchema = z.object({
+  symbol: codeGraphSymbol,
+  file: codeGraphFile,
+  depth: z.number().nullable().optional().describe('How many steps of dependents to follow, 1 to 5. null: 2.'),
+  includeTests: z.boolean().nullable().optional().describe('false leaves out dependents in test files. null: they are listed.'),
+  summaryOnly: z.boolean().nullable().optional().describe('true gives only the counts and the risk level. null: the symbols too.'),
 });
 
 export const SecurityScanSchema = z.object({
@@ -1113,6 +1138,18 @@ The answer lists each unit's worker (its chat, branch and worktree) and any unit
 
 It needs this chat's folder to be a trusted git repository.`,
 
+  nxgraph_explore: `Look code up in this repository's code graph: an index of every function, class and file and of how they call and use each other. Call it first for a question about how the code works, where something is, or what a change would touch, before searching.
+
+Give it names (functions, classes, Class.method, files). It returns the current source of those symbols with line numbers, grouped by file, and the call path among them: also through interfaces, callbacks, events, routes and jobs, which a text search does not follow. That source is read from disk at this moment: treat it as read, and do not read the same lines again. If a part is missing, call it again with the names it lists.
+
+It covers code only. For text in comments, configuration, documentation or data, and for code written in this chat, use the search and read tools. It never changes anything.`,
+
+  nxgraph_callers: `List what calls or uses a function, method or class, from the repository's code graph: also through interfaces, callbacks and routes. For how a whole flow works, use nxgraph_explore.`,
+
+  nxgraph_callees: `List what a function or method calls, from the repository's code graph. For how a whole flow works, use nxgraph_explore.`,
+
+  nxgraph_impact: `List what a change to a symbol affects, from the repository's code graph: its direct dependents, theirs, the flows that run through it, the tests that cover it, and how risky the change is. Call it before changing or renaming something that other code uses.`,
+
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
 Use it for a security review of a diff: call it once after you have gathered the diff, with the scope you reviewed. It is not a search tool, and it never edits anything.
@@ -1727,6 +1764,11 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   // Slash commands (MSH-10): expands a command for the model; the work it describes goes through the usual tools
   { name: 'run_slash_command', description: TOOL_DESCRIPTIONS.run_slash_command, inputSchema: RunSlashCommandSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRunSlashCommand },
   { name: 'batch_start_workers', description: TOOL_DESCRIPTIONS.batch_start_workers, inputSchema: BatchStartWorkersSchema, executionMode: 'registry', safeMode: 'block', handler: handleBatchStartWorkers },
+  // The repository's code graph (CodeGraph): read-only, offered where the host has one (includeCodeGraph)
+  { name: 'nxgraph_explore', description: TOOL_DESCRIPTIONS.nxgraph_explore, inputSchema: CodeGraphExploreSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_explore') },
+  { name: 'nxgraph_callers', description: TOOL_DESCRIPTIONS.nxgraph_callers, inputSchema: CodeGraphRelationsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_callers') },
+  { name: 'nxgraph_callees', description: TOOL_DESCRIPTIONS.nxgraph_callees, inputSchema: CodeGraphRelationsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_callees') },
+  { name: 'nxgraph_impact', description: TOOL_DESCRIPTIONS.nxgraph_impact, inputSchema: CodeGraphImpactSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_impact') },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
   // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
   // so Explore blocks it and Ask asks.
@@ -1864,6 +1906,11 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   attempt_completion: 'always',
   run_slash_command: 'always',
   security_scan: 'always',
+  // The code graph (still behind includeCodeGraph) answers what a search would take many calls for
+  nxgraph_explore: 'always',
+  nxgraph_callers: 'always',
+  nxgraph_callees: 'always',
+  nxgraph_impact: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
@@ -1994,6 +2041,11 @@ export interface SessionToolFilterOptions {
    * Office add-ins are turned on in Settings, so other sessions don't pay for their descriptions.
    */
   includeOffice?: boolean;
+  /**
+   * Include the code graph tools (nxgraph_*). Defaults to FALSE: offered only where the host keeps code graphs
+   * and the person or the organisation has not turned them off.
+   */
+  includeCodeGraph?: boolean;
   /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
@@ -2037,6 +2089,9 @@ export interface SessionToolFilterOptions {
   memory?: Pick<SessionMemoryPolicy, 'mode' | 'accountMemory'>;
 }
 
+/** The tools that ask the repository's code graph. */
+export const CODE_GRAPH_TOOL_NAMES: ReadonlySet<string> = new Set(['nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact']);
+
 /** The tools that make, change or read artifacts and pages (ART-37: none is offered while artifacts are off). */
 export const ARTIFACT_SURFACE_TOOLS: ReadonlySet<string> = new Set([
   'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'delete_artifact', 'export_artifact', 'write_artifact_data', 'read_rows', 'write_rows',
@@ -2065,6 +2120,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeBrowser = options?.includeBrowser ?? true;
   const includeOffice = options?.includeOffice ?? false;
   const includeComputerUse = options?.includeComputerUse ?? false;
+  const includeCodeGraph = options?.includeCodeGraph ?? false;
   const coding = options?.profile === 'coding';
 
   return SESSION_TOOL_DEFS.filter(def => {
@@ -2081,6 +2137,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!includeComputerUse && def.name === 'computer_use') {
+      return false;
+    }
+    if (!includeCodeGraph && CODE_GRAPH_TOOL_NAMES.has(def.name)) {
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {

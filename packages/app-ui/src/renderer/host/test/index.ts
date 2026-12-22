@@ -110,6 +110,7 @@ export const TEST_HOST_ANSWERS: Record<string, TestAnswer> = {
   [RPC_CHANNELS.sandbox.GET_SETTINGS]: null,
   [RPC_CHANNELS.sandbox.GET_STATUS]: null,
   [RPC_CHANNELS.tools.GET_COMPUTER_USE_SETTINGS]: DEFAULT_COMPUTER_USE_SETTINGS,
+  [RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS]: { available: true, enabled: true },
   [RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION]: undefined,
   [RPC_CHANNELS.deeplink.LISTENER_READY]: [],
   [RPC_CHANNELS.keybindings.GET]: { path: `${TEST_CONFIG_DIR}/keybindings.json`, overrides: {}, issues: [], editable: false },
