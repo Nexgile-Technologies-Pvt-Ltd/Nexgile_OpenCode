@@ -1,0 +1,67 @@
+@@ {"name": "shop", "time": "2026-12-22T23:05:58Z", "format": "nexgile-db-export", "server": "8.4.13", "version": 1, "database": "mysql"}
+@@ {"kind": "table", "name": "Odd \"Nä`me", "schema": "shop"}
+|create table `Odd "Nä``me` (
+|  `Col "x"` int,
+|  `日本` text default (_utf8mb4'@@ {"end":true}'),
+|  `c` varchar(40) default '\\ \'q\''
+|) engine = InnoDB collate = utf8mb4_0900_ai_ci;
+@@ {"kind": "table", "name": "customer", "schema": "shop"}
+|create table `customer` (
+|  `id` int not null auto_increment,
+|  `name` varchar(100) not null comment 'Who\'s buying
+|line 2',
+|  `credit` decimal(10,2) default '100.00',
+|  `email` varchar(200),
+|  `total` decimal(12,2) generated always as ((`credit` * 2)) stored,
+|  `seen` timestamp default CURRENT_TIMESTAMP on update CURRENT_TIMESTAMP,
+|  primary key (`id`),
+|  unique key `email` (`email`),
+|  constraint `credit_known` check (`credit` >= 0)
+|) engine = InnoDB collate = utf8mb4_0900_ai_ci comment = 'Who buys é';
+@@ {"kind": "table", "name": "log", "schema": "shop"}
+|create table `log` (
+|  `at` date not null,
+|  `x` int
+|) engine = InnoDB collate = utf8mb4_0900_ai_ci
+|partition by range (year(`at`));
+@@ {"kind": "table", "name": "orders", "schema": "shop"}
+|create table `orders` (
+|  `id` bigint not null auto_increment,
+|  `customer_id` int,
+|  `total` decimal(10,2) not null,
+|  `state` varchar(10) default 'open',
+|  `at` datetime(3),
+|  primary key (`id`),
+|  key `orders_customer` (`customer_id`),
+|  key `orders_low` ((lower(`state`))),
+|  key `orders_state` (`state` desc, `total`),
+|  constraint `orders_customer` foreign key (`customer_id`) references `customer` (`id`) on delete cascade on update no action,
+|  constraint `state_known` check (`state` in (_utf8mb4'open',_utf8mb4'paid'))
+|) engine = InnoDB collate = utf8mb4_0900_ai_ci;
+@@ {"kind": "view", "name": "open_orders", "schema": "shop"}
+|create or replace sql security definer view `open_orders` as
+|select `shop`.`orders`.`id` AS `id` from `shop`.`orders` where (`shop`.`orders`.`state` = 'open');
+@@ {"kind": "function", "name": "twice", "schema": "shop"}
+|create function `twice` (`a` int) returns int
+|deterministic no sql sql security definer comment 'doubles'
+|return a * 2;
+@@ {"kind": "procedure", "name": "close_order", "schema": "shop"}
+|create procedure `close_order` (in `p_id` bigint, out `n` int)
+|contains sql sql security definer
+|begin
+|  -- closes é 日本
+|  update orders set state = 'paid' where id = p_id;
+|  set n = row_count();
+|end;
+@@ {"on": "orders", "kind": "trigger", "name": "check_credit", "schema": "shop"}
+|create trigger `check_credit` before insert on `orders` for each row
+|begin
+|  -- an order over the credit is refused, é 日本
+|  if new.total > (select credit from customer where id = new.customer_id) then signal sqlstate '45000' set message_text = 'over the credit'; end if;
+|end;
+@@ {"kind": "scheduled job", "name": "nightly", "schema": "shop"}
+|create event `nightly` on schedule every '1' day disable do
+|delete from orders where state = 'paid';
+@@ {"kind": "linked database", "name": "oldshop", "schema": null}
+|-- a linked server (mysql); its address and logins are left out
+@@ {"end": true, "counts": {"view": 1, "table": 4, "trigger": 1, "function": 1, "procedure": 1, "scheduled job": 1, "linked database": 1}, "inside": {"key": 4, "check": 2, "index": 3, "column": 16}}

@@ -253,6 +253,7 @@
     "./tools": "./src/tools/index.ts",
     "./mentions": "./src/mentions/index.ts",
     "./codebase-index": "./src/codebase-index/index.ts",
+    "./db-export": "./src/db-export/index.ts",
     "./codebase-index/file-rules": "./src/codebase-index/file-rules.ts",
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
     "./skills/types": "./src/skills/types.ts",

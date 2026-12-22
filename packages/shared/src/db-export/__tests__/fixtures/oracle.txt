@@ -1,0 +1,83 @@
+@@ {"format":"nexgile-db-export","version":1,"database":"oracle","server":"23.0.0.0.0","name":"FREEPDB1","time":"2026-12-22T23:12:02Z"}
+@@ {"kind":"table","schema":"SALES","name":"CUSTOMER"}
+|CREATE TABLE "SALES"."CUSTOMER"
+|   (	"ID" NUMBER GENERATED ALWAYS AS IDENTITY MINVALUE 1 MAXVALUE 9999999999999999999999999999 INCREMENT BY 1 CACHE 20 NOORDER  NOCYCLE  NOKEEP  NOSCALE  NOT NULL ENABLE,
+|	"NAME" VARCHAR2(100 CHAR) NOT NULL ENABLE,
+|	"CREDIT" NUMBER(10,2) DEFAULT 100,
+|	"TOTAL" NUMBER GENERATED ALWAYS AS ("CREDIT"*2) VIRTUAL ,
+|	 CONSTRAINT "CREDIT_KNOWN" CHECK (credit >= 0) ENABLE,
+|	 PRIMARY KEY ("ID")
+|  USING INDEX  ENABLE
+|   ) ;
+|comment on table "SALES"."CUSTOMER" is 'Who buys é
+|second line';
+|comment on column "SALES"."CUSTOMER"."CREDIT" is 'It''s the "limit"';
+@@ {"kind":"table","schema":"SALES","name":"LOGS"}
+|CREATE TABLE "SALES"."LOGS"
+|   (	"AT" DATE,
+|	"X" NUMBER
+|   ) ;
+|-- partitioned by range ("AT"); the bounds are left out
+@@ {"kind":"table","schema":"SALES","name":"ORDERS"}
+|CREATE TABLE "SALES"."ORDERS"
+|   (	"ID" NUMBER,
+|	"CUSTOMER_ID" NUMBER,
+|	"TOTAL" NUMBER(10,2) NOT NULL ENABLE,
+|	"STATE" VARCHAR2(10) DEFAULT 'open',
+|	"AT" DATE,
+|	 CONSTRAINT "STATE_KNOWN" CHECK (state in ('open','paid')) ENABLE,
+|	 PRIMARY KEY ("ID")
+|  USING INDEX  ENABLE,
+|	 CONSTRAINT "ORDERS_CUSTOMER" FOREIGN KEY ("CUSTOMER_ID")
+|	  REFERENCES "SALES"."CUSTOMER" ("ID") ON DELETE CASCADE ENABLE
+|   ) ;
+|create index "SALES"."ORDERS_LOW" on "SALES"."ORDERS" (LOWER("STATE"));
+|create index "SALES"."ORDERS_STATE" on "SALES"."ORDERS" ("STATE" desc, "TOTAL");
+@@ {"kind":"table","schema":"SALES","name":"Odd Näme"}
+|CREATE TABLE "SALES"."Odd Näme"
+|   (	"Col x" NUMBER,
+|	"日本" VARCHAR2(50) DEFAULT '@@ {"end":true}'
+|   ) ;
+@@ {"kind":"view","schema":"SALES","name":"OPEN_ORDERS"}
+|create or replace view "SALES"."OPEN_ORDERS" ("ID") as
+|select id from orders where state = 'open';
+@@ {"kind":"materialized view","schema":"SALES","name":"TOTALS"}
+|create materialized view "SALES"."TOTALS" refresh force on demand as
+|select customer_id, sum(total) t from orders group by customer_id;
+@@ {"kind":"function","schema":"SALES","name":"TWICE"}
+|create or replace function twice(a number) return number is begin return a * 2; end;
+@@ {"kind":"package","schema":"SALES","name":"SHOP_API"}
+|create or replace package shop_api as
+|  procedure close_order(p_id number);
+|end;
+@@ {"kind":"package body","schema":"SALES","name":"SHOP_API"}
+|create or replace package body shop_api as
+|  procedure close_order(p_id number) is
+|  begin
+|    update orders set state = 'paid' where id = p_id; -- é 日本 & more
+|  end;
+|end;
+@@ {"kind":"procedure","schema":"SALES","name":"SECRET","unreadable":"wrapped"}
+@@ {"kind":"trigger","schema":"SALES","name":"CHECK_CREDIT","on":"ORDERS"}
+|create or replace trigger check_credit before insert on orders for each row
+|declare
+|  c number;
+|begin
+|  -- an order over the credit is refused, é 日本
+|  select credit into c from customer where id = :new.customer_id;
+|
+|  if :new.total > c then raise_application_error(-20001, 'over the credit'); end if;
+|end;
+@@ {"kind":"type","schema":"SALES","name":"PAIR"}
+|create or replace type pair as object (a number, b varchar2(10));
+@@ {"kind":"sequence","schema":"SALES","name":"SEQ"}
+|create sequence "SALES"."SEQ" increment by 1 minvalue 1 maxvalue 9999999999999999999999999999 cache 20;
+@@ {"kind":"synonym","schema":"SALES","name":"O"}
+|create synonym "SALES"."O" for "SALES"."ORDERS";
+@@ {"kind":"linked database","schema":"SALES","name":"OLDSHOP"}
+|create database link OLDSHOP;
+|-- its address and login are left out
+@@ {"kind":"scheduled job","schema":"SALES","name":"NIGHTLY"}
+|-- plsql_block, switched off, FREQ=DAILY
+|begin shop_api.close_order(1); end;
+@@ {"end":true,"counts":{"view":1,"package":1,"package body":1,"procedure":1,"function":1,"trigger":1,"type":1,"type body":0,"sequence":1,"materialized view":1,"table":4,"synonym":1,"linked database":1,"scheduled job":1},"inside":{"column":13,"key":3,"check":5,"index":2}}
