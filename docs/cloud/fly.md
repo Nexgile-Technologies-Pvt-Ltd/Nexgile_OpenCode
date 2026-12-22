@@ -367,7 +367,8 @@ Once, for an environment (staging's values are in the files named):
    (seen on 21 December 2026, when port 3129 was added). Policies only allow, so the two together allow what the
    wider one allows; the older one is then of no use and can be removed.
 3. **The runner image**, built on Fly.io's builder into the runners' app's registry (the command is at the top of
-   `infra/fly/staging/runners/fly.toml`). `RUNNER_IMAGE` in `infra/fly/staging/api/fly.toml` names it by digest. The
+   `infra/fly/staging/runners/fly.toml`; it takes the newest nxgraph first,
+   [Updating the engine](code-graph.md#updating-the-engine)). `RUNNER_IMAGE` in `infra/fly/staging/api/fly.toml` names it by digest. The
    gateways run the same image; a Machine of one app pulls another app's image of the same organisation.
 4. **The internal CA**, made once and kept out of the repository: the CA's certificate and key (it signs each runner's
    RPC certificate) and a certificate for `nexgile-staging-api.internal` from it, which the internal listener serves

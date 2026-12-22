@@ -14,8 +14,8 @@
  * configured, and makes electron-builder fail instead of producing an unsigned
  * macOS or Windows build.
  *
- * Steps: bundle Bun and uv, build the app (bun run electron:build), upload its source
- * maps to Sentry when SENTRY_AUTH_TOKEN is set (scripts/build/sentry-sourcemaps.ts, DSK-08),
+ * Steps: take the newest nxgraph (scripts/build/newest-code-graph.ts), bundle Bun and uv, build the
+ * app (bun run electron:build), upload its source maps to Sentry when SENTRY_AUTH_TOKEN is set (scripts/build/sentry-sourcemaps.ts, DSK-08),
  * stage the Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server,
  * list the licences of everything staged (scripts/licenses/collect.ts, DSK-14), then
  * package (and sign) with electron-builder.
@@ -47,6 +47,7 @@ import {
 } from './build/common'
 import { currentWindowsHost, describePlan, missingSigningNote, planSigning, releaseSigningArgs, windowsSignToolEnv, type Env } from './release/signing'
 import { editionBuilderArgs, editionChildEnv } from './build/edition'
+import { takeNewestCodeGraph } from './build/newest-code-graph'
 import { collectDesktopLicences, reportCollect } from './licenses/collect'
 import { appVersion, planSourceMapUpload, removeSourceMaps, uploadSourceMaps } from './build/sentry-sourcemaps'
 
@@ -161,6 +162,8 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
 
   cleanBuildArtifacts(config)
   if (args.install) await installDependencies(config)
+  // Before anything is bundled: the app holds the engine's version. A release does not go out with an older one.
+  await takeNewestCodeGraph({ required: args.release })
   await downloadBun(config)
   await downloadUv(config)
 

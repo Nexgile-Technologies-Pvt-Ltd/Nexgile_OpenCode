@@ -124,7 +124,33 @@ code. In the cloud `runner_code_graph_build_seconds`, `runner_code_graph_errors_
 
 ## Updating the engine
 
-The engine is a file in this repository, `packages/code-graph/vendor/nxgraph-<version>-<commit>-<hash>.tgz`, packed from a
-commit of CodeGraph's `main`. `packages/code-graph/src/engine.json` says which. The steps are at the top of
-`scripts/vendor-code-graph.ts`; `bun test ./packages/code-graph` then builds and reads real graphs with it. A version with
-another `extractionVersion` builds every graph again; the old one is not read.
+Each build that ships nxgraph takes the newest published version first. Nothing runs on a schedule: a version published
+after a build is in the next one.
+
+| Build | Command | When GitHub Packages cannot be asked |
+|---|---|---|
+| Desktop release | `scripts/build.ts --release` (`release.yml`) | the build stops |
+| Desktop installer for trying | `bun run build`, `bun run electron:dist*` | goes on with the repository's version and warns |
+| Runner image for staging | the command in `infra/fly/staging/runners/fly.toml`, `cloud-deploy.yml` | the build stops |
+| Runner image for this machine | `bun run runner:image` | goes on with the repository's version and warns |
+
+They all run `bun run code-graph:latest` (`scripts/build/newest-code-graph.ts`) before anything is bundled. It reads the
+newest version of `@nexgile-technologies-pvt-ltd/nxgraph` from GitHub Packages. When that is newer than the one in the
+repository, it packs it into `packages/code-graph/vendor/`, installs it and runs the engine's tests, which build and read
+real graphs (about 40 seconds, with Node.js 22.5 to 24). A version that fails them stops the build, and the version
+before is put back. `packages/code-graph/src/engine.json` says which version is there.
+
+- **Access.** GitHub Packages asks for a token also to read. On a computer that is signed in to the GitHub CLI, give it
+  the scope once: `gh auth refresh -h github.com -s read:packages`. Elsewhere set `NODE_AUTH_TOKEN`. In GitHub Actions
+  that is the job's own token with `packages: read`, and the package must allow this repository: the package's settings,
+  **Manage Actions access**, add `Nexgile_OpenCode` with the role Read.
+- **Another version.** `NXGRAPH_VERSION=2.13.1` takes that one, older or newer; `NXGRAPH_VERSION=repository` keeps the
+  repository's and asks nobody. In GitHub Actions it is the repository variable of the same name.
+- **The repository's version** is what `bun install`, the tests and every pull request use, without a token. A build on
+  your computer that took a newer one leaves it in the working tree: commit `packages/code-graph` and `bun.lock` to make
+  it the repository's too. Builds in GitHub Actions commit nothing.
+- **Before it is published**, a change of the engine can be tried from a checkout of its repository
+  (`scripts/vendor-code-graph.ts`, at the top).
+
+A version with another `extractionVersion` builds every graph again; the old one is not read. Whoever may publish the
+package decides what the next build ships, so the right to publish it is as strong as the right to push to `main` here.

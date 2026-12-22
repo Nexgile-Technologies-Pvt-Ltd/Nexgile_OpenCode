@@ -28,14 +28,13 @@ describe('packing the engine', () => {
     expect(borrowedGrammars(table, ['tree-sitter-objc.wasm', 'tree-sitter-c.wasm', 'tree-sitter-elm.wasm', 'README.md'], ['tree-sitter-c.wasm'])).toEqual(['tree-sitter-objc.wasm'])
   })
 
-  it('packs a library: no scripts, no commands, only the libraries it loads', () => {
+  it('packs a library: no scripts, no libraries of the command line, every other one (also one it does not know)', () => {
     const manifest = libraryManifest({
       name: ENGINE_PACKAGE, version: '1.0.0', main: 'dist/index.js',
-      dependencies: { ignore: '^7', 'jsonc-parser': '^3', picomatch: '^4', 'web-tree-sitter': '^0', commander: '^14' },
+      dependencies: { ignore: '^7', 'web-tree-sitter': '^0', 'new-library': '^1', commander: '^14', '@clack/prompts': '^1', 'tree-sitter-wasms': '^0' },
     })
-    expect(manifest.dependencies).toEqual({ ignore: '^7', 'jsonc-parser': '^3', picomatch: '^4', 'web-tree-sitter': '^0' })
+    expect(manifest.dependencies).toEqual({ ignore: '^7', 'web-tree-sitter': '^0', 'new-library': '^1' })
     expect(manifest).not.toHaveProperty('scripts')
-    expect(() => libraryManifest({ name: ENGINE_PACKAGE, version: '1.0.0', dependencies: {} })).toThrow('LIBRARY_DEPENDENCIES')
   })
 
   it.skipIf(process.platform === 'win32')('writes an archive tar can read, the same each time and in any order', () => {
@@ -72,7 +71,8 @@ describe('the engine in the desktop packages', () => {
 
     it('holds the engine with its libraries and nothing for developers', () => {
       const engine = join(app, 'node_modules', ENGINE_PACKAGE)
-      expect(readdirSync(join(engine, 'node_modules')).sort()).toEqual(['ignore', 'jsonc-parser', 'picomatch', 'tree-sitter-wasms', 'web-tree-sitter'])
+      const { dependencies } = JSON.parse(readFileSync(join(engine, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+      expect(readdirSync(join(engine, 'node_modules')).sort()).toEqual([...Object.keys(dependencies), 'tree-sitter-wasms'].sort())
       expect(existsSync(join(engine, 'node_modules', 'web-tree-sitter', 'tree-sitter.wasm'))).toBe(true)
       expect(existsSync(join(engine, 'node_modules', 'web-tree-sitter', 'debug'))).toBe(false)
       const files = readdirSync(engine, { recursive: true }) as string[]

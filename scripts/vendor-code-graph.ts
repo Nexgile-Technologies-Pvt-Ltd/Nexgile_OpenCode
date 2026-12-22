@@ -1,38 +1,55 @@
 /**
- * Packs our CodeGraph engine (NxGraph, https://github.com/Nexgile-Technologies-Pvt-Ltd/CodingAgent_CodeGraph) into
- * `packages/code-graph/vendor/`, from a built checkout of that repository:
+ * Takes a version of our CodeGraph engine (NxGraph, https://github.com/Nexgile-Technologies-Pvt-Ltd/CodingAgent_CodeGraph)
+ * into `packages/code-graph/vendor/`. Builds that ship the app take the newest one by themselves
+ * (`bun run code-graph:latest`, scripts/build/newest-code-graph.ts, which also installs and tests it); this script is
+ * the part that fetches and packs, for a version chosen by hand:
  *
- *   git -C ../CodingAgent_CodeGraph checkout main && git -C ../CodingAgent_CodeGraph pull
- *   (cd ../CodingAgent_CodeGraph && npm ci --ignore-scripts && npm run build)
- *   bun scripts/vendor-code-graph.ts ../CodingAgent_CodeGraph
- *   bun install --ignore-scripts                 # writes the new tarball into bun.lock
+ *   bun scripts/vendor-code-graph.ts           # the newest published version
+ *   bun scripts/vendor-code-graph.ts 2.13.2    # this version
+ *   bun install --ignore-scripts               # writes the new file into bun.lock
  *   bun test ./packages/code-graph
  *
- * The engine is a private repository and is not on the public npm registry, so an install that fetched it would need a
- * token on every developer's machine, in CI and in the image builds. The packed file in the repository needs none, and
- * bun.lock keeps its hash. What it holds: `dist` without source maps, type declarations and the security rule packs
- * (Nexgile's own security scan does not use them), and a package.json with the libraries the engine loads as a library
- * (its CLI's are left out). Of `tree-sitter-wasms`, 50 MB of grammars the engine has better builds of, only the files
- * it still loads from there are packed with it. The archive is reproducible: the same checkout gives the same bytes.
+ * The versions are published to GitHub Packages, which asks for a token with the `read:packages` scope: `NODE_AUTH_TOKEN`,
+ * or the GitHub CLI's own (`gh auth refresh -h github.com -s read:packages` gives it the scope).
+ *
+ * The packed file is in the repository because an install that fetched the engine from GitHub Packages would need that
+ * token on every developer's machine and in every CI job. The file in the repository needs none, and bun.lock keeps its
+ * hash. What it holds: `dist` without source maps, type declarations and the security rule packs (Nexgile's own security
+ * scan does not use them), and a package.json without the libraries of the engine's command line. Of `tree-sitter-wasms`,
+ * 50 MB of grammars the engine has better builds of, only the files it still loads from there are packed with it. The
+ * archive is reproducible: the same version gives the same bytes.
+ *
+ * To try a change of the engine before it is published, pack a built checkout of its repository:
+ *
+ *   (cd ../CodingAgent_CodeGraph && npm ci --ignore-scripts && npm run build)
+ *   bun scripts/vendor-code-graph.ts --checkout ../CodingAgent_CodeGraph
  *
  * It refuses a checkout with uncommitted changes or one whose commit is not on `origin/main`, so what ships is always
- * a commit people can read (`--allow-unpushed` for trying a change locally; never commit that file).
+ * something people can read (`--allow-unpushed` for trying a change locally; never commit that file).
  */
 import { createHash } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFile, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
-const ROOT = resolve(import.meta.dir, '..')
-const PACKAGE_DIR = join(ROOT, 'packages', 'code-graph')
+export const ROOT = resolve(import.meta.dir, '..')
 export const ENGINE_PACKAGE = '@nexgile-technologies-pvt-ltd/nxgraph'
-
-/** What the engine loads when it is used as a library; its other dependencies belong to its command line. */
-export const LIBRARY_DEPENDENCIES = ['ignore', 'jsonc-parser', 'picomatch', 'web-tree-sitter'] as const
 
 /** The package with the grammars the engine has no build of its own of. */
 const GRAMMARS_PACKAGE = 'tree-sitter-wasms'
+/** The version of it the engine's own lockfile has, so a published engine gets the grammars it was tested with. */
+const GRAMMARS_VERSION = '0.1.13'
+
+/**
+ * The dependencies of the engine that only its command line loads. Everything else it depends on ships, so a version
+ * with a new library works without a change here.
+ */
+const COMMAND_LINE_DEPENDENCIES: readonly string[] = ['@clack/prompts', 'commander', 'fast-string-width', 'fast-wrap-ansi', 'sisteransi', GRAMMARS_PACKAGE]
+
+export const GITHUB_PACKAGES = 'https://npm.pkg.github.com'
 
 /** The files of `tree-sitter-wasms/out` the engine loads: those its grammar table names and its own folder lacks. */
 export function borrowedGrammars(grammarTable: string, available: readonly string[], own: readonly string[]): string[] {
@@ -97,12 +114,6 @@ interface EnginePackageJson {
 
 /** The engine's package.json as it ships: a library, with no scripts, no command and no registry of its own. */
 export function libraryManifest(pkg: EnginePackageJson): Record<string, unknown> {
-  const dependencies: Record<string, string> = {}
-  for (const name of LIBRARY_DEPENDENCIES) {
-    const range = pkg.dependencies?.[name]
-    if (!range) throw new Error(`The engine no longer depends on ${name}: update LIBRARY_DEPENDENCIES`)
-    dependencies[name] = range
-  }
   return {
     name: pkg.name,
     version: pkg.version,
@@ -110,7 +121,7 @@ export function libraryManifest(pkg: EnginePackageJson): Record<string, unknown>
     license: pkg.license,
     repository: pkg.repository,
     main: pkg.main,
-    dependencies,
+    dependencies: Object.fromEntries(Object.entries(pkg.dependencies ?? {}).filter(([name]) => !COMMAND_LINE_DEPENDENCIES.includes(name))),
   }
 }
 
@@ -120,16 +131,21 @@ function git(cwd: string, ...args: string[]): string {
   return run.stdout.trim()
 }
 
-function main(argv: string[]): void {
-  const allowUnpushed = argv.includes('--allow-unpushed')
-  const source = argv.find(arg => !arg.startsWith('--'))
-  if (!source) throw new Error('Usage: bun scripts/vendor-code-graph.ts <built CodingAgent_CodeGraph checkout> [--allow-unpushed]')
-  const checkout = resolve(source)
-  const pkg = JSON.parse(readFileSync(join(checkout, 'package.json'), 'utf8')) as EnginePackageJson
-  if (pkg.name !== ENGINE_PACKAGE) throw new Error(`${checkout} is not a checkout of ${ENGINE_PACKAGE}`)
+/** A built engine on disk, and the folder of `tree-sitter-wasms` it was built with. */
+export interface EngineSource {
+  dir: string
+  grammars: string
+  commit: string | null
+}
+
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, 'utf8')) as T
+}
+
+/** A built checkout of the engine's repository. */
+function engineFromCheckout(checkout: string, allowUnpushed: boolean): EngineSource {
   const entryFile = join(checkout, 'dist', 'index.js')
   if (!existsSync(entryFile)) throw new Error(`Build the engine first: npm ci --ignore-scripts && npm run build (in ${checkout})`)
-
   const commit = git(checkout, 'rev-parse', 'HEAD')
   if (!allowUnpushed) {
     if (git(checkout, 'status', '--porcelain', '--untracked-files=no')) throw new Error(`${checkout} has uncommitted changes`)
@@ -139,20 +155,88 @@ function main(argv: string[]): void {
     const committedAt = Number(git(checkout, 'show', '-s', '--format=%ct', commit)) * 1000
     if (statSync(entryFile).mtimeMs < committedAt) throw new Error('dist is older than the commit: run npm run build again')
   }
+  return { dir: checkout, grammars: join(checkout, 'node_modules', GRAMMARS_PACKAGE), commit }
+}
 
-  const files = (readdirSync(join(checkout, 'dist'), { recursive: true }) as string[])
+export interface PublishedVersion {
+  version: string
+  /** The commit it was published from, where the registry has it. */
+  commit: string | null
+}
+
+const TOKEN_HELP = 'it needs a GitHub token that may read the package: gh auth refresh -h github.com -s read:packages, or NODE_AUTH_TOKEN (docs/cloud/code-graph.md, "Updating the engine")'
+
+/** `NODE_AUTH_TOKEN`, else the token of the GitHub CLI where a person is signed in to it. */
+export function packagesToken(env: Record<string, string | undefined> = process.env): string | null {
+  const given = env.NODE_AUTH_TOKEN?.trim()
+  if (given) return given
+  const run = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com'], { encoding: 'utf8', env: env as NodeJS.ProcessEnv, timeout: 10_000 })
+  return (run.status === 0 && run.stdout.trim()) || null
+}
+
+/** The version `wanted` ('latest' for the newest) as the registry has it. */
+export async function publishedVersion(wanted: string, token: string | null, registry = GITHUB_PACKAGES): Promise<PublishedVersion> {
+  if (!token) throw new Error(`No token for GitHub Packages: ${TOKEN_HELP}`)
+  const response = await fetch(`${registry}/${ENGINE_PACKAGE.replace('/', '%2f')}`, {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000),
+  })
+  // GitHub also answers 404 for a package the token may not see
+  if ([401, 403, 404].includes(response.status)) throw new Error(`GitHub Packages answered ${response.status} for ${ENGINE_PACKAGE}: ${TOKEN_HELP}`)
+  if (!response.ok) throw new Error(`GitHub Packages answered ${response.status} for ${ENGINE_PACKAGE}`)
+  const found = await response.json() as { 'dist-tags'?: Record<string, string>; versions?: Record<string, { gitHead?: unknown }> }
+  const version = wanted === 'latest' ? found['dist-tags']?.latest : wanted
+  const entry = version ? found.versions?.[version] : undefined
+  if (!version || !entry) throw new Error(`${ENGINE_PACKAGE} has no published version ${wanted}`)
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a version: ${version}`)
+  return { version, commit: typeof entry.gitHead === 'string' && /^[0-9a-f]{40}$/.test(entry.gitHead) ? entry.gitHead : null }
+}
+
+/** `bun install` in `cwd` without running any package's scripts. */
+export async function bunInstall(cwd: string, args: string[] = [], env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  try {
+    await promisify(execFile)(process.execPath, ['install', '--ignore-scripts', ...args], { cwd, env, timeout: 10 * 60_000, maxBuffer: 64 * 1024 * 1024 })
+  } catch (error) {
+    throw new Error(`bun install failed: ${(error as { stderr?: string }).stderr?.trim() || String(error)}`)
+  }
+}
+
+/** Installs a published version into `folder`, an empty one. */
+async function engineFromRegistry(published: PublishedVersion, folder: string, token: string, registry: string): Promise<EngineSource> {
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ private: true, dependencies: { [ENGINE_PACKAGE]: published.version, [GRAMMARS_PACKAGE]: GRAMMARS_VERSION } }))
+  // The token stays in the environment: the file only names the variable
+  writeFileSync(join(folder, '.npmrc'), `${ENGINE_PACKAGE.split('/')[0]}:registry=${registry}\n${registry.replace(/^https?:/, '')}/:_authToken=\${NODE_AUTH_TOKEN}\n`)
+  await bunInstall(folder, ['--linker=hoisted'], { ...process.env, NODE_AUTH_TOKEN: token })
+  const dir = join(folder, 'node_modules', ENGINE_PACKAGE)
+  // Inside the engine when it asks for a version GRAMMARS_VERSION does not satisfy
+  const own = join(dir, 'node_modules', GRAMMARS_PACKAGE)
+  return { dir, grammars: existsSync(own) ? own : join(folder, 'node_modules', GRAMMARS_PACKAGE), commit: published.commit }
+}
+
+export interface PackedEngine {
+  version: string
+  commit: string | null
+  extractionVersion: number
+  files: number
+  archive: Uint8Array
+}
+
+export function packEngine({ dir, grammars, commit }: EngineSource): PackedEngine {
+  const pkg = readJson<EnginePackageJson>(join(dir, 'package.json'))
+  if (pkg.name !== ENGINE_PACKAGE) throw new Error(`${dir} does not hold ${ENGINE_PACKAGE}`)
+
+  const files = (readdirSync(join(dir, 'dist'), { recursive: true }) as string[])
     .map(path => `dist/${path.replaceAll('\\', '/')}`)
-    .filter(path => statSync(join(checkout, path)).isFile() && shipsInEngine(path))
-  const entries: TarEntry[] = files.map(path => ({ path: `package/${path}`, data: readFileSync(join(checkout, path)) }))
-  entries.push({ path: 'package/LICENSE', data: readFileSync(join(checkout, 'LICENSE')) })
+    .filter(path => statSync(join(dir, path)).isFile() && shipsInEngine(path))
+  const entries: TarEntry[] = files.map(path => ({ path: `package/${path}`, data: readFileSync(join(dir, path)) }))
+  entries.push({ path: 'package/LICENSE', data: readFileSync(join(dir, 'LICENSE')) })
   entries.push({ path: 'package/package.json', data: Buffer.from(`${JSON.stringify(libraryManifest(pkg), null, 2)}\n`) })
 
   // Where the engine's own require finds them, so its code runs unchanged
-  const grammars = join(checkout, 'node_modules', GRAMMARS_PACKAGE)
   const borrowed = borrowedGrammars(
-    readFileSync(join(checkout, 'dist', 'extraction', 'grammars.js'), 'utf8'),
+    readFileSync(join(dir, 'dist', 'extraction', 'grammars.js'), 'utf8'),
     readdirSync(join(grammars, 'out')),
-    readdirSync(join(checkout, 'dist', 'extraction', 'wasm')),
+    readdirSync(join(dir, 'dist', 'extraction', 'wasm')),
   )
   for (const file of ['package.json', 'LICENSE', ...borrowed.map(name => `out/${name}`)]) {
     entries.push({ path: `package/node_modules/${GRAMMARS_PACKAGE}/${file}`, data: readFileSync(join(grammars, file)) })
@@ -161,36 +245,83 @@ function main(argv: string[]): void {
   const archive = gzipSync(reproducibleTar(entries), { level: 9 })
   // gzip's header names the operating system it ran on (byte 9): fixed, so every machine writes the same file
   archive[9] = 255
-  const sha256 = createHash('sha256').update(archive).digest('hex')
-  const extractionVersion = Number(/EXTRACTION_VERSION = (\d+)/.exec(readFileSync(join(checkout, 'dist', 'extraction', 'extraction-version.js'), 'utf8'))?.[1])
+  const extractionVersion = Number(/EXTRACTION_VERSION = (\d+)/.exec(readFileSync(join(dir, 'dist', 'extraction', 'extraction-version.js'), 'utf8'))?.[1])
   if (!Number.isInteger(extractionVersion)) throw new Error('No EXTRACTION_VERSION in the built engine')
+  return { version: pkg.version, commit, extractionVersion, files: entries.length, archive }
+}
 
-  const vendor = join(PACKAGE_DIR, 'vendor')
+export const engineFile = (root: string) => join(root, 'packages', 'code-graph', 'src', 'engine.json')
+
+/** The version `root`'s packages/code-graph holds. */
+export function heldVersion(root = ROOT): string {
+  return readJson<{ version: string }>(engineFile(root)).version
+}
+
+/** Whether a version is newer than the one `root` holds. */
+export function isNewer(version: string, root = ROOT): boolean {
+  return Bun.semver.order(version, heldVersion(root)) > 0
+}
+
+/** Puts the archive in place of the one before, and its name into engine.json and package.json. */
+function writeEngine(engine: PackedEngine, root = ROOT): void {
+  const sha256 = createHash('sha256').update(engine.archive).digest('hex')
+  const packageDir = join(root, 'packages', 'code-graph')
+  const vendor = join(packageDir, 'vendor')
   // The content's hash is in the name: Bun takes a file of the same name for the one it installed before
-  const fileName = `nxgraph-${pkg.version}-${commit.slice(0, 12)}-${sha256.slice(0, 8)}.tgz`
+  const fileName = `nxgraph-${engine.version}-${sha256.slice(0, 8)}.tgz`
   for (const old of readdirSync(vendor)) if (old.endsWith('.tgz') && old !== fileName) rmSync(join(vendor, old))
-  writeFileSync(join(vendor, fileName), archive)
-  writeFileSync(join(PACKAGE_DIR, 'src', 'engine.json'), `${JSON.stringify({
+  writeFileSync(join(vendor, fileName), engine.archive)
+  writeFileSync(engineFile(root), `${JSON.stringify({
     package: ENGINE_PACKAGE,
-    version: pkg.version,
-    commit,
-    extractionVersion,
+    version: engine.version,
+    commit: engine.commit,
+    extractionVersion: engine.extractionVersion,
     file: `vendor/${fileName}`,
     sha256,
-    bytes: archive.length,
+    bytes: engine.archive.length,
   }, null, 2)}\n`)
 
-  const manifestPath = join(PACKAGE_DIR, 'package.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { optionalDependencies: Record<string, string> }
+  const manifestPath = join(packageDir, 'package.json')
+  const manifest = readJson<{ optionalDependencies: Record<string, string> }>(manifestPath)
   manifest.optionalDependencies[ENGINE_PACKAGE] = `file:./vendor/${fileName}`
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  console.log(`${fileName}: ${entries.length} files, ${(archive.length / 1024 / 1024).toFixed(1)} MiB, sha256 ${sha256}`)
-  console.log('Next: bun install --ignore-scripts, then bun test ./packages/code-graph')
+  console.log(`${fileName}: ${engine.files} files, ${(engine.archive.length / 1024 / 1024).toFixed(1)} MiB, sha256 ${sha256}`)
+}
+
+/** Fetches a published version and puts it in place of the one `root` holds. */
+export async function takeEngine(published: PublishedVersion, token: string, registry = GITHUB_PACKAGES, root = ROOT): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'nxgraph-'))
+  try {
+    writeEngine(packEngine(await engineFromRegistry(published, folder, token, registry)), root)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+const NEXT = 'Next: bun install --ignore-scripts, then bun test ./packages/code-graph'
+
+async function main(argv: string[]): Promise<void> {
+  const [target] = argv.filter(arg => !arg.startsWith('--'))
+  if (argv.includes('--checkout')) {
+    if (!target) throw new Error('Usage: bun scripts/vendor-code-graph.ts --checkout <built CodingAgent_CodeGraph checkout> [--allow-unpushed]')
+    writeEngine(packEngine(engineFromCheckout(resolve(target), argv.includes('--allow-unpushed'))))
+    console.log(NEXT)
+    return
+  }
+  const token = packagesToken()
+  const published = await publishedVersion(target ?? 'latest', token)
+  // Asked for by its number, an older version is taken too: the way back from one that does not work
+  if (!target && !isNewer(published.version)) {
+    console.log(`nxgraph ${heldVersion()} is already here; the newest published version is ${published.version}`)
+    return
+  }
+  await takeEngine(published, token!)
+  console.log(NEXT)
 }
 
 if (import.meta.main) {
   try {
-    main(process.argv.slice(2))
+    await main(process.argv.slice(2))
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)

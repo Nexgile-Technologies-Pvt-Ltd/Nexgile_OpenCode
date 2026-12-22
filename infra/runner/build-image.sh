@@ -5,7 +5,8 @@
 #   bash infra/runner/build-image.sh --platform linux/arm64   # any further argument goes to `docker buildx build`
 #   RUNNER_IMAGE=my/runner:test bash infra/runner/build-image.sh
 #
-# It sets the build arguments the labels need (GIT_SHA, the commit built, and VERSION, apps/electron's version).
+# It takes the newest nxgraph first (`bun run code-graph:latest`, docs/cloud/code-graph.md "Updating the engine"), and
+# sets the build arguments the labels need (GIT_SHA, the commit built, and VERSION, apps/electron's version).
 # Behind a TLS-inspecting proxy, RUNNER_BUILD_CA_FILE names a PEM bundle (the public roots plus the proxy's CA)
 # that the build steps trust; it is passed as a build secret, so it is in no layer. HTTPS_PROXY, HTTP_PROXY and
 # NO_PROXY from the environment are passed as Docker's predefined build arguments (not kept in the image), and a
@@ -21,6 +22,10 @@ git_sha="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ "$git_sha" != unknown ] && [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   echo "note: the working tree has uncommitted changes; the image's revision label names HEAD ($git_sha)" >&2
 fi
+# An image that is pushed is not built with an older nxgraph; one for this machine is, with a warning.
+newest=()
+for arg in "$@"; do if [ "$arg" = --push ]; then newest=(--required); fi; done
+bun run code-graph:latest ${newest[@]+"${newest[@]}"} >&2
 version="$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)"
 
 args=(buildx build -f infra/Dockerfile.runner -t "$image"

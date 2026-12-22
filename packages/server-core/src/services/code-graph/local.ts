@@ -54,7 +54,7 @@ export function startLocalCodeGraphs(options: LocalCodeGraphOptions): { graphs: 
     },
   })
   setCodeGraphHost(() => true)
-  options.log('code_graph.ready', { engine: ENGINE.version, commit: ENGINE.commit.slice(0, 12) }, 'info')
+  options.log('code_graph.ready', { engine: ENGINE.version, commit: ENGINE.commit?.slice(0, 12) }, 'info')
   const sweep = setTimeout(() => {
     try {
       graphs.sweep()

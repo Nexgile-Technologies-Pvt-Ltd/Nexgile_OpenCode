@@ -10,7 +10,16 @@ import type { GraphManifest } from './protocol.ts'
 export * from './protocol.ts'
 
 /** The packed engine (`scripts/vendor-code-graph.ts` writes it). */
-export const ENGINE = engine
+export const ENGINE: {
+  package: string
+  version: string
+  /** The commit it was built from, where the registry it came from has it. */
+  commit: string | null
+  extractionVersion: number
+  file: string
+  sha256: string
+  bytes: number
+} = engine
 /**
  * Which graphs this engine can update. The engine raises its extraction version whenever a new one reads code
  * differently, and migrates the database's schema by itself, so an engine update without that keeps every graph.

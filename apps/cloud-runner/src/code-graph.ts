@@ -112,7 +112,7 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     if (off) graphs.clear()
     else for (const root of opts.roots()) indexed(root, opts.commitOf(root.repository))
   })
-  logEvent('code_graph.ready', { engine: CODE_GRAPH_ENGINE.version, commit: CODE_GRAPH_ENGINE.commit.slice(0, 12) })
+  logEvent('code_graph.ready', { engine: CODE_GRAPH_ENGINE.version, commit: CODE_GRAPH_ENGINE.commit?.slice(0, 12) })
 
   return {
     graphs,
