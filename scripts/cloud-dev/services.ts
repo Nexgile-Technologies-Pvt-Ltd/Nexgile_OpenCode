@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-gitlab' | 'fake-llm' | 'fake-oauth-mcp' | 'fake-documents' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-gitlab', 'fake-llm', 'fake-oauth-mcp', 'fake-documents', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -223,6 +223,18 @@ export const DEV_SERVICES: DevService[] = [
     port: env => port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'),
     url: env => localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/mcp'),
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    id: 'fake-documents',
+    command: ctx => ['bun', '--watch', 'infra/dev/fake-documents.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_DOCUMENTS_PORT'))],
+    requires: 'infra/dev/fake-documents.ts',
+    addedBy: 'SRC-2',
+    logPrefix: '[documents]',
+    port: env => port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'), '/_dev'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
     dependsOn: [],
     env: () => ({}),
   },

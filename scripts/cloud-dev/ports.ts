@@ -25,6 +25,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_GITHUB_TLS_PORT', default: 4112, label: 'fake GitHub HTTPS (gh)' },
   { env: 'NEXGILE_DEV_LLM_PORT', default: 4120, label: 'fake model' },
   { env: 'NEXGILE_DEV_OAUTH_MCP_PORT', default: 4130, label: 'fake OAuth MCP server (WEB-16)' },
+  { env: 'NEXGILE_DEV_DOCUMENTS_PORT', default: 4140, label: 'fake Microsoft and Confluence (SRC-2)' },
   { env: 'NEXGILE_DEV_WEB_PORT', default: 5180, label: 'web app' },
   { env: 'NEXGILE_DEV_FRAMES_PORT', default: 5181, label: 'frames origin (WEB-13)' },
   { env: 'NEXGILE_DEV_PG_PORT', default: 5442, label: 'PostgreSQL', compose: 'postgres' },
