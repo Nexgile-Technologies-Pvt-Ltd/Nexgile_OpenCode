@@ -96,6 +96,12 @@ own list see it, and only while they have a role on the project. Commenters and 
 people, Editors and above make a work item from it, a Viewer reads it. Only an Owner of the project or of the
 organisation names the project's security contacts.
 
+## Quality targets
+
+The organisation's questions about quality targets (SCP-5, [quality-targets.md](quality-targets.md#your-own)): every
+member of the organisation reads them; Owners and Admins add, change, hide and delete them. Choosing targets in a
+document needs the right to edit it.
+
 ## Standards
 
 The company's standards for designs (DSI-2, [standards.md](standards.md)): every member of the organisation reads the

@@ -453,6 +453,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.quality.create` (POST /api/v1/orgs/:orgId/quality-entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.quality.reset` (DELETE /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
@@ -842,6 +846,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.phases.approve` | request | 1 MiB | — | 413 `payload_too_large` | SPC-07 |
+| A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
+| A request body of `specs.quality.put` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
@@ -988,6 +994,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
 | Other words, words not to use, and phrases that are fine, each | term | 20 | — | 400 `validation_failed` | DSI-4 |
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
+| The organisation's own entries of the quality targets | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `quality_entries_per_org`) | SCP-5 |
+| Blanks, and usual values with their sources, each | entry of the quality targets | 8; 5 | — | 400 `validation_failed` | SCP-5 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
 | Open urgent fixes, where the project stops new ones | project | the project's own number, 1 to 100; off by default | — | 422 `limit_reached` (`details.limit`: `open_urgent_fixes`) | IMP-5 |

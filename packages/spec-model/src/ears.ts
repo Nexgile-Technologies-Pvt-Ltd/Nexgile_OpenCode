@@ -41,6 +41,7 @@ import {
   type SpecLanguage,
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
+import { readQualityNote, type QualityNote } from './quality-note.ts';
 import {
   criterionIdFor,
   DEFAULT_REQUIREMENTS_STANDARD,
@@ -216,7 +217,8 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
 
 /** `the user saves, the system` → clause `the user saves`, subject `the system`. */
 function splitClauseAndSubject(text: string): { clause: string; subject: string } | null {
-  const comma = text.lastIndexOf(',');
+  // (the comma of `3,000,000` ends no clause)
+  const comma = text.search(/,(?!\d)(?!.*,(?!\d))/s);
   if (comma > 0) return { clause: text.slice(0, comma).trim(), subject: text.slice(comma + 1).trim() };
   // No comma: take a trailing "the <word(s)>" as the subject.
   const m = /^(.*\S)\s+(the\s+\S+(?:\s+\S+)?)$/i.exec(text);
@@ -256,6 +258,8 @@ export interface AcceptanceCriterion {
   ears: EarsStatement | null;
   /** LNG-3: the language it is written in, when that is not the document's. */
   language?: SpecLanguage;
+  /** SCP-5: set on a quality target: what it is about and what measures it (the note under it, not part of `text`). */
+  quality?: QualityNote;
 }
 
 export interface Requirement {
@@ -356,6 +360,12 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       continue;
     }
     if (section === 'criteria') {
+      const quality = readQualityNote(line);
+      if (quality) {
+        const last = req.criteria[req.criteria.length - 1];
+        if (last) last.quality ??= quality;
+        continue;
+      }
       const c = CRITERION_RE.exec(line);
       if (c) {
         let text = c[2]!.trim();

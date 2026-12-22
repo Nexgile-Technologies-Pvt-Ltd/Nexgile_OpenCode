@@ -154,6 +154,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
+| Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 8 (RPO-1, #963: the repository of each link) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
@@ -1061,6 +1062,26 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
   Friday** run Decision log and Release notes and suggest at the end of the team's `Decision log` and `Release notes`
   notes ([automations.md](automations.md#knowledge-automations-kb-5)). An automation cannot propose a note, so their
   instructions replace the skills' proposal step with that suggestion.
+
+### Quality targets
+
+`quality-targets` (category Requirements, SCP-5, issue #1054) asks what a system has to reach, such as answer time, load,
+availability and recovery, and suggests the answers as acceptance criteria with a number
+([quality-targets.md](quality-targets.md)). **Let the agent ask** in Choose quality targets starts a chat with it. The
+agent:
+
+1. reads the document, takes the kind of system it describes (a card asks when two fit) and reads the questions for it
+   (`list_quality_questions`), leaving out those the document answers;
+2. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
+   sources in the text before it. An answer to pick says where its number comes from, or "my suggestion"; each question
+   has "Not relevant here" and "Nobody knows yet", and only a number with a source is ever marked as recommended;
+3. passes the answers to `suggest_quality_targets`, which writes the sentences as suggestions, and says what stays open
+   and which targets have no proof yet.
+
+- Its rubric is [`quality-targets.rubric.md`](../../packages/spec-model/src/skills/rubrics/quality-targets.rubric.md); the
+  checks are `qualityTargets` in `rubric-checks.ts`. The scripted runs in `builtin-skills.test.ts` score it at full marks,
+  and bad runs (a number nobody gave, a usual value without its source, a write before the card) fail its Musts. No
+  run with a real model was made yet.
 
 ### Feedback skills
 

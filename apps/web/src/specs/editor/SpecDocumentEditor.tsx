@@ -53,6 +53,7 @@ import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { QualityTargetsHost } from '../quality/QualityTargetsHost'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
@@ -370,6 +371,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
+        {!shared && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
         {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
         {!shared && <ShareDialogHost orgId={orgId} documentId={documentInfo.id} title={documentInfo.title} />}
         </div>

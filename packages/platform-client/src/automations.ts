@@ -336,6 +336,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_skills',
   'read_skill',
   'list_terms',
+  'list_quality_questions',
   'read_shared_chats',
   'list_feedback_themes',
   'get_feedback_item',

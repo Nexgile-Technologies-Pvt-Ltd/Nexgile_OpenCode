@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -246,7 +246,9 @@ beforeAll(async () => {
                           ? flags.security
                           : key === 'specs.terms'
                             ? flags.terms
-                            : flags.knowledge,
+                            : key === 'specs.quality_targets'
+                          ? flags.quality
+                        : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2392,6 +2394,28 @@ describe('TST-2.1: the agent drafts test cases', () => {
     } finally {
       flags.terms = true
       await w.t.admin`delete from spec_terms where project_id = ${projectId}`
+    }
+  })
+
+  test('SCP-5: a turn is told of the two quality tools, the one that writes only with its writes, and of neither with specs.quality_targets off', async () => {
+    try {
+      flags.writes = true
+      const { req } = await draftTurn(P.editor, [], 'How fast must it be?')
+      expect(req.prompt).toContain('- list_quality_questions:')
+      expect(req.prompt).toContain('- suggest_quality_targets:')
+      expect(req.promptWithoutTools).not.toContain('quality_')
+      flags.writes = false
+      const reads = await draftTurn(P.editor, [], 'How fast must it be?')
+      expect(reads.req.prompt).toContain('- list_quality_questions:')
+      expect(reads.req.prompt).not.toContain('- suggest_quality_targets:')
+      flags.writes = true
+      flags.quality = false
+      const off = await draftTurn(P.editor, [], 'How fast must it be?')
+      expect(off.req.prompt).not.toContain('- list_quality_questions:')
+      expect(off.req.prompt).not.toContain('- suggest_quality_targets:')
+    } finally {
+      flags.writes = true
+      flags.quality = true
     }
   })
 

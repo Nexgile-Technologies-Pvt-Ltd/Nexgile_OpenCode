@@ -786,6 +786,17 @@ export const FLAGS = [
     enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
   },
   {
+    key: 'specs.quality_targets',
+    description:
+      "Quality targets (SCP-5): while off, Choose quality targets is not in a spec's requirements or a product document, the organisation's entries cannot be changed (403 feature_disabled; their list answers enabled: false), the checks list no target without a proof, and the agent is not offered list_quality_questions and suggest_quality_targets. Targets already in documents stay, and so do the organisation's entries.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.quality.create', 'specs.quality.put', 'specs.quality.reset'] },
+    enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
+  },
+  {
     key: 'specs.integration_sheets',
     description:
       "The sheets of outside systems (DSI-3, a design document's ```integration block): while off, the project's registry answers none, so the Design page has no Outside systems list, a sheet has no page and a component does not show one it depends on. The blocks stay in their documents, and in the registry for when it is on again.",

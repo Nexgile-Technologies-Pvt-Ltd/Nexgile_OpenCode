@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_QUALITY_READ_LINE,
+  AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
@@ -456,6 +458,20 @@ describe('buildAgentChatInstructions', () => {
     expect(p.indexOf(rule)).toBeLessThan(p.indexOf('## Sources'));
     // without the write tools there is no comment to leave
     expect(buildAgentChatInstructions(input())).not.toContain('Where you had to guess');
+  });
+
+  it('SCP-5: the quality questions are named while the targets are on: reading in every turn with tools, suggesting in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, qualityAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_QUALITY_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_QUALITY_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ qualityAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_QUALITY_READ_LINE);
+    expect(read).not.toContain('suggest_quality_targets');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, qualityAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_quality_questions');
+      expect(p).not.toContain('suggest_quality_targets');
+    }
   });
 
   it("DSI-4: the project's terms are named while the list is on: reading in every turn with tools, proposing in one that may write", () => {
