@@ -69,7 +69,6 @@ export type IngestOutcome = 'ready' | 'refused' | 'failed' | 'skipped' | 'waitin
 interface VersionRow {
   status: string
   currentVersion: number
-  projectId: string | null
   objectId: string
   contentType: string
   name: string
@@ -104,7 +103,7 @@ export function imageText(image: CheckedImage, name: string, description: string
 
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
-    select f.status, f.current_version as "currentVersion", f.project_id as "projectId", v.object_id as "objectId", v.content_type as "contentType",
+    select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.content_type as "contentType",
       f.name, f.description
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
@@ -112,14 +111,16 @@ async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<
 }
 
 /**
- * Locks the file and answers whether it is still `processing` at `version`, and not a note written in the editor
+ * Locks the file and answers where it is now (a move during the conversion is not lost: its chunks go where the file
+ * is), or null when it is no longer `processing` at `version`, or is a note written in the editor
  * (KB-3: once a note has a document, `knowledge.document_index` indexes it from the document, so a conversion of its
  * last stored version, still running when the note was first opened, must not replace that text).
  */
-async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<boolean> {
-  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null }>`
-    select status, current_version as "currentVersion", document_id as "documentId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
-  return rows[0]?.status === 'processing' && rows[0].currentVersion === version && rows[0].documentId === null
+async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<{ projectId: string | null } | null> {
+  const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
+    select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
+  const row = rows[0]
+  return row?.status === 'processing' && row.currentVersion === version && row.documentId === null ? { projectId: row.projectId } : null
 }
 
 /** The whole stream, refused past `max` bytes (`too_large`). */
@@ -275,8 +276,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return null
-          await replaceChunks(tx, { fileId, version, projectId: row.projectId, chunks })
+          const now = await stillProcessing(tx, fileId, version)
+          if (!now) return null
+          await replaceChunks(tx, { fileId, version, projectId: now.projectId, chunks })
           await storeReadingReport(tx, { fileId, version, report, converterVersion })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
@@ -296,7 +298,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return null
+          const place = await stillProcessing(tx, fileId, version)
+          if (!place) return null
           const [now] = await tx.named('knowledge.ingest.image_text')<{ name: string; description: string | null }>`
             select name, description from knowledge_files where id = ${fileId} and org_id = ${orgId}`
           const text = imageText(checked, now?.name ?? row!.name, now?.description ?? null)
@@ -314,7 +317,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: first.rule, line }
           }
           const chunks = chunkMarkdown(text)
-          await replaceChunks(tx, { fileId, version, projectId: row!.projectId, chunks })
+          await replaceChunks(tx, { fileId, version, projectId: place.projectId, chunks })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }

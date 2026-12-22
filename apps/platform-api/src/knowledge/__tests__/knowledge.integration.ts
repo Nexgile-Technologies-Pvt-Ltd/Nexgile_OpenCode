@@ -15,6 +15,7 @@
  * - `service` mode: the same file through the extract service gives the same chunks.
  * - DRD-1: each version keeps its reading report and its converter's version; a version stored before them reads as an
  *   empty report; the metric counts each code once a file, and the log names the codes only.
+ * - A file moved while it is converted is searchable where it is now, never where it was.
  * - A rejected upload (checksum) fails the file with `upload_rejected`.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -373,4 +374,17 @@ describe('the reading report (DRD-1)', () => {
     expect(await reportOf(u.fileId)).toEqual({ reading_report: [], converter_version: null })
     await expect((async () => t.admin`update knowledge_versions set reading_report = '{}'::jsonb where file_id = ${u.fileId}`)()).rejects.toThrow()
   })
+})
+
+test('a file moved while it is converted is searchable where it is now', async () => {
+  const u = await upload('moved-meanwhile.md', text('# Moved\n\nThe tangerine clause.'), 'text/markdown')
+  const moving: KnowledgeExtractor = {
+    mode: 'process',
+    async extract(bytes, type, opts) {
+      await t.admin`update knowledge_files set project_id = null where id = ${u.fileId}`
+      return extractor.extract(bytes, type, opts)
+    },
+  }
+  expect(await createIngestHandler(deps({ extractor: moving }))({ fileId: u.fileId, version: 1 }, jobCtx())).toBe('ready')
+  expect((await t.admin`select distinct project_id from knowledge_chunks where file_id = ${u.fileId}`).map((r: { project_id: string | null }) => r.project_id)).toEqual([null])
 })
