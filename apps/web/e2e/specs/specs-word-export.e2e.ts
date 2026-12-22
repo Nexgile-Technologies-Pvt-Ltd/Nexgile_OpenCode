@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { line, templateFile } from '../../../platform-api/src/specs/doc-files/__tests__/template-fixtures.ts'
+import { line, templateFile } from '../../../platform-api/src/doc-files/__tests__/template-fixtures.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
