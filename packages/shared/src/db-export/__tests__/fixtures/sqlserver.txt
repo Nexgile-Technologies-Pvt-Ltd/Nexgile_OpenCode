@@ -1,0 +1,72 @@
+@@ {"format":"nexgile-db-export","version":1,"database":"sqlserver","server":"16.0.4335.5","name":"shop","time":"2026-12-22T23:11:39Z","probe":"é"}
+@@ {"kind":"table","schema":"dbo","name":"Odd \"Näme"}
+|create table [dbo].[Odd "Näme] (
+|  [Col ]] "x" 1] int null,
+|  [日本] nvarchar(max) constraint [odd_default] default (N'@@ {"end":true}') null
+|);
+@@ {"kind":"table","schema":"sales","name":"customer"}
+|create table [sales].[customer] (
+|  [id] int identity(1, 1) not null,
+|  [name] nvarchar(100) not null,
+|  [credit] decimal(10, 2) constraint [credit_default] default ((100)) null,
+|  [total] as ([credit]*(2)) persisted,
+|  constraint [customer_key] primary key clustered ([id]),
+|  constraint [credit_known] check ([credit]>=(0))
+|);
+|-- the table: Who buys é
+@@ {"kind":"table","schema":"sales","name":"orders"}
+|create table [sales].[orders] (
+|  [id] bigint identity(5, 2) not null,
+|  [customer_id] int null,
+|  [total] [sales].[money2] not null,
+|  [state] varchar(10) null,
+|  [at] datetime2(3) null,
+|  constraint [orders_key] primary key nonclustered ([id]),
+|  constraint [orders_customer] foreign key ([customer_id]) references [sales].[customer] ([id]) on delete cascade,
+|  constraint [state_known] check ([state]='paid' OR [state]='open')
+|);
+|create nonclustered index [orders_state] on [sales].[orders] ([state] desc) include ([total]) where ([state]='open');
+@@ {"kind":"function","schema":"sales","name":"twice","lines":2}
+|create function sales.twice(@a int) returns int as begin return @a * 2 end
+|
+@@ {"kind":"procedure","schema":"sales","name":"close_order","lines":5}
+|create procedure sales.close_order @id bigint as
+|begin
+|  update sales.orders set state = 'paid' where id = @id; -- é 日本
+|end
+|
+@@ {"kind":"procedure","schema":"sales","name":"secret","unreadable":"encrypted"}
+@@ {"kind":"trigger","schema":"sales","name":"check_credit","on":"orders","lines":6}
+|create trigger sales.check_credit on sales.orders after insert as
+|begin
+|  -- an order over the credit is refused, é 日本
+|  if exists (select 1 from inserted i join sales.customer c on c.id = i.customer_id where i.total > c.credit) throw 50001, 'over the credit', 1;
+|end
+|
+@@ {"kind":"view","schema":"sales","name":"open_orders","lines":3}
+|create view sales.open_orders as
+|select id from sales.orders where state = 'open';
+|
+@@ {"kind":"database trigger","schema":null,"name":"no_drop"}
+|create trigger no_drop on database for drop_table as rollback;
+|
+@@ {"kind":"sequence","schema":"sales","name":"seq"}
+|create sequence [sales].[seq] as int start with 3 increment by 1 minvalue -2147483648 maxvalue 2147483647 no cycle;
+@@ {"kind":"synonym","schema":"sales","name":"o"}
+|create synonym [sales].[o] for [sales].[orders];
+@@ {"kind":"type","schema":"sales","name":"lines"}
+|create type [sales].[lines] as table (
+|  [id] int not null,
+|  [name] nvarchar(50) null
+|);
+@@ {"kind":"type","schema":"sales","name":"money2"}
+|create type [sales].[money2] from decimal(10, 2) not null;
+@@ {"kind":"linked database","schema":null,"name":"OLDSHOP"}
+|-- a linked server (MSOLEDBSQL); its address and logins are left out
+|-- [OLDSHOP]
+@@ {"kind":"scheduled job","schema":null,"name":"Close \"old\" orders"}
+|-- switched on
+|-- step 1: one (TSQL)
+|exec sales.close_order 1;
+|-- line <2> & more
+@@ {"end":true,"counts":{"table":3,"view":1,"procedure":2,"function":1,"aggregate":0,"trigger":1,"database trigger":1,"sequence":1,"synonym":1,"type":2,"linked database":1,"scheduled job":1},"inside":{"column":11,"key":3,"check":2,"index":1}}
