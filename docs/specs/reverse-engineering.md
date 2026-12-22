@@ -144,6 +144,10 @@ document or approves anything.
   never one copied from a README: on a folder of a monorepo, its README names paths from the monorepo's root
   (`apps/platform-api/scripts`), which are not the repository's.
 
+  In a project with several repositories (RPO-1, skill version 8), a feature's paths and its design's links name the
+  repository of each file: `#[[file:acme/api//src/orders.ts]]`, the full name, two slashes, then the path. The answer
+  to a design proposal names a repository that is not connected, with the connected ones.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link

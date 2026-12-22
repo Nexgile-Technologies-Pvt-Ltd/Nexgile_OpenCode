@@ -408,12 +408,12 @@ export const FLAGS = [
   },
   {
     key: 'specs.repo_sync',
-    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks and path picker (links keep their last status).",
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks, path picker and RPO-1's check in the other repositories (links keep their last status).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut'] },
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut', 'specs.designDocs.elsewhere'] },
     enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {

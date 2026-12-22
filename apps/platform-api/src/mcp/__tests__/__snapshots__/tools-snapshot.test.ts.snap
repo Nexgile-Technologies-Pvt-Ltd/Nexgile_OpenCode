@@ -10008,7 +10008,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
                                   "minLength": 1,
@@ -10078,7 +10078,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -10138,7 +10138,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -10422,7 +10422,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "paths": {
-                        "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                        "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                         "items": {
                           "maxLength": 300,
                           "minLength": 1,
@@ -10492,7 +10492,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "type": "string",
                           },
                           "paths": {
-                            "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                            "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
                               "minLength": 1,
@@ -10552,7 +10552,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "type": "string",
                           },
                           "paths": {
-                            "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                            "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                             "items": {
                               "maxLength": 300,
                               "minLength": 1,
@@ -10876,7 +10876,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                 "items": {
                                   "maxLength": 300,
                                   "minLength": 1,
@@ -10946,7 +10946,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,
@@ -11006,7 +11006,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name:path when there are several)",
+                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
                                     "items": {
                                       "maxLength": 300,
                                       "minLength": 1,

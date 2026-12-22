@@ -15,6 +15,13 @@
  * (`packages/shared/src/steering/file-references.ts`) read the form here, so the three agree. Pure.
  */
 
+/**
+ * A `#[[file:path]]` or `#[[folder:path]]` reference in a text: its kind, and its target as written. The target ends at
+ * the first `]]` outside brackets of its own, so a path with a folder in brackets is read whole
+ * (`#[[file:app/[slug]/page.tsx]]`, `#[[folder:app/[[...slug]]]]`). Global: use it with `matchAll` or `replace`.
+ */
+export const CODE_REFERENCE_PATTERN = /#\[\[(file|folder):((?:\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]|[^\]\n])+?)\]\]/g;
+
 /** Characters of a repository's full name at most, as the platform stores it. */
 export const REPOSITORY_NAME_CHARS = 512;
 

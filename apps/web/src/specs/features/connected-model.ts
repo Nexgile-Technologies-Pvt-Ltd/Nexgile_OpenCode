@@ -5,6 +5,7 @@
  * no angle brackets (`beautiful-mermaid` reads `<b>` as bold) and no backtick, one line, at most 48 characters.
  */
 import type { FeatureConnected } from '@nexgile/platform-client'
+import { notConnected } from '../design-docs/links-model'
 
 type Connected = FeatureConnected
 export type ConnectedGroup = 'specs' | 'designs' | 'systemDesigns' | 'workItems' | 'codeLinks' | 'testCases' | 'themes'
@@ -57,11 +58,20 @@ export function nothingConnected(c: Connected): boolean {
   return shownGroups(c).every((g) => groupSize(c, g).count === 0)
 }
 
-/** A code link's place: its path and lines, or the link as written when it has no path in the repository. */
+/**
+ * A code link's place: its path and lines, after the repository it names (RPO-1: `acme/api//src/cart.ts:10`, as the
+ * document writes it); the link as written when it has no path in the repository.
+ */
 export function codePlace(link: Connected['codeLinks'][number]): string {
   if (!link.targetPath) return link.href
-  if (link.lineFrom === null) return link.targetPath
-  return link.lineTo === null || link.lineTo === link.lineFrom ? `${link.targetPath}:${link.lineFrom}` : `${link.targetPath}:${link.lineFrom}-${link.lineTo}`
+  const path = link.repository ? `${link.repository.name}//${link.targetPath}` : link.targetPath
+  if (link.lineFrom === null) return path
+  return link.lineTo === null || link.lineTo === link.lineFrom ? `${path}:${link.lineFrom}` : `${path}:${link.lineFrom}-${link.lineTo}`
+}
+
+/** What a code link's row says of its status. */
+export function codeStatusKey(link: Connected['codeLinks'][number]): string {
+  return notConnected(link) ? 'specs.designDocs.status.notConnected' : CODE_STATUS_KEYS[link.status]
 }
 
 // ── the graph ───────────────────────────────────────────────────────────────

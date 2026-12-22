@@ -282,9 +282,16 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                   <Info_Table.Row key={`${ref.kind}:${ref.target}:${index}`} label={t(`steering.referenceKind.${ref.kind}`)}>
                     <div className="flex min-w-0 items-center gap-2" data-steering-reference={ref.target}>
                       <span className="font-mono text-mono-ui [overflow-wrap:anywhere]">{ref.target}</span>
-                      <span className={ref.found && !ref.ignored ? 'text-label-sm text-success' : 'text-label-sm text-destructive'}>
-                        {!ref.found ? t('steering.referenceMissing') : ref.ignored ? t('steering.referenceIgnored') : t('steering.referenceFound')}
-                      </span>
+                      {ref.repository ? (
+                        // RPO-1: its file is in another repository, not missing from this checkout
+                        <span className="text-label-sm text-tertiary [overflow-wrap:anywhere]" data-steering-reference-repository={ref.repository}>
+                          {t('steering.referenceOtherRepository', { repository: ref.repository })}
+                        </span>
+                      ) : (
+                        <span className={ref.found && !ref.ignored ? 'text-label-sm text-success' : 'text-label-sm text-destructive'}>
+                          {!ref.found ? t('steering.referenceMissing') : ref.ignored ? t('steering.referenceIgnored') : t('steering.referenceFound')}
+                        </span>
+                      )}
                     </div>
                   </Info_Table.Row>
                 ))}

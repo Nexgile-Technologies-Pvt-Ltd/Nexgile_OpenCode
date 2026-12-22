@@ -115,10 +115,10 @@ export interface LinkScope {
   names: ReadonlySet<string>
 }
 
-const OWN_REPOSITORY: LinkScope = { own: true, names: new Set() }
+export const OWN_REPOSITORY: LinkScope = { own: true, names: new Set() }
 
 /** The path a link points at in the repository of `scope`, or null for a link to anything else. */
-function pathIn(scope: LinkScope, link: FoundLink, documentPath: string): string | null {
+export function pathIn(scope: LinkScope, link: FoundLink, documentPath: string): string | null {
   const r = resolveLink(link, documentPath, new Map())
   if (!r) return null
   return (r.repository === undefined ? scope.own : scope.names.has(r.repository.toLowerCase())) ? r.targetPath : null
@@ -148,7 +148,7 @@ const inCode = (ranges: ReadonlyArray<[number, number]>, at: number) => ranges.s
 /** `[text](destination "title")`, with `!` before it for an image. */
 const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
 
-const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+export const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 
 /** A repository path as a link destination: what would end it or be read as a fragment or query is encoded. */
 function encodeDestination(p: string, angle: boolean): string {
@@ -187,39 +187,68 @@ function movedText(text: string, forms: ReadonlyArray<readonly [string, string]>
   return text
 }
 
-function rewriteBlock(src: string, documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope): { text: string; used: string[] } {
+/** An inline link of a block, as written. */
+export interface WrittenLink {
+  label: string
+  /** The destination without its escapes and angle brackets. */
+  href: string
+  angle: boolean
+  /** The spaces before the destination, and the title after it. */
+  space: string
+  title: string
+}
+
+/** What becomes of a block's links: the new text and the path it is about, or null to leave the link as it is. */
+export interface LinkRewriter {
+  link(link: WrittenLink): { text: string; path: string } | null
+  reference(reference: { whole: string; kind: 'file' | 'folder'; target: string }): { text: string; path: string } | null
+}
+
+/** `src` with its links and references (outside code) rewritten, and the paths of those that were. */
+function rewriteBlock(src: string, rewriter: LinkRewriter): { text: string; used: string[] } {
   const used = new Set<string>()
+  const take = (whole: string, out: { text: string; path: string } | null) => {
+    if (!out) return whole
+    used.add(out.path)
+    return out.text
+  }
   let code = codeRanges(src)
   let text = src.replace(INLINE_LINK, (whole, bang: string, label: string, space: string, destination: string, title: string, at: number) => {
     if (bang || inCode(code, at)) return whole
     const angle = destination.startsWith('<')
-    const href = unescape(angle ? destination.slice(1, -1) : destination)
-    const from = pathIn(scope, { href: href.trim(), referencePath: null }, documentPath)
-    const to = from ? moved.get(from) : undefined
-    if (!from || !to) return whole
-    used.add(from)
-    const next = movedDestination(href, to, documentPath, angle)
-    const forms: Array<[string, string]> = [
-      [from, to],
-      [`${from}/`, `${to}/`],
-      [`/${from}`, `/${to}`],
-      [splitDestination(href).pathPart, splitDestination(next).pathPart],
-      [path.posix.basename(from), path.posix.basename(to)],
-      [`${path.posix.basename(from)}/`, `${path.posix.basename(to)}/`],
-    ]
-    return `[${movedText(label, forms)}](${space}${angle ? `<${next}>` : next}${title})`
+    return take(whole, rewriter.link({ label, href: unescape(angle ? destination.slice(1, -1) : destination), angle, space, title }))
   })
   code = codeRanges(text)
-  text = text.replace(REFERENCE_PATTERN, (whole, kind: string, written: string, at: number) => {
-    if (inCode(code, at)) return whole
-    const from = pathIn(scope, { href: whole, referencePath: written.trim() }, documentPath)
-    const to = from ? moved.get(from) : undefined
-    if (!from || !to) return whole
-    used.add(from)
-    const named = repositoryReferenceOf(written)
-    return named ? repositoryReference(kind as 'file' | 'folder', named.repository, to, named.anchor) : `#[[${kind}:${to}]]`
-  })
+  text = text.replace(REFERENCE_PATTERN, (whole, kind: 'file' | 'folder', target: string, at: number) => (inCode(code, at) ? whole : take(whole, rewriter.reference({ whole, kind, target }))))
   return { text, used: [...used] }
+}
+
+/** The rewriter of links to moved paths (`from` → `to`) of one repository. */
+function movedRewriter(documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope): LinkRewriter {
+  return {
+    link({ label, href, angle, space, title }) {
+      const from = pathIn(scope, { href: href.trim(), referencePath: null }, documentPath)
+      const to = from ? moved.get(from) : undefined
+      if (!from || !to) return null
+      const next = movedDestination(href, to, documentPath, angle)
+      const forms: Array<[string, string]> = [
+        [from, to],
+        [`${from}/`, `${to}/`],
+        [`/${from}`, `/${to}`],
+        [splitDestination(href).pathPart, splitDestination(next).pathPart],
+        [path.posix.basename(from), path.posix.basename(to)],
+        [`${path.posix.basename(from)}/`, `${path.posix.basename(to)}/`],
+      ]
+      return { text: `[${movedText(label, forms)}](${space}${angle ? `<${next}>` : next}${title})`, path: from }
+    },
+    reference({ whole, kind, target }) {
+      const from = pathIn(scope, { href: whole, referencePath: target.trim() }, documentPath)
+      const to = from ? moved.get(from) : undefined
+      if (!from || !to) return null
+      const named = repositoryReferenceOf(target)
+      return { text: named ? repositoryReference(kind, named.repository, to, named.anchor) : `#[[${kind}:${to}]]`, path: from }
+    },
+  }
 }
 
 /** Blocks whose links the document's links are read from (links.ts): not code, front matter, images or raw HTML. */
@@ -238,19 +267,24 @@ export interface MovedRewrite {
   moves: string[][]
 }
 
-/** The document's Markdown with its links to moved paths (`from` → `to`) of one repository rewritten (see the file comment). */
-export function rewriteMovedLinks(markdown: string, kind: SpecDocumentKind, documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope = OWN_REPOSITORY): MovedRewrite {
+/** The document's Markdown with its links rewritten by `rewriter`, block by block (never in code, front matter or raw HTML). */
+export function rewriteLinks(markdown: string, kind: SpecDocumentKind, rewriter: LinkRewriter): MovedRewrite {
   const out: string[] = []
   const moves: string[][] = []
   for (const block of parseSpecMarkdown(markdown, kind).doc.content ?? []) {
     if (!block.attrs || typeof block.attrs.src !== 'string') continue
     const src = String(block.attrs.src)
     const gap = String(block.attrs.gap ?? '')
-    const r = rewritable(block.type, src) ? rewriteBlock(src, documentPath, moved, scope) : { text: src, used: [] }
+    const r = rewritable(block.type, src) ? rewriteBlock(src, rewriter) : { text: src, used: [] }
     out.push(r.text + gap)
     if (blockKey(src + gap) !== '') moves.push(r.used)
   }
   return { markdown: out.join(''), moves }
+}
+
+/** The document's Markdown with its links to moved paths (`from` → `to`) of one repository rewritten (see the file comment). */
+export function rewriteMovedLinks(markdown: string, kind: SpecDocumentKind, documentPath: string, moved: ReadonlyMap<string, string>, scope: LinkScope = OWN_REPOSITORY): MovedRewrite {
+  return rewriteLinks(markdown, kind, movedRewriter(documentPath, moved, scope))
 }
 
 // ── where a link is, for a comment (pure) ───────────────────────────────────
@@ -431,7 +465,7 @@ async function documentState(env: MovedLinksEnv, orgId: string, documentId: stri
   )
 }
 
-const code = (s: string) => `\`${s.replace(/`/g, '')}\``
+export const code = (s: string) => `\`${s.replace(/`/g, '')}\``
 
 function moveNote(moves: readonly PathChange[], branch: string, base: string, head: string, repository: string | null): string {
   const lines = moves.filter((m): m is Extract<PathChange, { kind: 'moved' }> => m.kind === 'moved').map((m) => `${code(m.from)} → ${code(m.to)}`)
@@ -445,6 +479,38 @@ function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: 
   const what = change.folder ? 'folder' : 'file'
   const subject = onLink ? 'This link points to' : 'A link of this document points to'
   return `${subject} the ${what} ${code(change.path)}${repository ? ` of ${code(repository)}` : ''}, which was deleted from ${code(branch)}: it was there at commit ${code(short(base))} and is gone at commit ${code(short(head))}. Link to what replaced it, or remove the link.`
+}
+
+/**
+ * A rewrite of a document's links as whole-block suggestions on the live document, each with `note` of the paths its
+ * blocks were rewritten for. Answers how many were made: it stops, without an error, at what a person may run into (the
+ * document's pending cap, the hourly pause, the switch turned off, the document deleted).
+ */
+export async function suggestRewrite(
+  env: Pick<MovedLinksEnv, 'suggestions'>,
+  actor: SuggestionActor,
+  doc: { orgId: string; documentId: string; kind: SpecDocumentKind; markdown: string },
+  rewrite: MovedRewrite,
+  note: (paths: ReadonlySet<string>) => string,
+): Promise<number> {
+  const plan = planSuggestions({ base: doc.markdown, reply: rewrite.markdown, kind: doc.kind })
+  const own = new Set<string>()
+  for (const planned of plan.suggestions) {
+    try {
+      const out = await createBlockSuggestion(env.suggestions, actor, doc.orgId, doc.documentId, {
+        note: note(new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())),
+        place: (live) => {
+          const at = placeHunk(live, plan.baseKeys, planned.hunk, own)
+          return at ? { ...at, markdown: planned.markdown } : null
+        },
+      })
+      if ('row' in out) own.add(out.row.id)
+    } catch (err) {
+      if (err instanceof ApiError && ['limit_reached', 'suggestions_paused', 'feature_disabled', 'not_found'].includes(err.code)) break
+      throw err
+    }
+  }
+  return own.size
 }
 
 /**
@@ -495,31 +561,10 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
   const moved = new Map(all.flatMap((c) => (c.change.kind === 'moved' ? [[c.change.from, c.change.to] as const] : [])))
   if (moved.size > 0 && !state.suggested) {
     const actor: SuggestionActor = { userId: state.person, source: 'agent', sourceRef, sourceDetails: details }
-    const rewrite = rewriteMovedLinks(state.markdown, state.kind, state.documentPath, moved, state.scope)
-    const plan = planSuggestions({ base: state.markdown, reply: rewrite.markdown, kind: state.kind })
-    const own = new Set<string>()
-    for (const planned of plan.suggestions) {
-      const paths = new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())
+    outcome.suggestions = await suggestRewrite(env, actor, { orgId, documentId, kind: state.kind, markdown: state.markdown }, rewriteMovedLinks(state.markdown, state.kind, state.documentPath, moved, state.scope), (paths) => {
       const these = all.filter((c) => c.change.kind === 'moved' && paths.has(c.change.from))
-      const base = these[0]?.base ?? all[0]!.base
-      try {
-        const out = await createBlockSuggestion(env.suggestions, actor, orgId, documentId, {
-          note: moveNote(these.map((c) => c.change), branch, base, head, named),
-          place: (doc) => {
-            const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
-            return at ? { ...at, markdown: planned.markdown } : null
-          },
-        })
-        if ('row' in out) {
-          own.add(out.row.id)
-          outcome.suggestions++
-        }
-      } catch (err) {
-        // the document's pending cap, the hourly pause, the switch turned off, the document deleted: stop here
-        if (err instanceof ApiError && ['limit_reached', 'suggestions_paused', 'feature_disabled', 'not_found'].includes(err.code)) break
-        throw err
-      }
-    }
+      return moveNote(these.map((c) => c.change), branch, these[0]?.base ?? all[0]!.base, head, named)
+    })
   }
 
   // deleted: a comment on each link (the person's per-minute limit is for what they type, not this)

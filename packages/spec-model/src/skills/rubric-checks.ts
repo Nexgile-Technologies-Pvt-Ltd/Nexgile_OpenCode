@@ -18,12 +18,12 @@ import {
   isDesignSystemName,
   type DesignSystem,
 } from './design-system.ts';
-import { repositoryReferenceOf } from '../code-reference.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
+import { CODE_REFERENCE_PATTERN, repositoryReferenceOf } from '../code-reference.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
@@ -2333,7 +2333,7 @@ function outsideCode(markdown: string): string {
 export function designCodeLinks(markdown: string): string[] {
   const out: string[] = [];
   const text = outsideCode(markdown);
-  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push((repositoryReferenceOf(m[1]!)?.path ?? m[1]!.trim()).replace(/^\/+/, '').replace(/\/+$/, ''));
+  for (const m of text.matchAll(CODE_REFERENCE_PATTERN)) out.push(referencePlace(m[2]!).replace(/^\/+/, '').replace(/\/+$/, ''));
   for (const m of text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1]!.split('#')[0]!;
     if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('/')) continue;
@@ -2366,8 +2366,20 @@ const docNameOf = (p: Record<string, unknown>) => str(p.name) || slugOf(str(p.ti
  */
 const isFeature = (p: Record<string, unknown>, name: string) => slugOf(name) !== '' && [str(p.title), docNameOf(p)].some((v) => slugOf(v) === slugOf(name));
 
+/** RPO-1: where a reference points, as a run's file list holds it: `<owner>/<name>//<path>` without its lines, or the path. */
+function referencePlace(target: string): string {
+  const named = repositoryReferenceOf(target.trim());
+  return named ? `${named.repository}//${named.path}` : target.trim();
+}
+
 /** Whether `path` is a file of `files`, or a folder holding one. */
-const inTree = (files: readonly string[], path: string) => files.includes(path) || files.some((f) => f.startsWith(`${path}/`));
+const holds = (files: readonly string[], path: string) => files.includes(path) || files.some((f) => f.startsWith(`${path}/`));
+
+/**
+ * Whether the run's repositories hold `path`. A run on one repository lists its files without a repository's name, and
+ * a link may name that repository all the same (`<owner>/<name>//<path>`, RPO-1): it is then read by its path.
+ */
+const inTree = (files: readonly string[], path: string) => holds(files, path) || (path.includes('//') && !files.some((f) => f.includes('//')) && holds(files, path.slice(path.indexOf('//') + 2)));
 
 /** The record's accepted comments that name the knowledge file and a file of the code, on a feature document. */
 function oldSpecComments(run: SkillRun, answers: readonly SkillRunAnswer[]) {
@@ -3481,7 +3493,7 @@ export function linkedPaths(markdown: string): string[] {
   // never inside a code span, as the platform reads links
   const text = markdown.replace(/`[^`\n]*`/g, '');
   const out: string[] = [];
-  for (const m of text.matchAll(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g)) out.push(m[1]!.trim());
+  for (const m of text.matchAll(CODE_REFERENCE_PATTERN)) out.push(referencePlace(m[2]!));
   for (const m of text.matchAll(/(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1]!.split('#')[0]!.split('?')[0]!;
     if (href && !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('//')) out.push(href);
@@ -3492,7 +3504,7 @@ export function linkedPaths(markdown: string): string[] {
 /** The passages of a document that hold a link someone wrote: the link's text as a reader sees it, and the link as written. */
 function linkPassages(markdown: string): string[] {
   const out: string[] = [];
-  for (const m of markdown.matchAll(/#\[\[(?:file|folder):[^\]\n]+?\]\]/g)) out.push(m[0]);
+  for (const m of markdown.matchAll(CODE_REFERENCE_PATTERN)) out.push(m[0]);
   for (const m of markdown.matchAll(/(?<!!)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) out.push(m[0], m[1]!);
   return out.filter((p) => p.trim().length > 0);
 }

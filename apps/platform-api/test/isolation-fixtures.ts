@@ -2493,6 +2493,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
+  // RPO-1: A's missing links looked up in A's other repositories
+  'specs.designDocs.elsewhere': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // DOC-4: the mentions of A's document, where an item of A's project is mentioned, and what `@` offers in it
   'specs.designDocs.mentions': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.mentionedIn': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { kind: 'work_item', ref: 'NEX-1' } })),

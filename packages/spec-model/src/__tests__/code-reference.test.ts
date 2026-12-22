@@ -1,6 +1,6 @@
 /** RPO-1: the references that name a repository, `#[[file:owner/name//path#L10-L20]]`, and what is still a plain path. */
 import { describe, expect, test } from 'bun:test';
-import { isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
 
 const LONG = `${'g'.repeat(255)}/${'n'.repeat(256)}`;
 
@@ -79,4 +79,31 @@ test('written again as it is read', () => {
   expect(repositoryReference('folder', 'acme/platform/mobile', 'lib')).toBe('#[[folder:acme/platform/mobile//lib]]');
   const read = repositoryReferenceOf('acme/api//src/a.ts#L20-L10')!;
   expect(repositoryReference('file', read.repository, read.path, read.anchor)).toBe('#[[file:acme/api//src/a.ts#L20-L10]]');
+});
+
+describe('a reference in a text', () => {
+  const targets = (text: string) => [...text.matchAll(CODE_REFERENCE_PATTERN)].map((m) => `${m[1]}:${m[2]}`);
+  test('ends at the first two brackets that close it; a path may hold brackets of its own', () => {
+    expect(targets('See #[[file:src/a.ts]] and #[[folder: docs ]].')).toEqual(['file:src/a.ts', 'folder: docs ']);
+    expect(targets('#[[file:app/[slug]/page.tsx]] #[[folder:app/(shop)/[id]]] #[[file:app/[[...slug]]/page.tsx]] #[[folder:app/[[...slug]]]]')).toEqual([
+      'file:app/[slug]/page.tsx',
+      'folder:app/(shop)/[id]',
+      'file:app/[[...slug]]/page.tsx',
+      'folder:app/[[...slug]]',
+    ]);
+    // text around it in brackets is not the path's
+    expect(targets('[see #[[file:a.ts]]] and ([#[[file:b.ts]]])')).toEqual(['file:a.ts', 'file:b.ts']);
+    // a bracket that opens and is not closed is a character of the path, as before
+    expect(targets('#[[file:a[b.ts]] then #[[file:c.ts]]')).toEqual(['file:a[b.ts', 'file:c.ts']);
+  });
+  test('is on one line, and names a path', () => {
+    expect(targets('#[[file:a\n.ts]] #[[file:]] #[[dir:a]] #[file:a] # [[file:a]] #[[file:a.ts]')).toEqual([]);
+  });
+  test('a long line of open brackets is read in time', () => {
+    const at = performance.now();
+    expect(targets(`#[[file:${'[a'.repeat(50_000)}`)).toEqual([]);
+    expect(targets(`#[[file:${'['.repeat(100_000)}`)).toEqual([]);
+    expect(targets(`#[[file:${'[a]'.repeat(50_000)}`)).toEqual([]);
+    expect(performance.now() - at).toBeLessThan(2_000);
+  });
 });

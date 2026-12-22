@@ -23,15 +23,15 @@
  *   Every other link points into the document's own repository (link-repository.ts).
  */
 import { DESIGN_DOC_LIMITS, DESIGN_EXPORT_PATH_CHARS, type DocumentLinkKind, type DocumentLinkStatus } from '@nexgile/platform-client'
-import { linesOf, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
+import { CODE_REFERENCE_PATTERN, linesOf, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseInline } from '@nexgile/spec-editor/inline'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
 
 type JSONContent = ReturnType<typeof parseSpecMarkdown>['doc']
 
-/** `#[[file:path]]` and `#[[folder:path]]` (the desktop's `STEERING_REFERENCE_PATTERN`; a test keeps them equal). */
-export const REFERENCE_PATTERN = /#\[\[(file|folder):([^\]\n]+?)\]\]/g
+/** `#[[file:path]]` and `#[[folder:path]]`, as the web app and the desktop (`STEERING_REFERENCE_PATTERN`) read them. */
+export const REFERENCE_PATTERN = CODE_REFERENCE_PATTERN
 
 export interface FoundLink {
   /** As written: the link's destination, or the whole `#[[file:…]]` reference. */

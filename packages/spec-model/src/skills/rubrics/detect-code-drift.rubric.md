@@ -1,6 +1,6 @@
 ---
 skill: builtin/detect-code-drift
-version: 1
+version: 2
 points: 20
 pass: 15
 ---

@@ -4,6 +4,10 @@
  * system design documents. The chosen path is inserted as a plain relative Markdown link from the document's own
  * file (`links-model.ts`), with the file name as its text, or on the selected text.
  *
+ * RPO-1: in a project with more than one connected repository, "Link to code" asks which one to search, the document's
+ * own first. A path of another repository is inserted as a reference that names it (`#[[file:acme/api//src/a.ts]]`, a
+ * relative link cannot say it), after the selected text when there is some. With one repository nothing changes.
+ *
  * Opened from the document toolbar, the selection menu, and Ctrl+Alt+K (Cmd+Option+K on a Mac) in the editor.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -11,7 +15,8 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
-import type { DesignDocumentSummary, RepositoryPath } from '@nexgile/platform-client'
+import { repositoryReference } from '@nexgile/spec-model/code-reference'
+import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
@@ -42,6 +47,8 @@ export type PickerMode = 'code' | 'design' | 'affects'
 export interface PickedLink {
   href: string
   text: string
+  /** RPO-1: `href` is a `#[[file:…]]` or `#[[folder:…]]` reference, inserted as text (another repository's path). */
+  reference?: true
 }
 
 interface OpenPicker {
@@ -104,6 +111,18 @@ export function insertLink(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>
   return true
 }
 
+/**
+ * Puts a reference at the cursor, or in brackets after the selected text, which it does not replace. Without marks: a
+ * reference inside a code span or a link is not read as a link.
+ */
+export function insertReference(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>, reference: string): boolean {
+  if (!editor.isEditable) return false
+  const { state } = editor
+  const { to, empty } = state.selection
+  editor.view.dispatch(state.tr.insert(to, state.schema.text(empty ? reference : ` (${reference})`)).scrollIntoView())
+  return true
+}
+
 interface Choice {
   key: string
   label: string
@@ -122,8 +141,38 @@ export interface LinkPickerProps {
   filePath: string | null
   repositoryId: string | null
   client?: Pick<SpecsClient, 'call'>
-  onChoose(choice: { href: string; text: string }): void
+  onChoose(choice: PickedLink): void
   onClose(): void
+}
+
+/** RPO-1: the repositories "Link to code" can search, the document's own first; at most the first 100. */
+export function pickerRepositories(items: readonly Pick<SpecProjectRepository, 'id' | 'fullName' | 'removed'>[], own: string | null): Array<{ id: string; fullName: string }> {
+  const live = items.filter(r => !r.removed || r.id === own).map(r => ({ id: r.id, fullName: r.fullName }))
+  return [...live.filter(r => r.id === own), ...live.filter(r => r.id !== own)]
+}
+
+/** RPO-1: which repository to search; nothing with one, which is the picker as it was. */
+export function RepositoryChoice({ id, repositories, own, value, onChange }: { id: string; repositories: ReadonlyArray<{ id: string; fullName: string }>; own: string | null; value: string | null; onChange(id: string): void }) {
+  const { t } = useTranslation()
+  if (repositories.length < 2) return null
+  return (
+    <>
+      <label htmlFor={id} className="text-label-sm font-medium">{t('specs.designDocs.picker.repository')}</label>
+      <select
+        id={id}
+        value={value ?? ''}
+        onChange={event => onChange(event.target.value)}
+        className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        data-link-picker-repository=""
+      >
+        {repositories.map(r => (
+          <option key={r.id} value={r.id}>
+            {r.id === own ? t('specs.designDocs.picker.ownRepository', { repository: r.fullName }) : r.fullName}
+          </option>
+        ))}
+      </select>
+    </>
+  )
 }
 
 /** How long typing settles before the paths are searched. */
@@ -139,6 +188,24 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [errorKey, setErrorKey] = useState<string | null>(null)
   const designs = useRef<DesignDocumentSummary[] | null>(null)
+  // RPO-1: the project's repositories, asked for only when there is more than one; until then the document's own
+  const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  const [chosen, setChosen] = useState<string | null>(null)
+  const searched = chosen ?? repositoryId
+  const other = searched !== repositoryId ? repositories.find(r => r.id === searched) : undefined
+
+  useEffect(() => {
+    if (mode !== 'code' || !repositoryId) return
+    let stale = false
+    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
+      page => !stale && setRepositories(pickerRepositories(page.items, repositoryId)),
+      // the document's own repository can be searched without the list
+      () => undefined,
+    )
+    return () => {
+      stale = true
+    }
+  }, [client, mode, orgId, projectId, repositoryId])
 
   useEffect(() => {
     const dialog = ref.current
@@ -149,7 +216,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   useEffect(() => {
     let stale = false
     const query = q.trim()
-    if (mode === 'code' && (!repositoryId || !query)) {
+    if (mode === 'code' && (!searched || !query)) {
       setChoices([])
       setState('idle')
       return
@@ -159,7 +226,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
       try {
         let next: Choice[]
         if (mode === 'code') {
-          const found = await client.call('specs.designDocs.paths', { params: { orgId, projectId, repositoryId: repositoryId! }, query: { q: query.slice(0, 200) } })
+          const found = await client.call('specs.designDocs.paths', { params: { orgId, projectId, repositoryId: searched! }, query: { q: query.slice(0, 200) } })
           next = found.items.map((p: RepositoryPath) => ({ key: p.path, label: linkText(p.path), detail: p.path, path: p.path, type: p.type }))
         } else {
           designs.current ??= (await client.call('specs.designDocs.list', { params: { orgId, projectId }, query: {} })).items
@@ -184,10 +251,14 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
       stale = true
       clearTimeout(timer)
     }
-  }, [client, documentId, mode, orgId, projectId, q, repositoryId])
+  }, [client, documentId, mode, orgId, projectId, q, searched])
 
   const choose = (choice: Choice | undefined) => {
     if (!choice) return
+    if (other && choice.type !== 'design') {
+      const reference = repositoryReference(choice.type, other.fullName, choice.path)
+      return onChoose({ href: reference, text: reference, reference: true })
+    }
     onChoose({ href: relativeLink(filePath, choice.path), text: choice.type === 'design' ? choice.label : linkText(choice.path) })
   }
 
@@ -218,6 +289,16 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
             <p className="text-label-sm" data-link-picker-no-repository="">{t('specs.designDocs.picker.noRepository')}</p>
           ) : (
             <>
+              <RepositoryChoice
+                id={`${id}-repository`}
+                repositories={repositories}
+                own={repositoryId}
+                value={searched}
+                onChange={next => {
+                  setChosen(next)
+                  setChoices([])
+                }}
+              />
               <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
               <input
                 id={`${id}-q`}
@@ -289,7 +370,8 @@ export function LinkPickerHost({ orgId, projectId, documentId, editor }: { orgId
         if (picker.mode === 'affects') {
           const tr = addAffectsLink(editor.state, choice.href, choice.text)
           if (tr) editor.view.dispatch(tr)
-        } else insertLink(editor, choice.href, choice.text)
+        } else if (choice.reference) insertReference(editor, choice.href)
+        else insertLink(editor, choice.href, choice.text)
       }}
     />
   )

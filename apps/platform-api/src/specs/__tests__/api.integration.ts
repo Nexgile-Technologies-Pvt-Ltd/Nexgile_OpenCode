@@ -618,6 +618,8 @@ const MATRIX: Record<string, RouteCase> = {
   // they read GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
   'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
   'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
+  // RPO-1 missing links in the project's other repositories (the rest of its cases: src/specs/design-docs/__tests__/elsewhere.integration.ts)
+  'specs.designDocs.elsewhere': { action: 'document.suggest', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/links/elsewhere`) },
   // BRN-2 code coverage reads GitHub too, but answers 200 without it (each repository says why; this project has none)
   'specs.designDocs.coverage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage`) },
   // CIX-1 names the files it does not count: like the path picker, it needs GitHub

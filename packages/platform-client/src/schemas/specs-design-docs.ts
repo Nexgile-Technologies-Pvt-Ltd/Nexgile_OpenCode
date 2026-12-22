@@ -21,6 +21,7 @@
  * PATCH  /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.update    specs.project.manage
  * DELETE /api/v1/orgs/:orgId/design-categories/:categoryId              specs.designCategories.delete    specs.project.manage
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage       specs.designDocs.coverage        specs.project.view
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/links/elsewhere     specs.designDocs.elsewhere       specs.document.suggest
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -210,8 +211,17 @@ export const DesignDocumentSummary = z.strictObject({
 })
 export type DesignDocumentSummary = z.infer<typeof DesignDocumentSummary>
 
+/**
+ * RPO-1: the links of the project's documents that are missing in the document's own repository, while the project has
+ * another one connected that may hold them (`specs.designDocs.elsewhere` looks).
+ */
+export const MissingHere = z.strictObject({ links: z.number().int().min(1), documents: z.number().int().min(1) })
+export type MissingHere = z.infer<typeof MissingHere>
+
 export const DesignDocumentList = z.strictObject({
   items: z.array(DesignDocumentSummary).max(1000),
+  /** Absent when there is nothing to look up in another repository. */
+  missingHere: MissingHere.optional(),
 })
 export type DesignDocumentList = z.infer<typeof DesignDocumentList>
 
@@ -389,6 +399,36 @@ export const CoverageLeftOutFiles = z.strictObject({
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
 })
 export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
+
+/** Limits of `specs.designDocs.elsewhere`. */
+export const ELSEWHERE_LIMITS = {
+  /** Documents that get suggestions in one request; `more` says that there are others. */
+  documents: 25,
+  /** Requests a minute per person. */
+  requestsPerMinute: 6,
+  /** Characters of a suggestion's note. */
+  noteChars: 1000,
+} as const
+
+const LinkCount = z.number().int().min(0)
+
+/** RPO-1: what the project's missing links came to in its other repositories: the ones found in one are suggestions now. */
+export const LinksElsewhere = z.strictObject({
+  suggestions: LinkCount,
+  /** Documents that got a suggestion. */
+  documents: LinkCount,
+  /** Paths (counted for each document) found in one other repository, in several (nothing is suggested), and in none. */
+  found: LinkCount,
+  several: LinkCount,
+  nowhere: LinkCount,
+  /** Documents left alone, since their suggestions of an earlier request wait for a review. */
+  waiting: LinkCount,
+  /** Links were found for more documents than one request writes to: ask again. */
+  more: z.boolean(),
+  /** The connected repositories that could not be read. */
+  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), error: CodeCoverageErrorSchema })).max(CODE_COVERAGE_LIMITS.repositories),
+})
+export type LinksElsewhere = z.infer<typeof LinksElsewhere>
 
 /**
  * The whole percentage of `covered` in `files`, rounded down, so 100 only when every file is covered; 0 without files.
@@ -808,5 +848,15 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     response: CoverageLeftOutFiles,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.designDocs.elsewhere': defineRoute({
+    id: 'specs.designDocs.elsewhere',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/links/elsewhere',
+    params: ProjectParams,
+    response: LinksElsewhere,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
   }),
 } as const

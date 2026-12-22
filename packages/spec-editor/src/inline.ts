@@ -5,11 +5,16 @@
  * emphasis through per-character delimiter stacks, and every look-ahead draws on one budget, so hostile
  * text (100,000 `*`, `[` or backticks) costs no more than plain text.
  *
+ * A code reference (`#[[file:src/__tests__/a.ts]]`, `#[[folder:…]]`, spec-model's `code-reference.ts`) is text to its last
+ * bracket: nothing in its path is emphasis or a link, and it is written back as it is, without escapes, since the
+ * repository's readers (the desktop's steering files) read it from the Markdown.
+ *
  * What it does not model (reference links, autolinks, inline HTML, entities) stays text as written; the
  * block keeps its source (`src`), so the round trip is byte for byte whatever is modelled.
  */
 
 import type { JSONContent } from '@tiptap/core'
+import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import { trimEndSpaces } from './lines.ts'
 import { MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, type MarkJSON } from './nodes.ts'
 
@@ -17,8 +22,11 @@ import { MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, type MarkJSON } from './nodes.ts
 export type InlineJSON = JSONContent
 
 const ASCII_PUNCT = /[!-/:-@[-`{-~]/
+const ESCAPED = /\\([!-/:-@[-`{-~])/g
 const UNICODE_PUNCT = /[\p{P}\p{S}]/u
 const WHITESPACE = /\s/u
+/** A code reference at the regular expression's `lastIndex`. */
+const REFERENCE_HERE = new RegExp(CODE_REFERENCE_PATTERN.source, 'y')
 
 function isAsciiPunct(ch: string | undefined): boolean {
   return ch !== undefined && ch.length === 1 && ASCII_PUNCT.test(ch)
@@ -84,11 +92,14 @@ interface LinkRecord {
 class InlineParser {
   private readonly codeEnd = new Map<number, { end: number; text: string }>()
   private readonly links = new Map<number, LinkRecord>()
+  /** Where each code reference starts → the index just past it. */
+  private readonly references = new Map<number, number>()
   private budget: number
 
   constructor(private readonly s: string) {
     this.budget = s.length * 2 + 4096
     this.findCodeSpans()
+    this.findReferences()
     this.findLinks()
   }
 
@@ -165,6 +176,33 @@ class InlineParser {
     return -1
   }
 
+  private findReferences(): void {
+    const s = this.s
+    const spans = [...this.codeEnd].map(([start, { end }]) => [start, end] as const).sort((a, b) => a[0] - b[0])
+    let span = 0
+    let room = s.length * 2 + 4096
+    for (let i = s.indexOf('#[['); i !== -1; i = s.indexOf('#[[', i)) {
+      while (span < spans.length && spans[span]![1] <= i) span++
+      const next = spans[span]
+      if (next && next[0] <= i) {
+        i = next[1]
+        continue
+      }
+      // what a failed try reads: up to the first `]`
+      const bracket = s.indexOf(']', i)
+      if (bracket === -1 || (room -= bracket - i) < 0) return
+      REFERENCE_HERE.lastIndex = i
+      const end = this.escapedAt(i) || !REFERENCE_HERE.test(s) ? -1 : REFERENCE_HERE.lastIndex
+      // a code span that opens inside it is read first, as everywhere
+      if (end === -1 || (next && next[0] < end)) {
+        i += 3
+        continue
+      }
+      this.references.set(i, end)
+      i = end
+    }
+  }
+
   private findLinks(): void {
     const s = this.s
     const stack: { pos: number; image: boolean; active: boolean }[] = []
@@ -172,6 +210,11 @@ class InlineParser {
       const code = this.codeEnd.get(i)
       if (code) {
         i = code.end - 1
+        continue
+      }
+      const reference = this.references.get(i)
+      if (reference !== undefined) {
+        i = reference - 1
         continue
       }
       const ch = s[i]
@@ -313,6 +356,14 @@ class InlineParser {
         while (j < end && s[j] === '`') j++
         buf += s.slice(i, j)
         i = j
+        continue
+      }
+      if (ch === '#') {
+        const reference = this.references.get(i)
+        const past = reference !== undefined && reference <= end ? reference : i + 1
+        // escapes in it are read as before, so a reference written with them names the same path
+        buf += s.slice(i, past).replace(ESCAPED, '$1')
+        i = past
         continue
       }
       if (ch === '[' || ch === '!') {
@@ -597,7 +648,16 @@ const MARK_DELIMS: Record<string, (mark: MarkJSON) => [string, string]> = {
 
 function escapeText(text: string, all: boolean): string {
   if (!all) return text
-  return text.replace(/[\\`*_~=[\]]|!(?=\[)/g, (ch) => '\\' + ch)
+  const escape = (part: string) => part.replace(/[\\`*_~=[\]]|!(?=\[)/g, (ch) => '\\' + ch)
+  let out = ''
+  let at = 0
+  for (const m of text.matchAll(CODE_REFERENCE_PATTERN)) {
+    // a backslash or a backtick in a path is read as Markdown's: such a reference is escaped like any text
+    if (/[\\`]/.test(m[0])) continue
+    out += escape(text.slice(at, m.index)) + m[0]
+    at = m.index + m[0].length
+  }
+  return out + escape(text.slice(at))
 }
 
 /** A code span: the shortest backtick run the text does not hold (a run of three or more at the start of a line would read as a fence). */

@@ -378,6 +378,18 @@ describe('buildAgentChatInstructions', () => {
     expect(p.split(`id="${DOC2}"`)).toHaveLength(2);
   });
 
+  it('with several repositories, says how a code link names the one of its file; one repository keeps the text it had (RPO-1.2)', () => {
+    const form = '`#[[file:<owner>/<repo>//<path>]]`';
+    const two = buildAgentChatInstructions(input({ repositories: ['acme/web', 'acme/api'] }));
+    expect(two).toContain('- The code of acme/web, acme/api, checked out in your working folder');
+    expect(two).toContain(form);
+    expect(two).toContain("such as `#[[folder:acme/web//src]]`. A link without a name points into the document's own repository.");
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/web'] }))).not.toContain(form);
+    expect(buildAgentChatInstructions(input({ repositories: [] }))).not.toContain(form);
+    // BRN-4: the other one is not read for this person, but the project has it, so a link still says which it means
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/web'], repositoriesNotRead: ['acme/api'] }))).toContain(form);
+  });
+
   it('names knowledge and code only when they are there', () => {
     const plain = buildAgentChatInstructions(input());
     expect(plain).not.toContain('[kb:');

@@ -154,12 +154,12 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 4 (BRN-2.2, #710) |
-| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 1 |
-| What is left to build | BRN-5 (#716) | Yes, version 1 |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 8 (RPO-1, #963: the repository of each link) |
+| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
+| What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 1 |
-| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 1 |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
@@ -1211,6 +1211,9 @@ filled in and the skill chosen; choosing it in the question box works too. The a
    right after the words that name a part, each with a note saying what the code implements;
 5. ends with what it linked for each part and what it found no code for.
 
+- In a project with several repositories (RPO-1, version 2), each link names the repository its file is in
+  (`#[[file:acme/api//src/orders.ts]]`): **Reverse engineering** (version 8), **Detect code drift** and **What is left to
+  build** (version 2) know the form too, and the agent's instructions state it.
 - It never suggests a delete, never replaces a passage that holds a link someone wrote, and writes nothing but
   suggestions. Once a person accepts them, each link's status shows in the document and its Links tab (`ok` while the
   path is on the default branch).

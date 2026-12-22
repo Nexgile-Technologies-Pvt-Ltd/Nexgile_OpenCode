@@ -12,15 +12,24 @@
  * followed by the text of its files (within limits). Paths are relative to the
  * project root; absolute paths and `~/` also work. References are expanded one
  * level deep (a referenced file's own references stay as written).
+ *
+ * RPO-1: a code link of a document can name another repository
+ * (`#[[file:acme/api//src/orders.ts#L10-L20]]`, `@nexgile/spec-model/code-reference`).
+ * Its files are not in this checkout, so it is shown as text with the
+ * repository's name, not as a missing file. When the checkouts stand below the
+ * project root by their full names (`<root>/acme/api/src/orders.ts`), or the
+ * project root is a checkout of that repository (one of its Git remotes), the
+ * file is there and is read like any other.
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
+import { CODE_REFERENCE_PATTERN, repositoryReferenceOf } from '@nexgile/spec-model/code-reference';
 import type { SteeringFileReference } from './types.ts';
 
-/** Matches `#[[file:path]]` and `#[[folder:path]]` (path may contain spaces, not `]]`). */
-export const STEERING_REFERENCE_PATTERN = /#\[\[(file|folder):([^\]\n]+?)\]\]/g;
+/** Matches `#[[file:path]]` and `#[[folder:path]]`: the form the platform's documents are read with too. */
+export const STEERING_REFERENCE_PATTERN = CODE_REFERENCE_PATTERN;
 
 export interface SteeringReferenceLimits {
   /** Bytes kept from one file. */
@@ -88,13 +97,47 @@ export function findSteeringReferences(content: string, projectRoot: string, isI
   const refs: SteeringReference[] = [];
   const root = resolve(projectRoot);
   for (const match of content.matchAll(STEERING_REFERENCE_PATTERN)) {
-    const kind = match[1] as 'file' | 'folder';
-    const target = match[2]!.trim();
-    const path = resolveReferencePath(target, root);
-    const found = kindExists(kind, path);
-    refs.push({ kind, target, path, found, ...(found && isExcluded(path, root, isIgnored) ? { ignored: true } : {}) });
+    const { ref } = locate(match[1] as 'file' | 'folder', match[2]!.trim(), root);
+    refs.push({ ...ref, ...(ref.found && isExcluded(ref.path, root, isIgnored) ? { ignored: true } : {}) });
   }
   return refs;
+}
+
+/**
+ * Where a reference points: a path of this checkout, or (RPO-1) a path of the repository it names, `inRepository`
+ * the path with its lines as written.
+ */
+function locate(kind: 'file' | 'folder', target: string, projectRoot: string): { ref: SteeringReference; inRepository?: string } {
+  const named = repositoryReferenceOf(target);
+  if (!named) {
+    const path = resolveReferencePath(target, projectRoot);
+    return { ref: { kind, target, path, found: kindExists(kind, path) } };
+  }
+  for (const path of [resolve(projectRoot, named.repository, `./${named.path}`), ...(isCheckoutOf(projectRoot, named.repository) ? [resolve(projectRoot, `./${named.path}`)] : [])]) {
+    if (kindExists(kind, path)) return { ref: { kind, target, path, found: true } };
+  }
+  return { ref: { kind, target, path: named.path, found: false, repository: named.repository }, inRepository: `${named.path}${named.anchor}` };
+}
+
+/** Whether a Git remote of the project root is `repository`: its address ends with the full name, in any letter case. */
+function isCheckoutOf(projectRoot: string, repository: string): boolean {
+  let config: string;
+  try {
+    config = readFileSync(join(projectRoot, '.git', 'config'), 'utf-8');
+  } catch {
+    // no checkout, or a worktree, whose `.git` is a file
+    return false;
+  }
+  const name = repository.toLowerCase();
+  return config
+    .split(/^[ \t]*\[/m)
+    .filter((section) => section.startsWith('remote "'))
+    .some((section) =>
+      [...section.matchAll(/^[ \t]*url[ \t]*=[ \t]*(\S+)/gm)].some(([, url]) => {
+        const address = url!.toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '');
+        return address.endsWith(`/${name}`) || address.endsWith(`:${name}`);
+      }),
+    );
 }
 
 export function resolveReferencePath(target: string, projectRoot: string): string {
@@ -217,14 +260,16 @@ export function expandSteeringReferences(content: string, options: ExpandSteerin
   const projectRoot = resolve(options.projectRoot);
 
   const expanded = content.replace(STEERING_REFERENCE_PATTERN, (_whole, kind: 'file' | 'folder', rawTarget: string) => {
-    const target = rawTarget.trim();
-    const path = resolveReferencePath(target, projectRoot);
-    const found = kindExists(kind, path);
+    const { ref, inRepository } = locate(kind, rawTarget.trim(), projectRoot);
+    const { target, path, found } = ref;
     if (found && isExcluded(path, projectRoot, options.isIgnored)) {
-      references.push({ kind, target, path, found, ignored: true });
+      references.push({ ...ref, ignored: true });
       return `[${kind} excluded by the agent ignore files: ${target}]`;
     }
-    references.push({ kind, target, path, found });
+    references.push(ref);
+    if (inRepository !== undefined) {
+      return `[${kind} in the repository ${ref.repository}: ${inRepository}]`;
+    }
     if (!found) {
       return `[${kind} not found: ${target}]`;
     }
