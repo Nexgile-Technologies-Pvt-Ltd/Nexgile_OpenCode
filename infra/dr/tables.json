@@ -299,6 +299,12 @@
   "repositories": {
     "optional": true
   },
+  "repository_creations": {
+    "optional": true
+  },
+  "repository_templates": {
+    "optional": true
+  },
   "repository_trees": {
     "optional": true
   },

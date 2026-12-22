@@ -1100,6 +1100,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
   checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
 
+### specs.repository_templates
+
+- **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name
+  load the Git host or use up its rate limit, or repositories are connected to the wrong project.
+- **What stops**: nobody changes the organisation's templates or the rule for names, starts a repository from a template or
+  connects one that was started (403 `feature_disabled`). The Git settings and the project's settings hide the parts, and
+  the agent is not offered `list_repository_templates`.
+- **What stays**: the templates, the rule and the repositories already connected. A repository somebody made meanwhile can
+  be connected with **Connect a repository**. Deleting a template and giving up a started repository still work.
+- **Command and back on**: `kill specs.repository_templates`, then `set specs.repository_templates --enabled true`.
+  Runbook: [../specs/repository-templates.md](../specs/repository-templates.md).
+
 ### specs.terms
 
 - **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the

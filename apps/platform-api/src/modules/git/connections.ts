@@ -128,7 +128,7 @@ export function inputRefused(err: ConnectionInputError): ApiError {
   return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message }] })
 }
 
-function gitlabRepo(p: GitLabProject, installationId: string, base: NormalisedBase): GitHubRepoInput | null {
+export function gitlabRepo(p: GitLabProject, installationId: string, base: NormalisedBase): GitHubRepoInput | null {
   // the clone and web URLs must be https on the connection's host (a misconfigured server is skipped, not trusted)
   const clone = normaliseCloneUrl(p.httpUrlToRepo, base)
   const web = normaliseCloneUrl(p.webUrl, base)

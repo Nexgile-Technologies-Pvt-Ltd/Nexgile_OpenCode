@@ -94,6 +94,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sp' || row_to_json(t)::text from spec_projects t where org_id = ${a}
       union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
       union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
+      union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
+      union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
+      union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
       union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
       union all select 'sd' || t.id::text || ':' || t.xmin::text from spec_documents t where org_id = ${a}
       union all select 'sv' || t.id::text || ':' || t.xmin::text from spec_document_versions t where org_id = ${a}
@@ -145,6 +148,8 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select key from spec_projects where org_id = ${a}
       union all select description from spec_projects where org_id = ${a}
       union all select id::text from spec_project_repositories where org_id = ${a}
+      union all select id::text from repository_templates where org_id = ${a}
+      union all select id::text from repository_creations where org_id = ${a}
       union all select id::text from specs where org_id = ${a}
       union all select slug from specs where org_id = ${a}
       union all select title from specs where org_id = ${a}

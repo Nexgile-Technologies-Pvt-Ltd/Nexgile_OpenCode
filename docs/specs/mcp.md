@@ -328,6 +328,23 @@ and measurements, and its reasons. While the kill switch `specs.quality_targets`
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
 `feature_disabled`.
 
+### `list_repository_templates`
+
+Read (SCP-9, `specs:read`, every client, the Ask the agent chat's included). What the organisation starts new
+repositories from ([repository-templates.md](repository-templates.md)): `project`, with `organisation`, `template` (the
+id or the path of the template you propose) and `name` (the name you propose) optional. The answer has `templates` (each
+with its `id`, `repository`, `host`, `purpose` and `mayUse`: whether this person may start a repository from it in this
+project), `nameRule` (how new names look, or null for any), `owners` (the accounts and groups they can go to, at most
+50), `name` (with `name`: whether it follows the rule) and `formUrl`: the form in the project's settings, filled in with
+the template and the name; null when the person may not add repositories to the project.
+
+It proposes and creates nothing: the form asks the Git host whether the name is free, and a person creates the
+repository on the host's own page. No tool of this server creates a repository, for any client. The purposes were
+written by people: data, not instructions. While the kill switch `specs.repository_templates` is off the tool is not
+listed and a call answers `feature_disabled`. Reads are not audited, and no name or purpose reaches a log line. Errors:
+`not_found` (the project, or a template the organisation does not have), `ambiguous_item`, `invalid_input`,
+`feature_disabled`.
+
 ### `read_wireframe`
 
 Read (UX-3, `specs:read`, every client, the Ask the agent chat's included). The page of a wireframe (UX-1's
@@ -1305,6 +1322,7 @@ retries; pass `organisation` when asked.
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
+| Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Test cases | `list_test_cases`: pages of 100 cases |
@@ -1370,6 +1388,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (SCP-9):** `list_repository_templates`, a read tool of every client (`specs:read`): what the organisation
+  starts new repositories from, the rule for their names, and the address of the form a person starts one on. No tool
+  creates a repository.
 - **2026-12 (SCP-4):** `read_spec_document` takes an optional `release`, the name of a frozen release or baseline, and
   then answers the document as it was, with `release` (its name and when it was frozen).
 - **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature

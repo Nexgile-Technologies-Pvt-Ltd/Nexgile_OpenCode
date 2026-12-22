@@ -35,6 +35,7 @@ import type {
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
@@ -81,6 +82,7 @@ import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
 import { workItemHandlers } from './work-items/routes.ts'
@@ -121,6 +123,7 @@ export function specsHandlers(
     typeof SPECS_DOCUMENT_FILE_ROUTES &
     typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_SHARE_ROUTES &
@@ -165,6 +168,7 @@ export function specsHandlers(
     ...documentFileHandlers(deps),
     ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
+    ...repositoryTemplateHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...shareHandlers(deps),

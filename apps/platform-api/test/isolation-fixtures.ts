@@ -763,6 +763,31 @@ function qualityFixture(make: (entryId: string, ctx: TwoOrgContext) => { params:
   }
 }
 
+/** SCP-9: a repository template of A on a GitHub installation of A, with a repository of A's project started from it. */
+function repositoryTemplateFixture(make: (r: { templateId: string; installationId: string; login: string; projectId: string; creationId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const inst = await aInstallation(ctx)
+      const templateId = crypto.randomUUID()
+      const creationId = crypto.randomUUID()
+      const made = `${inst.login}/secret-new-${creationId}`
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.repository_template')`
+            insert into repository_templates (id, org_id, installation_id, full_name, purpose, usable_by) values (${templateId}, ${tx.orgId}, ${inst.id}, ${inst.fullName}, 'A secret purpose', 'project_admins')`
+          await tx.named('test.repository_creation')`
+            insert into repository_creations (id, org_id, project_id, template_id, template_name, installation_id, full_name) values (${creationId}, ${tx.orgId}, ${p.projectId}, ${templateId}, ${inst.fullName}, ${inst.id}, ${made})`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ templateId, installationId: inst.id, login: inst.login, projectId: p.projectId, creationId }, ctx)
+      return { input, ids: [...p.ids, templateId, creationId, inst.id, inst.fullName, made, 'A secret purpose'], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
 async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -2415,6 +2440,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input, ids: [...p.ids, inst.repoId, inst.fullName], mixed: underB(ctx, input) }
     },
   },
+  'specs.repositoryTemplates.list': repositoryTemplateFixture((_r, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.repositoryTemplates.create': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { installationId: r.installationId, fullName: `${r.login}/by-b`, purpose: 'B was here', usableBy: 'project_admins' } })),
+  'specs.repositoryTemplates.update': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), templateId: r.templateId }, body: { installationId: r.installationId, fullName: `${r.login}/by-b`, purpose: 'B was here', usableBy: 'project_admins', revision: 1 } })),
+  'specs.repositoryTemplates.delete': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), templateId: r.templateId } })),
+  'specs.repositoryTemplates.rule': repositoryTemplateFixture((_r, ctx) => ({ params: { orgId: A(ctx) }, body: { nameRule: 'by-b-*' } })),
+  'specs.repositoryCreations.list': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.repositoryCreations.check': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { templateId: r.templateId, installationId: r.installationId, owner: r.login, name: 'by-b' } })),
+  'specs.repositoryCreations.create': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { templateId: r.templateId, installationId: r.installationId, owner: r.login, name: 'by-b' } })),
+  'specs.repositoryCreations.connect': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, creationId: r.creationId }, body: {} })),
+  'specs.repositoryCreations.cancel': repositoryTemplateFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, creationId: r.creationId } })),
   'specs.repositories.disconnect': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.specs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
   'specs.specs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: `B was here ${p.key}`, type: 'bugfix' } })),

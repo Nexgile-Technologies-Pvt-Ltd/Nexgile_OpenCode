@@ -36,6 +36,7 @@
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
+ * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -95,6 +96,8 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-design-docs.ts'
 export * from './schemas/specs-templates.ts'
+export * from './repository-name-rule.ts'
+export * from './schemas/specs-repository-templates.ts'
 export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-quality.ts'
 export * from './schemas/specs-skills.ts'

@@ -489,6 +489,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.rescan` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.repositoryCreations.cancel` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/:creationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryCreations.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/check) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryCreations.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/:creationId/connect) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryCreations.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryCreations.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryTemplates.create` (POST /api/v1/orgs/:orgId/repository-templates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryTemplates.delete` (DELETE /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryTemplates.list` (GET /api/v1/orgs/:orgId/repository-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryTemplates.rule` (PUT /api/v1/orgs/:orgId/repository-name-rule) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.repositoryTemplates.update` (PUT /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.returnedFiles.add` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
@@ -1009,6 +1019,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Entries taken over or removed at once | request | 200 | — | 400 `validation_failed` | JSY-5 |
 | A table of the history of many documents | file | 1,000,000 bytes, 2,000 rows | — | 422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`) | JSY-5 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
+| Repository templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `repository_templates_per_org`) | SCP-9 |
+| New repositories from a template that wait to be connected | project | 20 | — | 422 `limit_reached` (`details.limit`: `repository_creations_per_project`) | SCP-9 |
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
 | Other words, words not to use, and phrases that are fine, each | term | 20 | — | 400 `validation_failed` | DSI-4 |
 | Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |

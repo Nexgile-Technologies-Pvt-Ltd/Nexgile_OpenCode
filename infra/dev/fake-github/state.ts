@@ -97,6 +97,8 @@ export class FakeState {
    * lower case, set with `POST /_dev/repos/:owner/:repo/collaborators`; GitHub's collaborator permission route reads it.
    */
   readonly collaboratorRoles = new Map<string, Map<string, string>>()
+  /** SCP-9: accounts whose members may not create repositories, in lower case (`POST /_dev/accounts/:login/repository-creation`). */
+  readonly creationRefused = new Set<string>()
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
@@ -243,6 +245,34 @@ export class FakeState {
    * before keeps its installation, whose repositories become the chosen ones (GitHub's "configure"). Copies are
    * bare repositories under the git root; one that exists on disk but not here (an earlier run) is replaced.
    */
+  /**
+   * SCP-9: a repository a person makes on the page `/new`, from a template when one is named: its files as the template
+   * has them now, on an account of the fake. `grant` lets the App's installation of chosen repositories see it (GitHub's
+   * page asks that too); one of all repositories sees it anyway. Throws what GitHub's page says.
+   */
+  createRepository(o: { owner: string; name: string; template: string | null; description?: string; private: boolean; grant: boolean }): FixtureRepository {
+    const owner = this.account(o.owner)
+    if (!owner) throw new FakeGitHubError(404, `There is no account ${o.owner}.`)
+    if (this.creationRefused.has(owner.login.toLowerCase())) throw new FakeGitHubError(403, `You don’t have the permission to create repositories in ${owner.login}. Ask an owner of the organization.`)
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(o.name)) throw new FakeGitHubError(422, 'The repository name can only contain ASCII letters, digits, and the characters ., -, and _.')
+    const fullName = `${owner.login}/${o.name}`
+    if (this.repo(fullName)) throw new FakeGitHubError(422, `The repository ${o.name} already exists on this account.`)
+    const template = o.template ? this.repo(o.template) : undefined
+    if (o.template && !template?.isTemplate) throw new FakeGitHubError(422, `${o.template} is not a template repository.`)
+    const dest = bareRepoPath(this.gitRoot, fullName)
+    rmSync(dest, { recursive: true, force: true })
+    mkdirSync(dirname(dest), { recursive: true })
+    if (template) cpSync(this.gitDir(template.fullName), dest, { recursive: true })
+    const repo: FixtureRepository = {
+      fullName, id: Math.max(5000, ...this.fixtures.repositories.map(r => r.id)) + 1, private: o.private, defaultBranch: template?.defaultBranch ?? 'main',
+      ...(o.description ? { description: o.description } : {}), ...(template ? { templateOf: template.fullName } : {}),
+    }
+    if (!template) buildFixtureRepo(repo, dest, this.repoRoot ?? '.')
+    this.fixtures.repositories.push(repo)
+    if (o.grant) for (const inst of this.fixtures.installations) if (inst.account.toLowerCase() === owner.login.toLowerCase() && inst.repositorySelection === 'selected') inst.repositories.push(fullName)
+    return repo
+  }
+
   installOnAccount(account: string, sources: string[]): { installation: FixtureInstallation; created: boolean } {
     const problem = accountLoginProblem(account)
     if (problem) throw new FakeGitHubError(400, problem)
@@ -319,7 +349,8 @@ export class FakeState {
     for (const repo of saved.repositories ?? []) {
       if (!isPage(repo.fullName.split('/')[0]!) || this.repo(repo.fullName) || this.fixtures.repositories.some(r => r.id === repo.id)) continue
       if (!existsSync(bareRepoPath(this.gitRoot, repo.fullName))) continue
-      this.fixtures.repositories.push({ fullName: repo.fullName, id: repo.id, private: repo.private, defaultBranch: repo.defaultBranch, ...(repo.description ? { description: repo.description } : {}) })
+      this.fixtures.repositories.push({ fullName: repo.fullName, id: repo.id, private: repo.private, defaultBranch: repo.defaultBranch, ...(repo.description ? { description: repo.description } : {}),
+        ...(repo.isTemplate ? { isTemplate: true } : {}), ...(repo.templateOf ? { templateOf: repo.templateOf } : {}), ...(repo.protectedBranches ? { protectedBranches: repo.protectedBranches } : {}) })
     }
     for (const inst of saved.installations ?? []) {
       if (!isPage(inst.account) || this.installation(inst.id)) continue

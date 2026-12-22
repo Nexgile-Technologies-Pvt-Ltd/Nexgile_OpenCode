@@ -139,6 +139,8 @@ describe('bun run db:migrate', () => {
       'quota_notices',
       'rate_limit_windows',
       'repositories',
+      'repository_creations',
+      'repository_templates',
       'repository_trees',
       'requirement_sources',
       'restricted_finding_people',

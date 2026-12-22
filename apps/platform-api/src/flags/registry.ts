@@ -775,6 +775,26 @@ export const FLAGS = [
     gates: { routes: ['specs.returnedFiles.read', 'specs.returnedFiles.add'] },
   },
   {
+    key: 'specs.repository_templates',
+    description:
+      "New repositories from the organisation's templates (SCP-9): while off, the list answers enabled: false and nobody changes the templates or the rule for names, starts a repository from one or connects one that was started (403 feature_disabled); the agent is not offered list_repository_templates. A template can still be deleted and a started repository given up. A repository that was made meanwhile can be connected in the project's settings as any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.repositoryTemplates.create',
+        'specs.repositoryTemplates.update',
+        'specs.repositoryTemplates.rule',
+        'specs.repositoryCreations.check',
+        'specs.repositoryCreations.create',
+        'specs.repositoryCreations.connect',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/repository-templates.ts (the list says enabled) and mcp/tools (list_repository_templates)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

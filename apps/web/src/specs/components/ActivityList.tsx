@@ -39,6 +39,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
+  // SCP-9: a repository a person makes on the host from one of the organisation's templates
+  'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
+  'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',

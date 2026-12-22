@@ -93,6 +93,7 @@ import {
   THEME_CASE_STATES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
+  REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
@@ -215,6 +216,8 @@ const SuggestionDetails = z.strictObject({
   before_bytes: Count,
   after_bytes: Count,
 })
+/** SCP-9: the host and who may use the template; never a repository's name or what the template is for. */
+const RepositoryTemplateDetails = z.strictObject({ provider: z.enum(['github', 'gitlab']), usable_by: z.enum(REPOSITORY_TEMPLATE_USERS) })
 /** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
 const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
@@ -1222,6 +1225,42 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
     description: 'A repository was disconnected from a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.repository.creation_started': {
+    targetType: 'repository_creation',
+    details: z.strictObject({ project_id: Uuid, template_id: Uuid, provider: z.enum(['github', 'gitlab']) }),
+    description: "A person was sent to the Git host's page to create a repository for a spec project from one of the organisation's templates. The entry does not name the repository.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_id: '01a2273d-97a2-7000-9e62-918f72541c92', provider: 'github' },
+  },
+  'specs.repository.created_from_template': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, template_id: Uuid.nullable(), provider: z.enum(['github', 'gitlab']), from_template: z.boolean().nullable() }),
+    description: 'A repository that a person created on the Git host from a template was connected to the spec project it was made for. `from_template` is what the host says about where it came from (null: the host does not say).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', template_id: '01a2273d-97a2-7000-9e62-918f72541c92', provider: 'github', from_template: true },
+  },
+  'specs.repository_template.created': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "A repository was added to the organisation's templates for new repositories.",
+    sample: { provider: 'github', usable_by: 'project_admins' },
+  },
+  'specs.repository_template.updated': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "One of the organisation's repository templates was changed.",
+    sample: { provider: 'gitlab', usable_by: 'org_admins' },
+  },
+  'specs.repository_template.deleted': {
+    targetType: 'repository_template',
+    details: RepositoryTemplateDetails,
+    description: "A repository was taken off the organisation's templates (the repository itself stays).",
+    sample: { provider: 'github', usable_by: 'project_admins' },
+  },
+  'specs.repository_name_rule.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.boolean() }),
+    description: "The organisation's rule for the names of new repositories was set or taken away (never the rule).",
+    sample: { set: true },
   },
   'specs.repository.code_rules_changed': {
     targetType: 'spec_project_repository',

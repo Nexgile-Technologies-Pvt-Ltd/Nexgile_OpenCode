@@ -696,6 +696,11 @@ export interface AgentChatPromptInput {
    */
   qualityAvailable?: boolean;
   /**
+   * SCP-9: the organisation has templates for new repositories (and `specs.repository_templates` is on): the agent may
+   * propose one, with a name, and never creates a repository.
+   */
+  repositoryTemplatesAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -853,6 +858,9 @@ export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
 export const AGENT_CHAT_QUALITY_TOOL_LINE =
   "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+/** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
+export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
+  "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1084,6 +1092,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');

@@ -2758,6 +2758,34 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+### New repositories from a template
+
+`src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
+[docs/specs/repository-templates.md](../../docs/specs/repository-templates.md)): the organisation's list of templates and
+its rule for names, and the steps of a repository that a person creates on the host's own page. Signed-in session only.
+
+| Route | Id | Right |
+|---|---|---|
+| `GET /repository-templates` | `specs.repositoryTemplates.list` (with the rule and the accounts new ones can go to) | `repo.list` |
+| `POST /repository-templates`, `PUT`, `DELETE /repository-templates/:templateId` | `specs.repositoryTemplates.create` (201), `.update` (`revision`), `.delete` (204) | `git.installation.manage` |
+| `PUT /repository-name-rule` `{ nameRule }` | `specs.repositoryTemplates.rule` | `git.installation.manage` |
+| `GET /spec-projects/:projectId/repository-creations` | `specs.repositoryCreations.list`: the ones that wait | `specs.repositories.manage` |
+| `POST …/repository-creations/check`, `POST …/repository-creations` | `specs.repositoryCreations.check`, `.create` (201, `Idempotency-Key`) `{ templateId, installationId, owner, name, description? }` | `specs.repositories.manage` |
+| `POST …/repository-creations/:creationId/connect`, `DELETE …/:creationId` | `specs.repositoryCreations.connect`, `.cancel` (204) | `specs.repositories.manage` |
+
+- **No right to create.** The host is read only (`modules/git/template-host.ts`: a repository, a branch, a group), and
+  `permission-sets.test.ts` refuses a permission set that could create, delete or administer a repository.
+- **Refusals.** 409 `conflict` with `details.reason`: `repository_name_rule`, `repository_name_taken`, `not_a_template`,
+  `template_not_readable`, `repository_not_there` (nothing of that name yet), `repository_elsewhere`; `host_…` when the host
+  cannot be asked (503 where a later try may work). What the host did not say stops nobody before the page is opened.
+- **Connecting** upserts the repository, connects it as `specs.repositories.connect` does, adds the first work item and
+  starts the export of the product and steering documents. An export that cannot start is named in the answer
+  (`export.reason`) and undoes nothing.
+- **Limits**: 50 templates an organisation, 20 open creations a project (422 `limit_reached`). The switch is
+  `specs.repository_templates`; lists, removing and giving up work while it is off.
+
+Tests: `src/specs/__tests__/repository-templates.integration.ts` (both hosts' fakes).
+
 ## Word files and PDFs
 
 `src/specs/doc-files/` collects documents and runs the job, and `src/doc-files/` makes the file in a process of its
