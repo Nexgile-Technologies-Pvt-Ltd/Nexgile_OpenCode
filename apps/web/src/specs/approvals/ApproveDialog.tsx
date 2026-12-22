@@ -15,7 +15,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { approvalProblem, approveRevision, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approveRevision, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -32,6 +32,7 @@ export function ApproveSummary({ step, policy, revision }: { step: StepView; pol
       <p data-approve-revision={revision ?? ''}>
         {revision === null ? t('specs.approvals.approve.noRevision', { file: step.file }) : t('specs.approvals.approve.revision', { file: step.file, revision })}
       </p>
+      {unwritten(step) && <p data-approve-unwritten="">{t('specs.approvals.approve.unwritten', { file: step.file })}</p>}
       {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
       <ul className="flex flex-col gap-1">
         <li data-approve-suggestions={step.pendingSuggestions}>

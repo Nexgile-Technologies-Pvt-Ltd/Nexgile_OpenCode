@@ -8219,6 +8219,7 @@
   "specs.approvals.approve.pendingSuggestions_other": "{{count}} pending suggestions",
   "specs.approvals.approve.revision": "You approve revision {{revision}} of {{file}}: the text this page shows.",
   "specs.approvals.approve.title": "Approve {{file}}",
+  "specs.approvals.approve.unwritten": "Nobody has written {{file}} yet: it still holds its template. Approve it only if this spec does not need it.",
   "specs.approvals.bar.allApproved": "All phases approved",
   "specs.approvals.bar.loading": "Loading the approval steps…",
   "specs.approvals.bar.noGates": "Quick spec: no approval steps",

@@ -91,12 +91,14 @@ describe('the workflow bar', () => {
     expect(html).toContain('data-approval-policy-open')
   })
 
-  test('a document that still holds its template offers neither Approve nor Request review; one with suggestions does not press for Approve', () => {
-    const current = (extra: Partial<SpecPhaseStatus>) => approvals({ phases: [phase('requirements', { state: 'current', mayApprove: true, ...extra }), phase('design'), phase('tasks')] })
+  test('a document that still holds its template does not press for Approve and has nothing to review; nor does one with suggestions press for Approve', () => {
+    const current = (extra: Partial<SpecPhaseStatus>) => approvals({ mayRequestReview: true, phases: [phase('requirements', { state: 'current', mayApprove: true, ...extra }), phase('design'), phase('tasks')] })
     const primary = (html: string) => /<button[^>]*class="[^"]*bg-accent-solid[^"]*"[^>]*data-step-action="approve"/.test(html)
     expect(primary(bar(current({})))).toBe(true)
     const starter = bar(current({ starter: true, revision: 1 }))
-    expect(starter).not.toContain('data-step-action')
+    // a team that needs no such document may still go past it
+    expect([...starter.matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['approve'])
+    expect(primary(starter)).toBe(false)
     expect(textOf(starter)).toContain('requirements.md is not written yet')
     expect(textOf(starter)).toContain('Not written yet')
     expect(textOf(starter)).not.toContain('Waiting for approval')
@@ -107,7 +109,7 @@ describe('the workflow bar', () => {
     const drafted = bar(current({ starter: true, revision: 1, pendingSuggestions: 3 }))
     expect(textOf(drafted)).toContain('3 suggestions to review before approval')
     expect(textOf(drafted)).not.toContain('ot written yet')
-    // someone asked for a review all the same: the people asked may answer
+    // someone asked for a review before the template was put back: the people asked may answer
     const asked = bar(current({ starter: true, revision: 1, reviewRequests: [{ id: id(400), requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: AT, closedAt: null, phase: 'requirements' }] }))
     expect(asked).toContain('data-step-action="approve"')
     expect(textOf(asked)).toContain('In review')
@@ -212,6 +214,10 @@ describe('the Approve dialog', () => {
     expect(text).not.toContain('1 open comment thread Decide')
     const clear = { ...step, pendingSuggestions: 0, openComments: 0 }
     expect(textOf(render(<ApproveSummary step={clear} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))).toContain('Your approval completes this phase')
+    // approving what nobody wrote says so first
+    const summary = (view: typeof clear) => textOf(render(<ApproveSummary step={view} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={1} />))
+    expect(summary({ ...clear, starter: true })).toContain('Nobody has written')
+    expect(summary({ ...clear, starter: false })).not.toContain('Nobody has written')
     const two = textOf(render(<ApproveSummary step={clear} policy={{ required: 2, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
     expect(two).toContain('This phase has 0 of 2 approvals.')
     expect(two).toContain('Your approval is counted.')

@@ -59,14 +59,13 @@ export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSugg
 function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
   if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
   if (status.state !== 'current') return []
-  // nothing is written: there is nothing to approve or to have reviewed yet, unless someone asked for a review all the same
-  if (unwritten(status) && status.reviewRequests.length === 0) return status.approvedByMe ? ['withdraw'] : []
   const out: StepAction[] = []
   if (status.mayApprove) out.push('approve')
   // `required` was lowered to (or below) the open approvals: an approver completes the phase
   if (status.mayFinish) out.push('finish')
   if (status.approvedByMe) out.push('withdraw')
-  if (approvals.mayRequestReview) out.push('requestReview')
+  // an unwritten document can be approved (a team that needs no design goes on), but there is nothing in it to review
+  if (approvals.mayRequestReview && !unwritten(status)) out.push('requestReview')
   return out
 }
 
