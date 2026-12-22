@@ -844,6 +844,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/retrieve.ts and specs/search/query.ts (the configurations a question is asked in) and text-search/rebuild.ts (the job search.languages)',
   },
   {
+    key: 'specs.knowledge_meaning',
+    description:
+      'Search Knowledge by meaning (LNG-1): while off, no vectors are computed for its passages, by the job knowledge.embed. The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: [] },
+    enforcedIn: 'knowledge/embed/fill.ts (the job knowledge.embed)',
+  },
+  {
     key: 'specs.tests',
     description:
       "The Tests module (TST-1): while off, the project's Tests tab is hidden, every test case, test run and bug route answers 403 feature_disabled, the MCP tools list_test_cases, get_test_case and file_bug refuse with feature_disabled, files cannot be attached to a test case, an execution of a run or a bug, and a work item done while it is off does not resolve its bugs. Test cases, runs, results, bugs and their evidence stay in the database and come back as they were when it is on again.",

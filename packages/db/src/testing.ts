@@ -66,6 +66,23 @@ export async function testDatabaseReachable(env: Record<string, string | undefin
   }
 }
 
+/**
+ * Whether the test server has a pgvector that search by meaning can use, for `describe.skipIf`: PostgreSQL as a developer's
+ * machine has it often lacks the extension (docs/cloud/database.md, "Search by meaning"), CI's never may.
+ */
+export async function serverHasVector(): Promise<boolean> {
+  const sql = new SQL(withCredentials(testAdminUrl(), { database: 'postgres' }), { max: 1, connectionTimeout: 5 })
+  try {
+    const support = await readVectorSupport(sql)
+    if (support.state !== 'not_installed') return true
+    if (process.env.CI === 'true') throw new Error('the PostgreSQL of CI must have pgvector')
+    console.log('[db-harness] this PostgreSQL has no pgvector 0.8.0 or later: the tests of search by meaning are skipped (docs/cloud/database.md, "Search by meaning")')
+    return false
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
 /** The template name for a set of migration files: nexgile_test_template_<12 hex of their sha256>. */
 export function templateName(dir = MIGRATIONS_DIR): string {
   const h = createHash('sha256')

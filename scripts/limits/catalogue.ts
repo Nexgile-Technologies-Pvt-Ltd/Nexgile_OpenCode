@@ -1064,6 +1064,8 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
+    row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),
+    row('Time that files from before take to get their vectors', 'platform-api instance', `${num(k.embedFillPercent)} %`, 'KNOWLEDGE_EMBED_FILL_PERCENT', '—', 'the rest of the time is left free; a new file does not wait'),
     {
       what: 'Knowledge files read again after the converter improved (`knowledge.reconvert`)',
       key: 'organisation',

@@ -88,6 +88,7 @@ export const FLAG_KEYS = [
   'specs.skills_library',
   'specs.releases',
   'specs.search_languages',
+  'specs.knowledge_meaning',
   'specs.tests',
   'specs.tests_agent',
   'specs.security_findings',

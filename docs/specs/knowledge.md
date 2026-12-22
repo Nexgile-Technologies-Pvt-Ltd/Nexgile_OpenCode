@@ -440,6 +440,18 @@ part by part, so a file with an English and a German half is found in both. How 
 | Language: not recognized | The file has only a few words, tables of codes, or a language that is not on the list. | Choose the language if it is on the list; otherwise search for words as they are written. |
 | A file added before December 2026 has no language yet | Files from before are read again by a job after the update. | Wait a few minutes and reload the page. |
 
+## Search by meaning
+
+Beside the words, the service reads what each passage of a file is about, so that a question can find a passage that says
+the same in other words, or in another language. It does this on our own servers: no text of yours goes to another
+company for it.
+
+- A new file is found by its words as soon as it is Ready. What its passages are about is ready within a minute for a
+  file of up to about 60 passages (some 20 pages), later for a longer one: about a second a passage. Files from
+  before the update follow in the background.
+- Nothing has to be set, and a file never fails because of it. Deleting a file, or a version replacing it, removes these
+  readings with the text.
+
 ## Refused and failed files
 
 | What you see | Why | What to do |

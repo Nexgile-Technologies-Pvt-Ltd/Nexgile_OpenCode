@@ -95,6 +95,7 @@ describe('bun run db:migrate', () => {
       'idempotency_keys',
       'invitations',
       'jobs',
+      'knowledge_chunk_vectors',
       'knowledge_chunks',
       'knowledge_files',
       'knowledge_folders',

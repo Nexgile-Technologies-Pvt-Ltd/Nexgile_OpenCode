@@ -1036,6 +1036,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
+| Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
+| Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |

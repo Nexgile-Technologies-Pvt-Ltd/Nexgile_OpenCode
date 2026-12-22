@@ -3229,18 +3229,36 @@ anyone else gets 404, signed out 401.
   Tests: `test/mcp-agent-writes.integration.ts` ("KB-4"), `agent-chat/__tests__/chat.integration.ts`, the skill
   harness's scripted runs (`test/skill-harness/builtin-skills.test.ts`) and, on the local stack with runner
   containers, `apps/web/e2e/specs/specs-knowledge-skills.e2e.ts`.
+- **Vectors** (LNG-1.2, `src/knowledge/embed/`, migrations `0175`, `0176`; [ADR 0021](../../docs/adr/0021-search-by-meaning.md)).
+  `knowledge_chunk_vectors` holds 384 numbers a passage and model, computed on our own servers.
+  - *The model* (`model.ts`): Granite 311M by revision and checksum. `bun run models:fetch` brings it to a developer's
+    machine (347 MB, `infra/.data/models/`); the image holds it. Another model is another `EMBEDDING_MODEL.id`: the job
+    computes every file again and drops the old vectors file by file.
+  - *Where it runs* (`embedder.ts`, `worker.ts`): a process each for passages and for questions, because the runtime
+    computes on the thread that asks: a question would wait for a passage. They get no credentials, answer on lines of
+    JSON, are killed over their memory cap and started again. In `service` mode the extract service has them
+    (`POST /v1/embed`, `service.ts`), beside its converter, with a queue of their own.
+  - *The job* `knowledge.embed` (`fill.ts`, every 15 s, up to 50 s a run, `db.system('knowledge.embed')`): the file that
+    changed last first, 16 passages at a time, held by `vectors_until`. `replaceChunks` keeps the vectors of passages
+    whose text stayed (`keep.ts`), so an edited note is computed for what changed. An empty passage gets none.
+  - It is off without the extension pgvector, without a model, or with the kill switch `specs.knowledge_meaning` off;
+    Knowledge is then searched by words. Tests: `embed/__tests__/`; `worker.test.ts` runs the real model when it is there.
+    `scripts/knowledge-embed-bench.ts [passages]` measures time and memory.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
-  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EXTRACT_MODE` (`process` in
+  `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_EMBED_MODEL_DIR`,
+  `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
+  `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32
   characters) and the extract service's `KNOWLEDGE_EXTRACT_PORT`.
 - **Observability.** `knowledge_ingest_total{status}`, `knowledge_ingest_seconds{content_type}`,
-  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}` and the gauge `knowledge_chunks`; log events `knowledge.ingest_started`,
+  `knowledge_search_seconds{route}`, `knowledge_reconvert_total{result}`, `knowledge_embed_passages_total{result}`, `knowledge_embed_seconds` and the gauges
+  `knowledge_chunks` and `knowledge_passages_waiting`; log events `knowledge.ingest_started`,
   `knowledge.ingest_finished`, `knowledge.ingest_refused`, `knowledge.extract_unisolated`,
   `knowledge.purge_finished`, and KB-3's `knowledge.document_indexed`, `knowledge.document_index_waiting` and
   `knowledge.note_document_created`, with ids only (never a file name or text); alerts in

@@ -3,7 +3,11 @@
  * versions, and the settings (defaults, bounds and the extract mode).
  */
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DEFAULT_KNOWLEDGE_CONFIG, extractUnisolated, KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeEnv } from '../config.ts'
+import { devModelDir, EMBEDDING_MODEL, hasModelFiles } from '../embed/model.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, limitBreach, nameProblem, versionsToPrune } from '../limits.ts'
 import { z } from 'zod'
 
@@ -78,7 +82,7 @@ describe('kept versions', () => {
 
 describe('settings', () => {
   test('the defaults of step 4 and 5', () => {
-    const c = knowledgeConfigOf(parse({}), 'development', [])
+    const c = knowledgeConfigOf(parse({}), 'test', [])
     expect(c).toEqual({ ...DEFAULT_KNOWLEDGE_CONFIG })
     expect(c).toMatchObject({ fileMaxBytes: 52_428_800, projectMaxFiles: 1000, orgMaxBytes: 5_368_709_120, versionsKept: 20, extractTimeoutMs: 60_000, extractMaxChars: 2_000_000, extractMaxRssMb: 1024, ingestConcurrency: 2, extractMode: 'process' })
   })
@@ -110,5 +114,30 @@ describe('settings', () => {
     expect(extractUnisolated(prod, 'production')).toBe(true)
     expect(extractUnisolated(prod, 'test')).toBe(false)
     expect(extractUnisolated(c, 'staging')).toBe(false)
+  })
+
+  test('LNG-1: where the vectors are computed', () => {
+    const problems: string[] = []
+    const of = (env: Record<string, string>, name = 'production') => knowledgeConfigOf(parse(env), name, problems)
+    expect(of({})).toMatchObject({ embedModelDir: null, embedThreads: 2, embedMaxRssMb: 1536, embedFillPercent: 50 })
+    expect(of({ KNOWLEDGE_EMBED_MODEL_DIR: ' ' }).embedModelDir).toBeNull()
+    expect(problems).toEqual([])
+    // a folder without the model stops the start, and says how to get it
+    of({ KNOWLEDGE_EMBED_MODEL_DIR: '/nowhere' })
+    expect(problems.splice(0)).toEqual([expect.stringMatching(/^KNOWLEDGE_EMBED_MODEL_DIR: .*bun run models:fetch/)])
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-model-'))
+    try {
+      for (const f of EMBEDDING_MODEL.files) writeFileSync(join(dir, f.as), '')
+      expect(of({ KNOWLEDGE_EMBED_MODEL_DIR: dir, KNOWLEDGE_EMBED_FILL_PERCENT: '5' })).toMatchObject({ embedModelDir: dir, embedFillPercent: 5 })
+    } finally {
+      rmSync(dir, { recursive: true })
+    }
+    // with the extract service the folder is that service's
+    of({ KNOWLEDGE_EMBED_MODEL_DIR: '/nowhere', KNOWLEDGE_EXTRACT_URL: 'http://extract.internal:4190', KNOWLEDGE_EXTRACT_TOKEN: 't'.repeat(32) })
+    expect(problems).toEqual([])
+    // on a developer's machine: the folder of `bun run models:fetch` once it is filled, unless the variable is empty
+    expect(of({}, 'development').embedModelDir).toBe(hasModelFiles(devModelDir()) ? devModelDir() : null)
+    expect(of({ KNOWLEDGE_EMBED_MODEL_DIR: '' }, 'development').embedModelDir).toBeNull()
+    for (const [name, value] of [['THREADS', '0'], ['FILL_PERCENT', '0'], ['FILL_PERCENT', '101'], ['MAX_RSS_MB', '100']]) expect(() => parse({ [`KNOWLEDGE_EMBED_${name}`]: value! })).toThrow()
   })
 })

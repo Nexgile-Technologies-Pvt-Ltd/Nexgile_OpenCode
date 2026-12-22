@@ -72,3 +72,39 @@ export function vectorAdvice(support: VectorSupport): string | null {
       : `${off}: this database uses pgvector ${support.created}, and ${VECTOR_MIN_VERSION} or later is needed; install it on the server, then as a superuser run ${update} in this database (${VECTOR_GUIDE})`
   return `${off}: the server has ${support.offered === null ? 'no pgvector' : `only pgvector ${support.offered}`}; install pgvector ${VECTOR_MIN_VERSION} or later on it, then as a superuser run CREATE EXTENSION vector in this database (${VECTOR_GUIDE})`
 }
+
+/** The vectors' table (migration 0175), and the lengths its vectors have: 384 for ADR 0021's model and its smaller one. */
+const VECTOR_TABLE = 'knowledge_chunk_vectors'
+export const VECTOR_LENGTHS: readonly number[] = [384]
+
+/** The index that finds the nearest vectors of a length. */
+export const vectorIndexName = (length: number) => `${VECTOR_TABLE}_near_${length}`
+
+/** Reserved connection of the migration runner. */
+type Runner = Ask & { unsafe(sql: string): PromiseLike<unknown> }
+
+/**
+ * Makes the index over the vectors of each length where it is missing, without holding up anyone who writes, and
+ * answers which it made. No migration can: it needs pgvector, which may come to a database long after its migrations.
+ * So the runner does this at the end of every run; an index a stopped run left unfinished is made again.
+ */
+export async function ensureVectorIndexes(conn: Runner): Promise<string[]> {
+  const made: string[] = []
+  const [table] = (await conn`select to_regclass('public.knowledge_chunk_vectors') is not null as there`) as Array<{ there: boolean }>
+  if (!table?.there) return made
+  const existing = (await conn`
+    select c.relname as name, i.indisvalid as valid from pg_index i join pg_class c on c.oid = i.indexrelid
+    where i.indrelid = 'public.knowledge_chunk_vectors'::regclass`) as Array<{ name: string; valid: boolean }>
+  for (const length of VECTOR_LENGTHS) {
+    const name = vectorIndexName(length)
+    const found = existing.find((x) => x.name === name)
+    if (found?.valid) continue
+    // `name` and `length` are constants of this file, not input (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
+    if (found) await conn.unsafe(`drop index concurrently public.${name}`)
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`create index concurrently ${name} on public.${VECTOR_TABLE} using hnsw ((embedding::halfvec(${length})) halfvec_cosine_ops) where cardinality(embedding) = ${length}`)
+    made.push(name)
+  }
+  return made
+}

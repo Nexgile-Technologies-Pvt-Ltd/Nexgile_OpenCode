@@ -4,10 +4,13 @@
  * answers 415 and 413 before converting; its failures come back as the same reasons; and the service started as its
  * own process refuses an environment with platform credentials and serves with only its own variables. Scanned pages
  * (DRD-5) come back one by one, and a page that is damaged, too slow or too large does not cost the others.
+ * LNG-1.2: files are converted within the same limits while the model computes vectors, and neither waits for the other.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { KnowledgeEmbedder } from '../embed/embedder.ts'
+import { serviceEmbedder } from '../embed/service.ts'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
 import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, PAGES_HEADER, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
@@ -49,6 +52,53 @@ describe('both extractors give the same Markdown and the same report', () => {
       for (const s of f.expect) expect(b.markdown).toContain(s)
     }, 60_000)
   }
+})
+
+describe('files and vectors at the same time (LNG-1.2)', () => {
+  /** The service with this extractor and a model that answers when it is told to. */
+  function both(extractor: KnowledgeExtractor) {
+    const model = serviceEmbedder({ url: 'http://127.0.0.1:1', token: TOKEN }).model
+    let asked = 0
+    let answer = () => {}
+    const told = new Promise<void>((resolve) => (answer = resolve))
+    const embedder: KnowledgeEmbedder = { model, warm: () => undefined, close: async () => undefined, embed: async (_kind, texts) => ((asked += texts.length), await told, texts.map(() => new Float32Array(384).fill(0.05))) }
+    const s = Bun.serve({ port: 0, fetch: createExtractService({ token: TOKEN, maxBytes: 4 * 1024 * 1024, extractor, embedder }) })
+    const at = { url: `http://127.0.0.1:${s.port}`, token: TOKEN }
+    return { convert: serviceExtractor({ ...at, timeoutMs: 30_000, maxChars: 2_000_000 }), vectors: serviceEmbedder(at), asked: () => asked, answer: () => answer(), stop: () => s.stop(true) }
+  }
+  const pdf = 'application/pdf'
+
+  test('a file is converted while passages are computed, and its time and text limits hold', async () => {
+    const limits = { timeoutMs: 30_000, maxChars: 2_000_000, maxRssMb: 1024 }
+    for (const [options, reason] of [[limits, null], [{ ...limits, timeoutMs: 1 }, 'timeout'], [{ ...limits, maxChars: 100 }, 'too_large']] as const) {
+      const s = both(processExtractor(options))
+      try {
+        const vectors = s.vectors.embed('passage', Array.from({ length: 16 }, (_, i) => `Passage ${i}`))
+        while (s.asked() < 16) await Bun.sleep(5)
+        const got = await s.convert.extract(fixture('rate-limits.pdf'), pdf).then((r) => r.markdown, (err: unknown) => (err as ExtractError).reason)
+        if (reason) expect(got).toBe(reason)
+        else expect(got).toContain('600 requests a minute')
+        s.answer()
+        expect((await vectors).map((v) => v?.length)).toEqual(Array.from({ length: 16 }, () => 384))
+      } finally {
+        await s.stop()
+      }
+    }
+  }, 60_000)
+
+  test('passages are computed while a file is converted', async () => {
+    let done = () => {}
+    const s = both({ ...local, extract: () => new Promise((resolve) => (done = () => resolve({ markdown: 'text', report: [], converterVersion: KNOWLEDGE_CONVERTER_VERSION }))) })
+    try {
+      const file = s.convert.extract(fixture('rate-limits.pdf'), pdf)
+      s.answer()
+      expect(await s.vectors.embed('passage', ['one'])).toHaveLength(1)
+      done()
+      expect((await file).markdown).toBe('text')
+    } finally {
+      await s.stop()
+    }
+  })
 })
 
 describe('the token', () => {

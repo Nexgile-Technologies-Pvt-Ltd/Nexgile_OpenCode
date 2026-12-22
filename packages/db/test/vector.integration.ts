@@ -63,6 +63,7 @@ describe('pgvector and the migrations', () => {
     await db.admin`create extension vector`
     const again = await up(db.migratorUrl, 'staging')
     expect({ code: again.code, applied: again.applied, missing: again.about('vector_missing') }).toEqual({ code: 0, applied: [], missing: [] })
+    expect(again.about('vector_index_created')).toHaveLength(1)
   }, 60_000)
 
   test('in development and test the runner creates it when the server has it, in a database from before as well', async () => {
@@ -73,9 +74,30 @@ describe('pgvector and the migrations', () => {
     const first = await up(e.url, 'test')
     expect({ code: first.code, created: first.about('vector_created').length, missing: first.about('vector_missing').length }).toEqual({ code: 0, created: has ? 1 : 0, missing: has ? 0 : 1 })
     if (!has) return
-    await e.admin`drop extension vector`
+    expect(first.about('vector_index_created').map((x) => x.msg)).toEqual(['created the index knowledge_chunk_vectors_near_384'])
+    // the index goes with the extension, the vectors stay
+    await e.admin`drop extension vector cascade`
     const again = await up(e.url, 'development')
     expect({ code: again.code, applied: again.applied, created: again.about('vector_created').map((x) => x.msg) }).toEqual({ code: 0, applied: [], created: [`created the extension vector ${offered}`] })
+    expect(again.about('vector_index_created')).toHaveLength(1)
+    // an index a stopped run left unfinished is made again, and a whole one is left alone
+    await e.admin`update pg_index set indisvalid = false where indexrelid = 'knowledge_chunk_vectors_near_384'::regclass`
+    expect((await up(e.url, 'test')).about('vector_index_created')).toHaveLength(1)
+    expect((await up(e.url, 'test')).about('vector_index_created')).toEqual([])
+  }, 60_000)
+
+  test('an index that cannot be made is a note, and the run is a success', async () => {
+    const e = await emptyDatabase()
+    cleanups.push(e.drop)
+    const first = await up(e.url, 'test')
+    if (first.about('vector_missing').length > 0) return // no pgvector here, so no index either
+    // a table in the way of the name
+    await e.admin`drop index knowledge_chunk_vectors_near_384`
+    await e.admin`create table knowledge_chunk_vectors_near_384 ()`
+    const again = await up(e.url, 'test')
+    expect(again.code).toBe(0)
+    expect(again.events.at(-1)).toMatchObject({ level: 'warn', event: 'vector_index_failed' })
+    expect(again.events.at(-1)!.msg).toStartWith('note: the index of search by meaning could not be made, the next run tries again: ')
   }, 60_000)
 
   test("the command prints the note as a line of its own, and staging's log gets it as JSON", async () => {
