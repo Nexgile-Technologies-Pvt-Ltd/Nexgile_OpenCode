@@ -928,6 +928,39 @@ describe('the agent job and its verdict (M2)', () => {
     expect(await docMarkdown(lockout.requirementsId)).toContain('WHEN three sign-ins fail THEN the system SHALL lock the account for 15 minutes')
   })
 
+  test('LNG-3: a spec in German: the prompt says so, and the update of a section becomes a suggestion that keeps its ids and its front matter', async () => {
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const requirements = '---\nlanguage: de\n---\n\n# Anforderungsdokument: Kontosperre\n\n## Anforderungen\n\n### Anforderung 1: Sperre\n\n#### Akzeptanzkriterien\n\n1. WENN fünf Anmeldungen fehlschlagen, MUSS das System das Konto 15 Minuten sperren\n\n### Anforderung 2: Meldung\n\n#### Akzeptanzkriterien\n\n1. WENN ein Konto gesperrt wird, MUSS das System eine E-Mail senden\n'
+    const german = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const made = await createSpec(tx, sctx, owner, project.nex, { name: 'Kontosperre', type: 'feature', markdown: { requirements } })
+        const item = await createWorkItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, owner, project.nex, { title: 'Konto sperren', specId: made.spec.id, description: { purpose: 'Sperren.', acceptance: ['WENN fünf Anmeldungen fehlschlagen, MUSS das System das Konto 15 Minuten sperren'], outOfScope: '' } })
+        return { requirementsId: made.documents.find((d) => d.kind === 'requirements')!.id, key: `${item.projectKey}-${item.number}` }
+      },
+      { userId: P.owner.userId },
+    )
+    const section = '### Anforderung 1: Sperre\n\n#### Akzeptanzkriterien\n\n1. WENN drei Anmeldungen fehlschlagen, MUSS das System das Konto 15 Minuten sperren'
+    let prompt = ''
+    script = (req) => {
+      prompt = req.prompt
+      return { reply: fenced({ items: [{ key: german.key, verdict: 'differs', evidence: 'src/lock.ts:3 counts to three' }], specUpdates: [{ document: 'requirements', heading: 'Anforderung 1: Sperre', reason: 'Der Code sperrt nach drei', newSectionMarkdown: section }], unexpected: [] }) }
+    }
+    const n = await open(REPO.alpha, `${german.key} Sperre nach drei`, { head: 'lng-german' })
+    await deliver()
+    await agentRuns()
+    expect(prompt).toContain('requirements.md is in German')
+    const [row] = await rowsOf(REPO.alpha, n)
+    expect(row).toMatchObject({ status: 'completed', counts: { specUpdates: 1, differs: 1, suggestions: 1 } })
+    const made = await suggestionsOf(row!.id)
+    expect(made.map((s) => [s.document_id, s.status])).toEqual([[german.requirementsId, 'pending']])
+    const res = await api.call(P.owner, 'POST', `${org()}/suggestions/${made[0]!.id}/accept`, {})
+    expect(res.status, res.text).toBe(200)
+    const deadline = Date.now() + 5_000
+    while (!(await docMarkdown(german.requirementsId)).includes('drei Anmeldungen') && Date.now() < deadline) await Bun.sleep(50)
+    expect(await docMarkdown(german.requirementsId)).toBe(requirements.replace('fünf Anmeldungen', 'drei Anmeldungen'))
+  })
+
   test('A5: a push cancels the running job; the old check run completes cancelled and the new head is checked', async () => {
     const [k1] = lockout.keys as [string]
     script = () => null
