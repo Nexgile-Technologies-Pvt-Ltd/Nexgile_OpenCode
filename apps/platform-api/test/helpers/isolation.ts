@@ -94,6 +94,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sp' || row_to_json(t)::text from spec_projects t where org_id = ${a}
       union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
       union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
+      union all select 'pa1' || row_to_json(t)::text from parity_plans t where org_id = ${a}
+      union all select 'pa2' || row_to_json(t)::text from parity_items t where org_id = ${a}
+      union all select 'pa3' || row_to_json(t)::text from parity_targets t where org_id = ${a}
+      union all select 'pa4' || row_to_json(t)::text from parity_events t where org_id = ${a}
       union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
       union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
       union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
@@ -148,6 +152,8 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select key from spec_projects where org_id = ${a}
       union all select description from spec_projects where org_id = ${a}
       union all select id::text from spec_project_repositories where org_id = ${a}
+      union all select id::text from parity_plans where org_id = ${a}
+      union all select id::text from parity_items where org_id = ${a}
       union all select id::text from repository_templates where org_id = ${a}
       union all select id::text from repository_creations where org_id = ${a}
       union all select id::text from specs where org_id = ${a}

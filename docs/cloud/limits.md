@@ -426,6 +426,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.orgTerms.delete` (DELETE /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.list` (GET /api/v1/orgs/:orgId/spec-terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.update` (PUT /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.parity.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.item` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/items/:itemId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.items` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.pair` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/items/:itemId/pairs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.prove` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/items/:itemId/proof) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.second` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/second) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parity.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.pastVersions.add` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.confirm` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions/confirm) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.fromSource` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions/from-source) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
@@ -1025,6 +1037,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Entries taken over or removed at once | request | 200 | — | 400 `validation_failed` | JSY-5 |
 | A table of the history of many documents | file | 1,000,000 bytes, 2,000 rows | — | 422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`) | JSY-5 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
+| Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
+| Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Repository templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `repository_templates_per_org`) | SCP-9 |
 | New repositories from a template that wait to be connected | project | 20 | — | 422 `limit_reached` (`details.limit`: `repository_creations_per_project`) | SCP-9 |
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |

@@ -67,6 +67,7 @@ export type SpecsLimitName =
   | 'quality_entries_per_org'
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
+  | 'parity_plans_per_project'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)

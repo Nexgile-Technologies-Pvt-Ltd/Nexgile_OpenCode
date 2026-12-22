@@ -368,6 +368,14 @@ audit rows until retention or OPS-07 removes them.
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
 | `specs.repository.creation_started` | `repository_creation` | `project_id`, `template_id`, `provider` |  | A person was sent to the Git host's page to create a repository for a spec project from one of the organisation's templates. The entry does not name the repository. |
 | `specs.repository.created_from_template` | `spec_project_repository` | `project_id`, `git_repository_id`, `template_id`, `provider`, `from_template` |  | A repository that a person created on the Git host from a template was connected to the spec project it was made for. `from_template` is what the host says about where it came from (null: the host does not say). |
+| `specs.parity_plan.created` | `parity_plan` | `project_id`, `old_project_id`, `same_project` |  | A parity plan was started: what an old system does, compared with the new one (never the names of features). |
+| `specs.parity_plan.updated` | `parity_plan` | `project_id`, `renamed`, `sides` |  | A parity plan was renamed, or compares other folders than before (`sides`). |
+| `specs.parity_plan.deleted` | `parity_plan` | `project_id` |  | A parity plan was deleted with its decisions and their history. |
+| `specs.parity.paired` | `parity_plan` | `project_id`, `level`, `pairs` |  | A feature or rule of the old system was paired with others of the new one (`pairs`: how many it has now). |
+| `specs.parity.decided` | `parity_plan` | `project_id`, `decision`, `items`, `waiting` |  | A person decided on features or rules of the old system: kept, changed, dropped, or open again. `waiting` of them wait for a second person. The entry does not hold the reason. |
+| `specs.parity.answered` | `parity_plan` | `project_id`, `agreed`, `items` |  | The second person agreed that features or rules of the old system are dropped, or refused it. |
+| `specs.parity.proved` | `parity_plan` | `project_id`, `old`, `new` |  | A test case, and the runs in which it passed on the old and on the new system, were named as the proof of a feature or rule. |
+| `specs.parity.exported` | `parity_plan` | `project_id`, `rows`, `old_words` |  | A parity plan was exported as CSV. `old_words`: with the words of the old project's rules (the person may read them). |
 | `specs.repository_template.created` | `repository_template` | `provider`, `usable_by` |  | A repository was added to the organisation's templates for new repositories. |
 | `specs.repository_template.updated` | `repository_template` | `provider`, `usable_by` |  | One of the organisation's repository templates was changed. |
 | `specs.repository_template.deleted` | `repository_template` | `provider`, `usable_by` |  | A repository was taken off the organisation's templates (the repository itself stays). |

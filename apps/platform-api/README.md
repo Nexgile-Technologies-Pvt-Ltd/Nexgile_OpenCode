@@ -2779,6 +2779,30 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+### Parity plans
+
+`src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide
+[docs/specs/parity.md](../../docs/specs/parity.md)): does the new system do everything the old one did? A plan compares a
+folder of features of an old project with one of its own project. `reconcile.ts` (pure) brings the items up to date with both
+sides and works out each state from its decision; `sync.ts` runs it, under the plan's row lock, before every answer when a
+feature document of a side changed; `service.ts` has the changes, `reads.ts` the answers, and `csv.ts` the export.
+
+| Route | Who | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/parity`, `GET …/parity/:planId` | `specs.document.read` | The plans with their numbers |
+| `POST …/parity`, `PATCH …/parity/:planId` | `specs.document.edit`, and `document.read` on the old project | Start one; other name or folders |
+| `DELETE …/parity/:planId` | `specs.project.manage` | With its decisions and history |
+| `GET …/parity/:planId/items`, `…/items/:itemId` | `specs.document.read` | A page of features or rules; one with its history |
+| `PUT …/items/:itemId/pairs`, `PUT …/items/:itemId/proof`, `POST …/parity/:planId/decisions` | `specs.document.edit`, and `document.read` on the old project | Pair, name a proof, decide on up to 100 items |
+| `POST …/parity/:planId/second` | The project's owners and admins, or the person named; never who asked | Agree to a drop or refuse it |
+| `GET …/parity/:planId/export.csv` | `specs.document.read` | 10 a minute a person |
+
+Someone who may not read the old project gets names and states, and `text: null` for the words of its rules
+(`reads.ts`), on every route, in the export and in the tool `list_parity`. A change names the `version` of the item it is
+about, which rises with every change of the words, so nobody decides on words they have not seen (409
+`parity_item_changed`). At most 20 plans a project (422 `limit_reached`, `parity_plans_per_project`) and 20,000 items a plan.
+Kill switch `specs.parity`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide

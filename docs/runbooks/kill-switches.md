@@ -1122,6 +1122,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
   checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
 
+### specs.parity
+
+- **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
+  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
+  proof (403 `feature_disabled`), and the page offers none of it.
+- **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
+  items up to date with the documents. Nothing that was decided is lost.
+- **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
 ### specs.repository_templates
 
 - **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name

@@ -116,6 +116,9 @@ describe('csvCell', () => {
   it('neutralises formulas and quotes cells with quotes, commas and line breaks', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
     for (const start of ['=', '+', '-', '@', '\t', '\r']) expect(csvCell(`${start}1`).startsWith(start === '\r' ? `"'` : `'`)).toBe(true)
+    // full-width forms, spaces before the sign, and a line break first (RPL-1)
+    for (const text of ['＝1', '＋1', '－1', '＠1', ' =1', '\u00a0+1', '\n=1', '\n1']) expect(csvCell(text)).toBe(text.includes('\n') ? `"'${text}"` : `'${text}`)
+    for (const text of [' plain', 'a=b', '1-2', 'ä+1', '日本＝語']) expect(csvCell(text)).toBe(text)
     expect(csvCell('a,b')).toBe('"a,b"')
     expect(csvCell('line\nbreak')).toBe('"line\nbreak"')
     expect(csvCell(null)).toBe('')

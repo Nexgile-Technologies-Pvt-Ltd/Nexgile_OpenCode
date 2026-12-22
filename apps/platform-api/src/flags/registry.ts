@@ -816,6 +816,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/repository-templates.ts (the list says enabled) and mcp/tools (list_repository_templates)',
   },
   {
+    key: 'specs.parity',
+    description:
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
+    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

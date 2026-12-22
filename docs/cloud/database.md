@@ -842,6 +842,12 @@ The base tables:
   with the file) and `feature_rule_prefixes` (the highest number given under each prefix of rule ids in a project, so
   that none is given twice). Rows go with the source and the project; `repository_id` and `document_id` are set to null.
   The two checks of `requirement_sources` are added `not valid` and then validated. Expand only.
+- `0197_parity_plans.sql` (RPL-1, [../specs/parity.md](../specs/parity.md)) adds four tables on the tenant convention.
+  `parity_plans`: two sides, each a project and a folder of its feature tree, with their last names, and what the feature
+  documents looked like when the items were last compared with them. `parity_items`: one row for each old feature and rule
+  (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
+  proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
+  rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

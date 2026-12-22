@@ -302,6 +302,18 @@
   "repositories": {
     "optional": true
   },
+  "parity_events": {
+    "optional": true
+  },
+  "parity_items": {
+    "optional": true
+  },
+  "parity_plans": {
+    "optional": true
+  },
+  "parity_targets": {
+    "optional": true
+  },
   "repository_creations": {
     "optional": true
   },
