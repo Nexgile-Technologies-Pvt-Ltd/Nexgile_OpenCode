@@ -39,6 +39,12 @@ export function detailString(error: unknown, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** The texts of a list in the details, such as `waitingFor`; none when it is not a list. */
+export function detailStrings(error: unknown, key: string): string[] {
+  const value = (asError(error).details as Record<string, unknown> | undefined)?.[key]
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : []
+}
+
 export function requestIdOf(error: unknown): string | undefined {
   const id = asError(error).requestId
   return typeof id === 'string' && id ? id : undefined

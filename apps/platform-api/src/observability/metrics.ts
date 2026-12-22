@@ -641,7 +641,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsPrSyncGraphqlCalls: registry.counter('specs_pr_sync_graphql_calls_total', 'GraphQL reads of pull requests by the sync, by status (ok, not_found, rate_limited, error; SPC-12).', ['status']),
     specsPrSyncCorrections: registry.counter('specs_pr_sync_reconcile_corrections_total', 'Links and status changes the pull request reconciliation made that the deliveries had missed (SPC-12).'),
     specsPhaseApprovals: registry.counter('specs_phase_approvals_total', 'Approve and Finish calls of spec phases, by result (approved, partial, stale, refused; SPC-07).', ['result']),
-    specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07).', ['cause']),
+    specsPhaseReopens: registry.counter('specs_phase_reopens_total', 'Spec phases reopened, by cause (person, suggestion; SPC-07), and phases a step sent back (sent_back; SGN-1).', ['cause']),
     specsApprovalDuration: registry.histogram('specs_approval_duration_seconds', 'Seconds an approve call took, the approval version write included (SPC-07).', [], APPROVAL_DURATION_BUCKETS),
     specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
     specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),

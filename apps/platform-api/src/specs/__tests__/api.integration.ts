@@ -133,6 +133,8 @@ interface Scene {
   linkId: string | null
   /** WI-3: the first item's Context link to the requirements document, when asked for work items. */
   contextLinkId: string | null
+  /** TRC-1: a source of the requirements document, the owner's, when asked for one. */
+  sourceId: string | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -166,7 +168,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -234,6 +236,7 @@ async function scene(
         knowledgeSourceId: null as string | null,
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
+        sourceId: null as string | null,
       }
     },
     { userId: P.owner.userId },
@@ -253,6 +256,7 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
   if (opts.attachments) {
@@ -355,9 +359,10 @@ async function workItemScene(
 /**
  * SPC-07's starting points, made through the service: `own`: requirements needs 2 approvals and `author` gave one (when
  * they may: what withdraw takes back); `finishable`: the owner approved while 2 were needed, then 1 is (what Finish
- * completes); `approved`: the owner approved requirements (what reopen opens again).
+ * completes); `approved`: the owner approved requirements (what reopen opens again); `stepped`: one step of the owners
+ * and admins is open (SGN-1: what send back sends back).
  */
-type SceneApproval = 'own' | 'finishable' | 'approved'
+type SceneApproval = 'own' | 'finishable' | 'approved' | 'stepped'
 async function approvalScene(s: { specId: string; requirementsId: string }, kind: SceneApproval, author: Person): Promise<void> {
   const env = approvalsEnv(w.deps)
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -368,6 +373,11 @@ async function approvalScene(s: { specId: string; requirementsId: string }, kind
   }
   if (kind === 'approved') {
     await approveAs(P.owner)
+    return
+  }
+  if (kind === 'stepped') {
+    const steps = [{ id: 'legal', name: 'Legal', order: 1, approverRoles: ['owner' as const, 'admin' as const], approvers: [], required: 1 }]
+    await w.t.db.withOrg(A, (tx) => updatePolicyOf(env, tx, owner, s.specId, { steps }), { userId: P.owner.userId })
     return
   }
   await policy(2)
@@ -395,6 +405,8 @@ const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: st
 type Caller = FixturePerson | 'anonymous'
 const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
+const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -403,7 +415,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -501,6 +513,11 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
   // EDT-2's review bar: the project's documents with pending suggestions, for whoever may view the project
+  // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
+  'specs.sources.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources`) },
+  'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
+  'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
+  'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -668,6 +685,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.phases.withdrawApproval': { action: 'phase.approve', ok: 200, fresh: { approval: 'own' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/approvals/withdraw`) },
   'specs.phases.finish': { action: 'phase.approve', ok: 200, fresh: { approval: 'finishable' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/finish`) },
   'specs.phases.reopen': { action: 'phase.reopen', ok: 200, fresh: { approval: 'approved' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/reopen`, { reason: 'One more look' }) },
+  'specs.phases.sendBack': { action: 'phase.approve', ok: 200, fresh: { approval: 'stepped' }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/phases/requirements/send-back`, { reason: 'Name the owner' }) },
   'specs.phases.requestReview': {
     action: 'document.edit',
     ok: 201,

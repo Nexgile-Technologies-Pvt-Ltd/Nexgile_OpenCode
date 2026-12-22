@@ -237,6 +237,8 @@ export const ERROR_CODES = {
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
+  /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
+  step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.
   /** The item changed since it was read: `details.current` is the item as it is now (reload and apply the change again). */
   version_conflict: { status: 409, i18nKey: 'specs.workItems.errors.versionConflict' },

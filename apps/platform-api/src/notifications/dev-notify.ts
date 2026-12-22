@@ -79,6 +79,11 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.phase.approved':
     case 'specs.phase.reopened':
       return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), actorName: 'A development owner' }
+    case 'specs.phase.step_opened':
+    case 'specs.phase.step_reminder':
+    case 'specs.phase.sent_back':
+    case 'specs.phase.approval_outdated':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), actorName: 'A development owner', stepName: 'Security' }
     // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.work_item.assigned':
     case 'specs.work_item.unassigned':

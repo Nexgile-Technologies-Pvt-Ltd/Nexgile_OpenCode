@@ -80,6 +80,7 @@ describe('activityWords', () => {
     expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'withdrawn' })).toBe('Alice withdrew an approval of requirements.md of Dark mode toggle')
     expect(phase('specs.phase.approval_withdrawn', { phase: 'requirements', reason: 'approver_removed' }, 'system')).toBe('Nexgile withdrew an approval of requirements.md of Dark mode toggle')
     expect(phase('specs.phase.reopened', { phase: 'bugfix', cause: 'person' })).toBe('Alice reopened bugfix.md of Dark mode toggle')
+    expect(phase('specs.phase.sent_back', { phase: 'design', stepId: 'security', withdrawn: 0 })).toBe('Alice sent design.md of Dark mode toggle back')
     expect(phase('specs.phase.review_requested', { phase: 'tasks', recipients: 2 })).toBe('Alice asked for review of tasks.md of Dark mode toggle')
     expect(phase('specs.approval_policy.changed', { fields: ['required'] })).toBe('Alice changed who approves Dark mode toggle')
     // a phase that is not one, or a spec the page does not know

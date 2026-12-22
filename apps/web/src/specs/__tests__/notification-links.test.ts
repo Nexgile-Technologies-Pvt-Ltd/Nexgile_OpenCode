@@ -18,7 +18,7 @@ function link(type: string, payload: Record<string, unknown> | null): string {
 }
 
 const COMMENT_TYPES = ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved', 'specs.comment.thread_created']
-const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened']
+const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened', 'specs.phase.step_opened', 'specs.phase.step_reminder', 'specs.phase.sent_back', 'specs.phase.approval_outdated']
 const ITEM_TYPES = ['specs.work_item.assigned', 'specs.work_item.blocked', 'specs.work_item.updated']
 
 describe('specsNotificationLink', () => {

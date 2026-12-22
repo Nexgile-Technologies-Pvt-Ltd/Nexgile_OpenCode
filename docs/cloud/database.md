@@ -662,6 +662,18 @@ The base tables:
   knowledge file deleted for good sets `file_id` to null. The same migration adds `requirement_sources` (a jsonb list
   of `{ id, a }`, `[]` by default) to `spec_document_versions`: the sources that counted when the version was written,
   each with its place then. Expand only.
+- `0154_sgn1_approval_steps.sql` (SGN-1, [approvals.md](../specs/approvals.md#steps)) adds `specs.approval_steps` (the
+  parts of an approval policy that are about steps, at most 128 KB; null for a policy of one list and one number, which
+  is every policy stored before) and, to `spec_phase_approvals`, `step_id` (`default` for every approval given without
+  steps), `step_name` and `changed_told_at` (when the approver was told that the text changed); to `spec_phase_reopens`
+  `step_name` and `thread_id` (the comment thread with the reason a step sent the phase back, `on delete set null`).
+  `withdraw_reason` and `cause` take more values. `specs.approval_policy` stays what a release before reads: with steps,
+  their people and total. Checks are added `not valid` and validated afterwards. Expand only.
+- `0155_sgn1_approval_step_indexes.sql` (SGN-1, no transaction) builds the partial indexes
+  `spec_phase_approvals_open_step_key` (one open approval per person, phase and step; `spec_phase_approvals_open_key`,
+  one per person and phase, is dropped after it: the release before counts by the spec row's lock, not by the index),
+  `spec_phase_reopens_thread` and `specs_approval_reminders` (the specs whose policy has a reminder) concurrently, each
+  dropped concurrently first.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -2391,6 +2391,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.phases.withdrawApproval': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
   'specs.phases.finish': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
   'specs.phases.reopen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Reopened by B' } })),
+  'specs.phases.sendBack': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { reason: 'Sent back by B' } })),
   'specs.phases.requestReview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { userIds: [ctx.members.A.owner.userId] } })),
   // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
   'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),

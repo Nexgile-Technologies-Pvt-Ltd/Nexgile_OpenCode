@@ -64,6 +64,7 @@ import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapsh
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
@@ -560,6 +561,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
+    registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute

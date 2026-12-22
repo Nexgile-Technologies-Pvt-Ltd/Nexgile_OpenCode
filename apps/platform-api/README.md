@@ -1754,8 +1754,9 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions? }` | `specs.approvals.updatePolicy` | owners and admins (a person) |
-| `POST /phases/:phase/approve` `{ revision, note? }` | `specs.phases.approve` | the policy's approvers |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
+| `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
 | `POST /phases/:phase/finish` | `specs.phases.finish` | the policy's approvers, when `required` was lowered |
 | `POST /phases/:phase/reopen` `{ reason }` | `specs.phases.reopen` | owners, admins and the policy's approvers |
@@ -1790,9 +1791,34 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
   approvers must be members of the organisation (422 `not_org_member`).
 - **Review requests** ask approvers to review the current phase: one a phase every 10 minutes (429 with `Retry-After`),
   1 to 20 people who may approve (400 otherwise). They close when the phase is approved or reopened.
-- **Notifications** (PLT-12, ids only): `specs.review.requested` to the people asked, `specs.phase.approved` to the
+- **Steps** (SGN-1; migrations `0154` and `0155`; the pure rules are `@nexgile/spec-model/approval-steps`). A policy may
+  have `steps` (1 to 10: `id`, `name`, `order`, roles, people and `required`) and a rule of its own for a phase
+  (`phases`), kept in `specs.approval_steps`. A policy without them is one step (`default`) and answers exactly as
+  before: every field about steps is absent. `approval_policy` then holds the steps' people and total (at most 5), which
+  is what an older reader gets.
+  - A phase is approved when every step has its approvals. Steps with the same `order` are open side by side; the next
+    ones when all of them are done. An approval counts in one step (`spec_phase_approvals.step_id`) and a person in one
+    step of a phase, unless `allowSamePerson`. Someone of several open steps is counted where the others can still fill
+    the rest, or in `stepId`.
+  - 409 `step_not_open` for a person whose step is not open, with the sentence and `details.waitingFor` (the names of
+    the open steps); 403 for someone of no step. The refusals of a phase with steps come in this order: the turn, the
+    revision, suggestions and comments. `GET` answers `steps` (state, count, people, `mine`, `mayApprove`), `progress`
+    (the totals) and `maySendBack`; for owners and admins `shortSteps`, the steps nobody can fulfil any more.
+  - An approval of an earlier text (its version's `markdown_sha256` is not the document's) is `outdated` and does not
+    count until given again; `earlierApprovals: 'keep'` lets it count. Its approver is told once.
+  - **Send back** keeps the phase open and writes the reason as a comment on the whole document; with
+    `earlierApprovals: 'withdraw'` the open approvals go at once (`sent_back`), else they stand until the text changes.
+  - A changed policy keeps every open approval that fits a step (`refitApprovals`); the others are withdrawn
+    (`policy_changed`) and answered as `dropped`. 422 `not_enough_approvers` names the step.
+  - `specs.approvals.remind` (the worker, every 6 hours) tells the people of an open step again after each
+    `remindAfterDays` days since it opened: since the last approval of the step before, or the review request.
+  - The kill switch `specs.approval_steps` refuses new steps (403 `feature_disabled`) and stops the reminders; steps that
+    are set go on counting.
+- **Notifications** (PLT-12, ids only): `specs.phase.step_opened` to the people of a step when it opens (once),
+  `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
+  review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the
   spec's creator and the people who asked for review, `specs.phase.reopened` to the approvers of the phases reopened.
-- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested` and
+- **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|sent_back|review_requested` and
   `specs.approval_policy.changed` with ids, phases and counts, never a note or a reason; the project event stream
   carries them as `approval.changed`. SPC-10 subscribes to `specs.phase.approved`.
 
@@ -1800,7 +1826,8 @@ Metrics `specs_phase_approvals_total{result}`, `specs_phase_reopens_total{cause}
 `specs.approval.refused` (code and ids) and `specs.approval.locked`. 30 approve, withdraw, finish and reopen calls a
 minute per person. Tests: `src/specs/__tests__/approvals.test.ts` and `approvals.integration.ts` (PostgreSQL and live
 co-editing sockets: locks seen within 2 s, two approvers at once 100 times, approving while two people type 50 times,
-the 512 KB timing).
+the 512 KB timing), and `approval-steps.integration.ts` (steps: order, side by side, a changed text, send back, a changed
+policy, people who leave, two approvals at once in the last step 100 times, reminders, the kill switch).
 
 ## Work items
 

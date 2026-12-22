@@ -614,6 +614,16 @@ export const FLAGS = [
     enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
   },
   {
+    key: 'specs.approval_steps',
+    description:
+      "Approval steps (SGN-1): while off, a spec's approval policy cannot get steps or a rule for a single phase (403 feature_disabled), and nobody is reminded of an open step. The policies that have steps keep counting by step, so turning this off never lets a phase through with fewer approvals; an owner or admin can still take the steps away.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/approvals.ts (updatePolicyOf: a change that sets steps or phases; remindOpenSteps: the reminders of an organisation)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',

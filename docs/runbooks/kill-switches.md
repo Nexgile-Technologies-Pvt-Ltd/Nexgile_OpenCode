@@ -582,6 +582,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
   [sources.md](../specs/sources.md).
 
+### specs.approval_steps
+
+- **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to
+  the wrong people.
+- **What people see**: **Approval settings** cannot save steps or a rule for a single phase ("This feature is turned off
+  for now."), and nobody is reminded of an open step. **Keeps working**: specs that have steps keep counting by step
+  (turning this off never lets a phase through with fewer approvals), approving, sending back, and policies of one list
+  and one number. An Owner or Admin of the project can take a spec's steps away by hand.
+- **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
+  organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited

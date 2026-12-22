@@ -10,11 +10,16 @@
  * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/finish                 specs.phases.finish              the policy (30 a minute)
  * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/reopen                 specs.phases.reopen              owners, admins and the policy (30 a minute)
  * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/review-requests        specs.phases.requestReview       editors and up (one a phase per 10 minutes)
+ * POST  /api/v1/orgs/:orgId/specs/:specId/phases/:phase/send-back              specs.phases.sendBack            who may approve in an open step (30 a minute)
  *
  * A person may approve a phase when their effective project role is in `approverRoles`, or their id is in `approvers`
  * and their role is at least `editor`. A phase is approved when its open approvals reach `required`; its document is
  * then read-only for everyone until the phase is reopened. An agent or an automation never approves; an API token or
  * an MCP client only with the scope `specs:approve` (PLT-14), for a person who may.
+ *
+ * SGN-1: a policy may have `steps`, for every phase or for one (`phases`): ordered groups with a number of approvals
+ * each (the rules are @nexgile/spec-model's `approval-steps`). Every field of it is optional, in the policy and in the
+ * answers, so a spec without steps reads as it did before; `required` and `count` are then the totals of all steps.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -45,20 +50,75 @@ export const APPROVAL_LIMITS = {
   approvers: 50,
   requiredMin: 1,
   requiredMax: 5,
+  /** SGN-1: the steps of a phase, the characters of a step's name, and the days between two reminders. */
+  steps: 10,
+  stepNameChars: 60,
+  reminderDaysMax: 30,
+  /** The approvals of all steps of a phase together (`steps` × `requiredMax`). */
+  requiredInAll: 50,
 } as const
 
 const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
 const text = (max: number) => z.string().max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
 
-/** Who may approve a spec's phases and how many approvals a phase needs. */
-export const ApprovalPolicy = z.strictObject({
+const WHO = {
   approverRoles: z.array(z.enum(APPROVER_ROLES)).max(APPROVER_ROLES.length).refine((r) => new Set(r).size === r.length, { message: 'must not repeat a role' }),
   approvers: z.array(Id).max(APPROVAL_LIMITS.approvers).refine((a) => new Set(a).size === a.length, { message: 'must not repeat a person' }),
   required: z.number().int().min(APPROVAL_LIMITS.requiredMin).max(APPROVAL_LIMITS.requiredMax),
+} as const
+
+/** The id of a step, kept while the step is changed: the approvals given in it name it. `default` is the step of a rule without steps. */
+export const ApprovalStepId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, { message: 'must be 1 to 40 of a-z, 0-9 and -, not starting with -' }).refine((id) => id !== 'default', { message: 'is reserved' })
+const StepName = z.string().trim().min(1).max(APPROVAL_LIMITS.stepNameChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' })
+
+/** SGN-1: one group of a phase: who, how many of them, and when (steps with the same `order` run side by side). */
+export const ApprovalStep = z.strictObject({ id: ApprovalStepId, name: StepName, order: z.number().int().min(1).max(APPROVAL_LIMITS.steps), ...WHO })
+export type ApprovalStep = z.infer<typeof ApprovalStep>
+
+const Steps = z
+  .array(ApprovalStep)
+  .min(1)
+  .max(APPROVAL_LIMITS.steps)
+  .refine((s) => new Set(s.map((x) => x.id)).size === s.length, { message: 'must not repeat a step id' })
+  .refine((s) => new Set(s.map((x) => x.name.toLowerCase())).size === s.length, { message: 'must not repeat a step name' })
+
+/** SGN-1: the rule of one phase, where it differs from the policy's. */
+export const PhaseApprovalRule = z.strictObject({ ...WHO, steps: Steps.optional() })
+export type PhaseApprovalRule = z.infer<typeof PhaseApprovalRule>
+const PhaseRules = z.strictObject({ requirements: PhaseApprovalRule.optional(), bugfix: PhaseApprovalRule.optional(), design: PhaseApprovalRule.optional(), tasks: PhaseApprovalRule.optional() })
+
+/**
+ * SGN-1, for phases with steps: what happens to approvals given before the text changes. `again_if_changed` (the
+ * default): they do not count until they are given again; `withdraw`: a step that sends the phase back withdraws them
+ * at once (and a changed text asks for them again); `keep`: they go on counting.
+ */
+export const EARLIER_APPROVALS = ['again_if_changed', 'withdraw', 'keep'] as const
+export type EarlierApprovals = (typeof EARLIER_APPROVALS)[number]
+
+/** SGN-1: the parts of a policy that are about steps. All optional: a policy without them is one list and one number. */
+const STEP_RULES = {
+  /** The steps of every phase without a rule of its own. The policy's own roles, people and number are then their totals. */
+  steps: Steps.optional(),
+  phases: PhaseRules.optional(),
+  /** One person may give an approval in each step they belong to (off: they count in one step of a phase). */
+  allowSamePerson: z.boolean().optional(),
+  earlierApprovals: z.enum(EARLIER_APPROVALS).optional(),
+  /** Days until the people of an open step are reminded, again and again; absent: no reminder. */
+  remindAfterDays: z.number().int().min(1).max(APPROVAL_LIMITS.reminderDaysMax).optional(),
+} as const
+
+/** Who may approve a spec's phases and how many approvals a phase needs. */
+export const ApprovalPolicy = z.strictObject({
+  ...WHO,
   blockOnOpenComments: z.boolean(),
   blockOnPendingSuggestions: z.boolean(),
+  ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
+
+/** The step fields of a policy as they are stored beside it (unknown fields of a later release are left out). */
+export const ApprovalStepRules = z.object(STEP_RULES)
+export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
   approverRoles: ['owner', 'admin'],
@@ -68,14 +128,21 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
   blockOnPendingSuggestions: true,
 }) as ApprovalPolicy
 
-/** PATCH: the fields to change (at least one). */
-export const UpdateApprovalPolicyBody = ApprovalPolicy.partial().refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+/** PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase or the reminder away. */
+export const UpdateApprovalPolicyBody = ApprovalPolicy.partial()
+  .extend({ steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable() })
+  .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
 /** `import`: read from the repository's `workflow.json` by an import (SPC-13), as the person who imported it. */
 // `import` in backticks: the browser-safety guard reads a quoted import word followed by a quote as an import statement
 export const APPROVAL_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', `import`] as const
-export const WITHDRAW_REASONS = ['withdrawn', 'reopened', 'approver_removed'] as const
+/**
+ * `policy_changed`: the approval fits no open step of the changed policy; `sent_back`: a step sent the phase back and
+ * the policy withdraws earlier approvals; `text_changed`: it was for an earlier text, and was given again or the phase
+ * was approved without it (SGN-1).
+ */
+export const WITHDRAW_REASONS = ['withdrawn', 'reopened', 'approver_removed', 'policy_changed', 'sent_back', 'text_changed'] as const
 export type WithdrawReason = (typeof WITHDRAW_REASONS)[number]
 
 /** One approval of a phase: open, or withdrawn (approvals are never deleted). */
@@ -94,6 +161,10 @@ export const SpecPhaseApproval = z.strictObject({
   withdrawnAt: Timestamp.nullable(),
   withdrawnBy: Id.nullable(),
   withdrawReason: z.enum(WITHDRAW_REASONS).nullable(),
+  /** SGN-1: the step it was given in, with its name then (absent for a phase without steps). */
+  step: z.strictObject({ id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars) }).optional(),
+  /** SGN-1: true while the text differs from the one approved (`versionId`): it was given for an earlier text. */
+  outdated: z.literal(true).optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
@@ -122,6 +193,38 @@ export const SpecPhaseReopen = z.strictObject({
 })
 export type SpecPhaseReopen = z.infer<typeof SpecPhaseReopen>
 
+/** SGN-1: a step sent the phase back: who, from which step, and the comment thread that holds the reason. */
+export const SpecPhaseSendBack = z.strictObject({
+  id: Id,
+  phase: SpecPhaseSchema,
+  sentBy: Id.nullable(),
+  sentByName: z.string().max(200).nullable(),
+  source: z.enum(APPROVAL_SOURCES),
+  stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable(),
+  /** null once the thread is gone. */
+  threadId: Id.nullable(),
+  createdAt: Timestamp,
+})
+export type SpecPhaseSendBack = z.infer<typeof SpecPhaseSendBack>
+
+/** SGN-1: one step of a phase now. `waiting`: an earlier step does not have its approvals yet. */
+export const SpecApprovalStepStatus = z.strictObject({
+  id: ApprovalStepId,
+  name: z.string().max(APPROVAL_LIMITS.stepNameChars),
+  order: z.number().int().min(1).max(APPROVAL_LIMITS.steps),
+  state: z.enum(['done', 'open', 'waiting']),
+  /** The approvals that count in it, of `required`. */
+  count: z.number().int().min(0),
+  required: z.number().int().min(1),
+  /** The people who may approve in it. */
+  people: z.number().int().min(0),
+  /** The caller belongs to the step (whether or not it is their turn). */
+  mine: z.boolean(),
+  /** The caller may approve in it now. */
+  mayApprove: z.boolean(),
+})
+export type SpecApprovalStepStatus = z.infer<typeof SpecApprovalStepStatus>
+
 /** One phase of the flow, as the workflow bar shows it. */
 export const SpecPhaseStatus = z.strictObject({
   phase: SpecPhaseSchema,
@@ -144,6 +247,12 @@ export const SpecPhaseStatus = z.strictObject({
   revision: z.number().int().min(0).nullable(),
   pendingSuggestions: z.number().int().min(0),
   openComments: z.number().int().min(0),
+  /** SGN-1: the approvals that count now and the number the phase needs, over all its steps (absent without steps). */
+  progress: z.strictObject({ count: z.number().int().min(0), required: z.number().int().min(1) }).optional(),
+  /** SGN-1: the steps by order (absent for a phase without steps). */
+  steps: z.array(SpecApprovalStepStatus).min(1).max(APPROVAL_LIMITS.steps).optional(),
+  /** SGN-1: the caller may send the phase back: they may approve in an open step (absent without steps). */
+  maySendBack: z.boolean().optional(),
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
 
@@ -168,7 +277,14 @@ export const SpecApprovals = z.strictObject({
     approvals: z.array(SpecPhaseApproval).max(200),
     reopens: z.array(SpecPhaseReopen).max(200),
     reviewRequests: z.array(SpecReviewRequest).max(200),
+    /** SGN-1 (absent when no step ever sent a phase back). */
+    sendBacks: z.array(SpecPhaseSendBack).max(200).optional(),
   }),
+  /** SGN-1, for people who may change the policy: steps that cannot get their approvals from the people there are. */
+  shortSteps: z
+    .array(z.strictObject({ phase: SpecPhaseSchema, id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars), people: z.number().int().min(0), required: z.number().int().min(1) }))
+    .max(4 * APPROVAL_LIMITS.steps)
+    .optional(),
 })
 export type SpecApprovals = z.infer<typeof SpecApprovals>
 
@@ -176,8 +292,23 @@ export const ApprovePhaseBody = z.strictObject({
   note: text(APPROVAL_LIMITS.noteChars).optional(),
   /** The document's revision the person looked at (409 `stale_revision` when it is not the current one). */
   revision: z.number().int().min(1),
+  /** SGN-1: the step to approve in, for someone who belongs to more than one open step (default: the first that needs them). */
+  stepId: ApprovalStepId.optional(),
 })
 export type ApprovePhaseBody = z.infer<typeof ApprovePhaseBody>
+
+/** SGN-1: why a step sends the phase back; it becomes a comment on the document. */
+export const SendBackPhaseBody = z.strictObject({ reason: text(APPROVAL_LIMITS.noteChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }) })
+export type SendBackPhaseBody = z.infer<typeof SendBackPhaseBody>
+
+/** The changed policy, with the open approvals it no longer counts (absent when there are none). */
+export const ApprovalPolicyResult = ApprovalPolicy.extend({
+  dropped: z
+    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
+    .max(200)
+    .optional(),
+})
+export type ApprovalPolicyResult = z.infer<typeof ApprovalPolicyResult>
 
 export const ReopenPhaseBody = z.strictObject({
   reason: text(APPROVAL_LIMITS.reasonChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }),
@@ -207,6 +338,14 @@ export const SpecPhaseReopenResult = z.strictObject({
   workflow: SpecWorkflow,
 })
 
+export const SpecPhaseSendBackResult = z.strictObject({
+  sendBack: SpecPhaseSendBack,
+  /** Approvals withdrawn (reason `sent_back`), by the policy's `earlierApprovals`. */
+  withdrawn: z.number().int().min(0),
+  workflow: SpecWorkflow,
+})
+export type SpecPhaseSendBackResult = z.infer<typeof SpecPhaseSendBackResult>
+
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const PhaseParams = z.strictObject({ orgId: Id, specId: Id, phase: SpecPhaseSchema })
 
@@ -226,7 +365,7 @@ export const SPECS_APPROVAL_ROUTES = {
     path: '/api/v1/orgs/:orgId/specs/:specId/approval-policy',
     params: SpecParams,
     body: UpdateApprovalPolicyBody,
-    response: ApprovalPolicy,
+    response: ApprovalPolicyResult,
     auth: 'session',
     scope: 'org',
   }),
@@ -265,6 +404,16 @@ export const SPECS_APPROVAL_ROUTES = {
     params: PhaseParams,
     body: ReopenPhaseBody,
     response: SpecPhaseReopenResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.phases.sendBack': defineRoute({
+    id: 'specs.phases.sendBack',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/phases/:phase/send-back',
+    params: PhaseParams,
+    body: SendBackPhaseBody,
+    response: SpecPhaseSendBackResult,
     auth: 'session',
     scope: 'org',
   }),
