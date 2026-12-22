@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_HOME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_HOME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -58,6 +58,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
+      ...Object.keys(SPECS_SOURCES_ROUTES),
       ...Object.keys(SPECS_COMMENTS_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
       ...Object.keys(SPECS_DESIGN_DOCS_ROUTES),
@@ -248,6 +249,11 @@ describe('the specs module sources', () => {
         'specs.specs.list specs.document.read spec_project',
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
+        // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion
+        'specs.sources.create specs.document.suggest spec_document_shared',
+        'specs.sources.list specs.document.read spec_document_shared',
+        'specs.sources.remove specs.document.suggest spec_document_shared',
+        'specs.sources.version specs.document.read spec_document_version',
         'specs.statusProposals.accept specs.workItem.write spec_status_proposal',
         'specs.statusProposals.acceptAll specs.workItem.write spec_agent_job',
         'specs.statusProposals.list specs.project.view spec_agent_job',

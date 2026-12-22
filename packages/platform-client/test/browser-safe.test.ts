@@ -396,6 +396,11 @@
  * WI-3 (2026-12-21): `WORK_ITEM_LIMITS.contextLinksListed`, the bound of an item's Context list once a restore takes it
  * past its 50 links, adds 22 bytes minified (409,598 before it, 409,620 with it), past 400 KB by 20 bytes. The budget is
  * now 401 KB minified.
+ * TRC-1 (2026-12-22): the sources of a requirement (the four `specs.sources` routes with their answers and bodies, the
+ * lists of kinds, states and problems, `REQUIREMENT_SOURCE_LIMITS`, one error code and the kill switch's key), which the
+ * spec editor and its side panel read, add 4,195 bytes minified and 944 gzip (410,214 and 95,949 on Linux before them,
+ * with DRD-1; 414,409 and 96,893 with them), past 401 KB by 3,785 bytes and past 94 KB gzip by 637. The budget is now
+ * 405 KB minified and 95 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -411,7 +416,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 401 * 1024, gzipBytes: 94 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 405 * 1024, gzipBytes: 95 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

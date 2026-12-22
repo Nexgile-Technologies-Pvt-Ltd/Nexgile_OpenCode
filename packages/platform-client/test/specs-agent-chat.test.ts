@@ -441,7 +441,7 @@ describe("AGT-4.2: a chat's files", () => {
   })
 
   test('a file answers its status and a short reason code; a `file` citation names the file', () => {
-    const file = { id: ID, chatId: ID, name: 'screen.png', contentType: 'image/png', sizeBytes: 10, status: 'ready', reason: null, width: 4, height: 3, messageId: null, createdAt: AT }
+    const file = { id: ID, chatId: ID, name: 'screen.png', contentType: 'image/png', sizeBytes: 10, status: 'ready', reason: null, width: 4, height: 3, messageId: null, createdAt: AT, readingReport: [] }
     expect(AgentChatAttachment.safeParse(file).success).toBe(true)
     expect(AgentChatAttachment.safeParse({ ...file, status: 'refused', reason: 'secret_in_attachment' }).success).toBe(true)
     expect(AgentChatAttachment.safeParse({ ...file, status: 'deleted' }).success).toBe(false)

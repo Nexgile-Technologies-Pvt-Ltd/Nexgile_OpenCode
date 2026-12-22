@@ -120,6 +120,35 @@ export async function mayOnKnowledgeFile(tx: OrgTx, userId: string, fileId: stri
   return Boolean(scope && knowledgeActionsIn(scope)?.has(action))
 }
 
+/** A file a person may read, as a list that names it needs it. */
+export interface ReadableKnowledgeFile {
+  id: string
+  name: string
+  currentVersion: number
+  /** Null: one of the organisation's own. */
+  projectId: string | null
+}
+
+/**
+ * Which of `fileIds` `userId` may read now (`mayOnKnowledgeFile` for many files, one check per place): what a list that
+ * names files asks before it shows a name or a quote (TRC-1). A deleted file, and one of another organisation, is not
+ * among them.
+ */
+export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[]): Promise<Map<string, ReadableKnowledgeFile>> {
+  const ids = [...new Set(fileIds)].filter((id) => UUID.test(id))
+  const out = new Map<string, ReadableKnowledgeFile>()
+  if (ids.length === 0) return out
+  const rows = await tx.named('knowledge.authz.files')<ReadableKnowledgeFile>`
+    select id, name, current_version as "currentVersion", project_id as "projectId" from knowledge_files
+    where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and status <> 'deleted'`
+  const allowed = new Map<string | null, boolean>()
+  for (const row of rows) {
+    if (!allowed.has(row.projectId)) allowed.set(row.projectId, Boolean((await knowledgeActionsAt(tx, userId, row.projectId))?.has('knowledge.read')))
+    if (allowed.get(row.projectId)) out.set(row.id, row)
+  }
+  return out
+}
+
 export function knowledgeResolvers(): ResourceGrantResolver[] {
   return [
     {

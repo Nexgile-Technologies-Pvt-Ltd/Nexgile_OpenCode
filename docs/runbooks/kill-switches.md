@@ -570,6 +570,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.suggestion_answers --enabled true`; suggestions made while it was off answer no thread.
   Docs: [drift-checks.md](../specs/drift-checks.md#fix-design-from-drift).
 
+### specs.requirement_sources
+
+- **When**: the sources of a requirement (TRC-1) misbehave: a source stands at the wrong criterion, a quote shows to
+  somebody who may not read the file, or naming sources makes the agent's drafts slower or worse.
+- **What people see**: the marks beside criteria and the **Sources** section of the side panel are gone, **Add source**
+  is refused `feature_disabled`, and the agent is not asked where a requirement comes from. **Keeps working**: the
+  documents, suggestions (one that named sources can still be accepted; its sources are kept with it), knowledge
+  files, versions, and removing a source through the API. Sources that exist stay stored and follow their text.
+- **Command and back on**: `kill specs.requirement_sources` (or `set specs.requirement_sources --deny-org <slug>` for
+  one organisation), then `set specs.requirement_sources --enabled true`; everything stored shows again. Docs:
+  [sources.md](../specs/sources.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited

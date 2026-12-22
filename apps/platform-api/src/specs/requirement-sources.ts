@@ -1,0 +1,726 @@
+/**
+ * TRC-1: the sources of a requirement: which file (and which version of it), web page, work item, comment, attachment
+ * or person's word a criterion, a requirement or another heading of a spec document rests on, with the words it quotes
+ * (`requirement_sources`, migration 0151; docs/specs/sources.md).
+ *
+ * - `addSource` (`POST …/documents/:documentId/sources`): the place is found in the live document (with a suggestion, in
+ *   the text as it would be once that is accepted), what is named is checked with the person's own rights, and a quote
+ *   is looked for in the text of the file's version (`@nexgile/spec-model`'s `quoteIndex`): one that is not there is 422
+ *   `source_refused` with `details.problem`, and the row keeps the file's own words. Adding needs `specs.document.edit`
+ *   (never on an approved document: 409 `document_locked`), or `specs.document.suggest` for a pending suggestion the
+ *   person made; the source then waits with it (`proposed`).
+ * - `removeSource`: the row stays with `removed_at`, for the versions that list it. A proposed one is deleted.
+ * - `listSources`, `versionSources`: every read checks the reader's rights on what is named, not on what was stored:
+ *   a file (`knowledge.read` where it lives now), a work item or comment (a role on the project), an attachment (the
+ *   chat's owner). Without them only the place, the kind and the date are answered.
+ * - `followSourcesInTx` runs in `materializeInTx`: when a document's Markdown changes, each source follows its place
+ *   (`followRememberedAnchors`); one whose place is gone keeps its row (`anchor_gone_at`) and comes back with it.
+ * - `activateSourcesInTx`, `dropSourcesInTx`: a suggestion's sources in the transaction of its decision.
+ *
+ * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed` with ids and the kind,
+ * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
+ * nothing is listed; rows keep following their text.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import {
+  REQUIREMENT_SOURCE_LIMITS,
+  type CreateRequirementSourceBody,
+  type RequirementSource,
+  type RequirementSourceKind,
+  type RequirementSourceOrigin,
+  type RequirementSourceProblem,
+  type RequirementSourceTarget,
+  type SPECS_SOURCES_ROUTES,
+  type SuggestionSource,
+  type SuggestionSourceRef,
+} from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { decideSuggestion as decideMarks, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import {
+  followRememberedAnchors,
+  placeAcceptedSource,
+  quoteIndex,
+  resolveSourceAnchor,
+  sameAnchorWords,
+  sourceAnchorsOf,
+  type FoundQuote,
+  type QuotePassage,
+  type QuoteProblem,
+  type SourceAnchor,
+} from '@nexgile/spec-model'
+import * as Y from 'yjs'
+import { memberIdOf, orgScope, scopesOf } from '../authz/authorize.ts'
+import { scopesCover } from '../authz/scopes.ts'
+import type { Handlers } from '../http/bind-routes.ts'
+import type { Principal, RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
+import { sectionsOf } from '../knowledge/chunker.ts'
+import { knowledgeFilePassages } from '../knowledge/text.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
+import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
+import { readLiveDocument } from './collab/index.ts'
+import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import type { SpecsChangeActor } from './store.ts'
+import { versionResource } from './versions/store.ts'
+
+const L = REQUIREMENT_SOURCE_LIMITS
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** The start of a comment that a list shows. */
+const COMMENT_CHARS = 300
+
+const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+const cutChars = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('requirement_sources: not an id')
+  return `{${ids.join(',')}}`
+}
+/** A Postgres text[] literal. */
+const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
+
+/** 422 `source_refused`: why a source cannot be attached, for a person and for a program. */
+export class SourceRefused extends ApiError {
+  constructor(readonly problem: RequirementSourceProblem) {
+    super('source_refused', PROBLEM_TEXT[problem], { details: { problem } })
+  }
+}
+
+/** Each problem in plain words (the API's message and the agent's tools; the web app has its own strings). */
+export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = {
+  anchor_not_found: 'The document has no such criterion, requirement or heading.',
+  not_found: 'There is no such source here, or you may not open it.',
+  no_text: 'The file has no text to quote (yet).',
+  version_not_kept: 'The text of that version is no longer kept: quote the current version.',
+  quote_not_found: 'These words are not in the text of the file.',
+  quote_too_short: 'The quote is too short to prove anything: take a whole sentence.',
+  quote_too_long: `The quote is longer than ${L.quoteChars} characters: take the sentence the requirement rests on.`,
+  quote_missing: 'The source needs a quote.',
+  already_there: 'This place has this source already.',
+}
+
+const QUOTE_PROBLEMS: Readonly<Record<QuoteProblem, RequirementSourceProblem>> = {
+  empty: 'quote_missing',
+  too_short: 'quote_too_short',
+  too_long: 'quote_too_long',
+  not_found: 'quote_not_found',
+}
+
+// ── rights ──────────────────────────────────────────────────────────────────
+
+/** Whose rights a read or a check uses: a person, narrowed by the scopes of their token. */
+export interface SourceReader {
+  userId: string
+  scopes?: readonly string[] | null | undefined
+}
+
+export function readerOf(principal: Principal): SourceReader {
+  const userId = memberIdOf(principal)
+  if (!userId) throw new ApiError('unauthenticated')
+  return { userId, scopes: scopesOf(principal) }
+}
+
+const mayReadKnowledge = (reader: SourceReader) => !reader.scopes || scopesCover(reader.scopes, 'knowledge.read')
+
+// ── what a source names ─────────────────────────────────────────────────────
+
+/** What a checked source stores. */
+export interface CheckedSource {
+  kind: RequirementSourceKind
+  fileId: string | null
+  fileVersion: number | null
+  refId: string | null
+  url: string | null
+  label: string | null
+  headingPath: string[]
+  quote: string | null
+}
+
+const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null }
+
+const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
+
+function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
+  if (typeof found === 'string') throw new SourceRefused(QUOTE_PROBLEMS[found])
+  return found
+}
+
+/** The files one call quotes, each read once (an agent names many sentences of one file). */
+export class QuotedFiles {
+  private readonly texts = new Map<string, Promise<{ version: number; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
+  private readonly files = new Map<string, ReadableKnowledgeFile | null>()
+
+  constructor(
+    private readonly tx: OrgTx,
+    private readonly reader: SourceReader,
+    private readonly projectId: string,
+  ) {}
+
+  /** A file of the project or of the organisation that the reader may open now; null otherwise. */
+  async file(fileId: string): Promise<ReadableKnowledgeFile | null> {
+    if (!mayReadKnowledge(this.reader)) return null
+    if (!this.files.has(fileId)) {
+      const file = (await readableKnowledgeFiles(this.tx, this.reader.userId, [fileId])).get(fileId) ?? null
+      this.files.set(fileId, file && (file.projectId === null || file.projectId === this.projectId) ? file : null)
+    }
+    return this.files.get(fileId) ?? null
+  }
+
+  async text(fileId: string) {
+    let text = this.texts.get(fileId)
+    if (!text) {
+      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, find: quoteIndex(t.passages).find } : null))
+      this.texts.set(fileId, text)
+    }
+    return text
+  }
+}
+
+/** An attachment's text as pieces under its headings. */
+function attachmentPassages(markdown: string): QuotePassage[] {
+  return sectionsOf(redactSecretsInText(markdown)).flatMap((s) => {
+    const heading = s.path[s.path.length - 1]
+    return [...(heading ? [{ headingPath: s.path, text: heading }] : []), { headingPath: s.path, text: s.lines.join('\n') }]
+  })
+}
+
+/**
+ * Checks what a new source names with the reader's rights, and finds its words. Throws `SourceRefused`: a thing that is
+ * not there, one of another project and one the reader may not open are all `not_found`.
+ */
+export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: RequirementSourceTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource> {
+  switch (target.kind) {
+    case 'knowledge': {
+      const file = await files.file(target.fileId)
+      if (!file) throw new SourceRefused('not_found')
+      const text = await files.text(target.fileId)
+      if (!text) throw new SourceRefused('no_text')
+      if (target.version !== undefined && target.version !== text.version) throw new SourceRefused('version_not_kept')
+      const found = foundOr(text.find(target.quote, target.section))
+      return { ...EMPTY, kind: 'knowledge', fileId: file.id, fileVersion: text.version, headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars) }
+    }
+    case 'attachment': {
+      const rows = await tx.named('specs.sources.attachment')<{ name: string; text: string | null }>`
+        select a.name, a.text from spec_agent_chat_attachments a join spec_agent_chats c on c.id = a.chat_id and c.org_id = a.org_id
+        where a.org_id = ${tx.orgId} and a.id = ${target.attachmentId} and a.user_id = ${reader.userId} and a.status = 'ready' and c.project_id = ${projectId}`
+      const file = rows[0]
+      if (!file) throw new SourceRefused('not_found')
+      if (!file.text) throw new SourceRefused('no_text')
+      const found = foundOr(quoteIndex(attachmentPassages(file.text)).find(target.quote, target.section))
+      return { ...EMPTY, kind: 'attachment', refId: target.attachmentId, label: cutChars(file.name, L.labelChars), headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars) }
+    }
+    case 'web': {
+      // the page is not read again here: the quote is what the person or the agent says it holds
+      const quote = target.quote ? oneLine(redactSecretsInText(target.quote)) : ''
+      if (Array.from(quote).length > L.quoteChars) throw new SourceRefused('quote_too_long')
+      return { ...EMPTY, kind: 'web', url: new URL(target.url).href, label: target.title ? cutChars(oneLine(target.title), L.labelChars) : null, quote: quote || null }
+    }
+    case 'work_item': {
+      const rows = await tx.named('specs.sources.work_item')<{ key: string }>`
+        select p.key || '-' || i.number as key from work_items i join spec_projects p on p.id = i.project_id and p.org_id = i.org_id
+        where i.org_id = ${tx.orgId} and i.id = ${target.workItemId} and i.project_id = ${projectId}`
+      if (!rows[0] || !(await hasProjectRole(tx, reader, projectId))) throw new SourceRefused('not_found')
+      return { ...EMPTY, kind: 'work_item', refId: target.workItemId, label: rows[0].key }
+    }
+    case 'comment': {
+      const rows = await tx.named('specs.sources.comment')<{ id: string }>`
+        select c.id from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
+        join spec_documents d on d.id = t.document_id and d.org_id = t.org_id and d.deleted_at is null
+        where c.org_id = ${tx.orgId} and c.id = ${target.commentId} and t.project_id = ${projectId} and c.deleted_at is null`
+      if (!rows[0] || !(await hasProjectRole(tx, reader, projectId))) throw new SourceRefused('not_found')
+      return { ...EMPTY, kind: 'comment', refId: target.commentId }
+    }
+    case 'statement': {
+      const statement = oneLine(redactSecretsInText(target.statement))
+      if (!statement) throw new SourceRefused('quote_missing')
+      return { ...EMPTY, kind: 'statement', quote: cutChars(statement, L.quoteChars) }
+    }
+  }
+}
+
+async function hasProjectRole(tx: OrgTx, reader: SourceReader, projectId: string): Promise<boolean> {
+  const project = await findLiveDocumentProject(tx, projectId)
+  return Boolean(project && (await effectiveRole(tx, { userId: reader.userId }, project)))
+}
+
+// ── rows ────────────────────────────────────────────────────────────────────
+
+export interface SourceRow {
+  id: string
+  projectId: string
+  documentId: string
+  anchor: string
+  anchorText: string
+  anchorGoneAt: Date | null
+  kind: RequirementSourceKind
+  fileId: string | null
+  fileVersion: number | null
+  missingFileId: string | null
+  refId: string | null
+  url: string | null
+  label: string | null
+  headingPath: string[]
+  quote: string | null
+  origin: RequirementSourceOrigin
+  suggestionId: string | null
+  textChanged: boolean
+  source: SuggestionSource
+  sourceRef: SuggestionSourceRef | null
+  createdBy: string | null
+  createdByName: string | null
+  createdAt: Date
+  activatedAt: Date | null
+  removedAt: Date | null
+}
+
+export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
+  r.id, r.project_id as "projectId", r.document_id as "documentId", r.anchor, r.anchor_text as "anchorText", r.anchor_gone_at as "anchorGoneAt", r.kind,
+  r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
+  r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
+  r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt"`
+
+export interface NewSource {
+  anchor: SourceAnchor
+  checked: CheckedSource
+  suggestionId: string | null
+  origin?: RequirementSourceOrigin
+  missingFileId?: string | null
+}
+
+/**
+ * Writes sources of one document (its row locked here first: the counts and the "already there" check hold while
+ * others add). Answers a row per input, or why it was left out. `strict` throws instead of leaving one out.
+ */
+export async function insertSources(
+  tx: OrgTx,
+  actor: SpecsChangeActor & { sourceDetails?: SuggestionSourceRef },
+  doc: { id: string; projectId: string },
+  sources: readonly NewSource[],
+  now: Date,
+): Promise<Array<{ id: string } | { problem: 'already_there' | 'limit'; max?: number }>> {
+  if (sources.length === 0) return []
+  await tx.named('specs.sources.lock_document')`select 1 from spec_documents where id = ${doc.id} and org_id = ${tx.orgId} for update`
+  const have = await tx.named('specs.sources.keys')<{ anchor: string; suggestionId: string | null; active: boolean; kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null; sha: string | null }>`
+    select anchor, suggestion_id as "suggestionId", activated_at is not null as active, kind, coalesce(file_id, missing_file_id) as "fileId", file_version as "fileVersion", ref_id as "refId", url, quote_sha256 as sha
+    from requirement_sources where org_id = ${tx.orgId} and document_id = ${doc.id} and removed_at is null`
+  let total = have.length
+  const perAnchor = new Map<string, number>()
+  const keys = new Set<string>()
+  const keyOf = (anchor: string, k: { kind: string; fileId: string | null; fileVersion: number | null; refId: string | null; url: string | null }, sha: string | null) =>
+    JSON.stringify([anchor, k.kind, k.fileId, k.fileVersion, k.refId, k.url, sha])
+  for (const h of have) {
+    perAnchor.set(h.anchor, (perAnchor.get(h.anchor) ?? 0) + 1)
+    // a source that waits with another suggestion may be named again: that suggestion may be rejected
+    if (h.active || sources.some((s) => s.suggestionId && s.suggestionId === h.suggestionId)) keys.add(keyOf(h.anchor, h, h.sha))
+  }
+  const out: Array<{ id: string } | { problem: 'already_there' | 'limit'; max?: number }> = []
+  for (const s of sources) {
+    const c = s.checked
+    const sha = c.quote === null ? null : sha256Hex(c.quote)
+    const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha)
+    if (keys.has(key)) {
+      out.push({ problem: 'already_there' })
+      continue
+    }
+    if (total >= L.perDocument || (perAnchor.get(s.anchor.id) ?? 0) >= L.perAnchor) {
+      out.push({ problem: 'limit', max: total >= L.perDocument ? L.perDocument : L.perAnchor })
+      continue
+    }
+    const id = Bun.randomUUIDv7()
+    const ref = actor.source === 'person' || !actor.sourceDetails ? null : actor.sourceDetails
+    await tx.named('specs.sources.insert')`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, missing_file_id, ref_id, url, label, heading_path,
+                                       quote, quote_sha256, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at)
+      values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
+              ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
+              ${s.suggestionId ? null : now})`
+    keys.add(key)
+    total++
+    perAnchor.set(s.anchor.id, (perAnchor.get(s.anchor.id) ?? 0) + 1)
+    out.push({ id })
+  }
+  return out
+}
+
+// ── reading ─────────────────────────────────────────────────────────────────
+
+/** What a reader may see of each row: rights are read now, for all of them at once. */
+export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: string, projectId: string, rows: readonly SourceRow[], at?: ReadonlyMap<string, string>): Promise<RequirementSource[]> {
+  if (rows.length === 0) return []
+  const role = await hasProjectRole(tx, reader, projectId)
+  const knowledge = mayReadKnowledge(reader)
+  const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, rows.flatMap((r) => (r.fileId ? [r.fileId] : []))) : new Map<string, ReadableKnowledgeFile>()
+  const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
+  const items = new Map<string, { key: string; title: string }>()
+  const itemIds = role ? refs('work_item') : []
+  if (itemIds.length > 0) {
+    const found = await tx.named('specs.sources.work_items')<{ id: string; key: string; title: string }>`
+      select i.id, p.key || '-' || i.number as key, i.title from work_items i join spec_projects p on p.id = i.project_id and p.org_id = i.org_id
+      where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.id = any(${uuidArray(itemIds)}::uuid[])`
+    for (const i of found) items.set(i.id, i)
+  }
+  const comments = new Map<string, { author: string | null; body: string; readable: boolean }>()
+  const commentIds = refs('comment')
+  if (commentIds.length > 0) {
+    // a comment of this document is read by everyone who reads the document (EDT-7's shares too), others with a role
+    const found = await tx.named('specs.sources.comments')<{ id: string; author: string | null; body: string; documentId: string }>`
+      select c.id, u.display_name as author, left(c.body, ${COMMENT_CHARS + 1}) as body, t.document_id as "documentId"
+      from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id left join users u on u.id = c.author_user_id
+      where c.org_id = ${tx.orgId} and t.project_id = ${projectId} and c.id = any(${uuidArray(commentIds)}::uuid[])`
+    for (const c of found) comments.set(c.id, { author: c.author, body: c.body, readable: role || c.documentId === documentId })
+  }
+  const attachments = new Set<string>()
+  const attachmentIds = refs('attachment')
+  if (attachmentIds.length > 0) {
+    const found = await tx.named('specs.sources.attachments')<{ id: string }>`
+      select id from spec_agent_chat_attachments where org_id = ${tx.orgId} and user_id = ${reader.userId} and id = any(${uuidArray(attachmentIds)}::uuid[])`
+    for (const a of found) attachments.add(a.id)
+  }
+
+  return rows.map((r) => {
+    const base = {
+      id: r.id,
+      documentId: r.documentId,
+      anchor: at?.get(r.id) ?? r.anchor,
+      anchorText: at ? '' : r.anchorText,
+      anchorGone: at ? false : r.anchorGoneAt !== null,
+      state: r.removedAt ? ('removed' as const) : r.activatedAt ? ('active' as const) : ('proposed' as const),
+      kind: r.kind,
+      createdAt: r.createdAt.toISOString(),
+    }
+    const full = (over: Partial<RequirementSource>): RequirementSource => ({
+      ...base,
+      readable: true,
+      suggestionId: r.suggestionId,
+      name: r.label,
+      fileId: null,
+      fileVersion: r.fileVersion,
+      fileCurrentVersion: null,
+      refId: r.refId,
+      url: r.url,
+      headingPath: r.headingPath,
+      quote: r.quote,
+      origin: r.origin,
+      changedAfterNamed: r.textChanged,
+      fileState: null,
+      createdBy: r.createdBy,
+      createdByName: r.createdByName,
+      source: r.source,
+      sourceRef: r.sourceRef ?? {},
+      ...over,
+    })
+    switch (r.kind) {
+      case 'knowledge': {
+        const file = r.fileId ? files.get(r.fileId) : undefined
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here' })
+        // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
+        // project is what reading it needed. `label` is set when a file is deleted and when one is not here.
+        if (r.label !== null && role && knowledge) return full({ fileState: r.missingFileId ? 'not_in_project' : 'deleted' })
+        break
+      }
+      case 'web':
+      case 'statement':
+        return full({})
+      case 'work_item': {
+        const item = r.refId ? items.get(r.refId) : undefined
+        if (role) return full({ name: item ? cutChars(`${item.key} ${item.title}`, L.labelChars) : r.label })
+        break
+      }
+      case 'comment': {
+        const comment = r.refId ? comments.get(r.refId) : undefined
+        if (comment ? comment.readable : role) {
+          const body = oneLine(comment?.body ?? '')
+          return full({ name: comment?.author?.slice(0, 200) ?? null, quote: body ? (Array.from(body).length > COMMENT_CHARS ? `${cutChars(body, COMMENT_CHARS - 1)}…` : body) : null })
+        }
+        break
+      }
+      case 'attachment':
+        if (r.refId && attachments.has(r.refId)) return full({})
+        break
+    }
+    return { ...HIDDEN, ...base }
+  })
+}
+
+/** What a reader without the right on a source gets besides its place, kind and date. */
+const HIDDEN = {
+  readable: false,
+  suggestionId: null,
+  name: null,
+  fileId: null,
+  fileVersion: null,
+  fileCurrentVersion: null,
+  refId: null,
+  url: null,
+  headingPath: null,
+  quote: null,
+  origin: null,
+  changedAfterNamed: null,
+  fileState: null,
+  createdBy: null,
+  createdByName: null,
+  source: null,
+  sourceRef: null,
+} as const
+
+const invalidCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
+
+function decodeCursor(cursor: string | undefined): string | null {
+  if (cursor === undefined) return null
+  const id = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8').replace(/^r\./, '') : ''
+  if (!UUID.test(id)) throw invalidCursor()
+  return id
+}
+
+export interface ListSourcesInput {
+  anchor?: string | undefined
+  state?: 'active' | 'proposed' | 'all' | undefined
+  limit?: number | undefined
+  cursor?: string | undefined
+}
+
+/** A document's sources, oldest first (ids are UUIDv7, so their order is the order they were named in). */
+export async function listSources(tx: OrgTx, reader: SourceReader, document: { id: string; projectId: string }, input: ListSourcesInput = {}): Promise<{ items: RequirementSource[]; nextCursor: string | null }> {
+  const after = decodeCursor(input.cursor)
+  const state = input.state ?? 'active'
+  const limit = input.limit ?? L.page
+  const rows = await tx.named('specs.sources.list')<SourceRow>`
+    select ${SOURCE_COLUMNS(tx)} from requirement_sources r left join users u on u.id = r.created_by
+    where r.org_id = ${tx.orgId} and r.document_id = ${document.id} and r.removed_at is null
+      and (${input.anchor ?? null}::text is null or r.anchor = ${input.anchor ?? null}::text)
+      and (${state}::text = 'all' or (r.activated_at is not null) = (${state}::text = 'active'))
+      and (${after}::uuid is null or r.id > ${after}::uuid)
+    order by r.id limit ${limit + 1}`
+  const page = rows.slice(0, limit)
+  const last = rows.length > limit ? page[page.length - 1] : undefined
+  return { items: await sourcesFor(tx, reader, document.id, document.projectId, page), nextCursor: last ? Buffer.from(`r.${last.id}`, 'utf8').toString('base64url') : null }
+}
+
+/** The sources that counted when a version of a document was written, each at the place it had then. Null when there is no such version. */
+export async function versionSources(tx: OrgTx, reader: SourceReader, versionId: string): Promise<{ projectId: string; items: RequirementSource[] } | null> {
+  const versions = await tx.named('specs.sources.version')<{ documentId: string; projectId: string; sources: Array<{ id: string; a: string }> }>`
+    select document_id as "documentId", project_id as "projectId", requirement_sources as sources from spec_document_versions where id = ${versionId} and org_id = ${tx.orgId}`
+  const version = versions[0]
+  if (!version) return null
+  if (version.sources.length === 0) return { projectId: version.projectId, items: [] }
+  const at = new Map(version.sources.map((s) => [s.id, s.a]))
+  const rows = await tx.named('specs.sources.version_rows')<SourceRow>`
+    select ${SOURCE_COLUMNS(tx)} from requirement_sources r left join users u on u.id = r.created_by
+    where r.org_id = ${tx.orgId} and r.document_id = ${version.documentId} and r.id = any(${uuidArray([...at.keys()])}::uuid[])
+    order by r.id`
+  return { projectId: version.projectId, items: await sourcesFor(tx, reader, version.documentId, version.projectId, rows, at) }
+}
+
+// ── the document's places ───────────────────────────────────────────────────
+
+/** A live document's text; with `accept`, as it would be once those suggestions are accepted (the document is not changed). */
+export function textWithAccepted(doc: Y.Doc, adapter: CollabDocAdapter, kind: SpecDocumentKind, accept: readonly string[]): string {
+  if (accept.length === 0) return adapter.toMarkdown(doc, kind)
+  const copy = new Y.Doc()
+  try {
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))
+    adapter.edit(
+      copy,
+      kind,
+      (tr) => {
+        for (const id of accept) decideMarks(tr, id, 'accept')
+      },
+      'requirement-sources',
+    )
+    return adapter.toMarkdown(copy, kind)
+  } finally {
+    copy.destroy()
+  }
+}
+
+/** Every place of a live document a source can be attached to (with a suggestion: as if it were accepted). Null when it is gone. */
+export async function livePlaces(env: Pick<RequirementSourcesEnv, 'readLiveDocument'>, orgId: string, documentId: string, suggestionId?: string | null): Promise<SourceAnchor[] | null> {
+  const read = env.readLiveDocument ?? readLiveDocument
+  return read(orgId, documentId, ({ doc, adapter, kind }) => sourceAnchorsOf(textWithAccepted(doc, adapter, kind, suggestionId ? [suggestionId] : []), kind))
+}
+
+// ── the service ─────────────────────────────────────────────────────────────
+
+export interface RequirementSourcesEnv {
+  db: Pick<Db, 'withOrg'>
+  events: SpecsEventContext
+  now: () => number
+  flagEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  readLiveDocument?: typeof readLiveDocument
+}
+
+export function requirementSourcesEnv(deps: AppDeps): RequirementSourcesEnv {
+  return {
+    db: deps.db,
+    events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
+    now: deps.now,
+    flagEnabled: (ctx) => deps.flags.isEnabled('specs.requirement_sources', ctx),
+  }
+}
+
+export const sourcesOn = (env: Pick<RequirementSourcesEnv, 'flagEnabled'>, orgId: string, userId: string) => env.flagEnabled?.({ orgId, userId }) ?? true
+
+interface SourceDocument {
+  id: string
+  projectId: string
+  specId: string | null
+}
+
+async function readSourceDocument(tx: OrgTx, documentId: string): Promise<SourceDocument | null> {
+  const rows = await tx.named('specs.sources.document')<SourceDocument>`
+    select d.id, d.project_id as "projectId", d.spec_id as "specId" from spec_documents d left join specs s on s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+  return rows[0] ?? null
+}
+
+/** Who may add or remove here: 403 or 409 `document_locked` without the right (404 when there is no such document for the caller). */
+async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, suggestionId: string | null): Promise<SourceDocument> {
+  const access = await documentActionsOf(tx, principal, documentId)
+  const doc = access ? await readSourceDocument(tx, documentId) : null
+  if (!access || !doc) throw new ApiError('not_found')
+  if (suggestionId === null) {
+    if (access.actions.has('specs.document.edit')) return doc
+    // an approved document is edited by nobody; the people who could edit it otherwise are told why
+    throw new ApiError(access.locked && access.actions.has('specs.suggestion.decide') ? 'document_locked' : 'forbidden', access.locked ? 'The document is approved: reopen it to change its sources.' : undefined)
+  }
+  const userId = readerOf(principal).userId
+  const rows = await tx.named('specs.sources.suggestion')<{ author: string | null; status: string }>`
+    select author_user_id as author, status from spec_suggestions where id = ${suggestionId} and org_id = ${tx.orgId} and document_id = ${documentId}`
+  const suggestion = rows[0]
+  if (!suggestion) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.suggestionId', message: 'is not a suggestion of this document' }] })
+  if (suggestion.author !== userId && !access.actions.has('specs.document.edit')) throw new ApiError('forbidden')
+  if (suggestion.status !== 'pending') throw new ApiError('already_decided', undefined, { details: { status: suggestion.status } })
+  return doc
+}
+
+function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
+  return {
+    projectId: doc.projectId,
+    verb,
+    objectType: 'requirement_source',
+    objectId: id,
+    documentId: doc.id,
+    ...(doc.specId ? { specId: doc.specId } : {}),
+    data: { project_id: doc.projectId, document_id: doc.id, kind: data.kind, proposed: data.proposed },
+  }
+}
+
+/** Records sources that were written, one event each. */
+export async function recordSourcesAdded(tx: OrgTx, events: SpecsEventContext, actor: SpecsChangeActor, doc: SourceDocument, added: ReadonlyArray<{ id: string; kind: RequirementSourceKind; proposed: boolean }>): Promise<void> {
+  for (const a of added) await recordSpecsEvent(tx, events, { ...sourceEvent('specs.source.added', a.id, doc, a), ...eventActor(actor), meta: actor.meta })
+}
+
+/** A person's (or their token's) new source. */
+export async function addSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, body: CreateRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
+  if (!sourcesOn(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.requirement_sources' } })
+  const suggestionId = body.suggestionId ?? null
+  await env.db.withOrg(orgId, (tx) => checkWrite(tx, principal, documentId, suggestionId), { userId: actor.userId, name: 'specs.sources.check' })
+  const places = await livePlaces(env, orgId, documentId, suggestionId)
+  if (!places) throw new ApiError('not_found')
+  const anchor = resolveSourceAnchor(body.anchor, places)
+  if (!anchor) throw new SourceRefused('anchor_not_found')
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      // the rights again, in the transaction that writes
+      const doc = await checkWrite(tx, principal, documentId, suggestionId)
+      const reader = readerOf(principal)
+      const checked = await checkSourceTarget(tx, reader, doc.projectId, body.target)
+      const [made] = await insertSources(tx, actor, doc, [{ anchor, checked, suggestionId }], new Date(env.now()))
+      if (!made || 'problem' in made) {
+        if (made?.problem === 'limit') throw new ApiError('limit_reached', 'This document has as many sources as it may have here.', { details: { limit: 'requirement_sources', max: made.max ?? L.perDocument } })
+        throw new SourceRefused('already_there')
+      }
+      await recordSourcesAdded(tx, env.events, actor, doc, [{ id: made.id, kind: checked.kind, proposed: suggestionId !== null }])
+      const rows = await readRows(tx, [made.id])
+      return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, rows))[0]! }
+    },
+    { userId: actor.userId, name: 'specs.sources.create' },
+  )
+}
+
+async function readRows(tx: OrgTx, ids: readonly string[]): Promise<SourceRow[]> {
+  return tx.named('specs.sources.rows')<SourceRow>`
+    select ${SOURCE_COLUMNS(tx)} from requirement_sources r left join users u on u.id = r.created_by
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ids)}::uuid[]) order by r.id`
+}
+
+/** Takes a source away: from the document's text of today, not from the versions that had it. Removing one twice is fine. */
+export async function removeSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string): Promise<{ projectId: string }> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.sources.remove_lock')<{ kind: RequirementSourceKind; suggestionId: string | null; active: boolean; removed: boolean; projectId: string }>`
+        select kind, suggestion_id as "suggestionId", activated_at is not null as active, removed_at is not null as removed, project_id as "projectId"
+        from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId} and document_id = ${documentId} for update`
+      const row = rows[0]
+      if (!row) throw new ApiError('not_found')
+      const doc = await checkWrite(tx, principal, documentId, row.active ? null : row.suggestionId)
+      if (row.removed) return { projectId: row.projectId }
+      if (row.active) await tx.named('specs.sources.remove')`update requirement_sources set removed_at = ${new Date(env.now())}, removed_by = ${actor.userId} where id = ${sourceId} and org_id = ${tx.orgId}`
+      else await tx.named('specs.sources.remove_proposed')`delete from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId}`
+      await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.removed', sourceId, doc, { kind: row.kind, proposed: !row.active }), ...eventActor(actor), meta: actor.meta })
+      return { projectId: row.projectId }
+    },
+    { userId: actor.userId, name: 'specs.sources.remove' },
+  )
+}
+
+// ── the routes ──────────────────────────────────────────────────────────────
+
+type R = typeof SPECS_SOURCES_ROUTES
+
+export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
+  const env = () => requirementSourcesEnv(deps)
+  const on = (ctx: RequestContext, orgId: string) => sourcesOn(env(), orgId, readerOf(ctx.principal).userId)
+  return {
+    'specs.sources.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const doc = await readSourceDocument(tx, params.documentId)
+        if (!doc) throw new ApiError('not_found')
+        traceProject(ctx, doc.projectId)
+        return on(ctx, params.orgId) ? listSources(tx, readerOf(ctx.principal), doc, query) : { items: [], nextCursor: null }
+      },
+    },
+
+    'specs.sources.create': {
+      // `specs.document.edit` for a source that belongs to no suggestion: `checkWrite`
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, source } = await addSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, body)
+        traceProject(ctx, projectId)
+        return source
+      },
+    },
+
+    'specs.sources.remove': {
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { projectId } = await removeSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId)
+        traceProject(ctx, projectId)
+        return undefined
+      },
+    },
+
+    'specs.sources.version': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const found = await versionSources(orgScope(ctx).tx, readerOf(ctx.principal), params.versionId)
+        if (!found) throw new ApiError('not_found')
+        traceProject(ctx, found.projectId)
+        return { items: on(ctx, params.orgId) ? found.items : [] }
+      },
+    },
+  }
+}

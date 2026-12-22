@@ -373,6 +373,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   starter gets `specs.comment.resolved`. Accepting needs no right on comments. Rejecting or withdrawing leaves the
   thread open; a thread no longer open (resolved meanwhile) is left as it is, and while the flag is off nothing is
   resolved. A thread deleted for good sets `answersThreadId` to null.
+- **Sources of a requirement** (TRC-1, `src/specs/requirement-sources.ts`, migration `0151_requirement_sources.sql`,
+  [sources.md](../../docs/specs/sources.md)): `GET`/`POST …/documents/:documentId/sources`, `DELETE …/sources/:sourceId`
+  and `GET …/document-versions/:versionId/sources`. A place of a document (a criterion, a requirement, a heading) names
+  a file's version, a page, a work item, a comment or a person's word, with the words it rests on: they are looked for
+  in the text of the file (422 `source_refused` when they are not there). Adding needs `specs.document.edit`, or
+  `specs.document.suggest` for the person's own waiting suggestion. Reading checks the reader's right on what is named:
+  without it only the place, the kind and the date are answered. The rows follow the text in `materializeInTx`
+  (`src/specs/source-rows.ts`), and every version keeps the list of its time. Kill switch `specs.requirement_sources`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

@@ -254,6 +254,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   feedback: 'specs',
   knowledge: 'specs',
   skillsLibrary: 'specs',
+  // Specs product: TRC epic (the sources of a requirement, TRC-1).
+  sources: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: TST epic (test cases, runs and plans).

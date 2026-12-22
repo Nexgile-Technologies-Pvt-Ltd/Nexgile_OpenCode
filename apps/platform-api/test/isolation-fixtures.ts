@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto'
 import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
@@ -413,6 +414,37 @@ function suggestionFixture(make: (suggestionId: string, ctx: TwoOrgContext) => {
     setup: async (ctx) => {
       const s = await aSuggestion(ctx)
       const input = make(s.id, ctx)
+      return { input, ids: s.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** TRC-1: a statement A's owner attached to a heading of A's document (its id and words), and a version that lists it. */
+async function aSource(ctx: TwoOrgContext): Promise<{ id: string; documentId: string; versionId: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const documentId = p.documentIds[0] as string
+  const quote = `A secret decision ${p.key}`
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const checked = await checkSourceTarget(tx, { userId: owner }, p.projectId, { kind: 'statement', statement: quote })
+      const anchor = { id: '#a-secret-place', kind: 'heading' as const, text: 'A secret place', line: 1, endLine: 1 }
+      const [made] = await insertSources(tx, { userId: owner, source: 'person' }, { id: documentId, projectId: p.projectId }, [{ anchor, checked, suggestionId: null }], new Date(ctx.world.clock.now))
+      const id = (made as { id: string }).id
+      const v = await writeDocumentVersion(tx, documentId, { kind: 'named', name: `With a source ${p.key}`, createdBy: owner }, { audit: ctx.world.deps.auditSink, maxDocumentBytes: 524_288 })
+      return { id, documentId, versionId: v.versionId, ids: [...p.ids, id, v.versionId, quote] }
+    },
+    { userId: owner },
+  )
+}
+
+/** A fixture of a route about A's source. */
+function sourceFixture(make: (source: { id: string; documentId: string; versionId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aSource(ctx)
+      const input = make(s, ctx)
       return { input, ids: s.ids, mixed: underB(ctx, input) }
     },
   }
@@ -2189,6 +2221,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.suggestions.reject': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s }, body: {} })),
   'specs.suggestions.decide': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, body: { decision: 'reject' } })),
   'specs.suggestions.withdraw': suggestionFixture((s, ctx) => ({ params: { orgId: A(ctx), suggestionId: s } })),
+  // TRC-1: a source of A's document, and the version that lists it
+  'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
+  'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
+  'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
+  'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // EDT-2: A's project, where A's owner suggested in a document
   'specs.suggestions.pendingDocuments': {
     setup: async (ctx) => {

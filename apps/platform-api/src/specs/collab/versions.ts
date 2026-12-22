@@ -12,6 +12,8 @@
  * (`authors`, `sources`: the document's lists of `authors.ts`, emptied in the same transaction, whatever the kind). The
  * document's row is locked first (`for update`), before the compaction lock that loading takes: compaction takes the
  * row and then its lock in the same order, so the two never deadlock.
+ *
+ * TRC-1: every new row lists the sources of the document's requirements that counted then (`requirement_sources`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
@@ -20,6 +22,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { collectAuthorsInTx, resetAuthorsInTx } from './authors.ts'
 import { materializeInTx, type DocumentMaterialized } from './materialize.ts'
+import { activeSourcesOf } from '../source-rows.ts'
 import { docOf, loadDocumentInTx } from './persistence.ts'
 
 export type DocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore'
@@ -76,9 +79,10 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     const named = v.name !== undefined
     await tx.named('specs.collab.version.insert')`
       insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, state, markdown, markdown_sha256, created_by, revision, size_bytes,
-                                          authors, sources, agent_chats, named_by, named_at, restored_from_version_id)
+                                          authors, sources, agent_chats, requirement_sources, named_by, named_at, restored_from_version_id)
       select ${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha},
              ${v.createdBy ?? null}::uuid, ${out.revision}, ${Buffer.byteLength(markdown)}, d.authors_since_version, d.sources_since_version, d.agent_chats_since_version,
+             ${activeSourcesOf(tx, documentId)},
              ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid
       from spec_documents d where d.id = ${documentId} and d.org_id = ${tx.orgId}`
     await resetAuthorsInTx(tx, documentId)

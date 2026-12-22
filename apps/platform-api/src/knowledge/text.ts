@@ -7,6 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { QuotePassage } from '@nexgile/spec-model'
 import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
 import { readingNoteTexts } from './reading-report.ts'
 import { readingReportsOf } from './report-store.ts'
@@ -37,9 +38,12 @@ export function underSection(path: readonly string[], section: string): boolean 
   return path.some((h) => norm(h) === want) || norm(path.join(' > ')).startsWith(want)
 }
 
-/** Chunks back to Markdown: headings where the path changes, what the pieces of one section repeat left out. */
-export function chunksToMarkdown(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap = CHUNK_OVERLAP_CHARS): string {
-  const parts: string[] = []
+/**
+ * The sections of the chunks, in the file's order: the headings a reader meets before each (the ones that are new after
+ * the section before it, with their depth), and its text with what its pieces repeat left out.
+ */
+function chunkSections(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap: number): Array<{ path: readonly string[]; headings: Array<{ depth: number; text: string }>; text: string }> {
+  const out: ReturnType<typeof chunkSections> = []
   let path: readonly string[] = []
   for (let i = 0; i < chunks.length; ) {
     const here = chunks[i]!.headingPath
@@ -47,11 +51,39 @@ export function chunksToMarkdown(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPa
     for (; i < chunks.length && chunks[i]!.headingPath.length === here.length && here.every((h, k) => h === chunks[i]!.headingPath[k]); i++) pieces.push(chunks[i]!.text)
     let common = 0
     while (common < path.length && common < here.length && path[common] === here[common]) common++
-    for (let k = common; k < here.length; k++) parts.push(`${'#'.repeat(Math.min(k + 1, 6))} ${here[k]}`)
-    parts.push(joinPieces(pieces, overlap))
+    out.push({ path: here, headings: here.slice(common).map((text, k) => ({ depth: common + k + 1, text })), text: joinPieces(pieces, overlap) })
     path = here
   }
-  return parts.join('\n\n')
+  return out
+}
+
+/** Chunks back to Markdown: headings where the path changes, what the pieces of one section repeat left out. */
+export function chunksToMarkdown(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap = CHUNK_OVERLAP_CHARS): string {
+  return chunkSections(chunks, overlap)
+    .flatMap((s) => [...s.headings.map((h) => `${'#'.repeat(Math.min(h.depth, 6))} ${h.text}`), s.text])
+    .join('\n\n')
+}
+
+/** TRC-1: what a quote is looked for in: the sections of a text with the headings above each, the headings themselves too. */
+export function chunksToPassages(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap = CHUNK_OVERLAP_CHARS): QuotePassage[] {
+  return chunkSections(chunks, overlap).flatMap((s) => [...s.headings.map((h) => ({ headingPath: s.path.slice(0, h.depth), text: h.text })), { headingPath: s.path, text: s.text }])
+}
+
+export interface KnowledgeFilePassages {
+  /** The version the passages are of: the last one converted. */
+  version: number
+  passages: QuotePassage[]
+}
+
+/** The passages of a live file's last converted version (secrets redacted, as `knowledgeFileText`); null without any text. */
+export async function knowledgeFilePassages(tx: OrgTx, fileId: string): Promise<KnowledgeFilePassages | null> {
+  const chunks = await tx.named('knowledge.text.passages')<ChunkRow>`
+    select c.version, c.heading_path as "headingPath", c.text from knowledge_chunks c
+    join knowledge_files f on f.id = c.file_id and f.org_id = c.org_id and f.status <> 'deleted'
+    where c.file_id = ${fileId} and c.org_id = ${tx.orgId} order by c.ordinal`
+  if (!chunks[0]) return null
+  const text = chunks.map((c) => ({ ...c, text: unbreakTags(c.text) }))
+  return { version: chunks[0].version, passages: chunksToPassages(text).map((p) => ({ headingPath: p.headingPath, text: redactSecretsInText(p.text) })) }
 }
 
 /** The file's text (of `section` only, when given), or null when the organisation has no such live file. */
