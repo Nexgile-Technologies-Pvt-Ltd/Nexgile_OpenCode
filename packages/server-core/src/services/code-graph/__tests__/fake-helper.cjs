@@ -16,6 +16,7 @@ if (mode === 'build') {
   send({ type: 'progress', phase: 'parsing', current: 3, total: 10 })
   if (plan.hang) setInterval(() => {}, 1000)
   else if (plan.kill) process.kill(process.pid, 'SIGKILL')
+  else if (plan.abort) process.abort()
   else if (plan.code) {
     send({ type: 'failed', code: plan.code })
     process.exit(1)

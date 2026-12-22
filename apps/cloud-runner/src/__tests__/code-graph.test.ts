@@ -64,7 +64,8 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
   const explore = (folder: string) => answerCodeGraph(getCodeGraphAccess()!, { folder, tool: 'nxgraph_explore', args: { query: 'x' }, workspaceRootPath: workspace })
 
   beforeEach(() => {
-    workspace = realpathSync(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
+    // As graphFolderOf does: on Windows only `native` turns a short name (RUNNER~1) into the long one
+    workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
     roots = []
     commits = {}
     enabled = true

@@ -124,7 +124,7 @@ describe('an answer', () => {
   const ask = (from: CodeGraphAccess, folder = dir) => answerCodeGraph(from, { tool: 'nxgraph_explore', args: { query: 'place' }, folder, workspaceRootPath: join(dir, 'ws') }, 1000 + 5 * 60_000)
 
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'graph-answers-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'graph-answers-')))
     mkdirSync(join(dir, 'src'))
   })
   afterAll(() => rmSync(dir, { recursive: true, force: true }))

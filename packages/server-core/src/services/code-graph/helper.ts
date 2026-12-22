@@ -99,7 +99,7 @@ export function runBuild(options: HelperOptions, request: BuildRequest, heapMb: 
         if (last?.type === 'done') return resolve({ ok: true, done: last })
         if (cancelled) return resolve({ ok: false, code: 'cancelled', detail: '' })
         if (last?.type === 'failed') return resolve({ ok: false, code: last.code, detail: tail() })
-        // Ended without a word: the kernel's out-of-memory killer (SIGKILL, 137) or V8 at its heap limit (SIGABRT, 134)
+        // Ended without a word: Linux's out-of-memory killer (SIGKILL, 137) or V8 at its heap limit (SIGABRT; 134 on Windows)
         const memory = signal === 'SIGKILL' || signal === 'SIGABRT' || code === 137 || code === 134 || /heap out of memory|allocation failed/i.test(tail())
         resolve({ ok: false, code: memory ? 'memory' : 'engine_error', detail: `ended with ${signal ?? `code ${code}`}\n${tail()}` })
       })

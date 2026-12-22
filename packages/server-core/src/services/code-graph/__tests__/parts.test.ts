@@ -15,7 +15,8 @@ describe('graph folders', () => {
     if (run.status !== 0) throw new Error(run.stderr)
   }
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'graph-folders-')))
+    // As folders.ts does: on Windows only `native` turns a short name (RUNNER~1) into the long one
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'graph-folders-')))
     mkdirSync(join(dir, 'repo', 'src', 'deep'), { recursive: true })
     writeFileSync(join(dir, 'repo', 'a.ts'), '')
     git(join(dir, 'repo'), 'init', '-q')

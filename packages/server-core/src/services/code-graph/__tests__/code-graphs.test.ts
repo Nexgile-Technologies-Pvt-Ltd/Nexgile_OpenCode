@@ -42,7 +42,7 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
   }
 
   beforeEach(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graphs-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graphs-')))
     clock = Date.now()
     memoryMb = 1000
     logs = []
@@ -144,7 +144,13 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     expect(builds(path)).toHaveLength(3)
   })
 
-  it('takes a process the system killed for one that ran out of memory', async () => {
+  it('takes a process that aborted, as V8 does at its heap limit, for one that ran out of memory', async () => {
+    const path = project('aborted', { abort: true })
+    expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })
+  })
+
+  // Windows ends no process for its memory, and one that something else ended there has exit code 1 like any error
+  it.skipIf(process.platform === 'win32')('takes a process the system killed for one that ran out of memory', async () => {
     const path = project('killed', { kill: true })
     expect(await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })).toEqual({ state: 'failed', code: 'memory' })
   })

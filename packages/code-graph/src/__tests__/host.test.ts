@@ -62,7 +62,7 @@ describe.skipIf(!hasNode)('the helper process', () => {
   let store: string
 
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-host-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-host-')))
     root = join(dir, 'project')
     store = join(dir, 'store')
     mkdirSync(join(root, 'src'), { recursive: true })
@@ -178,7 +178,7 @@ describe.skipIf(!hasNode)('links that are no calls', () => {
   let root: string
 
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-data-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-data-')))
     root = join(dir, 'project')
     store = join(dir, 'store')
     mkdirSync(root)

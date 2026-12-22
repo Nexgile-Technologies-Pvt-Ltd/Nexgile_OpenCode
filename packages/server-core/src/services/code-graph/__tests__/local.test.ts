@@ -23,7 +23,7 @@ it('everything that walks a project skips the folder a build works in', () => {
 
 describe.skipIf(!resolveCodeGraphRuntime().ok)('code graphs on a person\'s machine', () => {
   it('answers from one graph per repository, and deletes the graphs when the setting is turned off', () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-local-')))
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-local-')))
     const config = join(dir, 'config')
     const project = join(dir, 'project')
     const worktree = join(dir, 'worktree')
