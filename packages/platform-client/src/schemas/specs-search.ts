@@ -24,7 +24,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
 export const SPECS_SEARCH_OBJECT_TYPES = ['document', 'comment', 'work_item', 'test_case'] as const
@@ -272,7 +272,7 @@ export const SpecsSearchResult = z.strictObject({
   documentId: Id.optional(),
   documentKind: SpecDocumentKindSchema.optional(),
   /** A product, steering or system design document's name (its address). */
-  documentName: z.string().max(64).optional(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).optional(),
   specSlug: z.string().max(64).optional(),
   /** The document's title (a comment's document), or the work item's title. */
   title: z.string().max(300),

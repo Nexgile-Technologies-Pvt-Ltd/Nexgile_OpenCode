@@ -21,6 +21,7 @@ import { isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
+import { documentAtPath, documentFileOf, documentLeft } from '../design-docs/store.ts'
 import { documentWasExported } from '../project-docs.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -141,6 +142,12 @@ async function lockContract(tx: OrgTx, documentId: string, opts: { whileApproved
   return row
 }
 
+/** Links that already name the contract's file (`[Orders](api/orders.openapi.yaml)` in requirements.md) become links to it. */
+async function linksFollow(tx: OrgTx, projectId: string, documentId: string): Promise<void> {
+  const path = await documentFileOf(tx, documentId)
+  if (path !== null) await documentAtPath(tx, projectId, path, documentId)
+}
+
 export interface CreateContractInput {
   name: string
   /** Its text; without one it starts from `starterContract`. */
@@ -188,6 +195,7 @@ export async function createContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     data: { project_id: spec.projectId, spec_id: specId, from: input.from, size_bytes: size },
     meta: actor.meta,
   })
+  await linksFollow(tx, spec.projectId, id)
   await touchProject(tx, spec.projectId, at)
   return (await getContract(tx, id))!
 }
@@ -224,6 +232,10 @@ export async function updateContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     if (sqlState(err) === '23505') throw nameTaken(name)
     throw err
   }
+  if (fields.includes('name')) {
+    await documentLeft(tx, documentId)
+    await linksFollow(tx, contract.projectId, documentId)
+  }
   await recordSpecsEvent(tx, ctx, {
     projectId: contract.projectId,
     verb: 'specs.contract.updated',
@@ -255,6 +267,7 @@ export async function deleteContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     data: { project_id: contract.projectId, spec_id: contract.specId },
     meta: actor.meta,
   })
+  await documentLeft(tx, documentId)
   // open editors of the contract are closed (their access is checked again and the document is gone)
   await notifyRightsChanged(tx, contract.projectId)
   await touchProject(tx, contract.projectId, at)

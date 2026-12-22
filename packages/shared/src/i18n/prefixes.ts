@@ -256,6 +256,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   skillsLibrary: 'specs',
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
+  // Specs product: DSI epic (API contracts of a spec, DSI-1).
+  contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
   migration: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10).
@@ -329,6 +331,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.productDocs.insertEars.field.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
   // RPL-2: what the checks of a data migration's tables say, by the finding's key (`SpecCheckFinding.messageKey`).
   'specs.migration.checks.*': 'packages/spec-model/src/checks.ts',
+  // DSI-1: the problems of an API contract by their code, the changes between two by the comparison's key, and the small
+  // choices of the contract pages (a view, where a new one comes from, where a parameter goes).
+  'specs.contracts.problems.*': 'packages/spec-model/src/contracts/findings.ts',
+  'specs.contracts.changes.*': 'apps/web/src/specs/contracts/model.ts',
+  'specs.contracts.view.*': 'apps/web/src/specs/contracts/ContractDocument.tsx',
+  'specs.contracts.add.*': 'apps/web/src/specs/contracts/ContractDialogs.tsx',
+  'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

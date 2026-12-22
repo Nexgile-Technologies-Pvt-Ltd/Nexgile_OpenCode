@@ -130,6 +130,7 @@ describe('where a link points', () => {
   test('the file of each kind of document (SPC-13 layout)', () => {
     const roots = { specsRoot: 'specs', steeringRoot: 'steer' }
     expect(documentFilePath(roots, { kind: 'tasks', name: null, specSlug: 'login', exportPath: null })).toBe('specs/login/tasks.md')
+    expect(documentFilePath(roots, { kind: 'contract', name: 'login.openapi.yaml', specSlug: 'login', exportPath: null })).toBe('specs/login/api/login.openapi.yaml')
     expect(documentFilePath(roots, { kind: 'steering', name: 'tech', specSlug: null, exportPath: null })).toBe('steer/tech.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: null })).toBe('steer/design-billing.md')
     expect(documentFilePath(roots, { kind: 'system_design', name: 'billing', specSlug: null, exportPath: 'docs/billing.md' })).toBe('docs/billing.md')

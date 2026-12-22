@@ -100,6 +100,8 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                   </ShellLink>
                 </div>
                 <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>
+                {/* DSI-1: they are approved with the Design phase */}
+                {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
                 {step.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {step.actions.map((action) => {

@@ -113,7 +113,7 @@ import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUS
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
-import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -280,7 +280,7 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** Where the chip leads: the spec's slug (a spec document), or the project document's name (product, steering or
      * system design). Absent in answers stored before SAG-09 M3. */
     specSlug: z.string().max(100).nullable().optional(),
-    documentName: z.string().max(64).nullable().optional(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable().optional(),
     /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
     documentKind: z.string().max(40),
     title: z.string().max(300),
@@ -754,7 +754,7 @@ export const AgentChatMessageReference = z.discriminatedUnion('kind', [
     /** A spec document's spec, and where its page is; a project document's name (product, steering, system design). */
     specId: Id.nullable(),
     specSlug: z.string().max(100).nullable(),
-    documentName: z.string().max(64).nullable(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
     passage: z.strictObject({ quote: z.string().max(AGENT_CHAT_LIMITS.passageQuoteChars), chars: z.number().int().min(1) }).nullable(),
   }),
   z.strictObject({ kind: z.literal('workItem'), id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }),
@@ -877,7 +877,7 @@ export const AgentChatTurnChange = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   suggestions: z.number().int().min(0),
   comments: z.number().int().min(0),
@@ -1183,7 +1183,7 @@ export const AgentChatChangedDocument = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   /** Approved (SPC-07): a decision there may be refused with `document_locked`. */
   locked: z.boolean(),

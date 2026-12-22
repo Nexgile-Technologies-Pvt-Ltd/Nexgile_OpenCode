@@ -6,7 +6,7 @@
  * never deleted, so the history is the whole record (the newest 200 of each kind).
  */
 import { useTranslation } from 'react-i18next'
-import type { ApprovalPolicy, SpecApprovals } from '@nexgile/platform-client'
+import type { ApprovalPolicy, ApprovedContract, SpecApprovals } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -41,6 +41,7 @@ export function PolicySummary({ policy }: { policy: ApprovalPolicy }) {
       {roles.length > 0 ? t('specs.approvals.panel.policy', { count: policy.required, roles: roles.join(', ') }) : t('specs.approvals.panel.policyNamedOnly', { count: policy.required })}
       {policy.approvers.length > 0 && <> {t('specs.approvals.panel.named', { count: policy.approvers.length })}</>}
       {policy.requireRehearsal && <> {t('specs.migration.summary.required')}</>}
+      {policy.requireBreakingChangeReasons && <> {t('specs.contracts.approval.policySummary')}</>}
     </p>
   )
 }
@@ -59,11 +60,28 @@ export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals;
             {SOURCE_KEYS[entry.source] && <span className="text-foreground/70"> ({t(SOURCE_KEYS[entry.source]!)})</span>}
           </p>
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
+          {entry.contracts?.map((contract) => <ApprovedContractLine key={contract.documentId} contract={contract} />)}
           {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
           <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
         </li>
       ))}
     </ol>
+  )
+}
+
+/** An API contract as an approval took it (DSI-1): how many of its changes broke a client, and the reasons given. */
+function ApprovedContractLine({ contract }: { contract: ApprovedContract }) {
+  const { t } = useTranslation()
+  return (
+    <div className="break-words" data-history-contract={contract.name} data-breaking={contract.breaking}>
+      <p>
+        <span className="font-mono">{contract.name}</span>
+        <span className="text-foreground/70"> · {contract.state === 'compared' ? (contract.breaking === 0 ? t('specs.contracts.approval.noBreaking') : t('specs.contracts.approval.breaking', { count: contract.breaking })) : contract.state === 'never_approved' ? t('specs.contracts.approval.first') : t('specs.contracts.approval.notCompared')}</span>
+      </p>
+      {contract.reasons.map((given, i) => (
+        <p key={i} className="whitespace-pre-wrap text-foreground/80" title={given.changes.join('\n')}>{t('specs.contracts.approval.reasonGiven', { count: given.count, reason: given.reason })}</p>
+      ))}
+    </div>
   )
 }
 

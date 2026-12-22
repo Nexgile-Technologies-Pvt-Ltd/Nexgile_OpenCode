@@ -107,3 +107,12 @@ export function pointerKeys(pointer: string): string[] | null {
 export function toPointer(keys: readonly (string | number)[]): string {
   return keys.map((key) => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 }
+
+/**
+ * The format a text names, read from its first 64 KB without a parse: what a list or an import needs to know. null when
+ * no line starts with `openapi:` or `asyncapi:` (JSON: `"openapi":`).
+ */
+export function sniffContractFormat(text: string): ContractFormat | null {
+  const match = /(?:^\uFEFF?|[{,])[ \t]*["']?(openapi|asyncapi)["']?[ \t]*:/m.exec(text.slice(0, 65_536));
+  return match ? (match[1] as ContractFormat) : null;
+}

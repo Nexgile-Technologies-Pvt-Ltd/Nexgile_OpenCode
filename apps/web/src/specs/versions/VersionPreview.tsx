@@ -3,13 +3,16 @@
  * read-only editor of the document's schema, under a banner with the version's name and time and the actions Compare
  * with current, Restore (Admins and Owners, not on an approved document), Download this version and Back to current.
  */
-import { EditorContent, useEditor } from '@tiptap/react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
+import { EditorContent, useEditor, type AnyExtension } from '@tiptap/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
-import { parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
 
@@ -100,7 +103,16 @@ function ReadOnlyDocument({ markdown, kind, label }: { markdown: string; kind: S
       return null
     }
   }, [markdown, kind])
-  const extensions = useMemo(() => specEditorExtensions(kind), [kind])
+  // an API contract's text has its line numbers here too (DSI-1)
+  const extensions = useMemo(
+    () =>
+      specEditorExtensions(kind).map((extension) =>
+        extension.name === N.specSource
+          ? (extension as unknown as { extend: (config: object) => AnyExtension }).extend({ addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createSourceBlockView(node, view) })
+          : extension,
+      ),
+    [kind],
+  )
   const editor = useEditor(
     {
       extensions,

@@ -20,6 +20,8 @@
  *   and reads the project again only once they dismiss it (so the page does not turn to "Page not found" first).
  * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
  *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
+ * - An API contract (DSI-1, kind `contract`) is source text: no outline, spelling, images or links in it. Its page puts
+ *   its own bar `above` the text and other views of it (`instead`) in the editor's place.
  * - A knowledge note (KB-3, kind `knowledge`, opened as `shared`): at most 200 KB, and text only: images are not
  *   uploaded into it (a pasted image is left out, a dropped file ignored).
  */
@@ -27,11 +29,11 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
-import { SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
@@ -74,6 +76,13 @@ import { VersionStage } from '../versions/VersionStage'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 
+/** What a page's own parts around the editor get (`above`, `instead`). */
+export interface EditorParts {
+  ctx: SpecDocumentContext
+  /** The editor holds the document's text (synced, or its offline copy). */
+  ready: boolean
+}
+
 export interface SpecDocumentEditorProps {
   orgId: string
   projectId: string
@@ -105,6 +114,10 @@ export interface SpecDocumentEditorProps {
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
   projectEvents?: boolean
+  /** Shown above the document, in every view of it but an old version. */
+  above?: (parts: EditorParts) => ReactNode
+  /** Shown in place of the editor, which stays connected underneath; null for the editor itself. */
+  instead?: (parts: EditorParts) => ReactNode
 }
 
 /** The largest selection handed to actions as text. */
@@ -114,7 +127,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -246,6 +259,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
   useCriterionTests(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
 
+  const source = kindIsSource(documentInfo.kind)
+  const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }
+  const other = view.kind === 'live' ? (instead?.(parts) ?? null) : null
+
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
 
@@ -303,7 +320,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             <Notice>{t(refusal)}</Notice>
           </div>
         )}
-        <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
+        {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
+        {other}
+        <div className={view.kind === 'live' && other === null ? 'contents' : 'hidden'} data-live-editor-area="">
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
@@ -337,13 +356,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-editor-loading="" />
         )}
         <CheckAtCaret editor={editor} />
-        <InsertEarsHost documentId={documentInfo.id} editor={editor} />
-        {!shared && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
+        {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
+        {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
         {!shared && <ShareDialogHost orgId={orgId} documentId={documentInfo.id} title={documentInfo.title} />}
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64" data-editor-sidebar="">
-        <EditorOutline editor={editor} />
+        {!source && <EditorOutline editor={editor} />}
         <SidePanel ctx={ctx} />
       </div>
       <div className="sr-only" aria-live="polite" data-editor-announcement="">{announcement}</div>
@@ -480,8 +499,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         user: { name: user.name, color: '#4b5563' },
         documentId: ctx.documentId,
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
-        // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out.
-        ...(kind === 'knowledge' ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
+        // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
+        // so does an API contract (DSI-1).
+        ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? (kind === 'skill' ? 'specs.skills.usePanel' : 'specs.productDocs.frontMatter.usePanel') : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
@@ -501,7 +521,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         'aria-multiline': 'true',
         'aria-label': t('specs.editor.editorLabel', { title }),
         'data-spec-editor-content': kind,
-        spellcheck: 'true',
+        spellcheck: kindIsSource(kind) ? 'false' : 'true',
       },
     },
     immediatelyRender: true,
@@ -650,7 +670,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
       <EditorContent editor={editor} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
-      <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />
+      {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       <SelectionMenu ctx={ctx} place={place} />
     </div>
   )

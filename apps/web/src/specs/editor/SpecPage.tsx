@@ -12,19 +12,24 @@
  * where the spec stands with each connected repository, Export, Import and Download spec. RPL-2: a spec that moves data
  * has its rehearsals between the bar and the documents (`RehearsalsSection`).
  *
- * A slug or document kind that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
+ * DSI-1: after the documents, a tab for each API contract of the spec (`…/s/:specSlug/contract/:documentId`,
+ * `ContractDocument`), and for people who may edit them "Add an API contract".
+ *
+ * A slug, document kind or contract that does not resolve is WEB-01's not-found page. The page reads the spec again when SPC-02's
  * project event stream says something changed; the document's text comes from SPC-02's live connection, so only its
  * details (title, lock) are read here, once per document.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Spec, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
+import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -33,13 +38,15 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { nameOf } from '../approvals/model'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
+import { AddContractDialog } from '../contracts/ContractDialogs'
+import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, specPath } from '../paths'
+import { isDocumentKind, specContractPath, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
@@ -83,19 +90,21 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
 
+const tabClass = (current: boolean) => `inline-block border-b-2 px-3 py-1.5 font-mono text-label-sm no-underline ${current ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`
+
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
-export default function SpecPage({ projectKey, specSlug, documentKind, client = platform }: { projectKey: string; specSlug: string; documentKind: SpecDocKind | null; client?: SpecsClient }) {
+export default function SpecPage({ projectKey, specSlug, documentKind, contractId = null, client = platform }: { projectKey: string; specSlug: string; documentKind: SpecDocKind | null; /** DSI-1: an API contract instead of a document. */ contractId?: string | null; client?: SpecsClient }) {
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project, controls) => <SpecView key={`${org.orgId}:${project.id}:${specSlug}`} org={org} project={project} specSlug={specSlug} documentKind={documentKind} client={client} onRightsChanged={() => void controls.reload()} />}
+      render={(org, project, controls) => <SpecView key={`${org.orgId}:${project.id}:${specSlug}`} org={org} project={project} specSlug={specSlug} documentKind={documentKind} contractId={contractId} client={client} onRightsChanged={() => void controls.reload()} />}
     />
   )
 }
 
-function SpecView({ org, project, specSlug, documentKind, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; client: SpecsClient; onRightsChanged?: () => void }) {
+function SpecView({ org, project, specSlug, documentKind, contractId, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; client: SpecsClient; onRightsChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
@@ -122,8 +131,9 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
   }, [loadSpec])
 
   const ready = spec.status === 'ready' ? spec.value : null
-  const kind = ready ? documentKind ?? defaultDocumentKind(ready) : null
-  const summary = ready && kind ? ready.documents.find(d => d.kind === kind) ?? null : null
+  // an API contract is approved and locked with the Design phase
+  const kind = !ready ? null : contractId ? 'design' : documentKind ?? defaultDocumentKind(ready)
+  const summary = ready && kind && !contractId ? ready.documents.find(d => d.kind === kind) ?? null : null
   const documentId = summary?.id ?? null
 
   const loadDocument = useCallback(async (quiet: boolean) => {
@@ -145,10 +155,44 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     if (documentId) void loadDocument(false)
   }, [documentId, loadDocument])
 
+  // DSI-1: the spec's API contracts, for their tabs (null until they are first read)
+  const specId = ready?.id ?? null
+  const [contracts, setContracts] = useState<Loaded<SpecContractList>>({ status: 'loading' })
+  const [adding, setAdding] = useState(false)
+  const contractsRound = useRef(0)
+  const loadContracts = useCallback(async () => {
+    if (!specId) return
+    const mine = ++contractsRound.current
+    try {
+      const value = await client.call('specs.contracts.list', { params: { orgId: org.orgId, specId } })
+      if (mine === contractsRound.current) setContracts({ status: 'ready', value })
+    } catch (error) {
+      // what is shown stays; the next event of the project, or Retry on a contract's page, reads them again
+      if (mine === contractsRound.current) setContracts((now) => (now.status === 'ready' ? now : { status: 'error', error }))
+    }
+  }, [client, org.orgId, specId])
+  useEffect(() => {
+    void loadContracts()
+  }, [loadContracts])
+  const contractsOn = useFlag('specs.contracts', org.orgId)
+  const listed = contracts.status === 'ready' ? contracts.value.items : []
+  const contract = contractId ? listed.find((c) => c.id === contractId) ?? null : null
+  /** Puts a contract a request answered in the list at once; the list itself is read again after it. */
+  const keepContract = (changed?: SpecContract) => {
+    if (changed) {
+      setContracts((now) => {
+        const items = now.status === 'ready' ? now.value.items.filter((c) => c.id !== changed.id) : []
+        return { status: 'ready', value: { mayEdit: now.status === 'ready' ? now.value.mayEdit : true, items: [...items, changed].sort((a, b) => (a.name < b.name ? -1 : 1)) } }
+      })
+    }
+    void loadContracts()
+  }
+
   // the repository line reads its status again on the same events (one stream for the page)
   const [eventsSeen, setEventsSeen] = useState(0)
   useProjectEvents(org.orgId, project.id, () => {
     void loadSpec(true)
+    void loadContracts()
     setEventsSeen((n) => n + 1)
   })
 
@@ -162,9 +206,11 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
     setActed((n) => n + 1)
     // the lock: an approval locks the document, a reopen unlocks it
     void loadDocument(true)
-  }, [loadSpec, loadDocument])
+    void loadContracts()
+  }, [loadSpec, loadDocument, loadContracts])
   // ACC-3: a spec or document that is gone leaves the project home's Continue where you left off (this browser's list)
-  const gone = spec.status === 'notFound' || doc.status === 'notFound'
+  const contractGone = contractId !== null && contracts.status === 'ready' && contract === null
+  const gone = spec.status === 'notFound' || doc.status === 'notFound' || contractGone
   const userId = session?.user.id ?? null
   useEffect(() => {
     if (gone && userId && typeof window !== 'undefined') forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, window.location.pathname)
@@ -172,6 +218,7 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
+  if (contractGone) return <NotFoundPage />
 
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
@@ -220,10 +267,10 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
               specId={ready.id}
               mayEdit={projectAllows(project, 'document.edit')}
               expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
-              refreshKey={`${eventsSeen}:${acted}:${kind ?? ''}`}
+              refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
               onChanged={() => void reloadApprovals()}
             />
-            {specDocumentKinds(ready).length === 0
+            {specDocumentKinds(ready).length === 0 && !contractId
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (
                   <>
@@ -233,20 +280,84 @@ function SpecView({ org, project, specSlug, documentKind, client, onRightsChange
                           <li key={item}>
                             <ShellLink
                               href={specPath(org.slug, project.key, ready.slug, item)}
-                              aria-current={item === kind ? 'page' : undefined}
+                              aria-current={!contractId && item === kind ? 'page' : undefined}
                               data-document-tab={item}
-                              className={`inline-block border-b-2 px-3 py-1.5 font-mono text-label-sm no-underline ${item === kind ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+                              className={tabClass(!contractId && item === kind)}
                             >
                               {SPEC_DOC_FILE_NAMES[item]}
                             </ShellLink>
                           </li>
                         ))}
+                        {listed.map(item => (
+                          <li key={item.id} className="min-w-0">
+                            <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name} className={`${tabClass(item.id === contractId)} max-w-64 truncate`}>
+                              {item.name}
+                            </ShellLink>
+                          </li>
+                        ))}
+                        {contracts.status === 'ready' && contracts.value.mayEdit && (
+                          <li>
+                            <button type="button" onClick={() => setAdding(true)} data-add-contract="" className="inline-block rounded-sm border-b-2 border-transparent px-3 py-1.5 text-label-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
+                              {t('specs.contracts.add.action')}
+                            </button>
+                          </li>
+                        )}
                       </ul>
                     </nav>
-                    {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
-                    {doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
-                    {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
-                    {doc.status === 'ready' && session && (
+                    {adding && (
+                      <AddContractDialog
+                        client={client}
+                        orgId={org.orgId}
+                        projectId={project.id}
+                        spec={{ id: ready.id, title: ready.title }}
+                        taken={listed.map(c => c.name)}
+                        onClose={() => setAdding(false)}
+                        onAdded={(added) => {
+                          setAdding(false)
+                          keepContract(added)
+                          navigateShell(specContractPath(org.slug, project.key, ready.slug, added.id))
+                        }}
+                      />
+                    )}
+                    {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+                    {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
+                    {contract && session && (
+                      <div data-spec-contract={contract.name}>
+                        <ContractDocument
+                          key={contract.id}
+                          client={client}
+                          orgSlug={org.slug}
+                          projectKey={project.key}
+                          spec={{ id: ready.id, slug: ready.slug }}
+                          contract={contract}
+                          contracts={listed}
+                          mayEdit={contracts.status === 'ready' && contracts.value.mayEdit}
+                          mayChooseFile={contractsOn && projectAllows(project, 'document.edit')}
+                          hasRequirements={specDocumentKinds(ready).includes('requirements')}
+                          editor={{
+                            orgId: org.orgId,
+                            projectId: project.id,
+                            orgSlug: org.slug,
+                            projectKey: project.key,
+                            allowed: project.allowed,
+                            agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
+                            approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
+                            approvedBy,
+                            user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
+                            onRightsChanged,
+                          }}
+                          onChanged={keepContract}
+                          onDeleted={() => {
+                            navigateShell(specPath(org.slug, project.key, ready.slug), { replace: true })
+                            void loadContracts()
+                          }}
+                        />
+                      </div>
+                    )}
+                    {!contractId && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+                    {!contractId && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
+                    {!contractId && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} />}
+                    {!contractId && doc.status === 'ready' && session && (
                       <div data-spec-document={doc.value.kind}>
                         <SpecDocumentEditor
                           key={doc.value.id}

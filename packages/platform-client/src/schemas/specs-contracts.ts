@@ -20,14 +20,14 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SPEC_CONTRACT_MAX_BYTES, SpecDocumentLockSchema } from './specs.ts'
+import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentLockSchema } from './specs.ts'
 import { DOCUMENT_VERSION_KINDS } from './specs-versions.ts'
 
 /** Limits of a contract (`@nexgile/spec-model/contracts/files`; a test keeps them equal). */
 export const CONTRACT_LIMITS = {
   perSpec: 10,
   bytes: SPEC_CONTRACT_MAX_BYTES,
-  nameChars: 100,
+  nameChars: SPEC_DOCUMENT_NAME_CHARS,
   /** A file of a connected repository. */
   pathChars: 400,
   /** The breaking changes, and the notes, one comparison lists (`omitted` counts the rest). */

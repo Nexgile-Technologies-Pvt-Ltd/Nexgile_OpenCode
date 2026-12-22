@@ -88,6 +88,9 @@ export const SPEC_DOCUMENT_MAX_BYTES = 524_288
 /** Largest text of an API contract (`contract`, DSI-1), in UTF-8 bytes. */
 export const SPEC_CONTRACT_MAX_BYTES = 2_097_152
 
+/** The most characters of a document's own name: a project document's has 64, an API contract's file name (DSI-1) 100. */
+export const SPEC_DOCUMENT_NAME_CHARS = 100
+
 /** Text on one line: no control characters (names, titles; and no bidirectional ones, `nameText`). */
 const ONE_LINE = /^[^\p{Cc}]*$/u
 /** Text that may hold line breaks and tabs, but no other control characters (descriptions). */

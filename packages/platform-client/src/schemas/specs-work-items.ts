@@ -54,7 +54,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Statuses, in the order of the board (SPC-11). */
@@ -990,7 +990,7 @@ export const WorkItemContextDocument = z.strictObject({
   specSlug: z.string().max(64).nullable(),
   specTitle: z.string().max(200).nullable(),
   /** A product, steering or system design document's name (its file name); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
 })
 export type WorkItemContextDocument = z.infer<typeof WorkItemContextDocument>
 

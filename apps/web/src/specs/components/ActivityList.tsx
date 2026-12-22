@@ -80,6 +80,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',
   'specs.document.unshared': 'specs.project.activity.documentUnshared',
+  // DSI-1: API contracts (the entry names the spec, never the file)
+  'specs.contract.created': 'specs.project.activity.contractCreated',
+  'specs.contract.updated': 'specs.project.activity.contractUpdated',
+  'specs.contract.deleted': 'specs.project.activity.contractDeleted',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -107,7 +111,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }

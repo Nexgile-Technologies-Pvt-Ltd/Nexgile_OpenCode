@@ -26,11 +26,12 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   if (before.required !== after.required) out.required = after.required
   if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
+  if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
   if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
   return out
 }
 
-export function ApprovalPolicyDialog({ target, projectId, policy, movesData, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; movesData: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
+export function ApprovalPolicyDialog({ target, projectId, policy, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<ApprovalPolicy>({ ...policy, approverRoles: [...policy.approverRoles], approvers: [...policy.approvers] })
@@ -181,6 +182,13 @@ export function ApprovalPolicyDialog({ target, projectId, policy, movesData, onC
           <label className="flex items-center gap-2 text-label-sm">
             <input type="checkbox" checked={values.requireRehearsal} disabled={busy} onChange={(event) => setValues({ ...values, requireRehearsal: event.target.checked })} data-policy-block="rehearsal" />
             {t('specs.migration.policy.require')}
+          </label>
+        )}
+        {/* DSI-1: only for a spec with an API contract; one whose contracts were deleted can still turn it off */}
+        {(hasContracts || policy.requireBreakingChangeReasons) && (
+          <label className="flex items-center gap-2 text-label-sm">
+            <input type="checkbox" checked={values.requireBreakingChangeReasons === true} disabled={busy} onChange={(event) => setValues({ ...values, requireBreakingChangeReasons: event.target.checked })} data-policy-block="breaking-changes" />
+            {t('specs.contracts.approval.policy')}
           </label>
         )}
       </fieldset>

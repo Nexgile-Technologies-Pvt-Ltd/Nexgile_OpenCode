@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { RehearsalState, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
+import type { ApprovedContract, RehearsalState, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -35,6 +35,8 @@ export interface StepView {
   revision: number | null
   pendingSuggestions: number
   openComments: number
+  /** DSI-1: the spec's API contracts, on its Design phase. */
+  contracts: NonNullable<SpecPhaseStatus['contracts']>
 }
 
 /** A name to show: the display name, else `someone` ("Someone"). */
@@ -87,6 +89,7 @@ export function stepsOf(approvals: SpecApprovals, someone: string): StepView[] {
       revision: status.revision,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      contracts: status.contracts ?? [],
     }
   })
 }
@@ -145,6 +148,8 @@ export interface HistoryEntry {
   source: SpecPhaseApproval['source']
   /** The phases a reopen withdrew, or the people asked. */
   also: string[]
+  /** DSI-1: the API contracts approved with the Design phase. */
+  contracts?: ApprovedContract[]
 }
 
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
@@ -156,7 +161,7 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
     const actor = nameOf(a.displayName, someone)
-    out.push({ id: `a:${a.id}`, kind: 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [] })
+    out.push({ id: `a:${a.id}`, kind: 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.contracts?.length ? { contracts: a.contracts } : {}) })
     if (a.withdrawnAt) {
       const kind: HistoryKind = a.withdrawReason === 'approver_removed' ? 'approverRemoved' : a.withdrawReason === 'reopened' ? 'reopenedWithdrawn' : 'withdrawn'
       const by = a.withdrawnBy ? nameOf(names.get(a.withdrawnBy) ?? (a.withdrawnBy === a.userId ? a.displayName : null), someone) : actor
@@ -229,11 +234,17 @@ export function rehearsalOf(approvals: Pick<SpecApprovals, 'policy' | 'phases' |
 export interface ApprovalProblem extends SpecsProblem {
   /** 409 `stale_revision`: the revision to look at again. */
   revision?: number
+  /** DSI-1: an API contract of the phase changed, came or went since the dialog compared it. */
+  contract?: true
 }
 
 /** The sentence of a failed approval call: SPC-07's codes, then the Specs pages' own (`specsProblem`). */
 export function approvalProblem(error: unknown): ApprovalProblem {
   const code = codeOf(error)
+  // DSI-1: the revision this one names is the contract's, not the phase's document's
+  const contract = code === 'stale_revision' ? detailString(error, 'name') : undefined
+  if (contract !== undefined) return { key: 'specs.contracts.approval.stale', values: { name: contract }, contract: true }
+  if (code === 'conflict' && reasonOf(error) === 'breaking_change_reasons_missing') return { key: 'specs.contracts.approval.reasonsMissing', contract: true }
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
     const reason = reasonOf(error)

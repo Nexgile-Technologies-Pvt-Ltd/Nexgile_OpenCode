@@ -20,9 +20,11 @@ export interface CompareViewProps {
   documentId: string
   from: string
   to: string
+  /** The view it opens in: lines for source text (an API contract), blocks otherwise. */
+  initialMode?: CompareMode
 }
 
-export function CompareView({ client, orgId, documentId, from, to }: CompareViewProps) {
+export function CompareView({ client, orgId, documentId, from, to, initialMode }: CompareViewProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; compare: VersionCompare } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [round, setRound] = useState(0)
@@ -48,7 +50,7 @@ export function CompareView({ client, orgId, documentId, from, to }: CompareView
         <SecondaryButton onClick={back}>{t('specs.versions.preview.back')}</SecondaryButton>
       </div>
     )
-  return <CompareBody compare={state.compare} onBack={back} />
+  return <CompareBody compare={state.compare} onBack={back} initialMode={initialMode} />
 }
 
 /** The compare itself (separate so the view tests render it with `react-dom/server`). */

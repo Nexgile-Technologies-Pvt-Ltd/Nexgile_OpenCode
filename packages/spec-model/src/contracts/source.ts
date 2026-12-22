@@ -12,7 +12,9 @@
  * count.
  */
 import { isAlias, isMap, isPair, isScalar, isSeq, LineCounter, parseDocument, type Node, type Pair } from 'yaml';
-import type { ContractFormat } from './files.ts';
+import { sniffContractFormat, type ContractFormat } from './files.ts';
+
+export { sniffContractFormat } from './files.ts';
 
 /** The most values a contract may be, written out (every alias counted as the value it stands for). */
 export const MAX_CONTRACT_NODES = 500_000;
@@ -314,13 +316,4 @@ function detect(root: JsonObject | null): { format: ContractFormat | null; versi
     if (typeof named === 'string' || typeof named === 'number') return { format, version: String(named) };
   }
   return { format: null, version: null };
-}
-
-/**
- * The format a text names, read from its first 64 KB without a parse: what a list or an import needs to know. null when
- * no line starts with `openapi:` or `asyncapi:` (JSON: `"openapi":`).
- */
-export function sniffContractFormat(text: string): ContractFormat | null {
-  const match = /(?:^\uFEFF?|[{,])[ \t]*["']?(openapi|asyncapi)["']?[ \t]*:/m.exec(text.slice(0, 65_536));
-  return match ? (match[1] as ContractFormat) : null;
 }

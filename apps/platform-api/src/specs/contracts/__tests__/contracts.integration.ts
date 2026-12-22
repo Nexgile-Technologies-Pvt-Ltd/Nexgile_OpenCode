@@ -12,10 +12,11 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ContractComparisonResult, ProjectContractList, SpecChecksResult, SpecContract, SpecContractList } from '@nexgile/platform-client'
+import { BacklinkList, ContractComparisonResult, ContractName, MentionTargetList, ProjectContractList, SpecChecksResult, SpecContract, SpecContractList } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeSpecsChecks } from '../../checks/handlers.ts'
 import { applyServerChange } from '../../collab/index.ts'
+import { startDesignDocs } from '../../design-docs/index.ts'
 import { putMember } from '../../store.ts'
 import { closeSpecsContracts } from '../runner.ts'
 import { contractsWorld, ordersApi, type ContractsWorld } from './world.ts'
@@ -25,9 +26,11 @@ setDefaultTimeout(60_000)
 let x: ContractsWorld
 let viewer: Person
 let commenter: Person
+let stopLinks: () => void
 
 beforeAll(async () => {
   x = await contractsWorld('ctr')
+  stopLinks = startDesignDocs({ db: x.w.t.db, logger: x.w.deps.logger })
   viewer = await x.w.signIn(`ctr-viewer-${Date.now().toString(36)}@a.test`)
   commenter = await x.w.signIn(`ctr-commenter-${Date.now().toString(36)}@a.test`)
   for (const [who, role] of [[viewer, 'viewer'], [commenter, 'commenter']] as const) {
@@ -37,6 +40,7 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
+  stopLinks?.()
   closeSpecsChecks()
   closeSpecsContracts()
   await x?.close()
@@ -159,6 +163,31 @@ describe('adding a contract', () => {
     for (const path of ['services/orders/readme.md', '/etc/x.yaml', '../x.yaml', '.git/config.yaml', 'a//b.yaml']) expect({ path, answer: code(await add(specId, { name: 'x.yaml', repository: { ...repository, path } })) }).toEqual({ path, answer: '400 validation_failed' })
     expect(code(await add(specId, { name: 'x.yaml', text: 'a: 1', repository }))).toBe('400 validation_failed')
     expect(code(await add(specId, { name: 'x.yaml', repository: { ...repository, repositoryId: Bun.randomUUIDv7() } }))).toBe('404 not_found')
+  })
+
+  test('a link in the requirements to the file is a link to the contract, also when the link was there first, and follows a rename', async () => {
+    const { specId, slug, documents } = await x.aSpec('Linked')
+    const requirements = documents.requirements!
+    // the longest name
+    const long = `${'orders-and-returns-'.repeat(5).slice(0, 86)}.openapi.yaml`
+    expect(ContractName.safeParse(`x${long}`).success).toBe(false)
+    const text = `# Requirements\n\nSee [the API](api/${long}) and [the events](api/events.asyncapi.yaml).\n`
+    await applyServerChange(x.A, requirements, { kind: 'api', actorUserId: x.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, text, kind, 'api'))
+    const links = async () => Object.fromEntries((await x.call(x.owner, 'GET', `/documents/${requirements}/links`)).body.items.map((l: any) => [l.href, [l.kind, l.targetDocumentId]]))
+    await x.until(async () => Object.keys(await links()).length === 2)
+    expect(await links()).toEqual({ [`api/${long}`]: ['code', null], 'api/events.asyncapi.yaml': ['code', null] })
+    const orders = await added(specId, { name: long, text: ordersApi() })
+    const events = await added(specId, { name: 'orders-events.yaml', format: 'asyncapi' })
+    expect(await links()).toEqual({ [`api/${long}`]: ['document', orders.id], 'api/events.asyncapi.yaml': ['code', null] })
+    expect((await x.call(x.owner, 'PATCH', `/contracts/${events.id}`, { name: 'events.asyncapi.yaml' })).status).toBe(200)
+    expect((await links())['api/events.asyncapi.yaml']).toEqual(['document', events.id])
+    // the contract's own page names the requirements that link to it, and `@` offers the contract with its path
+    const backlinks = BacklinkList.parse((await x.call(x.owner, 'GET', `/documents/${orders.id}/backlinks`)).body)
+    expect(backlinks.items.map((b) => [b.kind, b.specSlug, b.links.map((l) => l.href)])).toEqual([['requirements', slug, [`api/${long}`]]])
+    const offered = MentionTargetList.parse((await x.call(x.owner, 'GET', `/spec-projects/${x.projectId}/mention-targets?q=${encodeURIComponent(long)}`)).body)
+    expect(offered.items.map((m) => [m.documentKind, m.documentName, m.path?.endsWith(`/${slug}/api/${long}`)])).toEqual([['contract', long, true]])
+    expect((await x.call(x.owner, 'DELETE', `/contracts/${orders.id}`)).status).toBe(204)
+    expect((await links())[`api/${long}`]).toEqual(['code', null])
   })
 
   test('the same Idempotency-Key makes one', async () => {
