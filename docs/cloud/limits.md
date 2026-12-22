@@ -481,6 +481,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.update` (PATCH /api/v1/orgs/:orgId/documents/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.projectRequests.accept` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.move` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId/date) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.refuse` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId/refuse) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/requests/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.targets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requests/targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projectRequests.withdraw` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.areaStep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-4 |
 | `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
@@ -1074,6 +1084,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
 | Open urgent fixes, where the project stops new ones | project | the project's own number, 1 to 100; off by default | — | 422 `limit_reached` (`details.limit`: `open_urgent_fixes`) | IMP-5 |
 | Urgent fixes in one export | quarter of a project | 5,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) | IMP-5 |
+| Open requests to other projects | work item | 20 | — | 422 `limit_reached` (`details.limit`: `open_requests_per_item`) | SGN-5 |
+| Open requests to other projects | project | 500 | — | 422 `limit_reached` (`details.limit`: `open_requests_per_project`) | SGN-5 |
 | Folders counted or left out by choice | repository of a project | 100 | — | 422 `limit_reached` (`details.limit`: `code_folders`) | CIX-5 |
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |

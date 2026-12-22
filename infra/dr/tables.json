@@ -304,6 +304,9 @@
   "platform_settings": {
     "optional": true
   },
+  "project_requests": {
+    "optional": true
+  },
   "quality_entries": {
     "optional": true
   },

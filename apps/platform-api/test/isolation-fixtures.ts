@@ -613,6 +613,27 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
   }
 }
 
+/** SGN-5: a request from one project of A to another, with words only A knows; `side` is the project in the path. */
+function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: string) => unknown, query?: Record<string, string>, own = true): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [from, to] = [await aSpecProject(ctx), await aSpecProject(ctx)]
+      const owner = ctx.members.A.owner.userId
+      const [id, words] = [Bun.randomUUIDv7(), crypto.randomUUID()]
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('tests.project_request')`
+          insert into project_requests (id, org_id, project_id, number, spec_id, to_project_id, to_project_name, title, need, needed_by, created_by, sent_at, updated_at)
+          values (${id}, ${tx.orgId}, ${from.projectId}, 1, ${from.specId}, ${to.projectId}, ${to.name}, ${`Title ${words}`}, ${`Need ${words}`}, '2099-01-01', ${owner}, ${at}, ${at})`,
+        { userId: owner },
+      )
+      const input = { params: { orgId: A(ctx), projectId: (side === 'asked' ? from : to).projectId, ...(own ? { requestId: id } : {}) }, ...(query ? { query } : {}), ...(body ? { body: body(to.projectId) } : {}) }
+      return { input, ids: [...from.ids, ...to.ids, id, words], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** IMP-5: an urgent fix of A's project, whose pull request is merged, with words only A knows. */
 function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'done' = 'open'): IsolationFixture {
   return {
@@ -2770,6 +2791,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  // SGN-5: another organisation's requests between projects answer not_found, on both sides
+  'specs.projectRequests.list': projectRequestFixture('asked', undefined, { side: 'asked' }, false),
+  'specs.projectRequests.create': projectRequestFixture('asked', (toProjectId) => ({ toProjectId, title: 'Sent by B', need: 'All of it', neededBy: '2099-01-01', item: 'BB-1' }), undefined, false),
+  'specs.projectRequests.targets': projectRequestFixture('asked', undefined, { q: 'secret' }, false),
+  'specs.projectRequests.settings': projectRequestFixture('received', () => ({ allowed: false, personId: null }), undefined, false),
+  'specs.projectRequests.get': projectRequestFixture('received'),
+  'specs.projectRequests.update': projectRequestFixture('asked', () => ({ version: 1, title: 'Written by B' })),
+  'specs.projectRequests.withdraw': projectRequestFixture('asked', () => ({ version: 1 })),
+  'specs.projectRequests.accept': projectRequestFixture('received', () => ({ version: 1, date: '2099-01-01' })),
+  'specs.projectRequests.refuse': projectRequestFixture('received', () => ({ version: 1, reason: 'Refused by B' })),
+  'specs.projectRequests.move': projectRequestFixture('received', () => ({ version: 1, date: '2099-01-01' })),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

@@ -685,6 +685,30 @@ export const FLAGS = [
     enforcedIn: 'also specs/urgent-fixes/ (the webhook, the draft and the reminders), specs/project-home.ts and drift/pull-request-job.ts, per organisation',
   },
   {
+    key: 'specs.project_requests',
+    description:
+      'Requests between projects (SGN-5): what a project needs from another one, by a date. While off, every route of requests answers 403 feature_disabled and nobody is told that a request has no answer. The requests stay, work items wait for the open ones as before, and a request still follows the status and the due date of the work item that answers it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.projectRequests.list',
+        'specs.projectRequests.create',
+        'specs.projectRequests.targets',
+        'specs.projectRequests.settings',
+        'specs.projectRequests.get',
+        'specs.projectRequests.update',
+        'specs.projectRequests.withdraw',
+        'specs.projectRequests.accept',
+        'specs.projectRequests.refuse',
+        'specs.projectRequests.move',
+      ],
+    },
+    enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',

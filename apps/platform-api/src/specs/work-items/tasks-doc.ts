@@ -15,8 +15,10 @@
  * - Canceled items have no line (a line of a canceled item is removed again). A linked line that disappears detaches
  *   its item; restoring an item, or an item made on the record for a spec, asks for a line (`task_ref.line` `wanted`, or
  *   no `task_ref` yet), which the sync inserts under the line of its parent with the next free id and its `_Item:` line.
+ * - A `_Request:_` line follows the records: the keys of the item's requests to other projects that stand (sent, accepted
+ *   or done, SGN-5). Whatever else people wrote on such a line stays after them.
  */
-import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, type WorkItemStatus } from '@nexgile/platform-client'
+import { PROJECT_REQUEST_KEY_PATTERN, RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, type WorkItemStatus } from '@nexgile/platform-client'
 import { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type CollabDocAdapter, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
 import { cutToBytes } from './brief.ts'
 import { chars } from './rules.ts'
@@ -48,6 +50,8 @@ export interface PlanItem {
   taskRef: StoredTaskRef | null
   pendingLink: boolean
   detached: boolean
+  /** SGN-5: the keys of its requests to other projects that stand, by number (`NEX-R4`). */
+  requests?: string[]
 }
 
 // ---- reading lines ----
@@ -75,6 +79,22 @@ export function requirementsOf(task: Pick<SpecTaskNode, 'requirements'>): string
 /** The purpose a new item takes from its line's other lines (at most 16 KB). */
 export function purposeOf(task: Pick<SpecTaskNode, 'details'>): string {
   return cutToBytes(task.details.filter((d) => d.trim()).join('\n'), WORK_ITEM_LIMITS.sectionBytes)
+}
+
+/** The values of a line's `_Request:_` lines, one by one. */
+const requestValues = (task: Pick<SpecTaskNode, 'meta'>): string[] => (task.meta.request ?? []).flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean)
+
+/**
+ * SGN-5: what the line of `item` should say under `_Request:_` when it says something else: the keys of its requests, then
+ * whatever else people wrote there; null removes the line. Undefined when it is right as it is.
+ */
+export function requestLineOf(item: Pick<PlanItem, 'key' | 'requests'>, task: Pick<SpecTaskNode, 'meta'>): string | null | undefined {
+  const written = requestValues(task)
+  const own = `${item.key.slice(0, item.key.lastIndexOf('-'))}-R`
+  const others = written.filter((v) => !(v.toUpperCase().startsWith(own) && PROJECT_REQUEST_KEY_PATTERN.test(v.toUpperCase())))
+  const wanted = [...(item.requests ?? []), ...others]
+  if (sameList(written, wanted) && (task.meta.request?.length ?? 0) <= 1) return undefined
+  return wanted.length > 0 ? wanted.join(', ') : null
 }
 
 export interface LineLinks {
@@ -118,7 +138,9 @@ export type DocOp =
   /** Write `_Item: <key>_` on the line `taskId` names (a line generation linked). */
   | { kind: 'link'; taskId: string; key: string }
   /** A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line. */
-  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[] }
+  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[] }
+  /** Write `_Request: <value>_` on the line of the item with this key, or remove it (SGN-5). */
+  | { kind: 'request'; key: string; value: string | null }
 
 export interface DocOpsResult {
   /** The task ids of the lines inserted, by item id. */
@@ -148,6 +170,11 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       if (line && setTaskState(tr, line.id, op.mark)) result.marked.set(op.key, op.mark)
     } else if (op.kind === 'link') {
       if (ids.has(op.taskId) && setTaskMeta(tr, op.taskId, 'Item', op.key)) result.linked.add(op.key)
+    } else if (op.kind === 'request') {
+      const line = lineOfKey.get(op.key.toUpperCase())
+      // several such lines become one
+      if (line && (op.value === null || (line.meta.request?.length ?? 0) > 1)) setTaskMeta(tr, line.id, 'Request', null)
+      if (line && op.value !== null) setTaskMeta(tr, line.id, 'Request', op.value)
     }
   }
   for (const op of ops) {
@@ -161,6 +188,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     const meta: Array<[string, string]> = []
     if (op.requirements.length) meta.push(['Requirements', op.requirements.join(', ')])
     meta.push(['Item', op.key])
+    if (op.requests?.length) meta.push(['Request', op.requests.join(', ')])
     const taken = new Set(readSpecTasks(tr.doc).map((t) => t.writtenId))
     // the id the line had, when it is free and fits the level it goes to; else the next free id there
     const fits = (under: SpecTaskNode | undefined) => {
@@ -250,6 +278,8 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
           if (otherItem && otherItem.id !== item.id && !waits.includes(otherItem.id)) waits.push(otherItem.id)
         }
         plan.dependencies.set(item.id, waits)
+        const request = requestLineOf(item, task)
+        if (request !== undefined) plan.docOps.push({ kind: 'request', key: item.key, value: request })
       }
     } else if (item.status === 'canceled') {
       delete ref.line
@@ -266,6 +296,7 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
         ...(item.taskRef?.taskId ? { id: item.taskRef.taskId } : {}),
         mark: markForStatus(item.status),
         requirements: item.requirementIds,
+        ...(item.requests?.length ? { requests: item.requests } : {}),
       })
       continue
     } else if (!item.detached) {

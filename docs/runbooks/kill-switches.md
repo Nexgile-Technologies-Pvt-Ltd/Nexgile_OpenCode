@@ -840,6 +840,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   webhook (another label, a push, the merge). Per organisation with a rule. Guide:
   [../specs/urgent-fixes.md](../specs/urgent-fixes.md).
 
+### specs.project_requests
+
+- **When**: requests between projects (SGN-5) misbehave: notices go to the wrong people or too often, or a project is
+  flooded with requests.
+- **What people see**: **Requests**, **Ask another project** and the settings for requests are gone, and their routes
+  (`.../requests`) answer 403 `feature_disabled`. Nobody hears that a request has no answer after five working days.
+  **Keeps working**: a work item still waits for its open requests (its page, the board and a cloud run say so, and
+  `tasks.md` keeps their keys), and a request still follows the status and the due date of the work item that answers it,
+  with a notice.
+- **Command and back on**: `kill specs.project_requests`, then `set specs.project_requests --enabled true`. Notices of
+  requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
+  **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

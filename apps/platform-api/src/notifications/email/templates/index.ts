@@ -329,6 +329,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
+  'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
+  'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
+  'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -521,6 +525,24 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
     heading: subject,
     paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-5: which request, by its key, and its dates; the other project's name in full emails only, and never what is needed or why it was refused. */
+function projectRequestEmail(
+  kind: 'received' | NotificationPayload<'specs.project_request.changed'>['kind'] | NotificationPayload<'specs.project_request.answered'>['kind'] | NotificationPayload<'specs.project_request.warning'>['kind'],
+  data: NotificationPayload<'specs.project_request.received'>,
+  date: string | null,
+  ctx: RenderContext,
+): EmailBody {
+  const params = { request: data.requestKey, projectKey: data.projectKey, neededBy: plainDate(data.neededBy), date: plainDate(date ?? data.neededBy) }
+  const subject: Msg = { key: `${P}.specs.project_request.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
+    action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
     reason: reason(ctx),
   }
 }

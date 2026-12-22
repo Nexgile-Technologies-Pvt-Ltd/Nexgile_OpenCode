@@ -1,0 +1,54 @@
+/**
+ * What a spec needs from other projects (SGN-5), in its page's header beside its type and features: the requests sent
+ * for it and for its work items that are open, and **Ask another project**. Read again when the page heard of a change.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ProjectRequestSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { ShellLink } from '../components/parts'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectRequestPath } from '../paths'
+import { projectAllows } from '../permissions'
+import { AskProjectButton } from './AskProject'
+import { RequestState } from './parts'
+
+/** Requests the header names; the list of the project has them all. */
+const SHOWN = 20
+
+export function SpecRequestsField({ org, project, client, spec, refreshKey }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; spec: { id: string; title: string }; refreshKey: number }) {
+  const { t } = useTranslation()
+  const on = useFlag('specs.project_requests', org.orgId)
+  const [requests, setRequests] = useState<readonly ProjectRequestSummary[]>([])
+  const [sent, setSent] = useState(0)
+  const read = useCallback(() => client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: 'asked', show: 'open', specId: spec.id, limit: SHOWN } }), [client, org.orgId, project.id, spec.id])
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    read().then(
+      page => live && setRequests(page.items),
+      // the header stays as it was: the requests have their own page
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [on, read, refreshKey, sent])
+  if (!on || (requests.length === 0 && !projectAllows(project, 'workItem.write'))) return null
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-spec-requests={requests.length}>
+      <dt className="text-foreground/70">{t('specs.projectRequests.side.asked')}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-2">
+        {requests.map(r => (
+          <span key={r.id} className="inline-flex min-w-0 flex-wrap items-center gap-1.5" data-spec-request={r.key}>
+            <ShellLink href={projectRequestPath(org.slug, project.key, r.id)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span {...nameProps(r.title, 120)} /></ShellLink>
+            <RequestState state={r.state} />
+          </span>
+        ))}
+        <AskProjectButton org={org} project={project} client={client} subject={{ kind: 'spec', id: spec.id, title: spec.title }} className="h-7 !px-2 text-label-sm" onSent={() => setSent(n => n + 1)} />
+      </dd>
+    </div>
+  )
+}

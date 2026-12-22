@@ -910,6 +910,49 @@ finish, reopening, cancelling, two specs on one rule, a renumbered spec, the cod
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
 `e2e/specs/specs-feature-rules.e2e.ts`.
 
+**Requests between projects (SGN-5, `src/specs/project-requests/`, migration `0202_project_requests.sql`).** A project asks
+another project of its organisation for something it needs by a date. People read about it in
+[docs/specs/project-requests.md](../../docs/specs/project-requests.md). All paths are under
+`/spec-projects/:projectId/requests`; the project in the path is the side the caller stands on, and a request that has
+nothing to do with it answers 404.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` `?side=asked\|received&show=&specId=&cursor=&limit=` | `specs.projectRequests.list` | `specs.project.view` |
+| `POST …` `{ toProjectId, title, need, neededBy, item or specId }` | `specs.projectRequests.create` (201) | `specs.workItem.write` |
+| `GET …/targets` `?q=` | `specs.projectRequests.targets` | `specs.workItem.write` |
+| `PUT …/settings` `{ allowed, personId }` | `specs.projectRequests.settings` | `specs.project.manage` |
+| `GET …/:requestId` | `specs.projectRequests.get` | `specs.project.view` |
+| `PATCH …/:requestId` `{ version, title?, need?, neededBy? }` | `specs.projectRequests.update` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/withdraw` `{ version }` | `specs.projectRequests.withdraw` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/accept` `{ version, date, item? }` | `specs.projectRequests.accept` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/refuse` `{ version, reason }` | `specs.projectRequests.refuse` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/date` `{ version, date }` | `specs.projectRequests.move` | `specs.workItem.write` and `mayAnswer` |
+
+- **Who answers** (`mayAnswer`, `store.ts`): the receiving project's Owners and Admins, and the person its settings name
+  while they may edit work items there. Anyone else with a role there gets 403.
+- **What a side sees of the other** is decided in one place, `summaryJson`: the project's name (its key only for someone
+  with a role there) and the key of its work item. The other side's people, titles and ids are never in an answer.
+- **The date** of a promise is the due date of the item that answers. `work-items/service.ts` calls `requestsFollowItem`
+  in the transaction of each status or date change, also one from a pull request, so the two never differ.
+- **Waiting.** While a request is `sent` or `accepted`, its item is `blocked=true` in the lists, `openRequests` counts them
+  beside `waitsFor`, a run in the cloud answers 409 `waits_for_open`, and the brief has a section "Other projects".
+- **Circles** over several projects answer 409 `dependency_cycle` with `details.projects`. `lockCircles` lets one change of
+  what waits for what be checked at a time; it is taken before any work item is locked, so nothing deadlocks.
+- **`tasks.md`.** The line of the item has `_Request: NEX-R4_` with the keys that stand (sent, accepted or done), written
+  by the same write-back as its box; other words on that line stay.
+- **Limits, audit, switch.** 20 open requests an item and 500 a project (422 `limit_reached`);
+  `specs.project_request.sent|edited|withdrawn|accepted|refused|moved|done|reopened|settings_changed` in both projects,
+  the person in their own only (ids, keys, dates and field names, never the words); `specs.project_requests.remind`, hourly
+  from 06:00 UTC, tells the asking side once when nobody answered for five working days; kill switch
+  `specs.project_requests`.
+
+Tests: `src/specs/__tests__/project-requests.integration.ts` (its own table of roles on both sides, circles closed at the
+same moment, one side archived or deleted, a moved clock), `src/specs/work-items/__tests__/sync.test.ts`,
+`src/specs/repo-sync/__tests__/apply.integration.ts` (the line through an export and an import),
+`test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
+`e2e/specs/specs-project-requests.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).

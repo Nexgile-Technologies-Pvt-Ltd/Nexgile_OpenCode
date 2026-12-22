@@ -395,6 +395,15 @@ audit rows until retention or OPS-07 removes them.
 | `specs.urgent_fix.reopened` | `urgent_fix` | `project_id`, `from` |  | A closed urgent fix was opened again (IMP-5): it owes its spec as before. |
 | `specs.urgent_fix.exported` | `spec_project` | `quarter`, `rows` |  | The urgent fixes of a quarter were exported as CSV (IMP-5): the quarter and the number of rows, never their content. |
 | `specs.urgent_fix.settings_changed` | `spec_project` | `project_id`, `fields`, `working_days`, `block_at` |  | A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label. |
+| `specs.project_request.sent` | `project_request` | `project_id`, `request`, `side`, `needed_by` |  | A project asked another one of the organisation for something it needs by a date (SGN-5). Like every `specs.project_request` action it is written in both projects (`side`): with the person in their own, without a person in the other. Never what is needed. |
+| `specs.project_request.edited` | `project_request` | `project_id`, `request`, `side`, `fields` |  | The asking project changed an open request (SGN-5): the fields, never their values. |
+| `specs.project_request.withdrawn` | `project_request` | `project_id`, `request`, `side` |  | The asking project took a request back (SGN-5). |
+| `specs.project_request.accepted` | `project_request` | `project_id`, `request`, `side`, `accepted_for`, `late`, `item` |  | The receiving project accepted a request for a date (SGN-5): whether that is after the one it is needed by, and whether a work item was made for it or one that existed answers it. |
+| `specs.project_request.refused` | `project_request` | `project_id`, `request`, `side` |  | The receiving project refused a request (SGN-5). Never the reason. |
+| `specs.project_request.moved` | `project_request` | `project_id`, `request`, `side`, `accepted_for`, `late` |  | The date promised for a request changed with the due date of the work item that answers it (SGN-5), in the asking project; the change of that work item is recorded in its own. |
+| `specs.project_request.done` | `project_request` | `project_id`, `request`, `side` |  | The work item that answers a request was finished, so the request is done (SGN-5), in the asking project. |
+| `specs.project_request.reopened` | `project_request` | `project_id`, `request`, `side` |  | The finished work item that answers a request was opened again or canceled, so the request waits again (SGN-5), in the asking project. |
+| `specs.project_request.settings_changed` | `spec_project` | `project_id`, `fields`, `allowed` |  | A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |

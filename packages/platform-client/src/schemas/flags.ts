@@ -76,6 +76,7 @@ export const FLAG_KEYS = [
   'specs.rule_states',
   'specs.rule_evidence',
   'specs.urgent_fixes',
+  'specs.project_requests',
   'specs.agent_job_guesses',
   'specs.drift_checks',
   'specs.code_drift',

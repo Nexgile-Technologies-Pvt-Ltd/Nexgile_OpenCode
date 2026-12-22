@@ -91,6 +91,7 @@ import {
   TEST_LIMITS,
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
+  PROJECT_REQUEST_LIMITS,
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
@@ -845,6 +846,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
       { what: 'Open urgent fixes, where the project stops new ones', key: 'project', limit: `the project's own number, 1 to ${num(URGENT_FIX_LIMITS.blockAtMax)}; off by default`, window: '—', over: reached('open_urgent_fixes'), owner: 'IMP-5' },
       { what: 'Urgent fixes in one export', key: 'quarter of a project', limit: num(URGENT_FIX_LIMITS.exportRows), window: '—', over: reached('rows_per_export'), owner: 'IMP-5' },
+      { what: 'Open requests to other projects', key: 'work item', limit: num(PROJECT_REQUEST_LIMITS.openPerItem), window: '—', over: reached('open_requests_per_item'), owner: 'SGN-5' },
+      { what: 'Open requests to other projects', key: 'project', limit: num(PROJECT_REQUEST_LIMITS.openPerProject), window: '—', over: reached('open_requests_per_project'), owner: 'SGN-5' },
       { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
       { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },

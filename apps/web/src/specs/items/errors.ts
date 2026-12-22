@@ -31,6 +31,11 @@ function detailArray(error: unknown, key: string): string[] {
 
 export function workItemProblem(error: unknown): WorkItemProblem {
   const code = codeOf(error)
+  if (code === 'dependency_cycle') {
+    // SGN-5: the circle goes through requests to other projects, whose names say where
+    const projects = detailArray(error, 'projects')
+    if (projects.length > 0) return { key: 'specs.projectRequests.errors.circle', values: { projects: projects.join(', ') } }
+  }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {
     const children = detailArray(error, 'children')

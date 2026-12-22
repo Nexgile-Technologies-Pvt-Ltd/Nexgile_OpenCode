@@ -89,6 +89,17 @@ describe('the registry', () => {
       'specs.urgentFixes.draft': 'specs.urgent_fixes',
       'specs.urgentFixes.close': 'specs.urgent_fixes',
       'specs.urgentFixes.reopen': 'specs.urgent_fixes',
+      // SGN-5: requests between projects, reading them too
+      'specs.projectRequests.list': 'specs.project_requests',
+      'specs.projectRequests.create': 'specs.project_requests',
+      'specs.projectRequests.targets': 'specs.project_requests',
+      'specs.projectRequests.settings': 'specs.project_requests',
+      'specs.projectRequests.get': 'specs.project_requests',
+      'specs.projectRequests.update': 'specs.project_requests',
+      'specs.projectRequests.withdraw': 'specs.project_requests',
+      'specs.projectRequests.accept': 'specs.project_requests',
+      'specs.projectRequests.refuse': 'specs.project_requests',
+      'specs.projectRequests.move': 'specs.project_requests',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',

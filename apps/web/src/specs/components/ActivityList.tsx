@@ -122,6 +122,16 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.contract.created': 'specs.project.activity.contractCreated',
   'specs.contract.updated': 'specs.project.activity.contractUpdated',
   'specs.contract.deleted': 'specs.project.activity.contractDeleted',
+  // SGN-5: requests between projects, by key; what the other project did has no person
+  'specs.project_request.sent': 'specs.project.activity.requestSent',
+  'specs.project_request.edited': 'specs.project.activity.requestEdited',
+  'specs.project_request.withdrawn': 'specs.project.activity.requestWithdrawn',
+  'specs.project_request.accepted': 'specs.project.activity.requestAccepted',
+  'specs.project_request.refused': 'specs.project.activity.requestRefused',
+  'specs.project_request.moved': 'specs.project.activity.requestMoved',
+  'specs.project_request.done': 'specs.project.activity.requestDone',
+  'specs.project_request.reopened': 'specs.project.activity.requestReopened',
+  'specs.project_request.settings_changed': 'specs.project.activity.requestSettingsChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',

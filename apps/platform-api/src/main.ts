@@ -121,6 +121,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -639,6 +640,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
+    registerRequestReminders(registry, () => requestRemindersEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)

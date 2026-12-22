@@ -145,6 +145,7 @@ describe('bun run db:migrate', () => {
       'parity_targets',
       'plans',
       'platform_settings',
+      'project_requests',
       'quality_entries',
       'quota_notices',
       'rate_limit_windows',

@@ -862,6 +862,12 @@ The base tables:
   `demands`: one row for each demand in the words of the source, with where it stands, whether a person accepted it and what
   waits for a decision. `demand_answers`: a project's answer to each. Everything goes with the list or the project; a deleted
   file and a deleted person are set to null. Expand only.
+- `0202_project_requests.sql` (SGN-5, [../specs/project-requests.md](../specs/project-requests.md)) adds `project_requests`
+  on the tenant convention: one row for each thing a project asks another project of its organisation for, with the work
+  item or the spec it is for, the date it is needed by, the answer (a promised date and the work item that answers, or a
+  reason) and who sent and answered it. Rows go with the project that asked; when the other project, an item, a spec or
+  a person is deleted, the row stays without it and keeps the other project's name. Whether a project takes requests, and
+  who hears of them, is `spec_projects.settings.requests`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

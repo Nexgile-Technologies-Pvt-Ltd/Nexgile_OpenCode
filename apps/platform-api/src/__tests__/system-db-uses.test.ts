@@ -70,6 +70,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'source_sign_ins.sweep',
       'specs.approvals.remind',
       'specs.pr_sync.reconcile',
+      'specs.project_requests',
       'specs.search.count',
       'specs.search.reindex',
       'specs.search.verify',
