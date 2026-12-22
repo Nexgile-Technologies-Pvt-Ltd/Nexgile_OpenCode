@@ -26,7 +26,10 @@ import {
   ATTACHMENT_LIMITS,
   AUTOMATION_LIMITS,
   COMMENT_LIMITS,
+  CONTRACT_LIMITS,
   DESIGN_REGISTRY_LIMITS,
+  DRIFT_CONTRACT_CHANGES_MAX,
+  DRIFT_CONTRACTS_MAX,
   EGRESS_MAX_HOSTS,
   FEATURE_RULE_LIMITS,
   FEEDBACK_ATTACHMENT_LIMITS,
@@ -77,6 +80,7 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
+import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
@@ -84,6 +88,7 @@ import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
+import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -106,6 +111,8 @@ import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/module
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
+import { MAX_REACHED_BYTES, MAX_REACHED_FILES } from '../../apps/platform-api/src/specs/contracts/texts.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
@@ -797,6 +804,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...knowledgeRows(c),
       ...feedbackRows(c),
       ...automationRows(c),
+      ...contractRows(),
       ...releaseRows(),
       ...testCaseRows(),
       ...testRunRows(),
@@ -1150,6 +1158,22 @@ function testCaseRows(): Limit[] {
     { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
     { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
     { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
+  ]
+}
+
+/** DSI-1's API contracts: how many a spec holds, what one file may be, and what a check and a comparison read and list. */
+function contractRows(): Limit[] {
+  const c = CONTRACT_LIMITS
+  return [
+    { what: 'API contracts (OpenAPI or AsyncAPI files)', key: 'spec', limit: num(c.perSpec), window: '—', over: '422 `limit_reached` (`details.limit`: `contracts_per_spec`)', owner: 'DSI-1' },
+    { what: 'The text of one API contract', key: 'document', limit: bytes(c.bytes), window: '—', over: '422 `limit_reached` (`details.limit`: `document_bytes`); co-editing refuses growth (the socket closes with 4413)', owner: 'DSI-1' },
+    { what: 'Levels of an API contract, and its values with every alias written out', key: 'document', limit: `${num(MAX_CONTRACT_DEPTH)} and ${num(MAX_CONTRACT_NODES)}`, window: '—', over: 'the Checks tab says so at the line, and the file is not compared', owner: 'DSI-1' },
+    { what: 'Other files an API contract reaches through its references', key: 'check or comparison', limit: `${num(MAX_REACHED_FILES)}, ${bytes(MAX_REACHED_BYTES)}`, window: '—', over: 'the Checks tab says it was not checked; a comparison answers 422 `limit_reached` (`details.limit`: `contract_references`)', owner: 'DSI-1' },
+    { what: 'One run over an API contract (check, outline or comparison)', key: 'request', limit: `${num(CONTRACT_RUN_TIMEOUT_MS / 1000)} s`, window: '—', over: 'the run is stopped: 503 `unavailable` with `Retry-After: 5` (alert `SpecsChecksStopped`)', owner: 'DSI-1' },
+    { what: 'Runs over API contracts waiting for a thread', key: 'platform-api instance', limit: num(CONTRACT_MAX_QUEUED), window: 'at once', over: '503 `unavailable` with `Retry-After: 5`', owner: 'DSI-1' },
+    { what: 'Breaking changes and other changes a comparison lists, each', key: 'comparison', limit: num(c.changes), window: '—', over: 'the rest are counted in `omitted`', owner: 'DSI-1' },
+    { what: 'API contracts compared in a drift check, and the differences named for each', key: 'drift check', limit: `${num(DRIFT_CONTRACTS_MAX)} and ${num(DRIFT_CONTRACT_CHANGES_MAX)}`, window: '—', over: 'the rest are counted', owner: 'DSI-1' },
+    { what: "API contracts a cloud run gets as files (its spec's first, then those they refer to)", key: 'cloud run', limit: `${num(WORK_ITEM_CONTRACTS_MAX)}, ${bytes(WORK_ITEM_CONTRACTS_MAX_BYTES)}`, window: '—', over: 'the rest are left out and named', owner: 'DSI-1' },
   ]
 }
 

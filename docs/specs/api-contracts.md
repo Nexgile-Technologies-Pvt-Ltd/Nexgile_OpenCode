@@ -71,8 +71,8 @@ stopped when it takes too long: the tab then says that the contract was not chec
 
 ## What breaks a client
 
-**Changes** compares the contract with its last approved version (chosen at first), any earlier version, or the file in
-the repository. It lists what breaks a client that works today:
+**Changes** compares the contract with its last approved version (chosen at first), any earlier version, the text a
+frozen [release](releases.md) holds, or the file in the repository. It lists what breaks a client that works today:
 
 | Change | Example |
 |---|---|
@@ -133,9 +133,8 @@ the checkout, with the instruction to follow them.
 - The checks and comparisons run in worker threads of platform-api (`apps/platform-api/src/specs/contracts/runner.ts`)
   and in a worker of the browser. The rules are in `packages/spec-model/src/contracts`, without a network call.
 - Routes: `packages/platform-client/src/schemas/specs-contracts.ts`; audit actions `specs.contract.created`,
-  `.updated` and `.deleted`, with the size of a file and never its name or text.
+  `.updated`, `.replaced` and `.deleted`, with the size of a file and never its name or text.
 
-## Not there yet
+## What it does not do
 
-- Comparing with a release waits for releases as a base of comparison (SCP-4, #1051).
-- There is no graphical editor, and Nexgile does not run or mock the API.
+There is no graphical editor, and Nexgile does not run or mock the API.

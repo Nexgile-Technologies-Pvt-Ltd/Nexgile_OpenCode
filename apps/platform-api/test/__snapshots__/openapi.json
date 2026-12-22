@@ -18099,12 +18099,13 @@
                               "system_design",
                               "skill",
                               "knowledge",
-                              "feature"
+                              "feature",
+                              "contract"
                             ]
                           },
                           "documentName": {
                             "type": "string",
-                            "maxLength": 64
+                            "maxLength": 100
                           },
                           "specSlug": {
                             "type": "string",

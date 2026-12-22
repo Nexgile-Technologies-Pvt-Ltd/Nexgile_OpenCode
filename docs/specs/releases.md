@@ -8,10 +8,10 @@ The service is the "Releases" section of [`apps/platform-api/README.md`](../../a
 
 ## What a release holds
 
-- **Documents.** For the whole project: its specs' documents, the product, steering, system design and feature
-  documents and its skills, as a download of the project has them. Not its knowledge files: they are sources, not what
-  was agreed. A release can also hold only some **features** (with every feature under them, and the specs that change
-  one of them) or only some **specs**.
+- **Documents.** For the whole project: its specs' documents with their [API contracts](api-contracts.md), the product,
+  steering, system design and feature documents and its skills, as a download of the project has them. Not its knowledge
+  files: they are sources, not what was agreed. A release can also hold only some **features** (with every feature under
+  them, and the specs that change one of them) or only some **specs**.
 - **States**, as a list of keys, titles and states, never a copy of a text and never a person's name:
   - each spec's phases and which were approved, and each approval (who and when stays with the approval; it reads as
     "Deleted user" once that account is deleted);

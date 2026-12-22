@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- DSI-1 (#1095): the unique indexes of a spec's documents, now that a spec may hold several contracts (0156). Built
+-- DSI-1 (#1095): the unique indexes of a spec's documents, now that a spec may hold several contracts (0173). Built
 -- concurrently on the existing table so that writes go on during the build. Each is dropped concurrently first,
 -- because a failed build leaves an invalid index and the file runs again from the top.
 --

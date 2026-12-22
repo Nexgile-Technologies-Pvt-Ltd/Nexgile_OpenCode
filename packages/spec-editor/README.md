@@ -345,7 +345,7 @@ answer the chat's Cancel request waited behind them and was never sent (SAG-09).
 
 ## Limits
 
-- 512 KB (UTF-8 bytes) per document; one byte more throws `SpecDocTooLarge`, whose message holds
+- 512 KB (UTF-8 bytes) per document, 2 MB for an API contract (`documentByteLimit`); one byte more throws `SpecDocTooLarge`, whose message holds
   sizes only.
 - Lists and quotes nested deeper than 100 levels (`MAX_NESTING`) are one `rawBlock`: no recursion
   past that depth.

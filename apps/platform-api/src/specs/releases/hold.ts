@@ -25,7 +25,8 @@ export const stillKept = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`(d.name = 
   select 1 from spec_document_versions v join spec_release_documents h on h.version_id = v.id where v.org_id = d.org_id and v.document_id = d.id))`
 
 /**
- * Moves the held versions of these specs' documents and of these project documents to kept documents, with their files.
+ * Moves the held versions of these specs' documents, and of these project documents and API contracts (a contract is
+ * deleted on its own, DSI-1), to kept documents, with their files.
  * Only of rows deleted at or before `cutoff`, whose rows it locks. Returns how many documents it kept. Run in the
  * transaction that then deletes them.
  */
@@ -35,7 +36,7 @@ export async function keepHeldVersions(tx: OrgTx, due: { specs: readonly string[
     select d.id, d.project_id as "projectId", d.title, coalesce(d.deleted_at, s.deleted_at) as "deletedAt"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId}
-      and ((d.spec_id = any(${uuidArray(due.specs)}::uuid[]) and s.deleted_at <= ${cutoff}) or (d.id = any(${uuidArray(due.documents)}::uuid[]) and d.spec_id is null and d.deleted_at <= ${cutoff}))
+      and ((d.spec_id = any(${uuidArray(due.specs)}::uuid[]) and s.deleted_at <= ${cutoff}) or (d.id = any(${uuidArray(due.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff}))
       and exists (select 1 from spec_document_versions v join spec_release_documents h on h.version_id = v.id where v.org_id = d.org_id and v.document_id = d.id)
     order by d.id for update of d`
   for (const d of held) {

@@ -23,6 +23,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
+import { createContract } from '../contracts/store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { useCatalogueForTests } from '../builtin-skills.ts'
 import { addLibrarySkill } from '../library-skills.ts'
@@ -138,6 +139,8 @@ interface Scene {
   contextLinkId: string | null
   /** TRC-1: a source of the requirements document, the owner's, when asked for one. */
   sourceId: string | null
+  /** An API contract of the spec (DSI-1). */
+  contractId: string | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -174,7 +177,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -246,6 +249,7 @@ async function scene(
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
         sourceId: null as string | null,
+        contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
       }
     },
     { userId: P.owner.userId },
@@ -425,7 +429,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -666,6 +670,14 @@ const MATRIX: Record<string, RouteCase> = {
   // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
   'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
   // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
+  // DSI-1's API contracts (the rest of their cases: src/specs/contracts/__tests__/contracts.integration.ts)
+  'specs.contracts.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/contracts`) },
+  'specs.contracts.ofProject': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/contracts`) },
+  'specs.contracts.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/contracts`, { name: 'orders.yaml' }) },
+  'specs.contracts.update': { action: 'document.edit', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'PATCH', `${org()}/contracts/${s.contractId}`, { name: 'sales.yaml' }) },
+  'specs.contracts.replace': { action: 'document.edit', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/text`, { revision: 1, text: 'openapi: 3.1.0\ninfo: { title: Orders, version: "2" }\npaths: {}\n' }) },
+  'specs.contracts.delete': { action: 'document.edit', ok: 204, fresh: { contract: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}`) },
+  'specs.contracts.compare': { action: 'document.read', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'GET', `${org()}/contracts/${s.contractId}/compare?base=approved`) },
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },

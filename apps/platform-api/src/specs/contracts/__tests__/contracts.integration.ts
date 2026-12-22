@@ -7,7 +7,7 @@
  * - The Checks tab's findings at their lines, a reference to a web address refused with nothing fetched, a reference
  *   to another contract of the project followed; hostile files answered in time.
  * - Replacing the whole text: the versions before and after, open editors' edits kept (stale revision), restore.
- * - Comparing with the approved version, a version and the repository's file.
+ * - Comparing with the approved version, a version, the text a frozen release holds and the repository's file.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -17,6 +17,7 @@ import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeSpecsChecks } from '../../checks/handlers.ts'
 import { applyServerChange } from '../../collab/index.ts'
 import { startDesignDocs } from '../../design-docs/index.ts'
+import { purgeSpecs } from '../../jobs.ts'
 import { putMember } from '../../store.ts'
 import { closeSpecsContracts } from '../runner.ts'
 import { contractsWorld, ordersApi, type ContractsWorld } from './world.ts'
@@ -379,6 +380,82 @@ describe('comparing', () => {
     expect(code(await x.call(x.owner, 'GET', `/contracts/${made.id}/compare?base=${Bun.randomUUIDv7()}`))).toBe('404 not_found')
     expect(code(await x.call(x.owner, 'GET', `/contracts/${made.id}/compare?base=latest`))).toBe('400 validation_failed')
     expect(code(await x.call(x.owner, 'GET', `/contracts/${made.id}/compare`))).toBe('400 validation_failed')
+  })
+
+  test('with the text a frozen release holds, and the other contracts as they were in it', async () => {
+    const shapes = (fields: string) => `openapi: 3.1.0\ninfo: { title: Shapes, version: "1" }\ncomponents:\n  schemas:\n    Money: { type: object, properties: { ${fields} } }\n`
+    const { specId: sharedId, slug } = await x.aSpec('Frozen shapes')
+    const { specId } = await x.aSpec('Frozen')
+    const shared = await added(sharedId, { name: 'shapes.yaml', text: shapes('amount: { type: integer }') })
+    // the longest name a contract can have, beside a spec's id: a release's rows take both
+    const long = `${'n'.repeat(94)}.yaml`
+    const made = await added(specId, { name: long, text: `openapi: 3.1.0\ninfo: { title: T, version: "1" }\npaths:\n  /a:\n    get:\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                $ref: "../../${slug}/api/shapes.yaml#/components/schemas/Money"\n` })
+    expect(made.releases).toEqual([])
+    // newer than the contract's own version, older than the freeze
+    x.w.clock.now += 1000
+    expect((await x.call(x.owner, 'PUT', `/contracts/${shared.id}/text`, { revision: 1, text: shapes('amount: { type: integer }, currency: { type: string }') })).status).toBe(200)
+
+    const releases = `/spec-projects/${x.projectId}/releases`
+    const planned = await x.call(x.owner, 'POST', releases, { name: 'Planned only', kind: 'release' })
+    const frozen = await x.call(x.owner, 'POST', releases, { name: 'June "2"', kind: 'release', freeze: true })
+    expect({ status: frozen.status, error: frozen.status === 201 ? null : frozen.body }).toEqual({ status: 201, error: null })
+    const june = frozen.body.release as { id: string; frozenAt: string }
+    expect((await contractsOf(specId)).items.map((c) => c.releases)).toEqual([[{ id: june.id, name: 'June "2"', at: june.frozenAt }]])
+    const same = await compare(made.id, `release:${june.id}`)
+    expect(same).toEqual(expect.objectContaining({ state: 'compared', breaking: 0, notes: 0, changes: [] }))
+    expect(same.base).toEqual(expect.objectContaining({ kind: 'release', at: june.frozenAt, release: { id: june.id, name: 'June "2"' }, repository: null }))
+
+    // after the freeze: the shared schema loses a field, and both files get another name
+    const revision = SpecContract.parse((await contractsOf(sharedId)).items[0]).revision
+    expect((await x.call(x.owner, 'PUT', `/contracts/${shared.id}/text`, { revision, text: shapes('amount: { type: integer }') })).status).toBe(200)
+    expect((await x.call(x.owner, 'PATCH', `/contracts/${made.id}`, { name: 'frozen.yaml' })).status).toBe(200)
+    const changed = await compare(made.id, `release:${june.id}`, viewer)
+    expect({ state: changed.state, breaking: changed.changes.filter((c) => c.breaking).map((c) => [c.rule, c.message]) }).toEqual({ state: 'compared', breaking: [['answer-field-removed', expect.stringContaining('currency')]] })
+    // the held shared contract is found by the name it had, also after it was renamed
+    expect((await x.call(x.owner, 'PATCH', `/contracts/${shared.id}`, { name: 'forms.yaml' })).status).toBe(200)
+    expect((await compare(made.id, `release:${june.id}`)).base?.release?.name).toBe('June "2"')
+
+    const later = await added(specId, { name: 'later.yaml' })
+    for (const [who, id, base, answer] of [
+      [x.owner, later.id, `release:${june.id}`, '404 not_found'],
+      [x.owner, made.id, `release:${planned.body.release.id}`, '404 not_found'],
+      [x.owner, made.id, `release:${Bun.randomUUIDv7()}`, '404 not_found'],
+      [x.owner, made.id, 'release:', '400 validation_failed'],
+      [x.owner, made.id, `release:${june.id}x`, '400 validation_failed'],
+      [x.stranger, made.id, `release:${june.id}`, '404 not_found'],
+    ] as const) expect([base, code(await x.call(who, 'GET', `/contracts/${id}/compare?base=${base}`))]).toEqual([base, answer])
+    // a deleted release is no base any more
+    expect((await x.call(x.owner, 'DELETE', `/spec-releases/${june.id}`, { reason: 'made for a test' })).status).toBeLessThan(300)
+    expect((await contractsOf(specId)).items.map((c) => c.releases)).toEqual([[], []])
+    expect(code(await x.call(x.owner, 'GET', `/contracts/${made.id}/compare?base=release:${june.id}`))).toBe('404 not_found')
+  })
+
+  test('a contract a release holds is purged 30 days after it was deleted; its text stays in the release, and a contract that refers to it is compared as before', async () => {
+    const { specId: sharedId, slug } = await x.aSpec('Purged shapes')
+    const { specId } = await x.aSpec('Uses purged shapes')
+    const text = 'openapi: 3.1.0\ninfo: { title: Shapes, version: "1" }\ncomponents:\n  schemas:\n    Money: { type: object, properties: { amount: { type: integer } } }\n'
+    const shared = await added(sharedId, { name: 'shapes.yaml', text })
+    const uses = await added(specId, { name: 'uses.yaml', text: `openapi: 3.1.0\ninfo: { title: T, version: "1" }\npaths:\n  /a:\n    get:\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                $ref: "../../${slug}/api/shapes.yaml#/components/schemas/Money"\n` })
+    const frozen = await x.call(x.owner, 'POST', `/spec-projects/${x.projectId}/releases`, { name: 'Before the purge', kind: 'baseline', freeze: true })
+    expect(frozen.status).toBe(201)
+    const release = frozen.body.release.id as string
+    const unheld = await added(sharedId, { name: 'unheld.yaml' })
+    for (const id of [shared.id, unheld.id]) expect((await x.call(x.owner, 'DELETE', `/contracts/${id}`)).status).toBe(204)
+    const day = 86_400_000
+    expect(await purgeSpecs(x.w.t.db, x.w.clock.now - day)).toMatchObject({ kept: 0 })
+    expect(await x.w.t.admin`select id from spec_documents where id in (${shared.id}, ${unheld.id})`).toHaveLength(2)
+    // (documents that earlier tests deleted go too)
+    expect(await purgeSpecs(x.w.t.db, x.w.clock.now + 31 * day)).toMatchObject({ specs: 0, kept: 1 })
+    expect(await x.w.t.admin`select id from spec_documents where id in (${shared.id}, ${unheld.id})`).toHaveLength(0)
+    const held = (await x.w.t.admin`select v.markdown from spec_release_documents h join spec_document_versions v on v.id = h.version_id where h.release_id = ${release} and h.document_id = ${shared.id}`) as Array<{ markdown: string }>
+    expect(held).toEqual([{ markdown: text }])
+    expect((await contractsOf(sharedId)).items).toEqual([])
+    // the shared file is gone from the project now, so the field a client read is not described any more
+    const result = await compare(uses.id, `release:${release}`)
+    expect({ state: result.state, base: result.base?.release?.name }).toEqual({ state: 'compared', base: 'Before the purge' })
+    // the name is free again
+    await added(sharedId, { name: 'shapes.yaml', text })
+    expect(await compare(uses.id, `release:${release}`)).toMatchObject({ state: 'compared', breaking: 0, changes: [] })
   })
 
   test('with its file in the repository, and the files that one refers to', async () => {

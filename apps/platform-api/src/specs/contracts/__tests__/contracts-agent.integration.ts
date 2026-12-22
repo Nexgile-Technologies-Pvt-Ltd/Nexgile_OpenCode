@@ -209,7 +209,7 @@ describe('a contract drafted from requirements', () => {
     expect((await create(x.editor, turn, stored.id)).status).toBe(409)
     expect(await contractsOf(spec.specId)).toHaveLength(1)
     // the chat, opened again, names it
-    const chat = await x.call(x.editor, 'GET', `/agent-chats/${turn.chatId}/messages`)
+    const chat = await x.call(x.editor, 'GET', `/agent-chats/${turn.chatId}`)
     expect(chat.status).toBe(200)
     expect(JSON.stringify(chat.body)).toContain(`"contract":{"id":"${contract.id}"`)
   })

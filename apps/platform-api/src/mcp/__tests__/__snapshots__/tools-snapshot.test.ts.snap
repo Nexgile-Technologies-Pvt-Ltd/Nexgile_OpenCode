@@ -1891,7 +1891,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "documentName": {
-                "maxLength": 64,
+                "maxLength": 100,
                 "type": "string",
               },
               "headingPath": {
@@ -3382,6 +3382,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "skill",
                                   "knowledge",
                                   "feature",
+                                  "contract",
                                 ],
                                 "type": "string",
                               },
