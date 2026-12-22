@@ -109,6 +109,9 @@ interface HttpRoute {
   summary: ContractRouteSummary;
   item: { value: JsonObject; path: string };
   operation: JsonObject;
+  /** The mapping the operation is a field of, and its name there. */
+  at: JsonObject;
+  key: string;
 }
 
 function httpRoutes(resolver: ContractResolver): HttpRoute[] {
@@ -137,6 +140,8 @@ function httpRoutes(resolver: ContractResolver): HttpRoute[] {
         },
         item,
         operation,
+        at,
+        key: method,
       });
     }
   };
@@ -157,6 +162,17 @@ const eventSummary = (resolver: ContractResolver, one: AsyncOperation): Contract
   requirements: requirementsOf(one.operation?.value ?? one.channel.value),
   line: resolver.source.lineAt(one.holder, one.holderKey),
 });
+
+/** Where the file itself describes each route (by its id): the mapping that holds it, and its name there. */
+export function routePlaces(resolver: ContractResolver): Map<string, { holder: JsonObject; key: string }> {
+  const places = new Map<string, { holder: JsonObject; key: string }>();
+  const put = (id: string, holder: JsonObject, key: string) => {
+    if (!places.has(id)) places.set(id, { holder, key });
+  };
+  if (resolver.source.format === 'asyncapi') for (const one of asyncOperations(resolver)) put(one.label, one.holder as JsonObject, String(one.holderKey));
+  else for (const route of httpRoutes(resolver)) if (route.item.path === resolver.path) put(route.summary.id, route.at, route.key);
+  return places;
+}
 
 /** The list of a contract's routes; null for a file that cannot be read. */
 export function contractOutline(path: string, source: ContractSource, others: ContractTexts = new Map()): ContractOutline | null {

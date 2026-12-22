@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`) and UX-1's `propose_wireframe` are the chat's alone: they are listed only for a
+  `propose_work_item_changes`), UX-1's `propose_wireframe` and DSI-1's `propose_contract` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -177,7 +177,8 @@ the project's `repositories`, the item's `url` and its `version` (for `expectedV
 ### `list_spec_documents`
 
 Read. The specs of a `project` (or one `spec`) and their documents: `id`, `kind` (requirements, design, tasks,
-bugfix…), `revision`, `approved` and `updatedAt`, at most 1,000 specs. Its text ends with the address of a document's
+bugfix…), `revision`, `approved` and `updatedAt`, at most 1,000 specs. A spec's API contracts (DSI-1) follow its other
+documents, each with its file name (`name`). Its text ends with the address of a document's
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
 copy into a link (GRN-4.1: models linked a document id or an address of their own). Errors: `not_found`,
 `ambiguous_item`.
@@ -185,7 +186,8 @@ copy into a link (GRN-4.1: models linked a document id or an address of their ow
 ### `read_spec_document`
 
 Read. The Markdown of a document, by `document` (id), or by `spec` and `kind` (with `project` when the spec is named
-by slug). Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
+by slug); an API contract's text is its YAML or JSON (DSI-1), and `kind` `contract` answers `ambiguous_item` when the
+spec has more than one. Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
 are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
@@ -804,6 +806,32 @@ the kill switch `specs.agent_wireframes` is off (a call by name then answers `fe
 `version_conflict`, `forbidden`, `rules_not_read`, `limit_reached` (20 versions, 200 files, the storage quota),
 `feature_disabled`, `request_id_reused`.
 
+### `propose_contract`
+
+Write, Ask the agent turns only (DSI-1, [api-contracts.md](api-contracts.md)). Proposes an API contract, an OpenAPI or
+AsyncAPI file, for a spec of the chat's project: `spec` (slug or id), `name` (its file name, such as
+`orders.openapi.yaml`), `summary`, and one of
+
+- `text`: a contract the agent drafted from the spec's requirements, at most 100,000 characters. It is read as the
+  Checks tab reads one: an error is answered with its line (`invalid_input`, `details.errors`) and nothing is proposed.
+  Every route must name, in `x-requirements`, acceptance criteria (`1.2`) or requirements (`1`) that the spec has now,
+  and a route that names none is refused; a spec without any criterion takes a draft without them.
+- `repository`: an API file of a connected repository to take over, by `path` (and `repository`, `owner/name`, when the
+  project has more than one), read at the head of its default branch. While some of its routes name no requirement, a
+  call without `requirements` proposes nothing and answers the file's routes (`proposal` is null); the agent then says
+  which criteria each route is for (`requirements`: up to 200 `{ route, requirements }`) and calls again. They are
+  written into the file as `x-requirements` when the person presses **Create**, and the contract is linked to the
+  repository's file. A route may stay without one: a service's file often holds more than one spec.
+
+The answer is `{ proposal: { id, kind: 'contract' }, routes: [{ route, requirements }], routeCount }`. Nothing is added
+until the person presses **Create**, which reads a repository's file again and adds the contract as that person
+(`specs.document.edit`, the Design phase not approved, at most 10 contracts a spec). To change a contract the spec has,
+`suggest_spec_change` works on it as on any document. Nothing a contract refers to is fetched from the network. Not
+listed while the kill switch `specs.contracts` is off (a call by name then answers `feature_disabled`). Errors:
+`invalid_input`, `secret_found`, `not_found`, `repository_not_connected`, `unavailable` (the repository cannot be read
+now), `needs_person` (the Design phase is approved), `forbidden`, `limit_reached`, `feature_disabled`,
+`request_id_reused`.
+
 ### `ask_questions`
 
 Read, Ask the agent turns of a person only (GRN-2). Shows the person a **Questions** card under the turn's answer and
@@ -1169,6 +1197,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (GRN-7):** the tool error code `insufficient_scope`: a write tool of the Ask the agent chat called in a
   Plan first turn (its token holds `specs:read` alone) answers it with why, instead of `forbidden`. No tool's name,
   description or schema changed.
+- **2026-12 (DSI-1):** `propose_contract`, a write tool of the Ask the agent chat only: an API contract for a spec,
+  drafted from its requirements or taken over from a connected repository. Documents have the kind `contract`, and
+  `list_spec_documents` and `get_work_item` answer a contract's file name (`name`), up to 20 documents a spec. Kill
+  switch `specs.contracts`.
 - **2026-12 (UX-3):** `read_wireframe`, a read tool of every client (`specs:read`): the page of a wireframe or HTML
   prototype of a document, whether its embed is accepted, and an agent's wireframe's version. Kill switch
   `specs.agent_wireframes`.

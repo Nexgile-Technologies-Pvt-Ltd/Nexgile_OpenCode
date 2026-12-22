@@ -44,6 +44,7 @@ import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, 
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
 import { DOCUMENT_VERSION_KINDS } from './schemas/specs-versions.ts'
 import { WIREFRAME_LIMITS } from './schemas/specs-attachments.ts'
+import { CONTRACT_LIMITS, ContractName, ContractRepositoryPath } from './schemas/specs-contracts.ts'
 import {
   CRITERION_REF_PATTERN,
   TEST_AGENT_EVIDENCE_NAME_PATTERN,
@@ -1048,6 +1049,44 @@ const ProposalSummary = z
 
 const ProposedTitle = z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' })
 
+/**
+ * DSI-1: an API contract (an OpenAPI or AsyncAPI file) for a spec of the chat's project: drafted from its requirements
+ * (`text`), or taken over from an API file of a connected repository (`repository`, with the requirements of its routes).
+ */
+const ProposeContractInput = z
+  .strictObject({
+    spec: SpecRef.describe('The slug (or id) of the spec the contract belongs to, from list_spec_documents'),
+    name: ContractName.describe('Its file name, such as orders.openapi.yaml (.yaml, .yml or .json)'),
+    text: z
+      .string()
+      .min(1)
+      .max(AGENT_CHAT_LIMITS.contractTextChars)
+      .refine((v) => !v.includes('\u0000'), { message: 'must not contain NUL characters' })
+      .optional()
+      .describe('A contract you draft: the whole file, OpenAPI 3.1 or AsyncAPI 3.0, with x-requirements (the ids of the acceptance criteria it is for, such as ["1.2"]) on every route'),
+    repository: z
+      .strictObject({
+        path: ContractRepositoryPath.describe("The file's path in the repository, such as api/openapi.yaml"),
+        repository: z.string().min(1).max(512).optional().describe('Which connected repository (owner/name), when the project has more than one'),
+        requirements: z
+          .array(
+            z.strictObject({
+              route: z.string().min(1).max(1000).describe('A route of the file: its method and path, such as GET /orders/{id}, or for events sends orders.created'),
+              requirements: z.array(z.string().min(1).max(64)).min(1).max(AGENT_CHAT_LIMITS.requirementsPerRoute).describe('The ids of the acceptance criteria the route is for, such as 1.2'),
+            }),
+          )
+          .max(AGENT_CHAT_LIMITS.contractRoutes)
+          .refine((list) => new Set(list.map((r) => r.route)).size === list.length, { message: 'must not repeat a route' })
+          .optional()
+          .describe('The requirements of its routes, written into the file as x-requirements when the person creates the contract'),
+      })
+      .optional()
+      .describe('An API file of a connected repository to take over, instead of text'),
+    summary: ProposalSummary,
+    requestId: RequestId.optional(),
+  })
+  .refine((v) => (v.text === undefined) !== (v.repository === undefined), { message: 'give either text (a contract you draft), or repository (a file to take over)' })
+
 const ProposeDocumentInput = z.strictObject({
   type: z
     .enum(AGENT_CHAT_DOCUMENT_TYPES)
@@ -1520,7 +1559,8 @@ const GetWorkItemOutput = z.strictObject({
       title: z.string().max(200),
       /** `owner/name` of the connected repository the spec belongs to. */
       repository: z.string().max(512).nullable(),
-      documents: z.array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, revision: z.number().int().min(1) })).max(10),
+      /** `name`: an API contract's file name (DSI-1). */
+      documents: z.array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, name: z.string().max(CONTRACT_LIMITS.nameChars).optional(), revision: z.number().int().min(1) })).max(20),
     })
     .nullable(),
   repositories: z.array(z.strictObject({ fullName: z.string().max(512), defaultBranch: z.string().max(256).nullable() })).max(100),
@@ -1534,8 +1574,18 @@ const ListSpecDocumentsOutput = z.strictObject({
       z.strictObject({
         spec: z.strictObject({ slug: z.string().max(64), title: z.string().max(200), type: SpecTypeSchema }),
         documents: z
-          .array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, revision: z.number().int().min(1), approved: z.boolean(), updatedAt: Timestamp }))
-          .max(10),
+          .array(
+            z.strictObject({
+              id: Id,
+              kind: SpecDocumentKindSchema,
+              /** An API contract's file name (DSI-1). */
+              name: z.string().max(CONTRACT_LIMITS.nameChars).optional(),
+              revision: z.number().int().min(1),
+              approved: z.boolean(),
+              updatedAt: Timestamp,
+            }),
+          )
+          .max(20),
       }),
     )
     .max(SPECS_MCP_LIMITS.specs),
@@ -2210,6 +2260,13 @@ const ProposalOutput = z.strictObject({
   }),
 })
 
+/** DSI-1: the proposal, or null when the routes of a repository's file still need their requirements; the file's first routes, with the requirements each names. */
+const ProposeContractOutput = z.strictObject({
+  proposal: ProposalOutput.shape.proposal.nullable(),
+  routes: z.array(z.strictObject({ route: z.string().max(1000), requirements: z.array(z.string().max(64)).max(50) })).max(AGENT_CHAT_LIMITS.contractRoutes),
+  routeCount: z.number().int().min(0),
+})
+
 // ---- The tools -----------------------------------------------------------------------------------------------------
 
 export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
@@ -2296,7 +2353,7 @@ export const SPECS_MCP_TOOLS = {
   list_spec_documents: tool({
     access: 'read',
     title: 'List spec documents',
-    description: "The specs of a project and their documents (requirements, design, tasks…) with each document's id and revision.",
+    description: "The specs of a project and their documents (requirements, design, tasks, and API contracts by their file names) with each document's id and revision.",
     input: ListSpecDocumentsInput,
     output: ListSpecDocumentsOutput,
   }),
@@ -2304,7 +2361,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      'The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included.',
+      'The Markdown of a spec document (the YAML or JSON of an API contract), by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included.',
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),
@@ -2608,6 +2665,15 @@ export const SPECS_MCP_TOOLS = {
       "Propose a clickable wireframe of a requirement's screens and states: one self-contained HTML page (CSS and script inline, nothing loaded from another site, at most 1 MB) stored with the document and suggested as an embed after the quoted block; the person accepts or rejects it in the editor. To change a wireframe, give its attachment id as wireframe: the new version replaces its embed (earlier versions are kept). Answers the version and the suggestion.",
     input: ProposeWireframeInput,
     output: ProposeWireframeOutput,
+  }),
+  propose_contract: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose an API contract',
+    description:
+      "Propose an API contract (an OpenAPI or AsyncAPI file) for a spec of this chat's project: one you draft from its requirements, or an API file of a connected repository taken over. Every route names the acceptance criteria it is for: for a file of a repository, call once without requirements to get its routes (nothing is proposed then), then again with the requirements of each. The file is checked first, and what is wrong with it is answered line by line. Nothing is added to the spec until the person presses Create under your answer. To change a contract the spec has, suggest changes on it instead (suggest_spec_change). Answers the proposal id.",
+    input: ProposeContractInput,
+    output: ProposeContractOutput,
   }),
   propose_test_cases: tool({
     access: 'write',

@@ -313,6 +313,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_test_cases',
   'propose_work_item_changes',
   'propose_wireframe',
+  'propose_contract',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',

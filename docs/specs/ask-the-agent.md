@@ -309,6 +309,10 @@ in your name without you seeing it first. So everything the agent can do waits f
   the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`. Attach screens
   to follow (screenshots, or a design file exported as PNG; UX-2) and the wireframe takes their layout, spacing and
   colours, never their logo or their words: a screenshot's names and addresses stay out of it.
+- **An API contract** (DSI-1, [API contracts](api-contracts.md)): the agent drafts an OpenAPI or AsyncAPI file from a
+  spec's requirements, or takes over an API file of a connected repository, and proposes it with the acceptance criteria
+  each route is for; **Create** adds it to the spec. It changes a contract the spec has with suggestions, as any
+  document. Its own switch is `specs.contracts`.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.

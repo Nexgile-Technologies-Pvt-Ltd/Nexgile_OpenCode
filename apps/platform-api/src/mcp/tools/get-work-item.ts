@@ -10,6 +10,7 @@ import { getRepository, listRepositories, specView } from '../../specs/reads.ts'
 import { getProject, getSpecRow } from '../../specs/store.ts'
 import { contextReader, readContext } from '../../specs/work-items/context.ts'
 import { readItem } from '../../specs/work-items/records.ts'
+import { listContracts } from '../../specs/contracts/store.ts'
 import { detailJson } from '../../specs/work-items/routes.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -31,6 +32,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
   const detail = await detailJson(tx, row, { brief: { viewerId: ctx.principal.userId, logger: ctx.log } })
   const spec = row.specId ? await getSpecRow(tx, row.specId) : null
   const specDocs = spec ? (await specView(tx, spec)).documents : []
+  const contracts = spec ? await listContracts(tx, spec.id) : []
   const specRepo = spec?.repositoryId ? await getRepository(tx, spec.repositoryId) : null
   const repos = await listRepositories(tx, row.projectId, { limit: 100 })
   // WI-3: the Context the person may read (the brief's "Context" and "Reference files" name the same)
@@ -76,7 +78,8 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
           slug: spec.slug,
           title: spec.title,
           repository: specRepo && !specRepo.removed ? specRepo.fullName : null,
-          documents: specDocs.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),
+          // DSI-1: its API contracts follow, by file name
+          documents: [...specDocs.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })), ...contracts.map((c) => ({ id: c.id, kind: 'contract' as const, name: c.name, revision: c.revision }))],
         }
       : null,
     repositories: repos.items.filter((r) => !r.removed).map((r) => ({ fullName: r.fullName, defaultBranch: r.defaultBranch })),

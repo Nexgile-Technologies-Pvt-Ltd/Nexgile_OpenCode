@@ -105,7 +105,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -229,6 +229,7 @@ interface DocumentRow {
 /**
  * The project's documents for the prompt (the context document first), with text for those within the budget. The
  * project's skills come last: their text matters least without the tools, and the built-in copies alone fill the budget.
+ * DSI-1: its API contracts come before those: one alone may be longer than the budget.
  * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  */
@@ -239,7 +240,7 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
@@ -329,6 +330,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const itemChangesOn = writesOn && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
   // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
   const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  // DSI-1: API contracts while theirs is
+  const contractsOn = writesOn && deps.toolFlag('specs.contracts', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
@@ -367,6 +370,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const testCases = testCasesOn && !planOnly
       const itemChanges = itemChangesOn && !planOnly
       const wireframes = wireframesOn && !planOnly
+      const contracts = contractsOn && !planOnly
       const feedbackAvailable = feedbackOn && !planOnly
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
@@ -502,6 +506,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         testCases,
         itemChanges,
         wireframes,
+        contracts,
         messages,
         skill: (withTools) => [...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
         followUpSkill: [...followUpLines, ...planLines(true), ...carryOutLines(true)],

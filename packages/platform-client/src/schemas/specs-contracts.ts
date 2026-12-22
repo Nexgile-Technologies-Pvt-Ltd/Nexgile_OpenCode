@@ -42,13 +42,16 @@ export const ContractName = z
   .string()
   .max(CONTRACT_LIMITS.nameChars)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,93}\.(?:yaml|yml|json)$/, { message: 'must be a file name of letters, digits, dots, dashes and underscores that ends in .yaml, .yml or .json' })
+  .refine((name) => !name.includes('..'), { message: 'must not hold two dots in a row' })
 
 /** An API file of a connected repository: a relative POSIX path that ends in `.yaml`, `.yml` or `.json`. */
 export const ContractRepositoryPath = z
   .string()
   .min(1)
   .max(CONTRACT_LIMITS.pathChars)
-  .regex(/^(?!\/)(?!.*\/\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[^\\\p{Cc}]+\.(?:yaml|yml|json)$/iu, { message: 'must be a relative path to a .yaml, .yml or .json file' })
+  .regex(/^(?!\/)(?!.*\/\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[^\\]+\.(?:yaml|yml|json)$/i, { message: 'must be a relative path to a .yaml, .yml or .json file' })
+  // a refinement, not a pattern: it stays out of the JSON Schema an MCP client reads (mcp-tools.ts)
+  .refine((path) => !/\p{Cc}/u.test(path), { message: 'must not hold control characters' })
 
 export const ContractRepositoryFile = z.strictObject({
   /** The project's connection (`SpecProjectRepository.id`). */

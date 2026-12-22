@@ -199,7 +199,8 @@ export async function findVisibleSpecDocument(deps: McpToolDeps, tx: OrgTx, acto
   const visible: typeof rows = []
   for (const r of rows) if (await canSee(deps, tx, actor, 'document.read', { projectId: r.projectId, documentId: r.documentId })) visible.push(r)
   if (visible.length > 1) {
-    const keys = visible.map((r) => r.projectKey)
+    const keys = [...new Set(visible.map((r) => r.projectKey))]
+    if (keys.length === 1) throw new McpToolFailure('ambiguous_item', `The spec ${specRef} has ${visible.length} API contracts: pass document, the id of one of them (list_spec_documents names them).`, { documents: visible.map((r) => r.documentId) })
     throw new McpToolFailure('ambiguous_item', `The spec ${specRef} is in more than one project (${keys.join(', ')}): pass project.`, { projects: keys })
   }
   const one = visible[0]
@@ -226,7 +227,8 @@ export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, 
  * steering document's `…/product/<name>`: `specs/search/query.ts`); the project's page otherwise.
  */
 export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string, documentId?: string, name?: string | null): string => {
-  if (specSlug) return `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}`
+  // DSI-1: a spec may have several API contracts, each at its file name
+  if (specSlug) return `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}${kind === 'contract' && name ? `/${enc(name)}` : ''}`
   if (kind === 'knowledge' && documentId) return `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
   if (!name) return projectUrl(deps, orgSlug, projectKey)
   const part = kind === 'feature' ? 'features' : kind === 'system_design' ? 'design' : kind === 'skill' ? 'skills' : 'product'
@@ -236,7 +238,7 @@ export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: stri
 /** Where a document's page is: its project's key, its spec's slug and its name (null for a spec's document). */
 export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null; name: string | null } | null> {
   const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null }>`
-    select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null then d.name end as "name"
+    select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name"
     from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId}`
   return rows[0] ?? null

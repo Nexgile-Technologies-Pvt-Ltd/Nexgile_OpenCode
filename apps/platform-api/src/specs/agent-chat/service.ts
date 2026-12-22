@@ -76,6 +76,9 @@ import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../
 import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
+import type { ContractsEnv } from '../contracts/compare.ts'
+import { proposedText, type ContractProposal } from '../contracts/draft.ts'
+import { createContract } from '../contracts/store.ts'
 import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
@@ -184,7 +187,8 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
       | 'specs.feedback_agent'
-      | 'specs.agent_plan_first',
+      | 'specs.agent_plan_first'
+      | 'specs.contracts',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -197,6 +201,8 @@ export interface AgentChatEnv {
   suggestions: SuggestionsEnv
   /** The person's permission on a document or project (`specsCheckOf(deps)`). */
   checkSpecs: SpecsCheck
+  /** DSI-1: reads the file an API contract proposal takes over, and checks the text it adds. */
+  contracts?: ContractsEnv & Required<Pick<ContractsEnv, 'host'>>
   /** SPC-05's comments (AGT-2.2: deleting a comment the agent made). */
   comments?: CommentsEnv
   /** SAG-02's knowledge notes (AGT-2.2: a proposed note): PLT-17's objects and the knowledge context. */
@@ -1031,6 +1037,7 @@ async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: s
 function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | null): { target_type?: AgentChatTargetType | AgentChatDocumentType; target_id?: string } {
   if (proposal.kind === 'rename' || proposal.kind === 'move' || proposal.kind === 'delete') return { target_type: proposal.target.type, target_id: proposal.target.id }
   if (proposal.kind === 'document' && applied?.created) return { target_type: applied.created.type, target_id: applied.created.id }
+  if (proposal.kind === 'contract') return { target_type: 'spec', target_id: proposal.spec.id }
   if (proposal.kind === 'test_cases' && proposal.specId) return { target_type: 'spec', target_id: proposal.specId }
   return {}
 }
@@ -1079,6 +1086,7 @@ type Rest =
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
   | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
   | { kind: 'comment'; chat: AgentChatRow; proposal: TargetProposal }
+  | { kind: 'contract'; chat: AgentChatRow; proposal: ContractProposal }
 
 /**
  * Applies one proposal of an answer, as its owner: work items in one transaction with the mark (all or none); a
@@ -1091,7 +1099,8 @@ type Rest =
  * delete of a spec, project document or work item happens in the transaction of the mark. A new spec or project
  * document is made in that transaction too (its mark names it, so a second press never makes a second one), then its
  * sections become suggestions, and the mark records them. A knowledge note and a comment's deletion go through their
- * own services after the mark, which is taken back when they refuse.
+ * own services after the mark, which is taken back when they refuse; so does an API contract (DSI-1), whose text may be
+ * read from a repository first.
  */
 export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
   const person: SpecsActor = { userId: input.actor.userId, source: 'person' }
@@ -1210,6 +1219,14 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
         }
+        case 'contract': {
+          // DSI-1: the contract as the person, who may edit the spec's documents; a file taken over is read after the mark
+          if (!env.flagEnabled('specs.contracts', { orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'API contracts are turned off for this organisation.', { details: { flag: 'specs.contracts' } })
+          if (!env.contracts) throw new ApiError('unavailable', 'API contracts cannot be added here.')
+          await env.checkSpecs(tx, person, 'document.edit', { projectId: chat.projectId, specId: proposal.spec.id })
+          await setApplied(tx, message, proposal.id, { at })
+          return { kind: 'contract', chat, proposal }
+        }
         case 'feedback': {
           // FB-3: the change as the person, who needs the right to triage the project's feedback; one proposed on an item
           // someone triaged since, or a theme archived since, answers 409 `stale` (feedback/agent-changes.ts)
@@ -1266,6 +1283,12 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
       if (rest.kind === 'note') {
         const created = await createProposedNote(services, env.db, changer, input.orgId, rest.chat.projectId, rest.proposal)
         applied = { at: new Date(env.now()).toISOString(), created }
+      } else if (rest.kind === 'contract') {
+        const { proposal } = rest
+        const text = await proposedText(env.contracts!, env.db, input.orgId, person.userId, rest.chat.projectId, proposal)
+        const from = proposal.repository ? { repository: { repositoryId: proposal.repository.repositoryId, path: proposal.repository.path }, from: 'repository' as const } : { from: 'text' as const }
+        const made = await env.db.withOrg(input.orgId, (tx) => createContract(tx, input.specs, changer, proposal.spec.id, { name: proposal.name, text, ...from }), { userId: person.userId, name: 'specs.agent_chat.contract' })
+        applied = { at: new Date(env.now()).toISOString(), contract: { id: made.id, specSlug: proposal.spec.slug, name: made.name } }
       } else {
         await deleteProposedComment(services, env.db, changer, input.orgId, rest.chat.projectId, rest.proposal.target.id)
         applied = { at: new Date(env.now()).toISOString() }

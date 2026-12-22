@@ -14,22 +14,26 @@ import { compareContracts, type ContractComparison } from '@nexgile/spec-model/c
 import { contractFindings } from '@nexgile/spec-model/contracts/findings'
 import { contractFilesIn } from '@nexgile/spec-model/contracts/refs'
 import { readContract } from '@nexgile/spec-model/contracts/source'
+import { readContractDraft, type ContractDraft, type ContractInput } from './draft-reading.ts'
+
+export type { ContractDraft, ContractInput } from './draft-reading.ts'
 
 declare const self: { onmessage: ((event: MessageEvent) => void) | null; postMessage(message: unknown): void }
-
-/** A contract with the other contracts it reaches, each by its path. */
-export interface ContractInput {
-  path: string
-  text: string
-  others: Array<[path: string, text: string]>
-}
 
 export type ContractTask =
   | { task: 'files'; path: string; text: string }
   | { task: 'check'; name: string; contract: ContractInput }
   | { task: 'compare'; before: ContractInput; after: ContractInput }
+  /** A contract the agent proposes: its errors, its routes with their requirements, those of `requirements` written into it first. */
+  | { task: 'draft'; contract: ContractInput; requirements?: Array<[route: string, requirements: string[]]> }
 
-export type ContractTaskResult<T extends ContractTask> = T extends { task: 'files' } ? string[] : T extends { task: 'check' } ? { findings: SpecCheckFinding[]; omitted: number } : ContractComparison
+export type ContractTaskResult<T extends ContractTask> = T extends { task: 'files' }
+  ? string[]
+  : T extends { task: 'check' }
+    ? { findings: SpecCheckFinding[]; omitted: number }
+    : T extends { task: 'draft' }
+      ? ContractDraft
+      : ContractComparison
 
 export type ContractWorkerRequest = ContractTask & {
   id: number
@@ -37,7 +41,7 @@ export type ContractWorkerRequest = ContractTask & {
   fault?: 'throw' | 'hang'
 }
 
-function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; omitted: number } | ContractComparison {
+function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; omitted: number } | ContractComparison | ContractDraft {
   switch (request.task) {
     case 'files':
       return contractFilesIn(request.path, readContract(request.text))
@@ -48,6 +52,8 @@ function run(request: ContractTask): string[] | { findings: SpecCheckFinding[]; 
       const findings = [...contractFindings(request.name, problems), ...secretFindings('contract', secrets, request.name)].sort((a, b) => a.line - b.line)
       return { findings, omitted }
     }
+    case 'draft':
+      return readContractDraft(request.contract, request.requirements)
     case 'compare': {
       const side = ({ path, text, others }: ContractInput) => ({ path, text, others: new Map(others) })
       return compareContracts(side(request.before), side(request.after))

@@ -111,7 +111,8 @@ export function mergePages<T extends Pick<McpItemRow, 'us' | 'id'>>(pages: Reado
 
 export interface McpSpecDocuments {
   spec: { id: string; slug: string; title: string; type: SpecRow['type'] }
-  documents: Array<{ id: string; kind: SpecDocumentKindName; revision: number; approved: boolean; updatedAt: Date }>
+  /** `name`: an API contract's file name (DSI-1); null for the spec's other documents. */
+  documents: Array<{ id: string; kind: SpecDocumentKindName; name: string | null; revision: number; approved: boolean; updatedAt: Date }>
 }
 
 /** A project's live specs (most recently changed first) with their live documents in workflow order. */
@@ -123,16 +124,17 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
     type: SpecRow['type']
     id: string | null
     kind: SpecDocumentKindName | null
+    name: string | null
     revision: number | null
     lock: string | null
     updatedAt: Date | null
   }>`
-    select s.id as "specId", s.slug, s.title, s.type, d.id, d.kind, d.revision::float8 as revision, d.lock, d.updated_at as "updatedAt"
+    select s.id as "specId", s.slug, s.title, s.type, d.id, d.kind, case when d.kind = 'contract' then d.name end as name, d.revision::float8 as revision, d.lock, d.updated_at as "updatedAt"
     from (select id, slug, title, type, updated_at from specs
           where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and (${specId}::uuid is null or id = ${specId}::uuid)
           order by updated_at desc, id desc limit ${maxSpecs}) s
-    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null and d.kind <> 'contract'
-    order by s.updated_at desc, s.id desc, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], d.kind), d.id`
+    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null
+    order by s.updated_at desc, s.id desc, array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract']::text[], d.kind), lower(d.name), d.id`
   const out: McpSpecDocuments[] = []
   for (const r of rows) {
     let entry = out[out.length - 1]
@@ -140,7 +142,7 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
       entry = { spec: { id: r.specId, slug: r.slug, title: r.title, type: r.type }, documents: [] }
       out.push(entry)
     }
-    if (r.id && r.kind && r.revision !== null && r.updatedAt) entry.documents.push({ id: r.id, kind: r.kind, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt })
+    if (r.id && r.kind && r.revision !== null && r.updatedAt) entry.documents.push({ id: r.id, kind: r.kind, name: r.name, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt })
   }
   return out
 }

@@ -30,13 +30,16 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
   const result = {
     specs: specs.map((s) => ({
       spec: { slug: s.spec.slug, title: s.spec.title, type: s.spec.type },
-      documents: s.documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision, approved: d.approved, updatedAt: d.updatedAt.toISOString() })),
+      documents: s.documents.map((d) => ({ id: d.id, kind: d.kind, ...(d.name !== null ? { name: d.name } : {}), revision: d.revision, approved: d.approved, updatedAt: d.updatedAt.toISOString() })),
     })),
   }
-  const lines = result.specs.map((s) => `- **${s.spec.slug}** ${s.spec.title}: ${s.documents.map((d) => `${d.kind} (\`${d.id}\`${d.approved ? ', approved' : ''})`).join(', ') || 'no documents'}`)
+  const lines = result.specs.map((s) => `- **${s.spec.slug}** ${s.spec.title}: ${s.documents.map((d) => `${d.kind}${d.name ? ` ${d.name}` : ''} (\`${d.id}\`${d.approved ? ', approved' : ''})`).join(', ') || 'no documents'}`)
   const first = result.specs.find((s) => s.documents.length > 0)
-  const page = first
-    ? `Link a document with its page's address, \`${projectUrl(deps, found.org.slug, found.hit.key)}/s/<spec>/<kind>\`; for example \`${documentUrl(deps, found.org.slug, found.hit.key, first.spec.slug, first.documents[0]!.kind)}\`.`
+  // DSI-1: an API contract's page has its file name too
+  const example = first?.documents[0]
+  const contracts = result.specs.some((s) => s.documents.some((d) => d.kind === 'contract')) ? ' (an API contract: `/s/<spec>/contract/<file name>`)' : ''
+  const page = first && example
+    ? `Link a document with its page's address, \`${projectUrl(deps, found.org.slug, found.hit.key)}/s/<spec>/<kind>\`${contracts}; for example \`${documentUrl(deps, found.org.slug, found.hit.key, first.spec.slug, example.kind, example.id, example.name)}\`.`
     : null
   const text = lines.length === 0 ? `The project ${found.hit.key} has no specs.` : [`Specs of ${found.hit.key}:`, ...lines, ...(page ? ['', page] : [])].join('\n')
   return { result, text }

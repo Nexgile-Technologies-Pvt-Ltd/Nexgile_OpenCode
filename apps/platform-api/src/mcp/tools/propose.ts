@@ -93,13 +93,13 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
 /** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write. */
-interface TurnPlace {
+export interface TurnPlace {
   turn: AgentTurnRef
   org: McpOrganisation
   projectId: string
 }
 
-async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
+export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
   const turn = agentTurnOf(ctx)
   if (!turn) throw new McpToolFailure('forbidden', 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
   const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)
@@ -124,10 +124,11 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   test_cases: 'set of Draft test cases',
   work_item_changes: 'set of work item changes',
   feedback: 'feedback change',
+  contract: 'new API contract',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
-async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx) => Promise<string> = async () => '') {
+export async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx) => Promise<string> = async () => '') {
   const { made, extra } = await inOrg(deps, ctx, place.org, name, async (tx) => {
     const added = await addTurnProposal(tx, place.turn.messageId, await check(tx))
     return { made: added, extra: await note(tx) }
@@ -184,7 +185,7 @@ export function docNameOf(title: string): string | null {
 }
 
 /** The person who asked, with their role's rights and none of the token's narrowing: what applying will check. */
-const personOf = (ctx: McpToolContext): SpecsActor => ({ userId: ctx.actor.userId, source: ctx.actor.source })
+export const personOf = (ctx: McpToolContext): SpecsActor => ({ userId: ctx.actor.userId, source: ctx.actor.source })
 
 /** What each refused right means, in the words the agent passes on to the person. */
 const RIGHT_WORDS: Partial<Record<SpecsAction, string>> = {
@@ -209,7 +210,7 @@ async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, act
   }
 }
 
-const notInProject = (what: string) => new McpToolFailure('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
+export const notInProject = (what: string) => new McpToolFailure('not_found', `${what} was not found in the project of this chat, or you cannot open it.`)
 
 /** SSK-2.2: the kind of writing each type of new document is (a spec starts with its requirements or bug report). */
 const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = {

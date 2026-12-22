@@ -106,6 +106,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
+import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
@@ -163,6 +164,13 @@ export const AGENT_CHAT_LIMITS = {
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
   documentMarkdownChars: 20_000,
+  /**
+   * DSI-1: characters of an API contract the agent drafts; a file taken over from the repository is named, not sent.
+   * And the routes a proposal lists, with the requirements each may name.
+   */
+  contractTextChars: 100_000,
+  contractRoutes: 200,
+  requirementsPerRoute: 20,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
@@ -388,7 +396,7 @@ export const AgentChatItemChange = z.strictObject({
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback', 'contract'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -430,6 +438,8 @@ export const AgentChatApplied = z.strictObject({
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
   /** FB-3: a merge: how many feedback items and quotes moved. */
   moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
+  /** DSI-1: the API contract a `contract` proposal made, and where its page is. */
+  contract: z.strictObject({ id: Id, specSlug: z.string().max(100), name: z.string().max(CONTRACT_LIMITS.nameChars) }).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -491,6 +501,9 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
   }),
 ])
 export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
+
+/** DSI-1: a route of a contract (`GET /orders/{id}`, `sends orders.created`) and the requirements it is for (`1.2`). */
+const ContractRouteRequirements = z.strictObject({ route: z.string().min(1).max(1000), requirements: z.array(z.string().min(1).max(64)).max(50) })
 
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -625,6 +638,27 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     change: AgentChatFeedbackChange,
     /** Why the agent proposes it (its words), or null. */
     reason: z.string().max(4000).nullable(),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * DSI-1: an API contract for a spec, drafted from its requirements (`text`) or taken over from an API file of a
+     * connected repository (`repository`; **Create** reads the file then, and writes the requirements of `takenOver`
+     * into it). Nothing is added to the spec before the person presses Create.
+     */
+    kind: z.literal('contract'),
+    summary: z.string().max(300),
+    spec: z.strictObject({ id: Id, slug: z.string().max(100), title: z.string().max(300) }),
+    name: z.string().max(CONTRACT_LIMITS.nameChars),
+    format: ContractFormatSchema,
+    text: z.string().max(AGENT_CHAT_LIMITS.contractTextChars * 2).nullable(),
+    repository: z.strictObject({ repositoryId: Id, fullName: z.string().max(512), path: z.string().max(CONTRACT_LIMITS.pathChars) }).nullable(),
+    /** The requirements to write into a file taken over, by route. */
+    takenOver: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes).optional(),
+    /** The file's first routes with the requirements each names, and how many routes it has in all. */
+    routes: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes),
+    routeCount: z.number().int().min(0),
     applied: AgentChatApplied.nullable(),
   }),
 ])

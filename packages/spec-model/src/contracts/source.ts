@@ -81,6 +81,8 @@ export interface ContractSource {
   lineAt(parent: object, key?: string | number): number;
   /** The line of the value `keys` leads to, or of the last one on the way that exists. */
   lineOf(keys: readonly (string | number)[]): number;
+  /** Where the value of `parent[key]` starts in the text; null when the reading did not find it there. */
+  offsetAt(parent: object, key: string | number): number | null;
 }
 
 const SEVERITY = 'error' as const;
@@ -148,6 +150,7 @@ export function readContract(text: string): ContractSource {
         }
         return line;
       },
+      offsetAt: (parent, key) => places.get(parent)?.fields.get(key)?.value ?? null,
     };
   };
 
