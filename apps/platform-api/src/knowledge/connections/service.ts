@@ -1,0 +1,444 @@
+/**
+ * SRC-2 (#893): connecting an organisation to its document systems, and keeping, checking, pausing and removing the
+ * connection. For Owners and Admins; the routes check the right (`knowledge.connect`).
+ *
+ * - **Nothing is stored before the document system said yes.** `createConnection` and `changeCredential` sign in and read
+ *   the chosen places first, outside a transaction. A refused sign-in, an address in a private network or a certificate
+ *   that is none answers 400 `validation_failed` with the field, a sentence and the `reason`, and one audit row
+ *   (`specs.knowledge.connection_refused`) with the reason only. A place that cannot be read yet is no refusal: the
+ *   administrator often opens the sites after the app exists. The connection is stored and says which place is closed.
+ * - **A new credential replaces the old one only when it reads what the old one read.** The tenant and the address never
+ *   change, so a credential of another tenant cannot take a connection over.
+ * - **A check** stores what it found, unless the credential was changed while it ran. A place that was added meanwhile
+ *   keeps saying that it was not looked at.
+ * - **Paused**: the sources of the connection stop at once (state `connection_paused`), and neither the schedule nor a
+ *   check calls anything. Resuming checks first and lets the sources go on where they were.
+ * - **Removed**: the credential is gone with the row, in the same transaction. The sources either stay with their files,
+ *   without a connection (`disconnected`), or are taken away with them by a job (removal.ts).
+ *
+ * The kill switch `specs.knowledge_connections` stops everything here that calls a document system; the routes that call
+ * nothing (the list, pausing, removing) go on, so that an Admin can still take a credential away.
+ */
+import { sqlState, type Db, type OrgTx } from '@nexgile/db'
+import {
+  KNOWLEDGE_CONNECTION_LIMITS,
+  type KnowledgeConnection,
+  type KnowledgeConnectionCreateBody,
+  type KnowledgeConnectionCredentialBody,
+  type KnowledgeConnectionDeleteQuery,
+  type KnowledgeConnectionKind,
+  type KnowledgeConnectionProblem,
+  type KnowledgeConnectionUpdateBody,
+} from '@nexgile/platform-client'
+import type { AuditDetailsOf } from '../../audit/catalogue.ts'
+import type { AuditSink } from '../../audit/sink.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { recordSource } from '../sources.ts'
+import { stopOpenRuns } from '../sync.ts'
+import { checkConnection, type CheckResult } from './check.ts'
+import { confluenceAddressOf, ConnectionProblem, credentialKindOf, placesOf, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { enqueueSourceRemoval } from './removal.ts'
+import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
+import {
+  connectionJson,
+  credentialOf,
+  deleteConnectionRow,
+  findConnection,
+  insertConnection,
+  isSameCredential,
+  listConnections,
+  lockConnection,
+  lockSourcesOf,
+  mergePlaces,
+  storeCheck,
+  storeCredential,
+  storeSettings,
+  storeState,
+  type ConnectionRow,
+} from './store.ts'
+
+/** The states of a connection's sources (`knowledge_sources.state`) besides `active`: none of them is synced. */
+export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
+export const SOURCE_DISCONNECTED = 'disconnected'
+export const SOURCE_BEING_REMOVED = 'removing'
+
+/** A check that takes longer is given up: the person waits for it. */
+const CHECK_TIMEOUT_MS = 25_000
+/** An organisation's checks started by hand; a credential or address that is tried counts in the smaller limit. */
+export const CONNECTION_CHECKS_PER_ORG_HOUR = 60
+export const CONNECTION_TRIES_PER_ORG_HOUR = 20
+
+export interface ConnectionDeps {
+  db: Db
+  auditSink: AuditSink
+  logger: Logger
+  encryptForOrg: EncryptForOrg
+  decryptForOrg: DecryptForOrg
+  /** The service's version, which the calls name. */
+  version: string
+  now(): number
+  /** The kill switch `specs.knowledge_connections`. */
+  enabled(orgId: string): boolean
+  /** Tests and the local stack: where the made-up hosts are. */
+  fetchRules?: FetchRules
+}
+
+export interface ConnectionCaller extends KnowledgeActor {
+  orgId: string
+}
+
+type Verb =
+  | 'specs.knowledge.connection_created'
+  | 'specs.knowledge.connection_updated'
+  | 'specs.knowledge.connection_checked'
+  | 'specs.knowledge.connection_credential_changed'
+  | 'specs.knowledge.connection_paused'
+  | 'specs.knowledge.connection_resumed'
+  | 'specs.knowledge.connection_removed'
+  | 'specs.knowledge.connection_refused'
+
+async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, caller: ConnectionCaller, action: V, connectionId: string | null, details: AuditDetailsOf<V>, tx?: OrgTx): Promise<void> {
+  await deps.auditSink.record(
+    {
+      action,
+      orgId: caller.orgId,
+      actor: { type: 'user', id: caller.userId },
+      ...(connectionId ? { target: { type: 'knowledge_connection', id: connectionId } } : {}),
+      outcome: action === 'specs.knowledge.connection_refused' ? 'failure' : 'success',
+      details: details as never,
+      requestId: caller.meta?.requestId ?? null,
+      ip: caller.meta?.ip ?? null,
+      userAgent: caller.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+}
+
+// ── refusals ─────────────────────────────────────────────────────────────────
+
+/** The field of the form a problem is about. */
+function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): string {
+  switch (problem.code) {
+    case 'tenant_unknown':
+      return 'tenant'
+    case 'app_unknown':
+      return 'clientId'
+    case 'certificate_invalid':
+      return 'credential.certificate'
+    case 'key_invalid':
+    case 'key_mismatch':
+      return 'credential.privateKey'
+    case 'place_invalid':
+      return `places.${problem.detail ?? 0}`
+    case 'places_closed':
+      return 'places'
+    case 'address_invalid':
+    case 'address_private':
+    case 'address_unknown':
+    case 'not_confluence':
+      return kind === 'sharepoint' ? 'places' : 'address'
+    case 'unreachable':
+    case 'too_many_requests':
+      return kind === 'sharepoint' ? 'tenant' : 'address'
+    default:
+      return 'credential'
+  }
+}
+
+export const refusal = (kind: KnowledgeConnectionKind, problem: ConnectionProblem, path = fieldOf(kind, problem)): ApiError =>
+  new ApiError('validation_failed', 'The connection could not be made.', { details: [{ path, message: problem.message, reason: problem.code }] })
+
+/** Runs `work`; what the document system or the input refuses is told, audited, and stored nowhere. */
+async function orRefused<T>(deps: ConnectionDeps, caller: ConnectionCaller, about: { kind: KnowledgeConnectionKind; operation: 'create' | 'places' | 'credential'; connectionId?: string }, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (err) {
+    if (!(err instanceof ConnectionProblem)) throw err
+    deps.logger.info('Knowledge connection refused', { event: 'knowledge.connection_refused', org_id: caller.orgId, kind: about.kind, reason: err.code, operation: about.operation, ...(about.connectionId ? { connection_id: about.connectionId } : {}) })
+    if (err.code === 'address_private') deps.logger.warn('Knowledge connection refused by the address rules', { event: 'knowledge.connection_ssrf_refused', org_id: caller.orgId, kind: about.kind, range: err.detail ?? 'unknown' })
+    await record(deps, caller, 'specs.knowledge.connection_refused', about.connectionId ?? null, { kind: about.kind, reason: err.code, operation: about.operation })
+    throw refusal(about.kind, err)
+  }
+}
+
+const nameTaken = () => new ApiError('name_taken', 'Another connection has this name.', { details: { field: 'name' } })
+const isUnique = (err: unknown) => sqlState(err) === '23505' || sqlState((err as { cause?: unknown }).cause) === '23505'
+
+async function requireConnection(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<ConnectionRow> {
+  const row = opts.lock ? await lockConnection(tx, id) : await findConnection(tx, id)
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
+// ── calls ────────────────────────────────────────────────────────────────────
+
+const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal: AbortSignal): ConnectionSession =>
+  openSession(kind, config, credential, { version: deps.version, now: deps.now, signal, ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) })
+
+/** Signs in and reads the places; `config.cloudId` is set when Confluence Cloud told it. */
+async function check(deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<CheckResult> {
+  try {
+    return await checkConnection(sessionOf(deps, kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)))
+  } catch (err) {
+    throw problemOf(err)
+  }
+}
+
+/** The end of the credential: the certificate's own, or what the person said. One that has passed is refused. */
+function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
+  const end = 'certificate' in credential ? readCertificate(credential).expiresAt : given ? new Date(given) : null
+  if (end && end.getTime() <= now) throw new ConnectionProblem('credential_expired', 'certificate' in credential ? 'The certificate has expired.' : 'The end date of the credential has passed.')
+  return end
+}
+
+/** `credential` has the shape of the connection's kind (a union in the contract, so checked here). */
+function requireCredentialOf(kind: KnowledgeConnectionKind, credential: ConnectionCredential): void {
+  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (kind === 'confluence_cloud' || credential.email === undefined)
+  if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
+}
+
+// ── the operations ───────────────────────────────────────────────────────────
+
+export async function getConnections(tx: OrgTx, now: number): Promise<KnowledgeConnection[]> {
+  return (await listConnections(tx)).map((row) => connectionJson(row, now))
+}
+
+export async function getConnection(tx: OrgTx, id: string, now: number): Promise<KnowledgeConnection> {
+  return connectionJson(await requireConnection(tx, id), now)
+}
+
+async function requireRoom(tx: OrgTx, name: string, ctx: Pick<KnowledgeContext, 'onLimit'>): Promise<void> {
+  const there = await listConnections(tx)
+  if (there.some((c) => c.name.toLowerCase() === name.toLowerCase())) throw nameTaken()
+  if (there.length >= KNOWLEDGE_CONNECTION_LIMITS.perOrg) {
+    ctx.onLimit?.('knowledge_connections')
+    throw new ApiError('limit_reached', `The limit knowledge_connections (${KNOWLEDGE_CONNECTION_LIMITS.perOrg}) is reached.`, { details: { limit: 'knowledge_connections', max: KNOWLEDGE_CONNECTION_LIMITS.perOrg } })
+  }
+}
+
+export async function createConnection(deps: ConnectionDeps, ctx: Pick<KnowledgeContext, 'onLimit'>, caller: ConnectionCaller, body: KnowledgeConnectionCreateBody): Promise<KnowledgeConnection> {
+  // a name that is taken and a full list are told before anything is called
+  await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
+  const { credential } = body
+  const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
+    const config: ConnectionConfig = {
+      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: confluenceAddressOf(body.kind, body.address) }),
+      credential: credentialKindOf(credential),
+      places: placesOf(body.kind, body.places),
+    }
+    const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
+    const found = await check(deps, body.kind, config, credential)
+    return { config: { ...config, places: found.places }, expiresAt, problem: found.problem }
+  })
+  const id = Bun.randomUUIDv7()
+  const row = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await lockKnowledge(tx)
+      await requireRoom(tx, body.name, ctx)
+      await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, ...made, credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
+      await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: body.kind, sign_in: made.config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...placeCounts(made.config.places) }, tx)
+      return requireConnection(tx, id)
+    },
+    { name: 'knowledge.connections.create' },
+  )
+  deps.logger.info('Knowledge connection made', { event: 'knowledge.connection_created', org_id: caller.orgId, connection_id: id, kind: body.kind, ...placeCounts(made.config.places) })
+  return connectionJson(row, deps.now())
+}
+
+const placeCounts = (places: readonly StoredPlace[]) => ({ places: places.length, closed: places.filter((p) => p.access === 'none').length })
+
+/** The connection with its credential, read in one transaction, to call with outside of it. */
+async function loaded(deps: ConnectionDeps, orgId: string, id: string): Promise<{ row: ConnectionRow; credential: ConnectionCredential; mark: string }> {
+  return deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await requireConnection(tx, id)
+      const stored = await credentialOf(tx, deps.decryptForOrg, id)
+      if (!stored) throw new ApiError('not_found')
+      return { row, ...stored }
+    },
+    { name: 'knowledge.connections.load' },
+  )
+}
+
+/** Stores what a check found, unless the credential it was made with is not the stored one any more. */
+async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, mark: string, found: { config: ConnectionConfig; places: StoredPlace[] | null; problem: KnowledgeConnectionProblem | null }): Promise<ConnectionRow> {
+  const row = await requireConnection(tx, id, { lock: true })
+  if (!(await isSameCredential(tx, id, mark))) return row
+  const places = found.places ? mergePlaces(row.config.places, found.places) : row.config.places
+  await storeCheck(tx, id, { config: { ...row.config, places, ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
+  await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places) }, tx)
+  return requireConnection(tx, id)
+}
+
+/** What a check of the stored connection finds; a problem of the connection is a finding here, not a refusal. */
+async function look(deps: ConnectionDeps, row: ConnectionRow, credential: ConnectionCredential): Promise<{ config: ConnectionConfig; places: StoredPlace[] | null; problem: KnowledgeConnectionProblem | null }> {
+  const config = structuredClone(row.config)
+  try {
+    if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) return { config, places: null, problem: 'credential_expired' }
+    const found = await check(deps, row.kind, config, credential)
+    return { config, ...found }
+  } catch (err) {
+    if (err instanceof ConnectionProblem) return { config, places: null, problem: err.code }
+    throw err
+  }
+}
+
+const paused = () => new ApiError('conflict', 'This connection is paused. Resume it to check it.', { details: { reason: 'connection_paused' } })
+
+export async function checkNow(deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
+  const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (row.state === 'paused') throw paused()
+  const found = await look(deps, row, credential)
+  const after = await deps.db.withOrg(caller.orgId, (tx) => keepCheck(deps, caller, tx, id, mark, found), { name: 'knowledge.connections.check' })
+  deps.logger.info('Knowledge connection checked', { event: 'knowledge.connection_checked', org_id: caller.orgId, connection_id: id, kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(after.config.places) })
+  return connectionJson(after, deps.now())
+}
+
+/** A new name, or other places: the ones that are new are read first, unless the connection is paused. */
+export async function updateConnection(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionUpdateBody): Promise<KnowledgeConnection> {
+  const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  const chosen = body.places === undefined ? null : await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => mergePlaces(placesOf(row.kind, body.places!), row.config.places))
+  const known = new Set(row.config.places.map((p) => p.ref.toLowerCase()))
+  const isNew = chosen !== null && (chosen.length !== known.size || chosen.some((p) => !known.has(p.ref.toLowerCase())))
+  const found = isNew && row.state !== 'paused' ? await look(deps, { ...row, config: { ...row.config, places: chosen } }, credential) : null
+  const after = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await lockKnowledge(tx)
+      const now = await requireConnection(tx, id, { lock: true })
+      const name = body.name ?? now.name
+      const changed = [...(name === now.name ? [] : ['name' as const]), ...(isNew ? ['places' as const] : [])]
+      if (changed.length === 0) return now
+      await storeSettings(tx, id, { name, config: { ...now.config, places: isNew ? chosen : now.config.places } }).catch((err: unknown) => {
+        throw isUnique(err) ? nameTaken() : err
+      })
+      await record(deps, caller, 'specs.knowledge.connection_updated', id, { kind: now.kind, changed, places: isNew ? chosen.length : now.config.places.length }, tx)
+      return found ? keepCheck(deps, caller, tx, id, mark, found) : requireConnection(tx, id)
+    },
+    { name: 'knowledge.connections.update' },
+  )
+  return connectionJson(after, deps.now())
+}
+
+export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
+  const { row } = await loaded(deps, caller.orgId, id)
+  requireCredentialOf(row.kind, body.credential)
+  if (body.clientId !== undefined && row.kind !== 'sharepoint') throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for SharePoint' }] })
+  const config: ConnectionConfig = { ...structuredClone(row.config), credential: credentialKindOf(body.credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+  const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
+    const expiresAt = endOf(body.credential, body.credentialExpiresAt, deps.now())
+    const found = await check(deps, row.kind, config, body.credential)
+    const read = new Set(found.places.filter((p) => p.access === 'read').map((p) => p.ref.toLowerCase()))
+    const lost = row.config.places.filter((p) => p.access === 'read' && !read.has(p.ref.toLowerCase()))
+    if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
+    return { expiresAt, ...found }
+  })
+  const after = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      const now = await requireConnection(tx, id, { lock: true })
+      await storeCredential(tx, deps.encryptForOrg, id, body.credential, made.expiresAt)
+      await storeCheck(tx, id, {
+        config: { ...now.config, credential: config.credential, ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), places: mergePlaces(now.config.places, made.places) },
+        problem: made.problem,
+        at: new Date(deps.now()),
+      })
+      await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null }, tx)
+      return requireConnection(tx, id)
+    },
+    { name: 'knowledge.connections.credential' },
+  )
+  deps.logger.info('Knowledge connection has a new credential', { event: 'knowledge.connection_credential_changed', org_id: caller.orgId, connection_id: id, kind: row.kind })
+  return connectionJson(after, deps.now())
+}
+
+export async function pauseConnection(tx: OrgTx, deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  if (row.state === 'paused') return connectionJson(row, deps.now())
+  const sources = await lockSourcesOf(tx, id)
+  await tx.named('knowledge.connections.pause_sources')`
+    update knowledge_sources set state = ${SOURCE_PAUSED_BY_CONNECTION}, updated_at = now() where org_id = ${tx.orgId} and connection_id = ${id} and state = 'active'`
+  await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  await storeState(tx, id, 'paused')
+  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length }, tx)
+  return connectionJson(await requireConnection(tx, id), deps.now())
+}
+
+export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
+  const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (row.state !== 'paused') return connectionJson(row, deps.now())
+  const found = await look(deps, row, credential)
+  const after = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await lockKnowledge(tx)
+      const now = await requireConnection(tx, id, { lock: true })
+      if (now.state !== 'paused') return now
+      const sources = await lockSourcesOf(tx, id)
+      await storeState(tx, id, found.problem ? 'failing' : 'ok')
+      await tx.named('knowledge.connections.resume_sources')`
+        update knowledge_sources set state = 'active', next_sync_at = ${new Date(deps.now())}, updated_at = now()
+        where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
+      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length }, tx)
+      return keepCheck(deps, caller, tx, id, mark, found)
+    },
+    { name: 'knowledge.connections.resume' },
+  )
+  return connectionJson(after, deps.now())
+}
+
+/** Takes the connection and its credential away at once; its sources and files as `copies` says. */
+export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: KnowledgeContext, caller: ConnectionCaller, id: string, copies: KnowledgeConnectionDeleteQuery['copies']): Promise<{ kind: KnowledgeConnectionKind; sources: number; files: number }> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  const sources = await lockSourcesOf(tx, id)
+  const state = copies === 'keep' ? SOURCE_DISCONNECTED : SOURCE_BEING_REMOVED
+  await tx.named('knowledge.connections.let_go')`
+    update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
+    where org_id = ${tx.orgId} and connection_id = ${id}`
+  await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  for (const source of sources) {
+    await recordSource(tx, ctx, caller, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
+    if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
+  }
+  await deleteConnectionRow(tx, id)
+  const counts = { sources: sources.length, files: sources.reduce((n, s) => n + s.files, 0) }
+  await record(deps, caller, 'specs.knowledge.connection_removed', id, { kind: row.kind, copies, ...counts }, tx)
+  return { kind: row.kind, ...counts }
+}
+
+// ── for the connectors (SRC-3, SRC-4) ────────────────────────────────────────
+
+/**
+ * The signed-in session of a source's connection, for its connector. A `ConnectionProblem` when the switch is off
+ * (`unreachable`: try again later), the connection is gone or paused, or its credential has ended.
+ */
+export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal: AbortSignal): Promise<ConnectionSession> {
+  if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
+  const found = await loaded(deps, orgId, connectionId).catch((err: unknown) => {
+    if (err instanceof ApiError && err.code === 'not_found') return null
+    throw err
+  })
+  if (!found || found.row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
+  if (found.row.credentialExpiresAt && found.row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
+  return sessionOf(deps, found.row.kind, found.row.config, found.credential, signal)
+}
+
+/** What a run through the connection came to: `failing` with the reason, or `ok` again. Writes only what changes. */
+export async function noteConnection(deps: Pick<ConnectionDeps, 'db' | 'logger'>, orgId: string, connectionId: string, problem: KnowledgeConnectionProblem | null): Promise<void> {
+  const changed = await deps.db.withOrg(
+    orgId,
+    (tx) => tx.named('knowledge.connections.note')`
+      update knowledge_connections set state = ${problem ? 'failing' : 'ok'}, last_error_code = ${problem}
+      where id = ${connectionId} and org_id = ${orgId} and state <> 'paused' and (state, last_error_code) is distinct from (${problem ? 'failing' : 'ok'}, ${problem}::text)
+      returning id`,
+    { name: 'knowledge.connections.note' },
+  )
+  if (changed.length > 0) deps.logger.info('Knowledge connection changed its state', { event: 'knowledge.connection_state', org_id: orgId, connection_id: connectionId, result: problem ?? 'ok' })
+}

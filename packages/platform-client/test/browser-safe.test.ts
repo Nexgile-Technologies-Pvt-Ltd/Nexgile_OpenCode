@@ -495,6 +495,11 @@
  * bodies, `STANDARDS_API_LIMITS`, the exceptions' states, the audit actions, three notification types and the kill
  * switch's key), which the Standards page, a project's settings and a design's side panel read, add 8,472 bytes
  * minified and 1,789 gzip (467,932 and 109,248 on Linux before them; 476,404 and 111,037 with them). The budget holds.
+ *
+ * SRC-2.1 (2026-12-22): the connections to document systems (the nine `specs.knowledgeConnections` routes with their
+ * answers and bodies, `KNOWLEDGE_CONNECTION_LIMITS`, the reasons a connection does not work, the audit actions and the
+ * kill switch's key), which the organisation's Connections page reads, add 5,192 bytes minified and 1,174 gzip (498,140
+ * and 115,383 on Linux before them; 503,332 and 116,557 with them). The budget holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

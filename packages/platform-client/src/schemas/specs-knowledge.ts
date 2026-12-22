@@ -510,6 +510,8 @@ export const KnowledgeSource = z.strictObject({
   fileCount: z.number().int().min(0),
   withdrawnCount: z.number().int().min(0),
   lastFullRunAt: Timestamp.nullable(),
+  /** SRC-2: the connection it reads through; null for a script's source, and once the connection is removed (`state` `disconnected`). */
+  connectionName: z.string().max(100).nullable(),
   /** Null for a source a script pushes to. */
   sync: KnowledgeSync.nullable(),
   createdBy: Id.nullable(),

@@ -22,6 +22,8 @@ export const ROLE_ACTION_NAMES = [
   'member.role.update',
   'repo.list',
   'git.installation.manage',
+  // SRC-2: the organisation's connections to its document systems (owners and admins).
+  'knowledge.connect',
   'secret.org.manage',
   'audit.read',
   'usage.read',

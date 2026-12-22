@@ -784,6 +784,11 @@ The base tables:
   person, work item, repository, agent job or test case leaves the row without it. Expand only.
 - `0180_sgn3_pdf_files.sql` (SGN-3.2, [../specs/word-and-pdf.md](../specs/word-and-pdf.md)) lets a row of
   `spec_document_files` say `no_font`: a PDF whose text has letters no font of the service has. Expand only.
+- `0181_knowledge_connections.sql` (SRC-2, [../adr/0023-document-system-app-registrations.md](../adr/0023-document-system-app-registrations.md))
+  adds `knowledge_connections` on the tenant convention: an organisation's connections to SharePoint and Confluence, with
+  the credential encrypted under a label of its own (`knowledge-connection`), and `knowledge_sources.connection_id`, which
+  becomes null when the connection is removed. Expand only. `0182_knowledge_connections_index.sql` (no transaction) builds
+  the index from a connection to its sources.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

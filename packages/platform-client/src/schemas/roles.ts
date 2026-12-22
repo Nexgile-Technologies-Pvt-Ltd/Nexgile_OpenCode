@@ -29,6 +29,7 @@ const ADMINS = [
   'member.remove',
   'member.role.update',
   'git.installation.manage',
+  'knowledge.connect',
   'secret.org.manage',
   'audit.read',
   'usage.read',

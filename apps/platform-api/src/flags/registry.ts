@@ -536,6 +536,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.knowledge_connections',
+    description:
+      "Connections to SharePoint and Confluence (SRC-2): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
+    enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",

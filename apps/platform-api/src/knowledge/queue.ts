@@ -16,6 +16,8 @@
  *   by the step before with the key `knowledge-sync:<runId>:<step>`, so a run never has two;
  * - DRD-8's `knowledge.pictures` `{ fileId }`: a file's text again with the descriptions of its pictures
  *   (`pictures/apply.ts`), once per INDEX_BUCKET_MS however many a person confirms in them;
+ * - SRC-2's `knowledge.source_remove` `{ sourceId, step }`: the files of a removed connection's source, and the source
+ *   (`connections/removal.ts`);
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -34,6 +36,7 @@ export const LANGUAGE_JOB = 'knowledge.language'
 export const PICTURES_JOB = 'knowledge.pictures'
 /** DRD-8: how long a confirmed description waits for others of the same file. */
 export const PICTURES_WAIT_MS = 3_000
+export const SOURCE_REMOVE_JOB = 'knowledge.source_remove'
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
 

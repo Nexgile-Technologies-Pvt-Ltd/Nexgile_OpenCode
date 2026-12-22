@@ -94,6 +94,17 @@ describe('settings', () => {
     expect(() => parse({ KNOWLEDGE_EXTRACT_MODE: 'sandbox' })).toThrow()
   })
 
+  test('the made-up document systems (SRC-2) are for development and tests: refused in staging and production, and only an http address', () => {
+    const of = (url: string, env: string) => {
+      const problems: string[] = []
+      return { url: knowledgeConfigOf(parse({ KNOWLEDGE_CONNECTIONS_FAKE_URL: url }), env, problems).connectionsFakeUrl, problems: problems.filter((p) => p.includes('KNOWLEDGE_CONNECTIONS_FAKE_URL')) }
+    }
+    expect(of('http://127.0.0.1:4140', 'development')).toEqual({ url: 'http://127.0.0.1:4140', problems: [] })
+    expect(of(' ', 'production')).toEqual({ url: null, problems: [] })
+    for (const env of ['staging', 'production']) expect(of('http://127.0.0.1:4140', env).problems).toEqual([expect.stringContaining(`refused in ${env}`)])
+    for (const url of ['https://127.0.0.1:4140', 'http://a:b@127.0.0.1:4140', 'http://127.0.0.1:4140/path', 'nonsense']) expect(of(url, 'development').problems).toHaveLength(1)
+  })
+
   test('service mode needs the URL and a token of 32 characters or more; staging and production pick it when the URL is set', () => {
     const token = 't'.repeat(32)
     const problems: string[] = []

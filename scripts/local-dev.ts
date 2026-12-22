@@ -303,6 +303,8 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
   }
+  // The made-up document systems run with a database of the machine only: what is entered here goes to the real ones
+  delete env.KNOWLEDGE_CONNECTIONS_FAKE_URL
   return {
     ...env,
     DATABASE_URL: staging.DATABASE_URL,

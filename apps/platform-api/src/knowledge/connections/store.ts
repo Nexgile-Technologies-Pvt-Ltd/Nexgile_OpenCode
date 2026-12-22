@@ -1,0 +1,161 @@
+/**
+ * SRC-2 (#893): the rows of `knowledge_connections`, in the organisation's transaction.
+ *
+ * The credential is encrypted with the organisation's key (PLT-09, `{ label: 'knowledge-connection', id: <connection> }`,
+ * which binds it to its row) and decrypted only by `credentialOf`, to sign in. No other function reads the column, so no
+ * answer, log line or audit row can hold it. The names, addresses and tenants in a row are the customer's: an Owner or
+ * Admin sees them, a log line and an audit row have ids and codes only.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState } from '@nexgile/platform-client'
+import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
+
+export const CREDENTIAL_LABEL = 'knowledge-connection'
+
+/** What the column holds. `expired` is not stored: the end date says it. */
+export type StoredState = Exclude<KnowledgeConnectionState, 'expired'>
+
+export interface ConnectionRow {
+  id: string
+  kind: KnowledgeConnectionKind
+  name: string
+  config: ConnectionConfig
+  credentialExpiresAt: Date | null
+  state: StoredState
+  lastCheckedAt: Date | null
+  lastErrorCode: string | null
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+  sourceCount: number
+  fileCount: number
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function stateOf(row: Pick<ConnectionRow, 'state' | 'credentialExpiresAt' | 'lastErrorCode'>, now: number): KnowledgeConnectionState {
+  if (row.state === 'paused') return 'paused'
+  return (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= now) || row.lastErrorCode === 'credential_expired' ? 'expired' : row.state
+}
+
+export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnection => ({
+  id: row.id,
+  kind: row.kind,
+  name: row.name,
+  state: stateOf(row, now),
+  tenant: row.config.tenant ?? null,
+  clientId: row.config.clientId ?? null,
+  address: row.config.address ?? null,
+  credential: row.config.credential,
+  credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
+  places: row.config.places.map(({ ref, name, access }) => ({ ref, name, access })),
+  lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
+  lastErrorCode: row.lastErrorCode,
+  sourceCount: Number(row.sourceCount),
+  fileCount: Number(row.fileCount),
+  createdBy: row.createdBy,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+})
+
+export async function listConnections(tx: OrgTx, id: string | null = null): Promise<ConnectionRow[]> {
+  if (id !== null && !UUID.test(id)) return []
+  return tx.named('knowledge.connections.list')<ConnectionRow>`
+    select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
+      c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
+      n.sources as "sourceCount", n.files as "fileCount"
+    from knowledge_connections c
+      cross join lateral (
+        select count(*)::int as sources,
+          coalesce(sum((select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')), 0)::int as files
+        from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id
+      ) n
+    where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
+    order by lower(c.name), c.id`
+}
+
+export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
+  return (await listConnections(tx, id))[0] ?? null
+}
+
+/** Locks the row until the transaction ends; null when there is none. */
+export async function lockConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
+  if (!UUID.test(id)) return null
+  const [row] = await tx.named('knowledge.connections.lock')`select 1 from knowledge_connections where id = ${id} and org_id = ${tx.orgId} for update`
+  return row ? findConnection(tx, id) : null
+}
+
+const encoded = async (tx: OrgTx, encrypt: EncryptForOrg, id: string, credential: ConnectionCredential) => packEncrypted(await encrypt(tx, { label: CREDENTIAL_LABEL, id }, JSON.stringify(credential)))
+
+export async function insertConnection(
+  tx: OrgTx,
+  encrypt: EncryptForOrg,
+  row: { id: string; kind: KnowledgeConnectionKind; name: string; config: ConnectionConfig; credential: ConnectionCredential; expiresAt: Date | null; problem: KnowledgeConnectionProblem | null; checkedAt: Date; createdBy: string },
+): Promise<void> {
+  await tx.named('knowledge.connections.insert')`
+    insert into knowledge_connections (id, org_id, kind, name, config, credential_encrypted, credential_expires_at, state, last_checked_at, last_error_code, created_by)
+    values (${row.id}, ${tx.orgId}, ${row.kind}, ${row.name}, ${JSON.stringify(row.config)}::text::jsonb, ${await encoded(tx, encrypt, row.id, row.credential)}, ${row.expiresAt},
+      ${row.problem ? 'failing' : 'ok'}, ${row.checkedAt}, ${row.problem}, ${row.createdBy})`
+}
+
+/** The credential in plain text, to sign in with it now, and a mark that changes with it (`isSameCredential`). */
+export async function credentialOf(tx: OrgTx, decrypt: DecryptForOrg, id: string): Promise<{ credential: ConnectionCredential; mark: string } | null> {
+  const [row] = await tx.named('knowledge.connections.credential')<{ encrypted: Uint8Array; mark: string }>`
+    select credential_encrypted as encrypted, encode(sha256(credential_encrypted), 'hex') as mark from knowledge_connections where id = ${id} and org_id = ${tx.orgId}`
+  if (!row) return null
+  const plain = await decrypt(tx, { label: CREDENTIAL_LABEL, id }, unpackEncrypted(new Uint8Array(row.encrypted)))
+  return { credential: JSON.parse(new TextDecoder().decode(plain)) as ConnectionCredential, mark: row.mark }
+}
+
+/** Whether the stored credential is still the one that was read with this mark. */
+export async function isSameCredential(tx: OrgTx, id: string, mark: string): Promise<boolean> {
+  const [row] = await tx.named('knowledge.connections.same')<{ same: boolean }>`
+    select encode(sha256(credential_encrypted), 'hex') = ${mark} as same from knowledge_connections where id = ${id} and org_id = ${tx.orgId}`
+  return row?.same === true
+}
+
+export async function storeCredential(tx: OrgTx, encrypt: EncryptForOrg, id: string, credential: ConnectionCredential, expiresAt: Date | null): Promise<void> {
+  await tx.named('knowledge.connections.set_credential')`
+    update knowledge_connections set credential_encrypted = ${await encoded(tx, encrypt, id, credential)}, credential_expires_at = ${expiresAt}, updated_at = now()
+    where id = ${id} and org_id = ${tx.orgId}`
+}
+
+export async function storeSettings(tx: OrgTx, id: string, set: { name: string; config: ConnectionConfig }): Promise<void> {
+  await tx.named('knowledge.connections.update')`
+    update knowledge_connections set name = ${set.name}, config = ${JSON.stringify(set.config)}::text::jsonb, updated_at = now() where id = ${id} and org_id = ${tx.orgId}`
+}
+
+/** What a check found. A paused connection stays paused. */
+export async function storeCheck(tx: OrgTx, id: string, found: { config: ConnectionConfig; problem: KnowledgeConnectionProblem | null; at: Date }): Promise<void> {
+  await tx.named('knowledge.connections.checked')`
+    update knowledge_connections set config = ${JSON.stringify(found.config)}::text::jsonb, last_checked_at = ${found.at}, last_error_code = ${found.problem},
+      state = case when state = 'paused' then state else ${found.problem ? 'failing' : 'ok'} end
+    where id = ${id} and org_id = ${tx.orgId}`
+}
+
+export async function storeState(tx: OrgTx, id: string, state: StoredState): Promise<void> {
+  await tx.named('knowledge.connections.state')`update knowledge_connections set state = ${state}, updated_at = now() where id = ${id} and org_id = ${tx.orgId}`
+}
+
+export async function deleteConnectionRow(tx: OrgTx, id: string): Promise<void> {
+  await tx.named('knowledge.connections.delete')`delete from knowledge_connections where id = ${id} and org_id = ${tx.orgId}`
+}
+
+/** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */
+export function mergePlaces(chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] {
+  const byRef = new Map(found.map((p) => [p.ref.toLowerCase(), p]))
+  return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
+}
+
+/** The sources of a connection, locked. */
+export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; state: string; files: number }>> {
+  const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; state: string }>`
+    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id for update`
+  if (rows.length === 0) return []
+  const counts = await tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
+    select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files
+    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`
+  const files = new Map(counts.map((c) => [c.id, Number(c.files)]))
+  return rows.map((r) => ({ ...r, files: files.get(r.id) ?? 0 }))
+}

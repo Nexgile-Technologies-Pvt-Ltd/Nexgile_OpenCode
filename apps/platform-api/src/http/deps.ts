@@ -34,6 +34,8 @@ import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
 import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
+import { developmentRules } from '../knowledge/connections/development.ts'
+import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -158,6 +160,11 @@ export interface AppDeps {
    * through `safeFetch` with PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, `git_token_validations_total`.
    */
   gitTokens: GitTokenDeps
+  /**
+   * Connections to document systems (SRC-2): their credentials encrypted with the organisation's data key, their calls
+   * through `safeFetch` with the hosts of each kind. Tests pass `fetchRules` of a fake network.
+   */
+  knowledgeConnections: ConnectionDeps
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -348,6 +355,17 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
+    knowledgeConnections: overrides.knowledgeConnections ?? {
+      db,
+      auditSink,
+      logger,
+      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+      version: config.version,
+      now,
+      enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
+      ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
+    },
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
