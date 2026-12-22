@@ -24,7 +24,8 @@ import { currentText, projectFiles, projectFilesAt, TooManyReferences, versionTe
 export interface ContractsEnv {
   db: Pick<Db, 'withOrg'>
   logger: Logger
-  host: RepositoryHost
+  /** Reads a connected repository; absent where only versions are compared (an approval). */
+  host?: RepositoryHost
   /** `specs_checks_runs_stopped_total`: a run past its time. */
   stopped: Pick<Counter, 'inc'>
   work?: ContractWork
@@ -165,6 +166,7 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
     })
 
   if (base === 'repository') {
+    if (!env.host) throw new TypeError('compareContract: no repository host')
     const chosen = await query(async (tx) => {
       const row = await getContract(tx, documentId)
       return row?.repositoryId && row.repositoryPath ? { repo: await connectedRepository(tx, contract.projectId, row.repositoryId), path: row.repositoryPath } : null

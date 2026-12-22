@@ -907,7 +907,7 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
       }
       for (const phase of theirs ? approvalsToImport(theirs, null) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, created.spec.id, phase, actor)
-        if (approved?.materialized) c.after.push(approved.materialized)
+        if (approved) c.after.push(...approved.materialized)
         if (approved) c.approvals += 1
       }
       c.applied.push(...files.map((f) => f.path))
@@ -930,7 +930,7 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
       if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
       for (const phase of theirs ? approvalsToImport(theirs, parseWorkflowState(spec.workflow)) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, spec.id, phase, actor)
-        if (approved?.materialized) c.after.push(approved.materialized)
+        if (approved) c.after.push(...approved.materialized)
         if (approved) c.approvals += 1
       }
       c.applied.push(f.path)

@@ -29,7 +29,7 @@ import { contractJson, createContract, deleteContract, getContract, listContract
 /** A comparison reads up to two sets of files on a thread, and a repository's from its host. */
 export const COMPARE_RATE: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
-export function contractsEnv(deps: AppDeps): ContractsEnv {
+export function contractsEnv(deps: AppDeps): ContractsEnv & Required<Pick<ContractsEnv, 'host'>> {
   return { db: deps.db, logger: deps.logger, host: repoSyncHost(deps, 'repository_read'), stopped: deps.metrics.specsChecksStopped }
 }
 

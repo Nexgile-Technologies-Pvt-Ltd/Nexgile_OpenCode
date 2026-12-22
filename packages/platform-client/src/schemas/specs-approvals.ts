@@ -15,6 +15,11 @@
  * and their role is at least `editor`. A phase is approved when its open approvals reach `required`; its document is
  * then read-only for everyone until the phase is reopened. An agent or an automation never approves; an API token or
  * an MCP client only with the scope `specs:approve` (PLT-14), for a person who may.
+ *
+ * DSI-1: a spec's API contracts belong to its Design phase. They are approved, locked and reopened with it, and the
+ * approval says how many breaking changes each has against its last approved version. With
+ * `requireBreakingChangeReasons` the approver gives a reason for each of them (409 `conflict`, reason
+ * `breaking_change_reasons_missing`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -43,6 +48,9 @@ export const APPROVAL_LIMITS = {
   reviewRequestMinutes: 10,
   reviewRequestPeople: 20,
   approvers: 50,
+  /** DSI-1: the different reasons for breaking changes one approval gives, and the changes a stored one names. */
+  contractReasons: 100,
+  contractReasonChanges: 10,
   requiredMin: 1,
   requiredMax: 5,
 } as const
@@ -57,6 +65,8 @@ export const ApprovalPolicy = z.strictObject({
   required: z.number().int().min(APPROVAL_LIMITS.requiredMin).max(APPROVAL_LIMITS.requiredMax),
   blockOnOpenComments: z.boolean(),
   blockOnPendingSuggestions: z.boolean(),
+  /** DSI-1: who approves the Design phase gives a reason for each breaking change of an API contract; absent is false. */
+  requireBreakingChangeReasons: z.boolean().optional(),
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
@@ -78,6 +88,26 @@ export const APPROVAL_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 
 export const WITHDRAW_REASONS = ['withdrawn', 'reopened', 'approver_removed'] as const
 export type WithdrawReason = (typeof WITHDRAW_REASONS)[number]
 
+/** What `ApprovePhaseBody.contracts` gives a reason under when the changes themselves could not be found out, or not all of them. */
+export const CONTRACT_NOT_COMPARED = 'not-compared'
+
+/** An API contract as an approval of the Design phase took it (DSI-1). */
+export const ApprovedContract = z.strictObject({
+  documentId: Id,
+  name: z.string().max(100),
+  versionId: Id,
+  revision: z.number().int().min(1),
+  /** The approved version it was compared with; null at the first approval. */
+  baseVersionId: Id.nullable(),
+  /** `not_compared`: the comparison took too long. */
+  state: z.enum(['compared', 'never_approved', 'base_unreadable', 'unreadable', 'other_format', 'not_compared']),
+  breaking: z.number().int().min(0),
+  notes: z.number().int().min(0),
+  /** The reasons given for the breaking changes: each with how many changes it is for, and the first of them in words. */
+  reasons: z.array(z.strictObject({ reason: z.string().max(APPROVAL_LIMITS.reasonChars), count: z.number().int().min(1), changes: z.array(z.string().max(200)).max(APPROVAL_LIMITS.contractReasonChanges) })).max(APPROVAL_LIMITS.contractReasons),
+})
+export type ApprovedContract = z.infer<typeof ApprovedContract>
+
 /** One approval of a phase: open, or withdrawn (approvals are never deleted). */
 export const SpecPhaseApproval = z.strictObject({
   id: Id,
@@ -94,6 +124,8 @@ export const SpecPhaseApproval = z.strictObject({
   withdrawnAt: Timestamp.nullable(),
   withdrawnBy: Id.nullable(),
   withdrawReason: z.enum(WITHDRAW_REASONS).nullable(),
+  /** DSI-1: the API contracts approved with the Design phase; absent for a phase or spec without one. */
+  contracts: z.array(ApprovedContract).max(10).optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
@@ -144,6 +176,11 @@ export const SpecPhaseStatus = z.strictObject({
   revision: z.number().int().min(0).nullable(),
   pendingSuggestions: z.number().int().min(0),
   openComments: z.number().int().min(0),
+  /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
+  contracts: z
+    .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))
+    .max(10)
+    .optional(),
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
 
@@ -172,10 +209,34 @@ export const SpecApprovals = z.strictObject({
 })
 export type SpecApprovals = z.infer<typeof SpecApprovals>
 
+/** An API contract as the approver looked at it, and the reasons for its breaking changes. */
+export const ApproveContract = z.strictObject({
+  documentId: Id,
+  revision: z.number().int().min(1),
+  /** One reason for one or more changes (`ContractChange.id`, or `CONTRACT_NOT_COMPARED`). */
+  reasons: z
+    .array(
+      z.strictObject({
+        changeIds: z.array(z.string().min(1).max(64)).min(1).max(501),
+        reason: text(APPROVAL_LIMITS.reasonChars).refine((r) => r.trim().length > 0, { message: 'must not be empty' }),
+      }),
+    )
+    .max(APPROVAL_LIMITS.contractReasons)
+    .optional(),
+})
+export type ApproveContract = z.infer<typeof ApproveContract>
+
 export const ApprovePhaseBody = z.strictObject({
   note: text(APPROVAL_LIMITS.noteChars).optional(),
   /** The document's revision the person looked at (409 `stale_revision` when it is not the current one). */
   revision: z.number().int().min(1),
+  /** DSI-1, the Design phase: every API contract of the spec as the person looked at it (409 `stale_revision` when one changed, came or went). */
+  contracts: z
+    .array(ApproveContract)
+    .max(10)
+    .refine((c) => new Set(c.map((x) => x.documentId)).size === c.length, { message: 'must not repeat a contract' })
+    .refine((c) => c.reduce((n, x) => n + (x.reasons?.length ?? 0), 0) <= APPROVAL_LIMITS.contractReasons, { message: `must give at most ${APPROVAL_LIMITS.contractReasons} reasons together` })
+    .optional(),
 })
 export type ApprovePhaseBody = z.infer<typeof ApprovePhaseBody>
 
@@ -237,6 +298,8 @@ export const SPECS_APPROVAL_ROUTES = {
     params: PhaseParams,
     body: ApprovePhaseBody,
     response: SpecPhaseApprovalResult,
+    // 501 change ids of each of 10 contracts, and their reasons
+    maxBodyBytes: 1024 * 1024,
     auth: 'session',
     scope: 'org',
   }),
