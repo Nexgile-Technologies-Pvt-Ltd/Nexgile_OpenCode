@@ -43,6 +43,8 @@ import '../editor/tables'
 // SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
 // Checks tab, as on a spec's page)
 import '../agent'
+// TRC-1.3: the Sources tab and Add source
+import '../sources'
 // SPC-06: the History tab
 import '../versions'
 // SPC-13: Download in the document toolbar

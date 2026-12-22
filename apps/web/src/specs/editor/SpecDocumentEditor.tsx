@@ -58,6 +58,7 @@ import { useCriterionTests } from '../tests/useCriterionTests'
 import { TermsToggle } from '../terms/TermsToggle'
 import { useTermMeanings } from '../terms/useTermMeanings'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
+import { useRequirementSources } from '../sources/useRequirementSources'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
@@ -253,6 +254,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
   const termMeanings = useTermMeanings(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
+
+  // TRC-1.3: a mark after each place that has sources, followed as the text changes
+  useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind })
 
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`

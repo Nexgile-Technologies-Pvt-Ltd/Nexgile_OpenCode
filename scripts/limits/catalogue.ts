@@ -38,6 +38,7 @@ import {
   KNOWLEDGE_FOLDER_NAME_MAX_CHARS,
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
   KNOWLEDGE_FOLDERS_PER_PLACE,
+  KNOWLEDGE_QUOTES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
@@ -116,6 +117,7 @@ import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts
 import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
+import { SOURCES_FILE_MAX_BYTES } from '../../apps/platform-api/src/specs/repo-sync/sources-file.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
 
@@ -245,6 +247,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
+  ['specs.knowledge.quotes', 'TRC-1'],
   ['specs.knowledge.org.sources.*', 'SRC-1'],
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
@@ -757,6 +760,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Sources of the requirements of one document, waiting ones too', key: 'document', limit: num(REQUIREMENT_SOURCE_LIMITS.perDocument), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'Sources of one criterion, requirement or heading', key: 'place', limit: num(REQUIREMENT_SOURCE_LIMITS.perAnchor), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'The words one source quotes', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.quoteChars)} characters`, window: '—', over: '422 `source_refused` (`details.problem`: `quote_too_long`)', owner: 'TRC-1' },
+      { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
       { what: 'Rehearsals of a spec that moves data', key: 'spec', limit: num(REHEARSAL_LIMITS.perSpec), window: '—', over: reached('rehearsals_per_spec'), owner: 'RPL-2' },
@@ -953,6 +957,7 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SPC-13',
       },
       { what: 'One file of an import', key: 'file', limit: bytes(SPEC_DOCUMENT_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'SPC-13' },
+      { what: "A spec's `sources.json` in an import", key: 'file', limit: bytes(SOURCES_FILE_MAX_BYTES), window: '—', over: 'listed as `refused` (`too_large`) and never read', owner: 'TRC-1' },
       {
         what: 'Images added in the repository, one import',
         key: 'import',

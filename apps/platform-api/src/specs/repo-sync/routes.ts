@@ -28,6 +28,7 @@ import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
 import { credentialOf, tokenOf } from '../../modules/git/token-store.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from './import.ts'
+import type { SourcesFileEnv } from './sources-file.ts'
 import { specRepoStatus } from './status.ts'
 import { connectedRepository, exportJson, exportResource, getExport, getImport, importJson, importResource, type ConnectedRepository } from './store.ts'
 
@@ -90,6 +91,9 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
 /** DSI-4: `specs.terms`, for the `glossary.md` of an export or a download. */
 const termsEnv = (deps: AppDeps): TermsEnv => ({ flagEnabled: (key, who) => deps.flags.isEnabled(key, who) })
 
+/** TRC-1: `specs.requirement_sources`, for the `sources.json` of an export, a download or an import. */
+const sourcesEnv = (deps: AppDeps): SourcesFileEnv => ({ flagEnabled: (who) => deps.flags.isEnabled('specs.requirement_sources', who) })
+
 /** The export's environment: GitHub through PLT-05's installation tokens (`spec_export`: contents and pull requests), GitLab through PLT-06's. */
 export function exportEnv(deps: AppDeps): ExportEnv {
   const m = deps.metrics
@@ -108,6 +112,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
     objects: deps.objects,
     terms: termsEnv(deps),
+    sources: sourcesEnv(deps),
   }
 }
 
@@ -127,11 +132,12 @@ export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
     conflicts: m.specsRepoConflicts,
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
     objects: deps.objects,
+    sources: sourcesEnv(deps),
   }
 }
 
 export function archiveEnv(deps: AppDeps): ArchiveEnv {
-  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects, terms: termsEnv(deps) }
+  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects, terms: termsEnv(deps), sources: sourcesEnv(deps) }
 }
 
 export function repoSyncHandlers(deps: AppDeps): Handlers<R> {

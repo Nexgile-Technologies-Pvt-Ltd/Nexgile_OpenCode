@@ -1,0 +1,121 @@
+/**
+ * The marks of sources in the text (TRC-1.3): after each place that has sources, a small button with their number, which
+ * opens the Sources tab at that place. The marks are decorations: the document, its text and its Markdown stay as they
+ * are, and a copied passage does not hold them.
+ *
+ * `useRequirementSources` hands the plugin where the marks go (`setSourceMarks`) each time the text or the sources
+ * change; between two times they are mapped through every edit.
+ */
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
+import { placeLines } from '../checks/placement'
+import { editMapping } from '../editor/edit-mapping'
+
+/** One place's mark: at the end of its line. */
+export interface SourceMark {
+  anchor: string
+  pos: number
+  count: number
+  /** What a screen reader hears: "2 sources of criterion 1.2". */
+  label: string
+}
+
+interface MarksState {
+  open: (anchor: string) => void
+  decorations: DecorationSet
+}
+
+type MarksMeta = { marks: readonly SourceMark[]; open: (anchor: string) => void }
+
+export const sourceMarksKey = new PluginKey<MarksState>('specSourceMarks')
+
+const SVG = 'http://www.w3.org/2000/svg'
+
+/** The button of a mark: a page with a folded corner and the number of sources. */
+export function markElement(mark: SourceMark, open: (anchor: string) => void, doc: Document = document): HTMLElement {
+  const button = doc.createElement('button')
+  button.type = 'button'
+  button.contentEditable = 'false'
+  button.className = 'spec-source-mark'
+  button.setAttribute('data-source-mark', mark.anchor)
+  button.setAttribute('data-count', String(mark.count))
+  button.setAttribute('aria-label', mark.label)
+  button.title = mark.label
+  const icon = doc.createElementNS(SVG, 'svg')
+  icon.setAttribute('viewBox', '0 0 16 16')
+  icon.setAttribute('aria-hidden', 'true')
+  const path = doc.createElementNS(SVG, 'path')
+  path.setAttribute('d', 'M4 1.5h5L13 5.5v9H4zM9 1.5v4h4M6.5 8.5h4M6.5 11h4')
+  icon.appendChild(path)
+  const count = doc.createElement('span')
+  count.textContent = String(mark.count)
+  button.append(icon, count)
+  // a click keeps the caret where it was
+  button.addEventListener('mousedown', (event) => event.preventDefault())
+  button.addEventListener('click', (event) => {
+    event.preventDefault()
+    open(mark.anchor)
+  })
+  return button
+}
+
+function draw(doc: ProseMirrorNode, meta: MarksMeta): DecorationSet {
+  const decorations = meta.marks
+    .filter((mark) => mark.pos >= 0 && mark.pos <= doc.content.size)
+    .map((mark) =>
+      // after the count of the criterion's tests, which stands at the same place (side 1)
+      Decoration.widget(mark.pos, () => markElement(mark, meta.open), { side: 2, key: `source-mark:${mark.anchor}:${mark.count}:${mark.label}`, ignoreSelection: true, stopEvent: () => true, sourceAnchor: mark.anchor, count: mark.count }),
+    )
+  return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
+}
+
+function apply(tr: Transaction, value: MarksState, state: EditorState): MarksState {
+  const meta = tr.getMeta(sourceMarksKey) as MarksMeta | undefined
+  if (meta) return { open: meta.open, decorations: draw(state.doc, meta) }
+  return tr.docChanged && value.decorations !== DecorationSet.empty ? { ...value, decorations: value.decorations.map(editMapping(tr), tr.doc) } : value
+}
+
+export function sourceMarksPlugin(): Plugin<MarksState> {
+  return new Plugin<MarksState>({
+    key: sourceMarksKey,
+    state: { init: () => ({ open: () => undefined, decorations: DecorationSet.empty }), apply: (tr, value, _old, state) => apply(tr, value, state) },
+    props: { decorations: (state) => sourceMarksKey.getState(state)?.decorations ?? DecorationSet.empty },
+  })
+}
+
+/** The transaction that shows `marks` (none: takes them away); `open` is told the place of a pressed one. */
+export function setSourceMarks(tr: Transaction, marks: readonly SourceMark[], open: (anchor: string) => void): Transaction {
+  return tr.setMeta(sourceMarksKey, { marks, open } satisfies MarksMeta).setMeta('addToHistory', false)
+}
+
+/** A place of the text on the screen: the line that names it. */
+export interface PlacedAnchor {
+  anchor: SourceAnchor
+  from: number
+  to: number
+}
+
+/** Where `anchors` stand in the document they were read from (`markdown` and its line map); one whose line no block holds is left out. */
+export function placeAnchors(anchors: readonly SourceAnchor[], input: { doc: ProseMirrorNode; markdown: string; blockLines: readonly number[] }): PlacedAnchor[] {
+  const lines = placeLines(
+    anchors.map((a) => a.line),
+    input,
+  )
+  return anchors.flatMap((anchor, i) => (lines[i] ? [{ anchor, ...lines[i] }] : []))
+}
+
+/**
+ * The place a position belongs to: the criterion, requirement or heading whose line holds it; else the requirement or
+ * heading it is under. Null above the first one.
+ */
+export function anchorAt(placed: readonly PlacedAnchor[], pos: number): SourceAnchor | null {
+  let under: SourceAnchor | null = null
+  for (const p of placed) {
+    if (p.from > pos) break
+    if (pos <= p.to) return p.anchor
+    if (p.anchor.kind !== 'criterion') under = p.anchor
+  }
+  return under
+}

@@ -1,7 +1,7 @@
 /**
  * Downloads in the repository layout (SPC-13 step 7): a spec, or a whole project with its product, steering and
  * system design documents, as a zip whose paths and bytes are what an export would commit (layout.ts), with
- * `workflow.json`. The roots are those of the project's first connected repository, or the defaults
+ * `workflow.json` and `sources.json` (TRC-1). The roots are those of the project's first connected repository, or the defaults
  * (`.nexgile/specs`, `.nexgile/steering`) when none is connected.
  *
  * The secret check applies as for an export (422 `secret_in_export`, naming the file and line), an archive holds at
@@ -19,6 +19,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import type { TermsEnv } from '../terms.ts'
 import { assertNoSecrets, assetBytes, assetFiles, exportFiles, exportImages } from './export.ts'
 import type { LayoutFile } from './layout.ts'
+import type { SourcesFileEnv } from './sources-file.ts'
 import { loadSelection } from './store.ts'
 
 export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
@@ -48,6 +49,8 @@ export interface ArchiveEnv {
   objects?: Pick<ObjectsService, 'read'>
   /** DSI-4: whether the project's terms go along as `glossary.md` (`specs.terms`). */
   terms?: TermsEnv
+  /** TRC-1: whether a spec's sources go along as its `sources.json` (`specs.requirement_sources`). */
+  sources?: SourcesFileEnv
 }
 
 export interface Archive {
@@ -71,7 +74,7 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         specIds = [of.specId]
       } else projectId = of.projectId
       const roots = await rootsOf(tx, projectId)
-      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id, ...(env.terms ? { terms: env.terms } : {}) })
+      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
       const images = env.objects ? await exportImages(tx, projectId, sel) : undefined
       const files = exportFiles(roots, sel, images)
       const assets = images ? assetFiles(roots, sel.specs, files, images) : []

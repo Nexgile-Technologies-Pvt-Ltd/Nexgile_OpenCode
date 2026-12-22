@@ -1,0 +1,168 @@
+/**
+ * The sources of a document by place (TRC-1.3), as the Sources tab lists them: what each one names, with its version,
+ * the headings above the words and the words themselves, who named it and when. A source whose file or item the reader
+ * may not open is "A source you cannot open" and nothing more: the server sends no more either.
+ */
+import { useTranslation } from 'react-i18next'
+import type { RequirementSource } from '@nexgile/platform-client'
+import { formatDate } from '../../format'
+import { knowledgeDownloadPath } from '../knowledge/model'
+import { ShellLink } from '../components/parts'
+import { workItemPath } from '../paths'
+import { suggestionAuthorLabel } from '../suggestions/marks-view'
+import { groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
+
+/** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
+export function workItemHref(name: string | null, pathname: string): string | null {
+  const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
+  const key = /^([A-Z][A-Z0-9]*-\d+)(?:\s|$)/.exec(name ?? '')?.[1]
+  return page && key && key.startsWith(`${decodeURIComponent(page[2]!)}-`) ? workItemPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), key) : null
+}
+
+export interface SourceItemProps {
+  orgId: string
+  source: RequirementSource
+  /** The page's path, for the link to a work item. */
+  pathname: string
+  /** Takes the source away; null when this person may not. */
+  onRemove: ((source: RequirementSource) => void) | null
+  /** The thread of a comment in this document opens; null when it is not known here. */
+  onOpenComment?: ((commentId: string) => void) | null
+}
+
+const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null }: SourceItemProps) {
+  const { t } = useTranslation()
+  const name = nameOf(source, t)
+  const remove = onRemove && (
+    <button type="button" className="w-fit rounded-sm text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.sources.removeOf', { name })} onClick={() => onRemove(source)} data-source-remove="">
+      {t('specs.sources.remove')}
+    </button>
+  )
+  if (!source.readable)
+    return (
+      <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-readable="false">
+        <p>{name}</p>
+        {remove}
+      </li>
+    )
+  const version = source.fileVersion
+  const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
+  const item = source.kind === 'work_item' ? workItemHref(source.name, pathname) : null
+  return (
+    <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind}>
+      <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
+      {source.kind === 'web' && source.url ? (
+        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
+          {name}
+          <span className="sr-only"> {t('specs.sources.newTab')}</span>
+        </a>
+      ) : item ? (
+        <ShellLink href={item} className={`${LINK} font-medium`} data-source-name="">
+          {name}
+        </ShellLink>
+      ) : source.kind !== 'statement' ? (
+        <p className="min-w-0 break-words font-medium" dir="auto" data-source-name="">
+          {name}
+        </p>
+      ) : null}
+      {version !== null && (
+        <p data-source-version={version}>
+          {t('specs.sources.version', { version })}
+          {newer && (
+            <span className="text-foreground/70" data-source-newer={source.fileCurrentVersion}>
+              {' '}
+              {t('specs.sources.newer', { version: source.fileCurrentVersion })}
+            </span>
+          )}
+        </p>
+      )}
+      {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
+      {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
+      {source.headingPath && source.headingPath.length > 0 && (
+        <p className="min-w-0 break-words text-foreground/70" dir="auto" data-source-headings="">
+          {source.headingPath.join(' › ')}
+        </p>
+      )}
+      {source.quote && (
+        <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
+          {source.quote}
+        </blockquote>
+      )}
+      {source.origin === 'note' && <p className="text-foreground/70" data-source-origin="note">{t('specs.sources.foundInNote')}</p>}
+      {source.origin === 'imported' && <p className="text-foreground/70" data-source-origin="imported">{t('specs.sources.imported')}</p>}
+      {source.changedAfterNamed && <p className="text-foreground/70" data-source-changed="">{t('specs.sources.changedAfterNamed')}</p>}
+      <p className="text-foreground/70">{t('specs.sources.namedBy', { name: suggestionAuthorLabel({ source: source.source ?? 'person', sourceRef: source.sourceRef ?? {}, authorName: source.createdByName }, t), date: formatDate(source.createdAt) })}</p>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {source.kind === 'knowledge' && source.fileId && version !== null && source.fileState === 'here' && (
+          <a href={knowledgeDownloadPath(orgId, source.fileId, version)} className={LINK} aria-label={t('specs.sources.downloadOf', { name, version })} data-source-download={version}>
+            {t('specs.knowledge.versions.download')}
+          </a>
+        )}
+        {source.kind === 'comment' && source.refId && onOpenComment && (
+          <button type="button" className={LINK} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
+            {t('specs.sources.showComment')}
+          </button>
+        )}
+        {remove}
+      </div>
+    </li>
+  )
+}
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** What a source is called: a name, a page's address, the start of what a person said. */
+export function nameOf(source: RequirementSource, t: Translate): string {
+  if (!source.readable) return t('specs.sources.notOpen')
+  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.name
+  if (source.url) return source.url
+  if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
+  return t(SOURCE_KIND_KEYS[source.kind])
+}
+
+export interface SourceGroupsProps extends Omit<SourceItemProps, 'source'> {
+  groups: readonly SourceGroup[]
+  /** The list's name for a screen reader. */
+  label: string
+  /** Shows the place in the text; null where there is no text to go to. */
+  onPlace: ((anchor: string) => void) | null
+}
+
+export function SourceGroups({ groups, label, onPlace, ...item }: SourceGroupsProps) {
+  const { t } = useTranslation()
+  return (
+    <ul className="flex flex-col gap-3" aria-label={label} data-source-groups={groups.length}>
+      {groups.map((group) => {
+        const name = groupName(group, t)
+        const words = group.place && group.place.kind !== 'heading' ? group.place.text : ''
+        return (
+          <li key={group.anchor} className="flex min-w-0 flex-col gap-1">
+            {/* focused when a mark in the text is pressed: the tab opens at its place */}
+            <h3 tabIndex={-1} className="min-w-0 break-words rounded-sm text-label-sm font-semibold outline-none focus:ring-2 focus:ring-accent" data-source-group={group.anchor}>
+              {onPlace && group.place ? (
+                <button type="button" className={`${LINK} text-left no-underline hover:underline`} title={t('specs.sources.goTo')} onClick={() => onPlace(group.anchor)} data-source-go={group.anchor}>
+                  {name}
+                  <span className="sr-only">. {t('specs.sources.goTo')}</span>
+                </button>
+              ) : (
+                name
+              )}
+            </h3>
+            {words && (
+              <p className="line-clamp-2 min-w-0 break-words text-label-sm text-foreground/70" dir="auto" data-source-place-text="">
+                {words}
+              </p>
+            )}
+            <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.sources.sourcesOf', { place: name })}>
+              {group.sources.map((source) => (
+                <SourceItem key={source.id} source={source} {...item} />
+              ))}
+            </ul>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

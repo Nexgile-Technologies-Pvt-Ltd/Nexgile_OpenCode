@@ -8,7 +8,9 @@ an answer in the document, not only in the note of an old suggestion.
 
 - **Its place** (`anchor`): an acceptance criterion or a requirement by its ID as the document writes it (`1.2`, `3`,
   `REQ-CHK-003`, `AC-CHK-003.1`, `E2` in a bug report), or any other heading of any spec document by its slug after a
-  `#` (`#payment-rules`).
+  `#` (`#payment-rules`). A number that the text uses twice names its places in their order: the first is `1.2`, the
+  second `1.2~2`, the third `1.2~3`. Whoever adds a source says which one is meant (`1.2~1` for the first); the bare
+  number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, or what a person said ("Decided by the head of support on 3 March 2026").
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
@@ -35,6 +37,46 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document.
+
+## On the page
+
+**The marks.** On the page of a spec's document, and of every other document of the project, a small page with the
+number of sources stands after each requirement, criterion and heading that has one. It is drawn beside the text and is
+never part of it: it is not in the Markdown and not copied. A press on it (or Tab to it and Enter) opens the
+**Sources** tab at that place. A mark says "2 sources: Criterion 1.2" to a screen reader. A source that somebody else adds appears within
+two seconds, in every open tab.
+
+**The Sources tab** lists the sources by place, in the order of the text; a place's name leads back to it in the text.
+Each source shows the file with its version, the headings and the quote, who named it and when, and says when:
+
+- the file has a newer version now, or was deleted;
+- the text of the place was changed after a suggestion's source was named;
+- the source was found in the note of an old suggestion, or came with an import;
+- the reader may not open it: "A source you cannot open", with its kind and its date only.
+
+The file's name downloads the version it was read from, while that version is kept. Sources that wait with a suggestion
+stand below, under "Waiting with a suggestion". While an old version is shown in place of the text, the marks and the
+tab are those of that version.
+
+**Add source** (in the tab, in the document's toolbar and in the menu beside selected text; the place of the cursor is
+chosen already) asks for the place and for what
+it rests on:
+
+| Kind | What is chosen |
+| --- | --- |
+| A knowledge file | the file by its name, then one of its sentences by its words (`GET …/knowledge/:fileId/quotes`), so the quote is always one that stands in the file |
+| A web page | its address, a title and the words, which the person copies: Nexgile does not open the page |
+| A work item | by its key or title |
+| A comment of this document | by its words |
+| What somebody said or decided | one sentence: who decided what, and when |
+
+People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
+An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
+
+## In a repository
+
+An export writes the sources of a spec into `sources.json` beside its documents, an import reads it back
+([repository.md](repository.md#sources)).
 
 ## Sources the agent names
 
@@ -93,6 +135,7 @@ then, also ones that were taken away since. Versions written before this release
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId? }`; `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
+| `GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes` | `q` (optional): the sentences of the file a source can quote, in the order of the file, with the headings above each; those that hold every word of `q`. At most 50, `more` says there are others. Needs `knowledge.read` |
 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding and removing are in
 the activity and the audit log as `specs.source.added` and `specs.source.removed`: ids and the kind, never a name, a

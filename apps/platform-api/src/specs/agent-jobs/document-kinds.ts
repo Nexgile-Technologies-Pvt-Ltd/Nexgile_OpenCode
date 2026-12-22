@@ -35,6 +35,7 @@ import {
   specAgentSourceCitations,
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
+  isAmbiguousAnchor,
   resolveSourceAnchor,
   sourceAnchorsOf,
   specAgentRuleChanges,
@@ -346,7 +347,7 @@ async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markd
   const found = named.flatMap((source, index) => {
     if (!checked[index]) return []
     const anchor = resolveSourceAnchor(source.anchor, places)
-    if (anchor && !anchor.repeated) return [{ anchor, checked: checked[index]! }]
+    if (anchor && !isAmbiguousAnchor(source.anchor, anchor)) return [{ anchor, checked: checked[index]! }]
     refused.push({ index, problem: anchor ? 'anchor_repeated' : 'anchor_not_found' })
     return []
   })

@@ -44,6 +44,8 @@ describe('what a proposal says', () => {
     expect(proposalLine(document(), en)).toBe('New system design document: Billing service')
     expect(proposalLine(document({ documentType: 'note', title: 'Notes.md' }), en)).toBe('New knowledge note: Notes.md')
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list' }), en)).toBe('New feature document: Shopping list')
+    expect(proposalLine(document({ sourceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 source')
+    expect(proposalLine(document({ sourceCount: 12 }), en)).toBe('New system design document: Billing service · with 12 sources')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
     expect(proposalLine(top, en)).toBe('Move AGT-7 Lock after five tries to the top level')
@@ -61,6 +63,7 @@ describe('what a proposal says', () => {
     const made = { ...created('system_design', { name: 'billing-service' }), suggestionIds: [ID, ID], skipped: 1 }
     expect(appliedLine(document(), made, en)).toBe('Created Billing service. Added as 2 suggestions for review. 1 section could not be added and was left out.')
     expect(appliedLine(document({ documentType: 'note' }), { at: AT, created: made.created }, en)).toBe('Created Billing service.')
+    expect(appliedLine(document({ sourceCount: 3 }), { ...made, skipped: 0, sourcesLeft: 1 }, en)).toBe('Created Billing service. Added as 2 suggestions for review. 1 source was not added: its file has changed or is gone, or its text was left out.')
     expect(appliedLine({ id: 'p2', kind: 'rename', summary: 's', target: item, title: 'New', applied: null } as AgentChatProposal, { at: AT }, en)).toBe('Renamed to New.')
     expect(appliedLine({ id: 'p3', kind: 'move', summary: 's', target: item, to: null, applied: null } as AgentChatProposal, { at: AT }, en)).toBe('Moved.')
     expect(appliedLine({ id: 'p4', kind: 'delete', summary: 's', target: item, applied: null } as AgentChatProposal, { at: AT }, en)).toBe('Deleted.')

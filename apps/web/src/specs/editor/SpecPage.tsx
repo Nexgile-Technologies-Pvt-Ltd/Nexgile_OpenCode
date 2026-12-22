@@ -58,6 +58,8 @@ import '../agent'
 import '../comments'
 // SPC-07: the Approvals tab
 import '../approvals'
+// TRC-1.3: the Sources tab and Add source
+import '../sources'
 // SPC-06: the History tab
 import '../versions'
 // SPC-13: Download in the document toolbar

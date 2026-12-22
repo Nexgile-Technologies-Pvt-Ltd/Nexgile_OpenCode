@@ -3,7 +3,7 @@
  *
  * Preview (`previewImport`, the route `specs.imports.create`): 10 an hour per project. The tree of the ref (a branch,
  * or a full commit sha) is listed once; under the specs folder each `<slug>/` folder's `requirements.md`, `bugfix.md`,
- * `design.md`, `tasks.md` and `workflow.json`, under the steering folder each `<name>.md`. A steering file goes to the
+ * `design.md`, `tasks.md`, `workflow.json` and `sources.json`, under the steering folder each `<name>.md`. A steering file goes to the
  * document whose sync state with this repository is at its path, else to the system design document exported there
  * (SPC-09), else to the product or steering document of its name (or the system design document `<x>` of an older
  * `design-<x>.md`); a new one whose front matter says `kind: system-design` becomes a system design document (its
@@ -37,6 +37,12 @@
  * SPC-10's sync runs on each new `tasks.md` revision (a task ticked in the repository becomes Done). The first file
  * that fails stops the apply: the files before it stay applied and recorded (`applied`), the import is `failed` with
  * the error, and applying again continues with the next file.
+ *
+ * A spec folder's `sources.json` (TRC-1, sources-file.ts) holds where its requirements come from. It is read after the
+ * spec's documents and before its `workflow.json` (an approved document takes no source): sources this project does not
+ * have are added, nothing is changed or taken away. One that is not such a file is `invalid_sources`; one that would add
+ * to an approved document `document_locked`; one without a document beside it, for a spec the project does not have,
+ * `unknown_file`. While `specs.requirement_sources` is off the file is left alone.
  *
  * Activity and audit: `specs.repo.import_previewed`, `specs.repo.imported`, `specs.repo.import_failed` (counts and
  * codes, never text).
@@ -89,6 +95,7 @@ import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNam
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
+import { importSources, parseSourcesFile, planSources, SOURCES_FILE, SOURCES_FILE_MAX_BYTES, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
   getImport,
@@ -130,11 +137,17 @@ export interface ImportEnv {
   onVersionWritten?: (kind: 'import') => void
   /** PLT-17's objects, for the images added in the repository (SPC-17); without it, their links stay as written. */
   objects?: Pick<ObjectsService, 'putFromServer'>
+  /** TRC-1: whether `sources.json` is read; without it the file is left alone. */
+  sources?: SourcesFileEnv
 }
 
 const SHA = /^[0-9a-f]{40,64}$/
 /** The files a spec folder may hold. */
-const SPEC_FILES = new Set(['requirements.md', 'bugfix.md', 'design.md', 'tasks.md', WORKFLOW_FILE])
+const SPEC_FILES = new Set(['requirements.md', 'bugfix.md', 'design.md', 'tasks.md', WORKFLOW_FILE, SOURCES_FILE])
+/** One of a spec folder's documents (not `workflow.json` or `sources.json`). */
+const isDocumentFile = (name: string) => name.endsWith('.md')
+/** The largest file of a name that is read: a `sources.json` holds the sources of every document of its spec. */
+const maxBytesOf = (path: string) => (path.endsWith(`/${SOURCES_FILE}`) ? SOURCES_FILE_MAX_BYTES : SPEC_DOCUMENT_MAX_BYTES)
 /** Blobs read at once. */
 const READ_CONCURRENCY = 8
 /** A stored plan stays under the column's 8 MB check. */
@@ -198,7 +211,7 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
       out.refused.push(refusedFile(f.path, 'not_a_file'))
       return false
     }
-    if ((f.entry.size ?? 0) > SPEC_DOCUMENT_MAX_BYTES) {
+    if ((f.entry.size ?? 0) > maxBytesOf(f.path)) {
       out.refused.push(refusedFile(f.path, 'too_large', { blobSha: blobShaOf(f.entry) }))
       return false
     }
@@ -301,7 +314,7 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
     batch.forEach((f, j) => {
       const b = blobs[j]!
       bytes += b.byteLength
-      if (b.byteLength > SPEC_DOCUMENT_MAX_BYTES) {
+      if (b.byteLength > maxBytesOf(f.path)) {
         out.set(f.path, null)
         return
       }
@@ -319,8 +332,8 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
 
 // ── images (SPC-17) ─────────────────────────────────────────────────────────
 
-/** The paths of the listed spec documents (not `workflow.json`). */
-const specDocumentPaths = (listing: Listing) => [...listing.specs.values()].flatMap((m) => [...m.entries()].filter(([name]) => name !== WORKFLOW_FILE).map(([, f]) => f.path))
+/** The paths of the listed spec documents (not `workflow.json` or `sources.json`). */
+const specDocumentPaths = (listing: Listing) => [...listing.specs.values()].flatMap((m) => [...m.entries()].filter(([name]) => isDocumentFile(name)).map(([, f]) => f.path))
 
 /** The attachment ids of the `assets/<id>-…` links of the listed spec documents. */
 export function linkedImageIds(listing: Listing, texts: ReadonlyMap<string, string | null>): string[] {
@@ -361,7 +374,7 @@ export async function planAssets(
     const docs = listing.specs.get(slug)
     if (!docs) continue
     const seen = new Set<string>()
-    for (const name of [...docs.keys()].filter((n) => n !== WORKFLOW_FILE).sort()) {
+    for (const name of [...docs.keys()].filter(isDocumentFile).sort()) {
       const listed = docs.get(name)!
       const entry = byPath.get(listed.path)
       if (!entry || entry.status === 'refused' || entry.status === 'unchanged') continue
@@ -410,6 +423,14 @@ export interface PlanTargets {
   reservedSkillNames?: ReadonlySet<string>
   /** DOC-1.3: the same for features. */
   reservedFeatureNames?: ReadonlySet<string>
+  /** TRC-1: what the `sources.json` of each spec here would do, by the spec's slug. */
+  sources?: ReadonlyMap<string, SourcesTarget>
+}
+
+/** How many sources of a file are not here yet (or find their file now), and whether one of them is of an approved document. */
+export interface SourcesTarget {
+  changes: number
+  locked: boolean
 }
 
 /** The parsed `workflow.json` of a spec folder: undefined without one, null when it does not parse. */
@@ -504,6 +525,19 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
         const ours = existing ? parseWorkflowState(existing.workflow) : null
         const approvals = approvalsToImport(theirs, ours)
         out.push({ ...refusedFile(f.path, 'invalid_workflow'), status: existing ? (approvals.length > 0 ? 'fast_forward' : 'unchanged') : 'new', reason: null, spec: slug, kind: 'workflow', blobSha, approvals })
+        continue
+      }
+      if (name === SOURCES_FILE) {
+        const file = parseSourcesFile(text)
+        const target = targets.sources?.get(slug)
+        const refuse = (reason: SpecImportRefusal) => out.push(refusedFile(f.path, reason, { spec: slug, kind: 'sources', blobSha }))
+        if (!file) refuse('invalid_sources')
+        else if (!existing && ![...files.keys()].some(isDocumentFile)) refuse('unknown_file')
+        else if (target?.locked) refuse('document_locked')
+        else {
+          const sources = existing ? (target?.changes ?? 0) : Object.values(file.documents).reduce((sum, entries) => sum + entries.length, 0)
+          out.push({ ...refusedFile(f.path, 'invalid_sources'), status: !existing ? 'new' : sources > 0 ? 'fast_forward' : 'unchanged', reason: null, spec: slug, kind: 'sources', blobSha, sources })
+        }
         continue
       }
       const kind = name.slice(0, -3) as SpecDocumentKind
@@ -611,6 +645,33 @@ async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>
   return head
 }
 
+/** The listing without the `sources.json` files: nothing is said about them while `specs.requirement_sources` is off. */
+function leaveSourcesOut(listing: Listing): void {
+  for (const [slug, files] of listing.specs) if (files.delete(SOURCES_FILE) && files.size === 0) listing.specs.delete(slug)
+  listing.refused = listing.refused.filter((f) => !(f.spec !== null && f.path.endsWith(`/${SOURCES_FILE}`)))
+}
+
+const sourcesDocument = (d: ImportTargetDocument): SourcesDocument => ({ id: d.id, kind: d.kind, markdown: d.markdown, locked: d.lock === 'approved' })
+
+/** What the `sources.json` of each spec here would add, read against the repository's text of its documents (TRC-1). */
+async function sourcesTargets(tx: OrgTx, input: PreviewImport, listing: Listing, texts: ReadonlyMap<string, string | null>, specs: ReadonlyMap<string, ImportTargetSpec>): Promise<Map<string, SourcesTarget>> {
+  const out = new Map<string, SourcesTarget>()
+  for (const [slug, spec] of specs) {
+    const files = listing.specs.get(slug)
+    const listed = files?.get(SOURCES_FILE)
+    const file = listed ? parseSourcesFile(texts.get(listed.path)) : null
+    if (!file || !input.actor.userId) continue
+    const documents = spec.documents.map((d) => {
+      const theirs = files?.get(`${d.kind}.md`)
+      return { ...sourcesDocument(d), markdown: (theirs && texts.get(theirs.path)) ?? d.markdown }
+    })
+    const plan = await planSources(tx, { userId: input.actor.userId }, input.projectId, documents, file)
+    const changes = [...plan.add, ...plan.found]
+    out.set(slug, { changes: changes.length, locked: changes.some((p) => p.document.locked) })
+  }
+  return out
+}
+
 export async function previewImport(env: ImportEnv, input: PreviewImport): Promise<SpecImport> {
   const now = new Date(env.now())
   const repo = await env.db.withOrg(
@@ -638,13 +699,15 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     const head = await resolveRef(host, ref, refName, repo)
     commitSha = head.commitSha
     const listing = listRepository(await host.readTree(ref, head.treeSha), repo, input.body.paths)
+    const sources = env.sources?.flagEnabled({ orgId: input.orgId, ...(input.actor.userId ? { userId: input.actor.userId } : {}) }) === true
+    if (!sources) leaveSourcesOut(listing)
     const read = await readTexts(host, ref, listing)
     const targets = await env.db.withOrg(
       input.orgId,
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -885,7 +948,8 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
 async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile[]): Promise<void> {
   const { env, row, actor } = c
   const wf = files.find((f) => f.kind === 'workflow')
-  const docs = files.filter((f) => f.kind !== 'workflow')
+  const docs = files.filter((f) => f.kind !== 'workflow' && f.kind !== 'sources')
+  const sources = files.find((f) => f.kind === 'sources')
   const theirs = workflowOf(wf ? c.texts.get(wf.path) : undefined) ?? null
   const type = typeOfFolder(theirs, new Map(docs.map((f) => [`${f.kind}.md`, f])))
   for (const f of docs) await storeAssets(c, slug, c.texts.get(f.path)!)
@@ -900,6 +964,14 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
         ...(theirs ? { flow: theirs.flow, ...(theirs.designLevel ? { designLevel: theirs.designLevel } : {}) } : {}),
         markdown,
       })
+      // before the documents' first import version, which lists the sources that count (TRC-1)
+      if (sources) {
+        const own = docs.flatMap((f): SourcesDocument[] => {
+          const doc = created.documents.find((d) => d.kind === f.kind)
+          return doc ? [{ id: doc.id, kind: doc.kind, markdown: textOf(f), locked: false }] : []
+        })
+        await writeSources(c, tx, created.spec.id, own, sources)
+      }
       for (const f of docs) {
         const doc = created.documents.find((d) => d.kind === f.kind)
         if (!doc) continue
@@ -919,6 +991,28 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
     { userId: actor.userId, name: 'specs.repo_sync.import.new_spec' },
   )
   c.createdSpecs += 1
+}
+
+/** The sources of `f` (a spec's `sources.json`) that this spec does not have, into its documents (TRC-1). */
+async function writeSources(c: ApplyContext, tx: OrgTx, specId: string, documents: readonly SourcesDocument[], f: SpecImportFile): Promise<void> {
+  const file = parseSourcesFile(c.texts.get(f.path))
+  if (!file || !c.actor.userId) return
+  await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { id: specId, projectId: c.row.projectId }, documents, file, new Date(c.env.now()))
+}
+
+/** The `sources.json` of a spec that is here (TRC-1), after its documents. */
+async function applySources(c: ApplyContext, f: SpecImportFile): Promise<void> {
+  await c.env.db.withOrg(
+    c.row.orgId,
+    async (tx) => {
+      const spec = (await importTargets(tx, c.row.projectId, [f.spec!])).specs.get(f.spec!)
+      if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
+      await writeSources(c, tx, spec.id, spec.documents.map(sourcesDocument), f)
+      c.applied.push(f.path)
+      await updateImport(tx, c.row.id, { applied: c.applied })
+    },
+    { userId: c.actor.userId, name: 'specs.repo_sync.import.sources' },
+  )
 }
 
 /** A spec's `workflow.json`: the phases the repository approved, as imported approvals. */
@@ -1048,10 +1142,10 @@ async function failImport(c: ApplyContext, err: ApiError): Promise<void> {
   c.env.logger.warn('specs.repo.import_failed', { event: 'specs.repo.import_failed', import_id: c.row.id, error: err.code, applied: c.applied.length })
 }
 
-/** The files still to apply, in order: each spec's documents, then its `workflow.json`; then the steering files. */
+/** The files still to apply, in order: each spec's documents, then its `sources.json`, then its `workflow.json`; then the steering files. */
 function applyOrder(plan: readonly SpecImportFile[], applied: ReadonlySet<string>): SpecImportFile[] {
   const todo = plan.filter((f) => f.status !== 'refused' && !applied.has(f.path))
-  const rank = (f: SpecImportFile) => (f.spec === null ? 2 : f.kind === 'workflow' ? 1 : 0)
+  const rank = (f: SpecImportFile) => (f.spec === null ? 3 : f.kind === 'workflow' ? 2 : f.kind === 'sources' ? 1 : 0)
   return todo.sort((a, b) => (a.spec ?? '￿').localeCompare(b.spec ?? '￿') || rank(a) - rank(b) || (a.path < b.path ? -1 : 1))
 }
 
@@ -1103,7 +1197,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
           batch.forEach((f, j) => c.texts.set(f.path, decoder.decode(blobs[j]!)))
         }
         // the links to the project's images read back, as the preview did
-        const specDocs = todo.filter((f) => f.spec !== null && f.kind !== 'workflow' && c.texts.has(f.path))
+        const specDocs = todo.filter((f) => f.spec !== null && f.kind !== 'workflow' && f.kind !== 'sources' && c.texts.has(f.path))
         const ids = [...new Set(specDocs.flatMap((f) => assetIdsIn(c.texts.get(f.path)!)))]
         if (ids.length > 0) {
           const known = new Set((await env.db.withOrg(input.orgId, (tx) => documentImages(tx, row.projectId, ids), { userId: input.actor.userId, name: 'specs.repo_sync.import.images' })).keys())
@@ -1118,6 +1212,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
             await applyNewSpec(c, f.spec, files)
           } else if (f.spec !== null && f.status === 'new') continue // applied with its spec
           else if (f.kind === 'workflow') await applyWorkflow(c, f)
+          else if (f.kind === 'sources') await applySources(c, f)
           else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : f.kind === 'feature' ? applyNewFeature(c, f) : applyNewSteering(c, f))
           else await applyDocument(c, f)
           for (const m of c.after.splice(0)) await runMaterializedHandlers(m, env.logger)

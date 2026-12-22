@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { changedPlaces, citedPlaces, compareAnchorIds, findSourceAnchor, followRememberedAnchors, followSourceAnchors, kindOfAnchorId, partWithAnchor, placeAcceptedSource, resolveSourceAnchor, sourceAnchorsOf } from '../source-anchors.ts'
+import { changedPlaces, citedPlaces, compareAnchorIds, exactAnchorId, findSourceAnchor, followRememberedAnchors, followSourceAnchors, isAmbiguousAnchor, kindOfAnchorId, partWithAnchor, placeAcceptedSource, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId } from '../source-anchors.ts'
 
 const REQ = (one: string[], two: string[]) => `# Requirements: Refunds
 
@@ -48,9 +48,9 @@ describe('sourceAnchorsOf (TRC-1)', () => {
     expect(places('', 'design')).toEqual([])
   })
 
-  test('a number that is written twice stands for its first place, and says so', () => {
+  test('a number that is written twice stands for its first place, the later ones say which they are', () => {
     const list = places(`${REQ([A, B], [C])}\n### Requirement 1: Once more\n\n#### Acceptance Criteria\n\n1. ${D}\n`)
-    expect(list.filter((a) => a.repeated).map((a) => [a.id, a.text])).toEqual([['1', 'Request a refund'], ['1.1', A]])
+    expect(list.filter((a) => a.repeated).map((a) => [a.id, a.text])).toEqual([['1', 'Request a refund'], ['1.1', A], ['1~2', 'Once more'], ['1.1~2', D]])
     expect(places(REQ([A, B], [C])).some((a) => 'repeated' in a)).toBe(false)
   })
 })
@@ -65,6 +65,18 @@ describe('resolveSourceAnchor', () => {
       ['1.9', null], ['9', null], ['', null], ['Nowhere', null], ['Requirement 12', null],
     ]
     for (const [written, id] of cases) expect([written, resolveSourceAnchor(written, list)?.id ?? null]).toEqual([written, id])
+  })
+  test('one of several places with the same number', () => {
+    const twice = places(REQ([A, B], [C]).replace(`2. ${B}`, `1. ${B}`))
+    const found = (written: string) => {
+      const anchor = resolveSourceAnchor(written, twice)
+      return anchor && [anchor.text, isAmbiguousAnchor(written, anchor)]
+    }
+    expect(['1.1', '1.1~1', 'criterion 1.1~2', '1.1~3', '2.1', '2.1~1'].map(found)).toEqual([[A, true], [A, false], [B, false], null, [C, false], [C, false]])
+    expect(twice.map(exactAnchorId)).toEqual(['#requirements-refunds', '#introduction', '#requirements', '1', '#acceptance-criteria', '1.1~1', '1.1~2', '2', '#acceptance-criteria-1', '2.1'])
+    expect(['1.1~2', '1.1', '#a~2'].map(writtenAnchorId)).toEqual([{ id: '1.1', nth: 2 }, { id: '1.1', nth: 1 }, { id: '#a~2', nth: 1 }])
+    const stable = places('## REQ-CHK-003: Pay\n\n### Acceptance Criteria\n\n1. WHEN x THE SYSTEM SHALL y\n1. WHEN z THE SYSTEM SHALL y\n')
+    expect(resolveSourceAnchor('ac-chk-003.1~2', stable)?.id).toBe('AC-CHK-003.1~2')
   })
 })
 
@@ -102,14 +114,29 @@ describe('followSourceAnchors', () => {
   })
   test('a second requirement with the same number, written above it, does not take what belongs to it', () => {
     const doubled = before.replace('### Requirement 1:', `### Requirement 1: Gifts\n\n#### Acceptance Criteria\n\n1. WHEN a buyer asks for a gift THE SYSTEM SHALL accept the card.\n\n### Requirement 1:`)
-    expect([goes(before, doubled, '1.1'), goes(before, doubled, '1'), goes(before, doubled, '1.2')]).toEqual([null, null, '1.2'])
-    // numbered apart again, the words bring it back
-    const [lost] = followRememberedAnchors([{ anchor: '1.1', text: A, gone: false }], places(before), places(doubled))
-    expect(lost).toEqual({ anchor: '1.1', text: A, gone: true })
+    expect([goes(before, doubled, '1.1'), goes(before, doubled, '1'), goes(before, doubled, '1.2')]).toEqual(['1.1~2', '1~2', '1.2'])
+    // numbered apart again
     const apart = doubled.replace('### Requirement 1: Request', '### Requirement 3: Request')
-    expect(followRememberedAnchors([lost!], places(doubled), places(apart))).toEqual([{ anchor: '3.1', text: A, gone: false }])
+    expect([goes(doubled, apart, '1.1~2'), goes(doubled, apart, '1.1')]).toEqual(['3.1', '1.1'])
     // it was there twice already: the first is still the first
     expect(goes(doubled, doubled.replace('accept the card', 'accept the gift card'), '1.1')).toBe('1.1')
+  })
+  test('a new criterion the editor gave the number of the next one, until the list is numbered again', () => {
+    const list = (...items: Array<[number, string]>) => before.replace(/1\. WHEN[^]*?(?=\n\n### Requirement 2)/, items.map(([n, text]) => `${n}. ${text}`).join('\n'))
+    const single = list([1, A], [2, B], [3, D])
+    const fresh = 'IF the shop is closed THEN THE SYSTEM SHALL say when it opens.'
+    const above = list([1, A], [2, fresh], [2, B], [3, D])
+    expect(['1.1', '1.2', '1.3'].map((id) => goes(single, above, id))).toEqual(['1.1', '1.2~2', '1.3'])
+    expect(['1.1', '1.2', '1.2~2', '1.3'].map((id) => goes(above, list([1, A], [2, fresh], [3, B], [4, D]), id))).toEqual(['1.1', '1.2', '1.3', '1.4'])
+    // the first of the two is deleted: its source does not go to the one that is now the only 1.2, and an undo brings it back
+    const below = list([1, A], [2, B], [2, fresh], [3, D])
+    const emptied = list([1, A], [2, fresh], [3, D])
+    expect([goes(below, emptied, '1.2'), goes(below, emptied, '1.2~2')]).toEqual([null, '1.2'])
+    const lost = followRememberedAnchors([{ anchor: '1.2', text: B, gone: false }], places(below), places(emptied))
+    expect(lost).toEqual([{ anchor: '1.2', text: B, gone: true }])
+    expect(followRememberedAnchors(lost, places(emptied), places(below))).toEqual([{ anchor: '1.2', text: B, gone: false }])
+    // written anew while the other one goes: nothing says whose the number is
+    expect(goes(below, list([1, A], [2, 'WHILE nobody looks THE SYSTEM SHALL sleep.'], [3, D]), '1.2')).toBeNull()
   })
   test('two criteria with the same words each keep a place', () => {
     const same = REQ([A, A], [C])
@@ -135,7 +162,8 @@ describe('findSourceAnchor, kinds and order', () => {
   })
   test('kinds and order', () => {
     expect(['1.2', 'AC-X-001.1', 'E2', '3', 'REQ-X-001', '#a'].map(kindOfAnchorId)).toEqual(['criterion', 'criterion', 'criterion', 'requirement', 'requirement', 'heading'])
-    expect(['#b', '1.10', '2', '1.2', '#a', '1'].sort(compareAnchorIds)).toEqual(['1', '1.2', '1.10', '2', '#a', '#b'])
+    expect(['1.2~2', '3~2', 'REQ-X-001~2'].map(kindOfAnchorId)).toEqual(['criterion', 'requirement', 'requirement'])
+    expect(['#b', '1.10', '2', '1.2~2', '1.2', '#a', '1.3', '1'].sort(compareAnchorIds)).toEqual(['1', '1.2', '1.2~2', '1.3', '1.10', '2', '#a', '#b'])
   })
 })
 

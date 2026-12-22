@@ -1,0 +1,171 @@
+/**
+ * TRC-1.3: what the Sources tab says of each source (a file with its version, headings and words; one the reader may
+ * not open; one that is not here; a page, a work item, a comment, a statement), who may add and take away, a version's
+ * sources, those that wait with a suggestion; and the form's fields with their faults.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { RequirementSource } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { AddSourceFields, ChoiceList, type ChoiceListProps } from '../AddSourceDialog'
+import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
+import { groupSources, placesOfList } from '../model'
+import { workItemHref } from '../SourceList'
+import { mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
+import { A, B, C, hidden, ORG, places, source, text } from './fixtures'
+
+const noop = () => undefined
+const anchors = places(text([1, A], [2, B], [2, C]))
+const PAGE = '/o/acme/specs/SHOP/s/refunds/requirements'
+
+function view(sources: RequirementSource[], extra: Partial<SourcesPanelViewProps> = {}): string {
+  return render(
+    createElement(SourcesPanelView, {
+      status: 'ready',
+      problem: null,
+      versionName: null,
+      groups: groupSources(sources, placesOfList(sources, new Map(), anchors), anchors),
+      waiting: [],
+      mayEdit: true,
+      locked: false,
+      notice: null,
+      orgId: ORG,
+      pathname: PAGE,
+      onAdd: noop,
+      onPlace: noop,
+      onRemove: noop,
+      onOpenComment: noop,
+      onRetry: noop,
+      ...extra,
+    }),
+  )
+}
+
+describe('a source in the list', () => {
+  test('a file: its name, the version it was named at and the newer one, the headings, the words, who and when, and its download', () => {
+    const markup = view([source({ fileCurrentVersion: 5 })])
+    const said = textOf(markup)
+    for (const part of ['Sources (1)', 'Criterion 1.1', A, 'Refund policy.pdf', 'Version 3', '5', 'Refunds › Periods', 'A refund is paid within 14 days.', 'Ana Editor']) expect(said).toContain(part)
+    expect(markup).toContain('data-source-newer="5"')
+    expect(markup).toMatch(/href="[^"]*\/versions\/3\/download"/)
+    expect(view([source()])).not.toContain('data-source-newer')
+  })
+  test('one the reader may not open says so and nothing more, and can still be taken away', () => {
+    const markup = view([hidden()])
+    expect(textOf(markup.slice(markup.indexOf('data-source='))).replace(/^.*?>/, '')).toContain('A source you cannot open')
+    for (const part of ['data-source-kind', 'data-source-quote', 'data-source-download', 'data-source-version', 'Refund policy', 'Named by']) expect(markup).not.toContain(part)
+    expect(markup).toContain('aria-label="Remove the source A source you cannot open"')
+  })
+  test('a file that was deleted, or that is not in this project, has no download', () => {
+    const deleted = view([source({ fileState: 'deleted' })])
+    expect(textOf(deleted)).toContain('The file was deleted.')
+    const elsewhere = view([source({ fileState: 'not_in_project', fileId: null, fileCurrentVersion: null, origin: 'imported' })])
+    expect(textOf(elsewhere)).toContain(en('specs.sources.fileNotHere'))
+    const nameless = view([source({ fileState: 'not_in_project', fileId: null, fileCurrentVersion: null, name: null, quote: null, headingPath: [], origin: 'imported' })])
+    expect(nameless.split(en('specs.sources.fileNotHere')).length).toBeGreaterThan(1)
+    for (const markup of [deleted, elsewhere, nameless]) expect(markup).not.toContain('data-source-download')
+  })
+  test('a page opens in a new tab without telling where from; an item opens in its project; a comment can be shown; a statement is its words', () => {
+    const page = view([source({ kind: 'web', name: 'The law', url: 'https://example.com/law?a=1&b=2', fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null })])
+    expect(page).toMatch(/<a href="https:\/\/example\.com\/law\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow"/)
+    expect(textOf(page)).toContain('(opens in a new tab)')
+    const other = { fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, headingPath: null, quote: null } as const
+    expect(view([source({ kind: 'work_item', name: 'SHOP-7 Ask the bank', refId: ORG, ...other })])).toContain('href="/o/acme/specs/SHOP/items/SHOP-7"')
+    const shared = view([source({ kind: 'work_item', name: 'SHOP-7 Ask the bank', refId: ORG, ...other })], { pathname: '/o/acme/specs/shared/x' })
+    expect(shared).not.toContain('/items/')
+    expect(textOf(shared)).toContain('SHOP-7 Ask the bank')
+    expect(view([source({ kind: 'comment', name: 'Ben', refId: ORG, ...other, quote: 'Ten days is the law.' })])).toContain('data-source-comment')
+    const statement = textOf(view([source({ kind: 'statement', name: null, ...other, quote: 'Decided by <b>Ana</b>' })]))
+    expect(statement).toContain('Decided by <b>Ana</b>')
+  })
+  test('how it came to be, when it was not named by hand', () => {
+    expect(textOf(view([source({ origin: 'note' })]))).toContain(en('specs.sources.foundInNote'))
+    expect(textOf(view([source({ origin: 'imported' })]))).toContain(en('specs.sources.imported'))
+    expect(textOf(view([source({ changedAfterNamed: true })]))).toContain(en('specs.sources.changedAfterNamed'))
+    expect(textOf(view([source({ source: 'agent', sourceRef: { agentChatId: ORG } })]))).toContain('Named by')
+  })
+  test('the address of an item only from a page of its own project', () => {
+    expect(workItemHref('SHOP-7 Ask', '/o/acme/specs/SHOP/s/x/requirements')).toBe('/o/acme/specs/SHOP/items/SHOP-7')
+    for (const [name, path] of [['PAY-7 Ask', PAGE], ['Ask SHOP-7', PAGE], [null, PAGE], ['SHOP-7', '/o/acme/specs/shared/x']] as const) expect(workItemHref(name, path)).toBeNull()
+  })
+})
+
+describe('the tab', () => {
+  test('none yet, loading, a failure with Try again', () => {
+    expect(textOf(view([]))).toContain(en('specs.sources.panel.empty'))
+    expect(view([], { status: 'loading' })).toContain('aria-busy="true"')
+    expect(view([], { status: 'loading' })).not.toContain('data-sources-empty')
+    const failed = view([], { status: 'error', problem: { key: 'specs.sources.errors.refused' } })
+    expect(textOf(failed)).toContain(en('specs.sources.errors.refused'))
+    expect(failed).not.toContain('data-sources-empty')
+  })
+  test('only who may edit adds and takes away; an approved document says why nobody can', () => {
+    const editor = view([source()])
+    expect([editor.includes('data-source-add'), editor.includes('data-source-remove')]).toEqual([true, true])
+    const viewer = view([source()], { mayEdit: false, onRemove: null })
+    expect([viewer.includes('data-source-add'), viewer.includes('data-source-remove'), viewer.includes('data-sources-locked')]).toEqual([false, false, false])
+    expect(textOf(view([source()], { mayEdit: false, onRemove: null, locked: true }))).toContain(en('specs.sources.errors.locked'))
+    expect([mayEditSources({ allowed: ['document.edit'], locked: false }), mayEditSources({ allowed: ['document.edit'], locked: true }), mayEditSources({ allowed: ['document.suggest'], locked: false })]).toEqual([true, false, false])
+  })
+  test("a version's sources: named so, nothing to add, no place to go to", () => {
+    const markup = view([source()], { versionName: 'Before the review', onPlace: null, onRemove: null })
+    expect(textOf(markup)).toContain('Before the review')
+    expect(['data-source-add', 'data-source-go', 'data-source-remove'].map((part) => markup.includes(part))).toEqual([false, false, false])
+    expect(textOf(view([], { versionName: 'v1' }))).toContain(en('specs.sources.panel.emptyVersion'))
+  })
+  test('those that wait with a suggestion stand apart and are not counted', () => {
+    const waiting = groupSources([source({ state: 'proposed', anchor: '2.1' })], null, [])
+    const markup = view([source()], { waiting })
+    expect(textOf(markup)).toContain('Sources (1)')
+    expect(textOf(markup)).toContain('Criterion 2.1')
+    expect(markup).toContain('data-sources-waiting="1"')
+    expect(view([], { waiting })).not.toContain('data-sources-empty')
+  })
+  test('each place is a heading that a mark can put the focus on, and leads to its text', () => {
+    const markup = view([source(), source({ anchor: '1.2~2', anchorText: C })])
+    expect(markup).toMatch(/<h3 tabindex="-1"[^>]*data-source-group="1\.1"/)
+    expect(markup).toContain('data-source-go="1.2~2"')
+    expect(textOf(markup)).toContain('Criterion 1.2 (no. 2 with this number)')
+  })
+})
+
+describe('the form', () => {
+  const fields = (values: Partial<AddValues>, tried = false) => {
+    const all = { ...emptyValues('1.1', 'knowledge'), ...values }
+    return render(createElement(AddSourceFields, { values: all, kinds: ADD_KINDS, places: anchors, faults: tried ? checkAdd(all) : {}, lists: 'the lists', change: noop }))
+  }
+  test('every place with its words; each of two with one number can be chosen', () => {
+    const markup = fields({})
+    const options = [...markup.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], textOf(m[2]!)])
+    expect(options.map((o) => o[0])).toEqual(['#requirements-refunds', '#introduction', '1', '#acceptance-criteria', '1.1', '1.2~1', '1.2~2'])
+    expect(options[4]![1]).toBe(`Criterion 1.1: ${A}`)
+    expect(markup).toMatch(/<option value="1\.1" selected=""/)
+    expect(fields({ place: '' })).toContain(en('specs.sources.add.choosePlace'))
+  })
+  test('a fault is said under its field and read with it', () => {
+    const page = fields({ kind: 'web', url: 'javascript:alert(1)', place: '' }, true)
+    const described = /aria-invalid="true" aria-describedby="([^"]+)" type="url"/.exec(page) ?? /type="url"[^>]*aria-describedby="([^"]+)"/.exec(page)
+    expect(described).not.toBeNull()
+    expect(page).toContain(`id="${described![1]!.split(' ')[0]}" role="alert"`)
+    expect(textOf(page)).toContain(en('specs.sources.add.urlInvalid'))
+    expect(textOf(page)).toContain(en('specs.sources.add.placeMissing'))
+    expect(fields({ kind: 'statement' })).not.toContain('role="alert"')
+    expect(textOf(fields({ kind: 'statement', statement: 'x'.repeat(1001) }, true))).toContain('at most 1000 characters')
+  })
+  const list = (extra: Partial<ChoiceListProps>) =>
+    render(createElement(ChoiceList, { name: 'file', searchLabel: 'Find the file by its name', listLabel: 'Files', query: '', state: { status: 'ready', items: [], more: false, problem: null }, empty: 'No file.', fault: null, onQuery: noop, onChoose: noop, onRetry: noop, ...extra }))
+  const items = [{ id: 'f1', text: 'Refund <policy>.pdf', note: 'Project knowledge, version 3' }]
+  test('a list says what it found, nothing found, that there is more, and a failure', () => {
+    expect(textOf(list({}))).toContain('No file.')
+    expect(textOf(list({ state: { status: 'ready', items, more: false, problem: null } }))).toContain('Refund <policy>.pdf')
+    expect(textOf(list({ state: { status: 'ready', items, more: true, problem: null } }))).toContain(en('specs.sources.add.foundMore', { count: 1 }))
+    expect(textOf(list({ state: { status: 'failed', items: [], more: false, problem: { key: 'specs.sources.errors.refused' } } }))).toContain(en('specs.sources.errors.refused'))
+  })
+  test('files go on to the next step as buttons; sentences are chosen as radio buttons of one group', () => {
+    expect(list({ state: { status: 'ready', items, more: false, problem: null } })).toMatch(/<button type="button"[^>]*data-choice="f1"/)
+    const radios = list({ state: { status: 'ready', items: [...items, { id: 'f2', text: 'x', note: '' }], more: false, problem: null }, chosen: 'f2', fault: 'Choose one.' })
+    expect(radios.match(/type="radio"/g)).toHaveLength(2)
+    expect(radios).toMatch(/checked=""[^>]*data-choice="f2"|data-choice="f2"[^>]*checked=""/)
+    expect(radios).toContain('aria-invalid="true"')
+  })
+})

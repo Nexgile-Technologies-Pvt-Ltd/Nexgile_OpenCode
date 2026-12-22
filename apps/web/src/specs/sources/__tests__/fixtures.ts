@@ -1,0 +1,65 @@
+/** TRC-1.3 test data: a source as the service returns it, a requirements document and an editor's state of it. */
+import { EditorState, type Plugin } from '@tiptap/pm/state'
+import type { RequirementSource } from '@nexgile/platform-client'
+import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { sourceMarksPlugin } from '../source-marks'
+
+export const ORG = '00000000-0000-4000-8000-0000000000a1'
+export const PROJECT = '00000000-0000-4000-8000-000000000501'
+export const DOCUMENT = '00000000-0000-4000-8000-000000000d01'
+export const FILE = '00000000-0000-4000-8000-000000000f01'
+
+export const A = 'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept the request.'
+export const B = 'WHEN the order is a gift THE SYSTEM SHALL ask for the giver.'
+export const C = 'WHEN a refund is accepted THE SYSTEM SHALL pay it to the original card.'
+
+/** A requirements document with these criteria under its one requirement, as `[number, words]`. */
+export const text = (...criteria: Array<[number, string]>) =>
+  ['# Requirements: Refunds', '', '## Introduction', '', 'Words.', '', '### Requirement 1: Request a refund', '', '#### Acceptance Criteria', '', ...criteria.map(([n, words]) => `${n}. ${words}`), ''].join('\n')
+
+export const places = (markdown: string) => sourceAnchorsOf(markdown, 'requirements')
+
+let made = 0
+export function source(over: Partial<RequirementSource> = {}): RequirementSource {
+  made++
+  return {
+    id: `00000000-0000-4000-8000-${String(made).padStart(12, '0')}`,
+    documentId: DOCUMENT,
+    anchor: '1.1',
+    anchorText: A,
+    anchorGone: false,
+    state: 'active',
+    kind: 'knowledge',
+    createdAt: '2026-12-02T10:00:00.000Z',
+    readable: true,
+    suggestionId: null,
+    name: 'Refund policy.pdf',
+    fileId: FILE,
+    fileVersion: 3,
+    fileCurrentVersion: 3,
+    refId: null,
+    url: null,
+    headingPath: ['Refunds', 'Periods'],
+    quote: 'A refund is paid within 14 days.',
+    fileState: 'here',
+    origin: 'named',
+    changedAfterNamed: false,
+    source: 'person',
+    sourceRef: null,
+    createdBy: '00000000-0000-4000-8000-0000000000b1',
+    createdByName: 'Ana Editor',
+    ...over,
+  }
+}
+
+/** A source whose file the reader may not open, as the service sends it. */
+export const hidden = (over: Partial<RequirementSource> = {}) =>
+  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, ...over })
+
+const schema = specSchema('requirements')
+
+export const docOf = (markdown: string) => schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
+export const stateOf = (markdown: string, plugins: Plugin[] = [sourceMarksPlugin()]) => EditorState.create({ schema, doc: docOf(markdown), plugins })
+export const markdownOf = (state: EditorState) => serializeSpecDocWithLines(state.doc).markdown

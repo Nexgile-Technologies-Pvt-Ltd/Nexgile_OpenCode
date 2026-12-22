@@ -20,6 +20,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { SpecCheckSeverity } from '@nexgile/spec-model/checks'
+import { editMapping } from '../editor/edit-mapping'
 
 /** One underline: a finding's place in the document of its run, and what it says. */
 export interface CheckMark {
@@ -224,11 +225,12 @@ export function checkDecorationsPlugin(): Plugin<CheckState> {
 function applyCheck(tr: Transaction, value: CheckState, state: EditorState): CheckState {
   let next = value
   if (tr.docChanged) {
+    const mapping = editMapping(tr)
     const history = value.history.length >= CHECK_HISTORY_EDITS ? value.history.slice(value.history.length - CHECK_HISTORY_EDITS + 1) : value.history.slice()
-    history.push({ before: tr.before, mapping: tr.mapping })
-    const window = value.window && { from: tr.mapping.map(value.window.from, -1), to: tr.mapping.map(value.window.to, 1) }
-    const decorations = value.decorations.map(tr.mapping, tr.doc)
-    next = { ...value, decorations, shown: value.shown === value.decorations ? decorations : value.shown.map(tr.mapping, tr.doc), window, history }
+    history.push({ before: tr.before, mapping })
+    const window = value.window && { from: mapping.map(value.window.from, -1), to: mapping.map(value.window.to, 1) }
+    const decorations = value.decorations.map(mapping, tr.doc)
+    next = { ...value, decorations, shown: value.shown === value.decorations ? decorations : value.shown.map(mapping, tr.doc), window, history }
   }
   const meta = tr.getMeta(checkDecorationsKey) as CheckMeta | undefined
   if (!meta) return next

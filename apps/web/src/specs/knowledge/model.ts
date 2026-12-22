@@ -18,6 +18,11 @@ export const KNOWLEDGE_POLL_MS = 3_000
 /** Files on one page of the list. */
 export const KNOWLEDGE_PAGE = 50
 
+/** The version's file through the person's session (`specs.knowledge.download`, a 302 to the stored copy). */
+export function knowledgeDownloadPath(orgId: string, fileId: string, version: number): string {
+  return `/api/v1/orgs/${encodeURIComponent(orgId)}/knowledge/${encodeURIComponent(fileId)}/versions/${version}/download`
+}
+
 /** The project's files (`projectId`) or the organisation's own (`null`). */
 export interface KnowledgeScope {
   orgId: string

@@ -1,0 +1,167 @@
+/**
+ * `useRequirementSources`: the sources of the open document (TRC-1.3) for as long as its editor is there: they are read
+ * when it opens and kept up to date (`store.ts`), each is followed to where its place is in the text as people type
+ * (400 ms after the last change, anyone's), and each place with a source gets its mark (`source-marks.ts`).
+ *
+ * The text is read only while the document has a source or the form for a new one is open. A press of a mark opens the
+ * Sources tab at its place.
+ */
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Editor } from '@tiptap/core'
+import { DecorationSet } from '@tiptap/pm/view'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { useFlag } from '../../shell/flags'
+import { platform } from '../../shell/platform'
+import { serializedDoc } from '../checks/serialized'
+import { showSpecSidePanel } from '../editor/registries'
+import { reportEditorProblem } from '../editor/report'
+import { groupSources, placeName, SOURCED_KINDS, type SourceGroup } from './model'
+import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
+import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
+
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+export const SOURCES_PANEL_ID = 'sources'
+/** The wait after the last change before the text is read, as long as the checks' (`CHECKS_DEBOUNCE_MS`): both read it once. */
+export const FOLLOW_DEBOUNCE_MS = 400
+
+export type SourcesEditor = Pick<Editor, 'state' | 'view' | 'on' | 'off' | 'isDestroyed'>
+
+/** The places of the document as it is in `editor` now. */
+export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): PlacedAnchor[] {
+  const doc = editor.state.doc
+  const serialized = serializedDoc(doc)
+  return placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized })
+}
+
+/** Opens the Sources tab with the form for a new source, at the place of the caret (or of the start of the selection). */
+export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string): void {
+  const placed = placesIn(editor, kind)
+  store.setText(placed.map((p) => p.anchor))
+  const at = anchorAt(placed, editor.state.selection.from)
+  // the document's title is where the caret is before anybody put it somewhere: the person chooses then
+  store.startAdding(at && at !== placed[0]?.anchor ? at.id : null)
+  showSpecSidePanel(SOURCES_PANEL_ID)
+}
+
+/** The marks of `groups`: at the end of each place's line. */
+export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+  const at = new Map(placed.map((p) => [p.anchor.id, p]))
+  return groups.flatMap((group) => {
+    const place = at.get(group.anchor)
+    if (!place) return []
+    const count = group.sources.length
+    return [{ anchor: group.anchor, pos: place.to, count, label: t('specs.sources.mark', { count, place: placeName(place.anchor, t) }) }]
+  })
+}
+
+export interface FollowSourcesDeps {
+  t: Translate
+  report: (error: unknown) => void
+  open: (anchor: string) => void
+  debounceMs?: number
+}
+
+/** Follows the sources of `store` in `editor` and marks their places; the function returned stops it and takes the marks away. */
+export function followSources(editor: SourcesEditor, store: SourcesStore, kind: string, deps: FollowSourcesDeps): () => void {
+  const debounceMs = deps.debounceMs ?? FOLLOW_DEBOUNCE_MS
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let marked = ''
+  let read: { doc: unknown; placed: PlacedAnchor[] } | null = null
+
+  const show = (marks: readonly SourceMark[]) => {
+    const drawn = editor.isDestroyed ? undefined : sourceMarksKey.getState(editor.state)
+    // most documents have no source: they get no transaction either
+    if (!drawn || (marks.length === 0 && drawn.decorations === DecorationSet.empty)) return
+    const key = JSON.stringify(marks)
+    if (key === marked) return
+    marked = key
+    editor.view.dispatch(setSourceMarks(editor.state.tr, marks, deps.open))
+  }
+
+  const run = () => {
+    timer = null
+    if (stopped || editor.isDestroyed) return
+    const { active, adding } = store.snapshot()
+    if (active.length === 0 && !adding) {
+      show([])
+      return
+    }
+    try {
+      if (read?.doc !== editor.state.doc || store.snapshot().anchors === null) {
+        read = { doc: editor.state.doc, placed: placesIn(editor, kind) }
+        store.setText(read.placed.map((p) => p.anchor))
+      }
+      const now = store.snapshot()
+      show(marksOf(groupSources(now.active, now.places, now.anchors ?? []), read.placed, deps.t))
+    } catch (error) {
+      // a text that cannot be written as Markdown right now (the checks say so too): no marks until the next change
+      show([])
+      deps.report(error)
+    }
+  }
+
+  const soon = (ms: number) => {
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(run, ms)
+  }
+  const onUpdate = () => {
+    // the marks were mapped by the edit: they are drawn again even when nothing else changed
+    marked = ''
+    soon(debounceMs)
+  }
+  let seen = store.snapshot()
+  const stopStore = store.subscribe(() => {
+    const now = store.snapshot()
+    const changed = now.active !== seen.active || (now.adding === null) !== (seen.adding === null)
+    seen = now
+    // after this turn: a list that arrives while the text is being read is drawn with it
+    if (changed && timer === null) soon(0)
+  })
+  editor.on('update', onUpdate)
+  run()
+
+  return () => {
+    stopped = true
+    if (timer !== null) clearTimeout(timer)
+    stopStore()
+    editor.off('update', onUpdate)
+    show([])
+  }
+}
+
+export interface RequirementSourcesTarget {
+  orgId: string
+  /** The project whose events are followed; null on a document only shared with the person. */
+  projectId: string | null
+  documentId: string
+  kind: string
+}
+
+export function useRequirementSources(editor: Editor | null, target: RequirementSourcesTarget, client: SourcesClient = platform): void {
+  const { t } = useTranslation()
+  const translate = useRef(t)
+  translate.current = t
+  const { orgId, projectId, documentId, kind } = target
+  const on = useFlag('specs.requirement_sources', orgId) && SOURCED_KINDS.has(kind)
+  useEffect(() => {
+    if (!on) return
+    const store = sourcesStoreFor(client, orgId, documentId)
+    void store.refresh()
+    return store.watch(projectId)
+  }, [client, documentId, on, orgId, projectId])
+  useEffect(() => {
+    if (!on || !editor || editor.isDestroyed) return
+    const store = sourcesStoreFor(client, orgId, documentId)
+    return followSources(editor, store, kind, {
+      t: (key, values) => translate.current(key, values),
+      report: (error) => reportEditorProblem(error, 'sources', documentId),
+      open: (anchor) => {
+        store.show(anchor)
+        showSpecSidePanel(SOURCES_PANEL_ID)
+      },
+    })
+  }, [client, documentId, editor, kind, on, orgId])
+}
