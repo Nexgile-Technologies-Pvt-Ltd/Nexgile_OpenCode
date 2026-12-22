@@ -1,0 +1,319 @@
+/**
+ * RUL-1 step 3: evidence from code is compared with the file before it is kept. An agent (or a person) names the lines
+ * of a file of a connected repository at a commit and copies what decides the rule; `checkCodeSources` reads the file
+ * from the host (`GitHostClient.readFileAt`) and answers for each piece the file's own lines, or why it is refused, with
+ * the lines where the words really stand.
+ *
+ * - Which repository: the one named (`owner/name`), else the project's first connected one. One that is not connected,
+ *   and one the agent may not read for the person (BRN-4), are both `repository_not_connected`.
+ * - Which commit: the one named, else the head of the default branch, asked once per repository.
+ * - Each file is read once per repository and commit, whatever number of pieces name it, `READS_AT_ONCE` at a time.
+ * - The host has `budgetMs` in all. What it did not answer by then, or cannot answer (rate limit, 5xx, no access, no
+ *   token), is no refusal: the piece is kept as `unchecked` with what was copied, and `later` says when it is worth
+ *   another try (jobs.ts). After one such answer a repository is not asked again for the rest of the call.
+ * - The file's lines are kept with credentials masked (`redactSecretsInText`), as snippets of code are everywhere.
+ *
+ * Nothing of a file is logged, and no more of it is kept than the lines named.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceProblem } from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
+import { ApiError } from '../../http/errors.ts'
+import { GitHubError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
+import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError } from '../repo-sync/gitlab-host-client.ts'
+import type { ConnectedRepository } from '../repo-sync/store.ts'
+import type { CheckedCode } from './rows.ts'
+
+/** The longest a call waits for the host, in all: the rest is checked later. */
+export const CODE_CHECK_BUDGET_MS = 8_000
+export const READS_AT_ONCE = 8
+/** The largest file that is read (a generated or bundled file is no place for a rule). */
+export const CODE_FILE_MAX_BYTES = 5 * 1024 * 1024
+const REPOSITORIES_MAX = 200
+
+/** A piece of evidence as it is named: nothing in it is checked yet. */
+export interface NamedCode {
+  repository?: string | undefined
+  path: string
+  lineFrom: number
+  lineTo: number
+  commit?: string | null | undefined
+  quote?: string | null | undefined
+  routine?: string | null | undefined
+  part?: string | null | undefined
+  /** The quote was kept with its credentials masked: it is compared with the file's lines masked the same way too. */
+  masked?: boolean | undefined
+}
+
+/** Why a piece is refused; `places`: where its words stand in the file, `lines`: how many the file has. */
+export interface CodeRefusal {
+  problem: RequirementSourceProblem
+  places?: CodeRange[]
+  lines?: number
+}
+
+/** When a host that did not answer is worth another try: not by itself, with the job's backoff, or at a time. */
+export type TryLater = 'no' | 'backoff' | Date
+
+export type CodeOutcome = { code: CheckedCode; later?: TryLater } | { refused: CodeRefusal }
+
+export interface CodeCheckEnv {
+  db: Pick<Db, 'withOrg'>
+  /** The Git host of a connected repository, with contents read. */
+  host: (orgId: string, repo: ConnectedRepository) => GitHostClient
+  /** BRN-4: whether the agent may read a repository for the person; null where nobody is asked for (the job). */
+  access: PersonAccessDeps | null
+  now: () => number
+  logger: Logger
+  budgetMs?: number
+}
+
+const PROBLEMS: Readonly<Record<CodeCheckProblem, RequirementSourceProblem>> = {
+  lines_outside: 'lines_outside',
+  too_many_lines: 'too_many_lines',
+  too_long: 'lines_too_long',
+  quote_too_short: 'quote_too_short',
+  lines_wrong: 'lines_wrong',
+  quote_not_found: 'quote_not_found',
+}
+
+/** Whether a host's failure is worth another try, and when. */
+export function hostFailure(err: unknown, now: number): TryLater {
+  if (err instanceof GitHubRateLimitError || err instanceof GitLabHostRateLimitError) return new Date(Math.max(err.resetAt, now + 1000))
+  // no App or no token here, a suspended installation, an access that ended: only a person can change that
+  if (err instanceof ApiError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof GitLabAccessError || err instanceof GitLabScopeError) return 'no'
+  if (err instanceof GitLabHostRequestError) return err.retryable ? 'backoff' : 'no'
+  if (err instanceof GitHubError) return isGitHubUnavailable(err) ? 'backoff' : 'no'
+  return 'backoff'
+}
+
+/** A file's text; null for one that is not text. Text that is not UTF-8 is read as Windows-1252, as old sources are. */
+export function codeFileText(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  if (bytes.subarray(0, 8000).includes(0)) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
+export interface CodeRepository extends ConnectedRepository {
+  /** Why it has no lines to give, before anything is asked: taken off the host, or a host without an API. */
+  silent: boolean
+}
+
+/** The project's connected repositories, first connected first (the first is the one meant when none is named). */
+export async function codeRepositories(tx: OrgTx, projectId: string): Promise<CodeRepository[]> {
+  const rows = await tx.named('specs.rule_evidence.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
+    select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName",
+           r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed
+    from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id limit ${REPOSITORIES_MAX}`
+  return rows.map((r) => {
+    const [owner, name] = r.fullName.split('/')
+    return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || r.provider === 'generic' }
+  })
+}
+
+type FileRead = { lines: string[]; sha: string | null } | { refused: CodeRefusal } | { silent: TryLater }
+
+/** Runs `fn` at most `size` at a time. */
+function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
+  let running = 0
+  const waiting: Array<() => void> = []
+  return async (fn) => {
+    if (running >= size) await new Promise<void>((resolve) => waiting.push(resolve))
+    else running++
+    try {
+      return await fn()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}
+
+/** The files one call names, each read once, and nothing after the time is up. */
+class CodeFiles {
+  private readonly hosts = new Map<string, GitHostClient>()
+  private readonly heads = new Map<string, Promise<string | TryLater | null>>()
+  private readonly commits = new Map<string, Promise<boolean>>()
+  private readonly files = new Map<string, Promise<FileRead>>()
+  /** Repositories whose host did not answer, with when to try again. */
+  private readonly silent = new Map<string, TryLater>()
+  private readonly slot = atMost(READS_AT_ONCE)
+  private over = false
+  private readonly late: Promise<{ silent: TryLater }>
+  private readonly timer: ReturnType<typeof setTimeout>
+
+  constructor(
+    private readonly env: CodeCheckEnv,
+    private readonly orgId: string,
+  ) {
+    let ring: (v: { silent: TryLater }) => void = () => {}
+    this.late = new Promise((resolve) => (ring = resolve))
+    this.timer = setTimeout(() => {
+      this.over = true
+      ring({ silent: 'backoff' })
+    }, env.budgetMs ?? CODE_CHECK_BUDGET_MS)
+  }
+
+  close(): void {
+    this.over = true
+    clearTimeout(this.timer)
+  }
+
+  /** One call of the host: `silent` when it fails, when it failed before for this repository, and after the time. */
+  private async ask<T>(repo: CodeRepository, call: (host: GitHostClient, ref: RepoRef) => Promise<T>): Promise<{ value: T } | { silent: TryLater }> {
+    if (repo.silent) return { silent: 'no' }
+    return this.slot(async () => {
+      if (this.over) return { silent: 'backoff' }
+      const known = this.silent.get(repo.id)
+      if (known !== undefined) return { silent: known }
+      try {
+        let host = this.hosts.get(repo.id)
+        if (!host) this.hosts.set(repo.id, (host = this.env.host(this.orgId, repo)))
+        return { value: await call(host, { orgId: this.orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }) }
+      } catch (err) {
+        const later = hostFailure(err, this.env.now())
+        if (!this.silent.has(repo.id)) {
+          this.silent.set(repo.id, later)
+          this.env.logger.warn('A repository could not be read to check evidence', { event: 'specs.rule_evidence.host_silent', repository_id: repo.id, error: err instanceof Error ? err.name : 'unknown' })
+        }
+        return { silent: later }
+      }
+    })
+  }
+
+  private kept<K, V>(map: Map<K, Promise<V>>, key: K, make: () => Promise<V>): Promise<V> {
+    let value = map.get(key)
+    if (!value) map.set(key, (value = make()))
+    return value
+  }
+
+  /** The commit at the head of the repository's default branch, or that the host is silent; null when it has none. */
+  head(repo: CodeRepository): Promise<string | TryLater | null> {
+    return Promise.race([
+      this.late.then((l) => l.silent),
+      this.kept(this.heads, repo.id, async () => {
+        const got = await this.ask(repo, (host, ref) => host.getBranchHead(ref, repo.defaultBranch ?? 'main'))
+        return 'silent' in got ? got.silent : (got.value?.commitSha ?? null)
+      }),
+    ])
+  }
+
+  read(repo: CodeRepository, commit: string, path: string): Promise<FileRead> {
+    return Promise.race([this.late, this.kept(this.files, JSON.stringify([repo.id, commit, path]), () => this.readNow(repo, commit, path))])
+  }
+
+  private async readNow(repo: CodeRepository, commit: string, path: string): Promise<FileRead> {
+    const got = await this.ask(repo, (host, ref) => host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES))
+    if ('silent' in got) return got
+    if (!got.value) {
+      const there = await this.kept(this.commits, JSON.stringify([repo.id, commit]), async () => {
+        const c = await this.ask(repo, (host, ref) => host.getCommit(ref, commit))
+        return 'silent' in c || c.value !== null
+      })
+      return { refused: { problem: there ? 'file_not_found' : 'commit_not_found' } }
+    }
+    if (!got.value.bytes) return { refused: { problem: 'file_too_large' } }
+    const text = codeFileText(got.value.bytes)
+    return text === null ? { refused: { problem: 'no_text' } } : { lines: codeLinesOf(text), sha: got.value.sha }
+  }
+}
+
+const isHead = (head: string | TryLater | null): head is string => typeof head === 'string' && head !== 'no' && head !== 'backoff'
+
+/** What can be refused without the file. */
+function refusedAtOnce(range: CodeRange, quote: string | null): CodeRefusal | null {
+  if (range.to - range.from + 1 > REQUIREMENT_SOURCE_LIMITS.codeLines) return { problem: 'too_many_lines' }
+  if (quote === null) return null
+  // a short whole line (`}`) can only be told with the file: `checkCode`
+  if (codeSigns(quote).length === 0) return { problem: 'quote_missing' }
+  return Array.from(quote).length > REQUIREMENT_SOURCE_LIMITS.codeChars ? { problem: 'lines_too_long' } : null
+}
+
+/** The lines themselves when they hold the quote once their credentials are masked, as the quote's were. */
+function maskedMatch(lines: readonly string[], range: CodeRange, quote: string): string | null {
+  const text = checkCode(lines, range, null)
+  return text.ok && codeSigns(redactSecretsInText(text.text)).includes(codeSigns(quote)) ? text.text : null
+}
+
+/**
+ * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
+ * `userId`: the person they are written for. Reads the database in a transaction of its own; nothing is written.
+ */
+export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
+  if (named.length === 0) return []
+  const { orgId, projectId, userId } = input
+  const repositories = await env.db.withOrg(orgId, (tx) => codeRepositories(tx, projectId), { name: 'specs.rule_evidence.repositories' })
+  const byName = new Map<string, CodeRepository>()
+  // the first connected one wins, should two hosts have a repository of the same name
+  for (const r of repositories) if (!byName.has(r.fullName.toLowerCase())) byName.set(r.fullName.toLowerCase(), r)
+  const hidden = new Map<string, Promise<boolean>>()
+  const isHidden = (repo: CodeRepository): Promise<boolean> => {
+    if (!env.access || !userId) return Promise.resolve(false)
+    let answer = hidden.get(repo.id)
+    if (!answer) hidden.set(repo.id, (answer = repositoryNotRead(env.access, { orgId, userId, repositoryId: repo.gitRepositoryId }).then((n) => n !== null)))
+    return answer
+  }
+  const files = new CodeFiles(env, orgId)
+
+  const one = async (n: NamedCode): Promise<CodeOutcome> => {
+    const range = { from: Math.min(n.lineFrom, n.lineTo), to: Math.max(n.lineFrom, n.lineTo) }
+    const quote = n.quote === null || n.quote === undefined || n.quote.trim() === '' ? null : withoutLineNumbers(n.quote)
+    const atOnce = refusedAtOnce(range, quote)
+    if (atOnce) return { refused: atOnce }
+    const repo = n.repository ? byName.get(n.repository.toLowerCase()) : repositories[0]
+    if (!repo || (await isHidden(repo))) return { refused: { problem: 'repository_not_connected' } }
+    const code = { repositoryId: repo.id, repository: repo.fullName, path: n.path, lineFrom: range.from, lineTo: range.to, routine: n.routine ?? null, part: n.part ?? null }
+    const unchecked = (commit: string | null, later: TryLater): CodeOutcome => ({
+      code: { ...code, commit, blob: null, text: quote === null ? null : redactSecretsInText(quote), state: 'unchecked', checkedAt: null },
+      later,
+    })
+    const head = n.commit ? n.commit : await files.head(repo)
+    if (head === null) return { refused: { problem: 'file_not_found' } }
+    if (!isHead(head)) return unchecked(null, head)
+    const file = await files.read(repo, head, n.path)
+    if ('silent' in file) return unchecked(head, file.silent)
+    if ('refused' in file) return file
+    const found = checkCode(file.lines, range, quote)
+    const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
+    if (!found.ok && text === null) return { refused: { problem: PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
+    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()) } }
+  }
+
+  try {
+    return await Promise.all(named.map(one))
+  } finally {
+    files.close()
+  }
+}
+
+/** A refusal in words an agent can act on: where the words stand, or how many lines the file has. */
+export function codeRefusalText(refusal: CodeRefusal): string {
+  const span = (r: CodeRange) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)
+  switch (refusal.problem) {
+    case 'lines_wrong':
+      return `These lines hold other code: the words are at line ${(refusal.places ?? []).map(span).join(', or ')}.`
+    case 'lines_outside':
+      return `The file has ${refusal.lines === 1 ? 'only 1 line' : `only ${refusal.lines ?? 0} lines`}.`
+    case 'quote_not_found':
+      return 'These words are not in the file. Read the file again and copy its lines as they are.'
+    case 'quote_too_short':
+      return `The quote is too short to prove anything: copy at least ${CODE_EVIDENCE_MIN_SIGNS} signs, better the whole lines.`
+    case 'no_text':
+      return 'The file is not text.'
+    default:
+      return ''
+  }
+}

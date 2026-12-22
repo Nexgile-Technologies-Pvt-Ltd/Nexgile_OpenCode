@@ -16,16 +16,19 @@
  * - IMP-3: when people linked the spec's criteria to rules of the feature, the prompt names those rules, and an answer
  *   that changed another rule gets that one's own words back (`keepUnlinkedRules`). An answer that changes nothing means
  *   the feature says already what the spec decided: the linked rules are live from its finish (`landUnchanged`).
+ * - RUL-1: a rule that stays keeps its id (`settledFeatureText`), and a new one gets the next number where the feature's
+ *   rules have ids. So what they rest on in the code stays with them.
  * - The turn reads its prompt only (`noFiles`): the feature and the spec's documents, inside `<untrusted_…>` tags.
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
 import { explainSpecAgentDocumentReply, parseWorkflowState } from '@nexgile/spec-model'
-import { keepUnlinkedRules } from '@nexgile/spec-model/feature-rules'
+import { keepUnlinkedRules, type RuleChangeAction } from '@nexgile/spec-model/feature-rules'
 import { buildFeatureUpdatePrompt } from '@nexgile/spec-model/features'
 import { ApiError } from '../../../http/errors.ts'
 import { authorizeSpecs } from '../../authz.ts'
 import { changesForUpdate, landUnchanged } from '../../feature-rules.ts'
+import { settledFeatureText } from '../../rule-ids.ts'
 import { planSuggestions } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec, writeBlockSuggestions } from '../document-kinds.ts'
 import { registerAgentJobKind, type AgentJobKind } from '../service.ts'
@@ -63,7 +66,7 @@ interface FeatureJobContext {
   documentId: string
   specId: string
   /** IMP-3: the rules the spec may change; null when nobody linked any (every rule may change, as before). */
-  linked: Array<{ ref: string | null; text: string }> | null
+  linked: Array<{ ref: string | null; text: string; action: RuleChangeAction }> | null
 }
 
 export const featureUpdateKind: AgentJobKind = {
@@ -109,7 +112,7 @@ export const featureUpdateKind: AgentJobKind = {
       // DSI-4: the team's words for what the feature and the spec are about
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [doc.markdown, spec.title, ...documents.map((d) => d.markdown)] }) } : {}),
     })
-    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id, specId: spec.id, linked: rules.length > 0 ? rules.map(({ ref, text }) => ({ ref, text })) : null }
+    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id, specId: spec.id, linked: rules.length > 0 ? rules.map(({ ref, text, action }) => ({ ref, text, action })) : null }
     return { prompt, context, noFiles: true }
   },
 
@@ -117,7 +120,12 @@ export const featureUpdateKind: AgentJobKind = {
     const context = raw as FeatureJobContext
     const parsed = explainSpecAgentDocumentReply(result.reply)
     if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-    const reply = context.linked ? keepUnlinkedRules(context.base, parsed.markdown, context.linked).markdown : parsed.markdown
+    // RUL-1: a rule that stays keeps its id, whatever the answer made of it, and with it its evidence
+    const gone = (context.linked ?? []).filter((l) => l.action !== 'change')
+    const answered = env.flagEnabled('specs.rule_evidence', { orgId: job.orgId })
+      ? await settledFeatureText(env.db, job.orgId, context.documentId, context.base, parsed.markdown, gone)
+      : parsed.markdown
+    const reply = context.linked ? keepUnlinkedRules(context.base, answered, context.linked).markdown : answered
     const plan = planSuggestions({ base: context.base, reply, kind: 'feature' })
     if (plan.suggestions.length === 0) {
       if (context.linked && env.flagEnabled('specs.rule_states', { orgId: job.orgId })) {

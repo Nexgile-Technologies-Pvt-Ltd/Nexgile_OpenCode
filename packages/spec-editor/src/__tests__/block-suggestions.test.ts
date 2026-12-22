@@ -13,7 +13,7 @@ import { yjsAdapter as A } from '../collab/adapter.ts'
 import { parseSpecMarkdown } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
-import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
 
 /** The top-level blocks of `markdown` as nodes of `kind`'s schema. */
 function blocksOf(markdown: string, kind: SpecDocumentKind): ProseMirrorNode[] {
@@ -162,6 +162,55 @@ describe('in the CRDT', () => {
     const parsed = schema.nodes.paragraph!.spec.parseDOM ?? []
     expect(parsed.length).toBeGreaterThan(0)
     expect(schema.nodes.paragraph!.spec.attrs?.suggestion?.default).toBeNull()
+  })
+})
+
+describe('one suggestion at several places (RUL-1: the ids of rules)', () => {
+  const FEATURE = '# Billing\n\n## Requirements\n\n- **Refunds** over 500 need approval.\n- An invoice has a number.\n'
+  /** The start of each list item's words. */
+  const starts = (doc: Y.Doc): number[] => {
+    const at: number[] = []
+    A.read(doc, 'feature').descendants((node, pos) => {
+      if (node.isTextblock && node.type.name === 'paragraph') at.push(pos + 1)
+    })
+    return at
+  }
+  const number = (doc: Y.Doc, order: (at: Array<{ pos: number; text: string }>) => Array<{ pos: number; text: string }> = (at) => at) =>
+    A.edit(doc, 'feature', (tr) => proposeInsertions(tr, { id: 'ids', at: order(starts(doc).map((pos, i) => ({ pos, text: `REQ-BIL-00${i + 1}: ` }))) }), 'test')
+
+  it('waits in the text, and is accepted or rejected as one, whatever the order of the places', () => {
+    for (const order of [(at: Array<{ pos: number; text: string }>) => at, (at: Array<{ pos: number; text: string }>) => [...at].reverse()]) {
+      const doc = A.fromMarkdown(FEATURE, 'feature')
+      number(doc, order)
+      expect([...suggestionsIn(A.read(doc, 'feature')).keys()]).toEqual(['ids'])
+      expect(A.toMarkdown(doc, 'feature')).toBe(FEATURE)
+      expect(decide(doc, 'feature', 'ids', 'accept')).toBe(true)
+      // the id is not bold, although the rule begins with a bold word
+      expect(A.toMarkdown(doc, 'feature')).toBe(FEATURE.replace('- **Refunds**', '- REQ-BIL-001: **Refunds**').replace('- An', '- REQ-BIL-002: An'))
+    }
+    const rejected = A.fromMarkdown(FEATURE, 'feature')
+    number(rejected)
+    expect(decide(rejected, 'feature', 'ids', 'reject')).toBe(true)
+    expect(A.toMarkdown(rejected, 'feature')).toBe(FEATURE)
+  })
+
+  it('refuses no place, no words, a place outside the text or between blocks, and code', () => {
+    const attempt = (markdown: string, at: (doc: ProseMirrorNode) => Array<{ pos: number; text: string }>) => {
+      const doc = A.fromMarkdown(markdown, 'feature')
+      try {
+        A.edit(doc, 'feature', (tr) => proposeInsertions(tr, { id: 'x', at: at(tr.doc) }), 'test')
+        return 'written'
+      } catch (err) {
+        return err instanceof SuggestionTargetError ? err.reason : String(err)
+      }
+    }
+    expect(attempt(FEATURE, () => [])).toBe('empty')
+    expect(attempt(FEATURE, () => [{ pos: 1, text: '' }])).toBe('empty')
+    expect(attempt(FEATURE, (d) => [{ pos: d.content.size + 1, text: 'x' }])).toBe('range')
+    expect(attempt(FEATURE, () => [{ pos: 1.5, text: 'x' }])).toBe('range')
+    expect(attempt(FEATURE, () => [{ pos: 0, text: 'x' }])).toBe('not_text')
+    expect(attempt('```\ncode\n```\n', () => [{ pos: 1, text: 'x' }])).toBe('marks_not_allowed')
+    expect(attempt(FEATURE, () => [{ pos: 1, text: 'x' }])).toBe('written')
   })
 })
 

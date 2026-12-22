@@ -141,6 +141,8 @@ import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts
 import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
+import { CODE_CHECK_BUDGET_MS, CODE_FILE_MAX_BYTES } from '../../apps/platform-api/src/specs/rule-evidence/check.ts'
+import { EVIDENCE_CHECK_MAX_ATTEMPTS } from '../../apps/platform-api/src/specs/rule-evidence/jobs.ts'
 import { SOURCES_FILE_MAX_BYTES } from '../../apps/platform-api/src/specs/repo-sync/sources-file.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
@@ -319,6 +321,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.features.move', 'DOC-2'],
   ['specs.featureRules.*', 'IMP-3'],
   ['specs.ruleChanges.*', 'IMP-3'],
+  ['specs.ruleIds.*', 'RUL-1'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
@@ -794,6 +797,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Sources of the requirements of one document, waiting ones too', key: 'document', limit: num(REQUIREMENT_SOURCE_LIMITS.perDocument), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'Sources of one criterion, requirement or heading', key: 'place', limit: num(REQUIREMENT_SOURCE_LIMITS.perAnchor), window: '—', over: reached('requirement_sources'), owner: 'TRC-1' },
       { what: 'The words one source quotes', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.quoteChars)} characters`, window: '—', over: '422 `source_refused` (`details.problem`: `quote_too_long`)', owner: 'TRC-1' },
+      { what: 'Lines of code one source names, and their characters', key: 'source', limit: `${num(REQUIREMENT_SOURCE_LIMITS.codeLines)}; ${num(REQUIREMENT_SOURCE_LIMITS.codeChars)}`, window: '—', over: '422 `source_refused` (`details.problem`: `too_many_lines`, `lines_too_long`)', owner: 'RUL-1' },
+      { what: 'A file whose lines are compared with a source', key: 'file', limit: bytes(CODE_FILE_MAX_BYTES), window: '—', over: '422 `source_refused` (`details.problem`: `file_too_large`)', owner: 'RUL-1' },
+      { what: "Reading files of a repository while a source's lines are compared", key: 'request or call', limit: duration(CODE_CHECK_BUDGET_MS / 1000), window: '—', over: 'the rest are stored as not checked yet, and compared later', owner: 'RUL-1' },
+      { what: 'Comparing lines again while the repository does not answer', key: 'suggestion or document', limit: `${num(EVIDENCE_CHECK_MAX_ATTEMPTS)} tries`, window: '—', over: 'they stay not checked yet', owner: 'RUL-1' },
       { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
       { what: 'Product and steering documents not deleted', key: 'project', limit: num(MAX_PROJECT_DOCS_PER_PROJECT), window: '—', over: reached('project_documents_per_project'), owner: 'SPC-08' },
       { what: 'System design documents not deleted', key: 'project', limit: num(MAX_DESIGN_DOCS_PER_PROJECT), window: '—', over: reached('design_documents_per_project'), owner: 'SPC-09' },
@@ -1478,6 +1485,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
     { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
+    { what: 'Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all', key: 'call', limit: `${num(SPECS_MCP_LIMITS.evidencePerCall)}; ${num(SPECS_MCP_LIMITS.evidenceChars)}`, window: '—', over: '`invalid_input`; nothing is written', owner: 'RUL-1' },
     // SAG-09's Ask the agent (the daily cost is the organisation's agent cost above: a streaming answer reserves its cap)
     { what: "An Ask the agent answer's model cost (reserved in the day's agent cost while it streams)", key: 'answer', limit: withVariable(usd(a.chatMaxCostUsd), 'SPECS_AGENT_CHAT_MAX_COST_USD'), window: '—', over: 'the runner stops the turn; the answer ends `failed` / `cost_limit`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_MAX_COST_USD'] },
     { what: 'An Ask the agent answer', key: 'answer', limit: withVariable(duration(a.chatTimeoutMs / 1000), 'SPECS_AGENT_CHAT_TIMEOUT_MS'), window: '—', over: 'the answer ends `failed` / `timeout`', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TIMEOUT_MS'] },

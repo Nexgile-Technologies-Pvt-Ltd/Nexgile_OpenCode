@@ -14,6 +14,7 @@ import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeL
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
 import { filterRules, markWords, placeRules, ruleLabel } from '../model'
 import { RuleChangeForm, RuleChangesList, searchRules, type FeatureRulesOption } from '../RuleChangesPanel'
 import { RulesList } from '../RulesPanel'
@@ -244,6 +245,28 @@ describe('the Rules tab', () => {
     left.items[0]!.inText = false
     expect(textOf(list({ state: { status: 'ready', value: left } }))).toContain('Its line is not in the text any more')
     expect(list({ state: { status: 'ready', value: left } })).not.toContain('data-rule-show')
+  })
+})
+
+describe('Number the rules', () => {
+  const show = (over: Partial<Parameters<typeof NumberRulesView>[0]> = {}) => render(createElement(NumberRulesView, { count: 3, busy: false, made: null, problem: null, onNumber: noop, ...over }))
+
+  test('how many rules of the text have no id: a retired one and one with an id do not count', () => {
+    expect(rules().items.map((r) => [r.ref, r.inText])).toEqual([['REQ-PAY-001', true], [null, true], [null, true], [null, true], ['REQ-PAY-009', false]])
+    expect(rulesWithoutId(rules().items)).toBe(3)
+    expect(rulesWithoutId([{ ...rules().items[1]!, inText: false, state: 'retired' }])).toBe(0)
+  })
+  test('the button, a press under way, what it led to and a failure', () => {
+    expect(textOf(show())).toContain('3 rules have no id.')
+    expect(textOf(show({ count: 1 }))).toContain('1 rule has no id.')
+    expect(textOf(show())).toContain('Number the rules')
+    expect(show({ busy: true })).toContain('aria-disabled="true"')
+    expect(textOf(show({ made: { numbered: 3, waiting: 0 } }))).toContain('Ids for 3 rules are suggested in the text.')
+    expect(textOf(show({ made: { numbered: 0, waiting: 1 } }))).toContain('The id of 1 rule waits in the text already')
+    expect(numberedKey({ numbered: 0, waiting: 0 })).toEqual({ key: 'specs.rules.number.nothing' })
+    const off = numberProblem(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'off' }))
+    expect(textOf(show({ problem: off }))).toContain(en('specs.rules.number.off'))
+    expect(show({ problem: { key: 'specs.project.errors.unexpected', silent: true } })).not.toContain('role="alert"')
   })
 })
 

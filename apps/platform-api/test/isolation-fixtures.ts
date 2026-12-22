@@ -2695,6 +2695,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
   'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
+  // RUL-1: the rules of A's feature document cannot be numbered
+  'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

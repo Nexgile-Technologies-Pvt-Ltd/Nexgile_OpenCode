@@ -12,7 +12,7 @@ import { ADD_KINDS, checkAdd, emptyValues, type AddValues } from '../add-source'
 import { groupSources, placesOfList } from '../model'
 import { workItemHref } from '../SourceList'
 import { mayEditSources, SourcesPanelView, type SourcesPanelViewProps } from '../SourcesPanel'
-import { A, B, C, hidden, ORG, places, source, text } from './fixtures'
+import { A, B, C, code, hidden, ORG, places, source, text } from './fixtures'
 
 const noop = () => undefined
 const anchors = places(text([1, A], [2, B], [2, C]))
@@ -55,6 +55,23 @@ describe('a source in the list', () => {
     expect(textOf(markup.slice(markup.indexOf('data-source='))).replace(/^.*?>/, '')).toContain('A source you cannot open')
     for (const part of ['data-source-kind', 'data-source-quote', 'data-source-download', 'data-source-version', 'Refund policy', 'Named by']) expect(markup).not.toContain(part)
     expect(markup).toContain('aria-label="Remove the source A source you cannot open"')
+  })
+  test('lines of code: the file with its lines, a link to the host, the repository, the routine, the commit and the lines', () => {
+    const markup = view([code()])
+    const said = textOf(markup)
+    for (const part of ['Code', 'src/billing/refund.ts:41-43', 'the limit', 'octo-org/shop · mayRefund · lines 41 to 43 · commit c0ffee1', 'const LIMIT = 14']) expect(said).toContain(part)
+    expect(markup).toMatch(/<a href="https:\/\/github\.com\/octo-org\/shop\/blob\/c0ffee1234567890c0ffee1234567890c0ffee12\/src\/billing\/refund\.ts#L41-L43" target="_blank" rel="noopener noreferrer nofollow"/)
+    expect(markup).toContain('aria-label="The code at src/billing/refund.ts:41-43"')
+    expect(markup).not.toContain('data-source-code-state')
+    expect(markup).not.toContain('data-source-download')
+    // code is shown as text, whatever is in it
+    expect(view([code({ text: '<img src=x onerror=alert(1)>' })])).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+  test('lines of code that are not checked yet, wrong, changed or gone say so; without a commit, a link or a text nothing is made up', () => {
+    for (const state of ['unchecked', 'wrong', 'changed', 'gone'] as const) expect(textOf(view([code({ state })]))).toContain(en(`specs.sources.code.${state}`))
+    const bare = view([code({ state: 'unchecked', commit: null, url: null, text: null, routine: null, part: null, lineTo: 41 })])
+    expect(textOf(bare)).toContain('octo-org/shop · line 41')
+    for (const part of ['<a ', 'commit', 'data-source-code-text', 'data-source-part']) expect(bare).not.toContain(part)
   })
   test('a file that was deleted, or that is not in this project, has no download', () => {
     const deleted = view([source({ fileState: 'deleted' })])

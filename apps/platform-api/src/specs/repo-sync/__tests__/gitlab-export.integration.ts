@@ -39,7 +39,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { followOpenGitLabExports } from '../jobs.ts'
-import { gitlabHost } from '../routes.ts'
+import { gitlabHost } from '../hosts.ts'
 import { registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)

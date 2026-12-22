@@ -78,6 +78,7 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      'specs.ruleIds.create': 'specs.rule_evidence',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',

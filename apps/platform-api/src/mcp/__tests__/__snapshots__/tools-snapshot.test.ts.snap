@@ -8660,6 +8660,75 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
           "type": "string",
         },
+        "evidence": {
+          "description": "The code your rules rest on: for each rule the lines that decide it, several pieces when it takes several places. Each piece is compared with the file: if the lines hold other code, nothing is written and the answer says which and where the words stand. Never name lines you did not read. A rule you found no code for goes without evidence.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "commit": {
+                "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                "type": "string",
+              },
+              "lineFrom": {
+                "description": "The first line that decides the rule, counted from 1",
+                "maximum": 10000000,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "lineTo": {
+                "description": "The last one (at most 20 lines in all); without it, only the first",
+                "maximum": 10000000,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "part": {
+                "description": "A word or two for what these lines show when a rule has several pieces: the limit, the exception",
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string",
+              },
+              "path": {
+                "description": "The file from the root of the repository, such as src/billing/refund.ts",
+                "maxLength": 1024,
+                "type": "string",
+              },
+              "quote": {
+                "description": "These lines, copied from the file as they are (spaces do not count)",
+                "maxLength": 8000,
+                "minLength": 1,
+                "type": "string",
+              },
+              "repository": {
+                "description": "owner/name of the connected repository; without it, the project's first one",
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string",
+              },
+              "routine": {
+                "description": "The function, method, paragraph or procedure the lines are in",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "rule": {
+                "description": "The rule it is for, by the id its line begins with once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+            },
+            "required": [
+              "rule",
+              "path",
+              "lineFrom",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 200,
+          "type": "array",
+        },
         "kind": {
           "enum": [
             "insert",
@@ -8939,6 +9008,75 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
+        "evidence": {
+          "description": "The code your rules rest on: for each rule the lines that decide it, several pieces when it takes several places. Each piece is compared with the file: if the lines hold other code, nothing is written and the answer says which and where the words stand. Never name lines you did not read. A rule you found no code for goes without evidence.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "commit": {
+                "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                "type": "string",
+              },
+              "lineFrom": {
+                "description": "The first line that decides the rule, counted from 1",
+                "maximum": 10000000,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "lineTo": {
+                "description": "The last one (at most 20 lines in all); without it, only the first",
+                "maximum": 10000000,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "part": {
+                "description": "A word or two for what these lines show when a rule has several pieces: the limit, the exception",
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string",
+              },
+              "path": {
+                "description": "The file from the root of the repository, such as src/billing/refund.ts",
+                "maxLength": 1024,
+                "type": "string",
+              },
+              "quote": {
+                "description": "These lines, copied from the file as they are (spaces do not count)",
+                "maxLength": 8000,
+                "minLength": 1,
+                "type": "string",
+              },
+              "repository": {
+                "description": "owner/name of the connected repository; without it, the project's first one",
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string",
+              },
+              "routine": {
+                "description": "The function, method, paragraph or procedure the lines are in",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "rule": {
+                "description": "The rule it is for, by the id its line begins with once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+            },
+            "required": [
+              "rule",
+              "path",
+              "lineFrom",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 200,
+          "type": "array",
+        },
         "flow": {
           "description": "spec only: requirements-first (the default), design-first or quick; a bugfix spec always has the bugfix flow",
           "enum": [

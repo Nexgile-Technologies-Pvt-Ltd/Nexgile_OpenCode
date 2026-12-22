@@ -2062,7 +2062,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const problem = problemOf(s)
         return problem ? [{ index, problem }] : []
       })
-      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText(named, refused))
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: named, evidence: [] }, refused))
     }
     refusedAs((s) => {
       const text = texts.get(s.fileId)

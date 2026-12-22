@@ -28,7 +28,7 @@
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
  * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
- *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/commits/:sha` (a sha or a branch),
+ *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/files/:path?ref=` (RUL-1), `/repository/commits/:sha` (a sha or a branch),
  *   `/repository/branches/:branch`, `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
  *   (`branch`, `commit_message`, `actions` of `create`, `update` (`text` or `base64` content) or `delete`, `start_sha` or
  *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
@@ -692,9 +692,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return base.code === 0 ? json(commitJson(p, base.stdout.trim())) : notFound('Merge Base')
     }
     if (rest.startsWith('files/')) {
-      if (req.method !== 'HEAD') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-      const sha = commitOf(p, url.searchParams.get('ref') ?? '')
-      const spec = `${sha}:${decodeURIComponent(rest.slice('files/'.length))}`
+      if (req.method !== 'HEAD' && req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const ref = url.searchParams.get('ref') ?? ''
+      const sha = commitOf(p, ref)
+      const path = decodeURIComponent(rest.slice('files/'.length))
+      const spec = `${sha}:${path}`
+      if (req.method === 'GET') {
+        if (!ref) return json({ error: 'ref is missing, ref is empty' }, { status: 400 })
+        if (!sha) return notFound('Commit')
+        const blob = git(['rev-parse', '--verify', '--quiet', spec], { cwd: dir }).stdout.trim()
+        if (!blob || git(['cat-file', '-t', blob], { cwd: dir }).stdout.trim() !== 'blob') return notFound('File')
+        const bytes = gitBytes(dir, ['cat-file', 'blob', blob]).stdout
+        return json({ file_name: path.split('/').at(-1), file_path: path, size: bytes.byteLength, encoding: 'base64', content: bytes.toString('base64'), ref, blob_id: blob, commit_id: sha })
+      }
       if (!sha || git(['cat-file', '-t', spec], { cwd: dir }).stdout.trim() !== 'blob') return new Response(null, { status: 404 })
       const size = git(['cat-file', '-s', spec], { cwd: dir }).stdout.trim()
       return new Response(null, { headers: { 'x-gitlab-blob-id': git(['rev-parse', spec], { cwd: dir }).stdout.trim(), 'x-gitlab-size': size, 'x-gitlab-commit-id': sha } })

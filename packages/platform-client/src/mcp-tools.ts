@@ -42,7 +42,7 @@ import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN }
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { RELEASE_LIMITS } from './schemas/specs-releases.ts'
-import { REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
+import { CodePath, CommitSha as SourceCommit, REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
 import { RuleChangeActionSchema } from './schemas/specs-feature-rules.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
@@ -97,6 +97,9 @@ export const SPECS_MCP_LIMITS = {
   suggestionTextChars: 20_000,
   /** TRC-1: the sources one suggestion or proposed document names. */
   sourcesPerCall: AGENT_CHAT_LIMITS.sourcesPerDocument,
+  /** RUL-1: the pieces of code one suggestion or proposed document names as evidence, and the characters of their lines in all. */
+  evidencePerCall: AGENT_CHAT_LIMITS.evidencePerDocument,
+  evidenceChars: AGENT_CHAT_LIMITS.evidenceChars,
   /** SPC-05's limit of a comment (the issue's draft said 10,000; the comments service keeps 4,000). */
   commentChars: COMMENT_LIMITS.bodyChars,
   /** `list_document_comments` (AGT-2): threads a page holds. */
@@ -680,6 +683,36 @@ const NamedSources = z
   )
 
 /**
+ * RUL-1: the lines of code a rule rests on. The server reads the file at the commit and compares: lines that hold other
+ * code refuse the call and say where the words stand, so it can be corrected.
+ */
+const EvidenceWord = (max: number) => z.string().trim().min(1).max(max).refine(oneLine, { message: 'must not contain control characters' })
+const CodeLineNumber = z.number().int().min(1).max(10_000_000)
+const NamedEvidence = z.strictObject({
+  rule: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.anchorChars).describe('The rule it is for, by the id its line begins with once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading'),
+  repository: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.codeRepositoryChars).optional().describe("owner/name of the connected repository; without it, the project's first one"),
+  path: CodePath.describe('The file from the root of the repository, such as src/billing/refund.ts'),
+  lineFrom: CodeLineNumber.describe('The first line that decides the rule, counted from 1'),
+  lineTo: CodeLineNumber.optional().describe('The last one (at most 20 lines in all); without it, only the first'),
+  commit: SourceCommit.optional().describe('The whole id of the commit you read the file at; without it, the newest of the default branch'),
+  routine: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.codeRoutineChars).optional().describe('The function, method, paragraph or procedure the lines are in'),
+  part: EvidenceWord(REQUIREMENT_SOURCE_LIMITS.codePartChars).optional().describe('A word or two for what these lines show when a rule has several pieces: the limit, the exception'),
+  quote: z
+    .string()
+    .min(1)
+    .max(REQUIREMENT_SOURCE_LIMITS.codeChars * 2)
+    .describe('These lines, copied from the file as they are (spaces do not count)'),
+})
+const NamedEvidenceList = z
+  .array(NamedEvidence)
+  .max(SPECS_MCP_LIMITS.evidencePerCall)
+  .refine((list) => list.reduce((sum, e) => sum + e.quote.length, 0) <= SPECS_MCP_LIMITS.evidenceChars, { message: `the quotes have more than ${SPECS_MCP_LIMITS.evidenceChars} characters in all: name fewer lines` })
+  .optional()
+  .describe(
+    'The code your rules rest on: for each rule the lines that decide it, several pieces when it takes several places. Each piece is compared with the file: if the lines hold other code, nothing is written and the answer says which and where the words stand. Never name lines you did not read. A rule you found no code for goes without evidence.',
+  )
+
+/**
  * KB-4: `at: 'end'` adds the text as new blocks (paragraphs, list items, headings) after the document's last block,
  * without a quote: an insert at a quote stays inside the quoted text's block (a line break there is a soft one), so an
  * entry appended to a log is written this way.
@@ -707,12 +740,14 @@ const SuggestSpecChangeInput = z
       'The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it',
     ),
     sources: NamedSources,
+    evidence: NamedEvidenceList,
     requestId: RequestId.optional(),
   })
   .refine((v) => (v.at === undefined) === (v.quote !== undefined), { message: 'give either quote, or at: end' })
   .refine((v) => v.at === undefined || v.kind === 'insert', { message: 'at: end goes with kind insert', path: ['at'] })
   .refine((v) => v.at === undefined || (v.text !== undefined && v.text.trim().length > 0), { message: 'at: end needs the text to add', path: ['text'] })
   .refine((v) => v.sources === undefined || v.kind !== 'delete', { message: 'a deletion has no sources', path: ['sources'] })
+  .refine((v) => v.evidence === undefined || v.kind !== 'delete', { message: 'a deletion has no evidence', path: ['evidence'] })
 
 /** A passage of a document, quoted: what a comment is anchored to (AGT-2). */
 const Quote = z.strictObject({
@@ -1278,6 +1313,7 @@ const ProposeDocumentInput = z.strictObject({
       "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
     ),
   sources: NamedSources,
+  evidence: NamedEvidenceList,
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })

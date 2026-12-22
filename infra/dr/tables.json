@@ -112,6 +112,9 @@
   "feedback_forms": {
     "optional": true
   },
+  "feature_rule_prefixes": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
@@ -306,6 +309,9 @@
     "optional": true
   },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_source_code": {
     "optional": true
   },
   "requirement_sources": {

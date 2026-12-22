@@ -650,6 +650,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.rule_evidence',
+    description:
+      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, and evidence that waits for a host is not checked. Ids and evidence that are there stay, are shown and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.ruleIds.create'] },
+    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update) and specs/rule-evidence/jobs.ts, per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",

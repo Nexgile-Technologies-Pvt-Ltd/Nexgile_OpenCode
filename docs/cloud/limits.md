@@ -507,6 +507,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChanges.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.list` (GET /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.update` (PATCH /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
+| `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1008,6 +1009,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources of the requirements of one document, waiting ones too | document | 2,000 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | Sources of one criterion, requirement or heading | place | 50 | — | 422 `limit_reached` (`details.limit`: `requirement_sources`) | TRC-1 |
 | The words one source quotes | source | 1,000 characters | — | 422 `source_refused` (`details.problem`: `quote_too_long`) | TRC-1 |
+| Lines of code one source names, and their characters | source | 20; 4,000 | — | 422 `source_refused` (`details.problem`: `too_many_lines`, `lines_too_long`) | RUL-1 |
+| A file whose lines are compared with a source | file | 5 MiB | — | 422 `source_refused` (`details.problem`: `file_too_large`) | RUL-1 |
+| Reading files of a repository while a source's lines are compared | request or call | 8 s | — | the rest are stored as not checked yet, and compared later | RUL-1 |
+| Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
@@ -1056,6 +1061,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names | project; area | 15; 5 | — | the save answers `invalid_input` and nothing is stored; the other folders are in the saved run | RPL-4 |
 | Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
 | Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
+| Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
 | An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |

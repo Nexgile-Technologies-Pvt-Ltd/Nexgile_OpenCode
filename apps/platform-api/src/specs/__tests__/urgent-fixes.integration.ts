@@ -51,7 +51,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { gitlabHost } from '../repo-sync/routes.ts'
+import { gitlabHost } from '../repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { DRAFT_FINISHED_SUBSCRIBER, DRAFT_JOB, type UrgentFixesEnv } from '../urgent-fixes/draft.ts'
 import { registerUrgentFixJobs, startUrgentFixes, urgentFixesEnv } from '../urgent-fixes/index.ts'

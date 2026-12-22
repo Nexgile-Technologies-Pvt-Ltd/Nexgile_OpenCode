@@ -128,6 +128,21 @@ describe('reading', () => {
     expect(whole.map((e) => e.path)).toContain('src/app.ts')
   })
 
+  test('RUL-1: one file at a commit in one call, with its blob; none for a folder, a missing file or an unknown commit; a larger one than asked for without its bytes', async () => {
+    const s = setup({ files: { 'src/preise/Erstattung für Kunden.ts': 'const limit = 500\n', 'src/big.sql': 'x'.repeat(200_000) } })
+    const head = s.head()
+    const file = await s.client.readFileAt(REF, head, 'src/preise/Erstattung für Kunden.ts', 100_000)
+    expect(new TextDecoder().decode(file!.bytes!)).toBe('const limit = 500\n')
+    expect(file!.sha).toBe(gitBlobSha('const limit = 500\n'))
+    expect(gitlab.requests.filter((r) => r.includes('/repository/'))).toHaveLength(1)
+    expect(await s.client.readFileAt(REF, head, 'src/preise', 100_000)).toBeNull()
+    expect(await s.client.readFileAt(REF, head, 'src/none.ts', 100_000)).toBeNull()
+    expect(await s.client.readFileAt(REF, 'f'.repeat(40), 'src/big.sql', 100_000)).toBeNull()
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 100_000))!.bytes).toBeNull()
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 1000))!.bytes).toBeNull() // larger than the answer it takes
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 300_000))!.bytes!.byteLength).toBe(200_000)
+  })
+
   test('250 files are read in three keyset pages, or in numbered pages on a GitLab without keyset pages', async () => {
     const files: Record<string, string> = {}
     for (let i = 0; i < 249; i++) files[`.nexgile/specs/many/f-${String(i).padStart(3, '0')}.md`] = `file ${i}\n`

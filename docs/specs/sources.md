@@ -12,7 +12,8 @@ an answer in the document, not only in the note of an old suggestion.
   second `1.2~2`, the third `1.2~3`. Whoever adds a source says which one is meant (`1.2~1` for the first); the bare
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
-  work item, a comment, or what a person said ("Decided by the head of support on 3 March 2026").
+  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
+  connected repository ([rule-evidence.md](rule-evidence.md)).
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -36,7 +37,8 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
 - a work item or a comment: a role on the project (a comment on the same document: everyone who reads the document).
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
-- a web page or a statement: everyone who reads the document.
+- a web page or a statement: everyone who reads the document;
+- lines of code: a role on the project.
 
 ## On the page
 
@@ -52,6 +54,7 @@ Each source shows the file with its version, the headings and the quote, who nam
 - the file has a newer version now, or was deleted;
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
+- lines of code are not checked yet, or are not what the file says;
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name downloads the version it was read from, while that version is kept. Sources that wait with a suggestion
@@ -75,8 +78,8 @@ An approved document shows its sources and takes none: reopen it first. Removing
 
 ## In a repository
 
-An export writes the sources of a spec into `sources.json` beside its documents, an import reads it back
-([repository.md](repository.md#sources)).
+An export writes the sources of a spec into `sources.json` beside its documents, and those of the features into
+`.nexgile/features/sources.json`; an import reads them back ([repository.md](repository.md#sources)).
 
 ## Sources the agent names
 

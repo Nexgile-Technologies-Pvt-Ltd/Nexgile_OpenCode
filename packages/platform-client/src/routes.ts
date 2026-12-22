@@ -76,6 +76,7 @@ import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
+import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
 import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
@@ -130,6 +131,7 @@ export const ROUTES = {
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
+  ...SPECS_RULE_ID_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,

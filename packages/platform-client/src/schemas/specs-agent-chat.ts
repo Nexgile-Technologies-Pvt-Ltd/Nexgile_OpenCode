@@ -176,6 +176,9 @@ export const AGENT_CHAT_LIMITS = {
   sectionsPerDocument: 50,
   /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
   sourcesPerDocument: 50,
+  /** RUL-1: the pieces of code it names as evidence for its rules, and the characters of their lines in all. */
+  evidencePerDocument: 200,
+  evidenceChars: 200_000,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
@@ -424,7 +427,7 @@ export const AgentChatApplied = z.strictObject({
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
-  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
+  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -566,6 +569,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
     sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
+    /** RUL-1: how many pieces of code it named as evidence; they go with the suggestions as its sources do. */
+    evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({

@@ -14,7 +14,8 @@
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
- * - the sources of a requirement (`SPECS_SOURCES_ROUTES`, `REQUIREMENT_SOURCE_LIMITS`, TRC-1);
+ * - the sources of a requirement (`SPECS_SOURCES_ROUTES`, `REQUIREMENT_SOURCE_LIMITS`, TRC-1; lines of code, RUL-1);
+ * - the ids of a feature's rules (`SPECS_RULE_ID_ROUTES`, RUL-1);
  * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
  * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
@@ -104,6 +105,7 @@ export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
 export * from './schemas/specs-contracts.ts'
 export * from './schemas/specs-feature-rules.ts'
+export * from './schemas/specs-rule-ids.ts'
 export * from './schemas/specs-urgent-fixes.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-agent-chat.ts'

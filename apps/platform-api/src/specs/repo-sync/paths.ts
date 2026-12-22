@@ -7,7 +7,7 @@
  *   templates and `CODEOWNERS`);
  * - and either a `.md` file under the specs root or the steering root, a skill's `.nexgile/skills/<name>/SKILL.md`
  *   (SSK-1, `<name>` of the project document name rule), a feature's `.nexgile/features/<name>.md` (DOC-1.3, the same
- *   name rule, nothing deeper), or a spec's `workflow.json` or `sources.json` (TRC-1)
+ *   name rule, nothing deeper) and `.nexgile/features/sources.json` (RUL-1), or a spec's `workflow.json` or `sources.json` (TRC-1)
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
  *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder;
@@ -59,10 +59,10 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
     const rest = path.slice(SKILLS_ROOT.length + 1).split('/')
     return rest.length === 2 && isProjectDocName(rest[0]!) && rest[1] === SKILL_FILE
   }
-  // a feature (DOC-1.3): <features root>/<name>.md, flat
+  // a feature (DOC-1.3): <features root>/<name>.md, flat; and what the features' rules rest on (RUL-1)
   if (under(FEATURES_ROOT, path) && !under(roots.specsRoot, path)) {
     const rest = path.slice(FEATURES_ROOT.length + 1)
-    return !rest.includes('/') && rest.endsWith('.md') && isProjectDocName(rest.slice(0, -3))
+    return rest === 'sources.json' || (!rest.includes('/') && rest.endsWith('.md') && isProjectDocName(rest.slice(0, -3)))
   }
   if (under(roots.specsRoot, path)) {
     const rest = path.slice(roots.specsRoot.length + 1).split('/')

@@ -836,6 +836,12 @@ The base tables:
   reasons a knowledge file is `failed` for (`needs_password`, `wrong_password`, `rights_protected`) and
   `knowledge_files.password_tried_at`, when a password was entered for it in the last ten minutes. The password itself is
   stored nowhere. Expand only.
+- `0196_rule_evidence.sql` (RUL-1, [../specs/rule-evidence.md](../specs/rule-evidence.md)) lets `requirement_sources.kind`
+  be `code` and adds two tables on the tenant convention: `requirement_source_code` (one row for each source of that
+  kind: repository, file, lines and commit, the lines themselves with credentials masked, and whether they were compared
+  with the file) and `feature_rule_prefixes` (the highest number given under each prefix of rule ids in a project, so
+  that none is given twice). Rows go with the source and the project; `repository_id` and `document_id` are set to null.
+  The two checks of `requirement_sources` are added `not valid` and then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -247,6 +247,21 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(comment.safeParse({ item: ITEM, body: '' }).success).toBe(false)
   })
 
+  test('RUL-1: suggest_spec_change and propose_document take the code their rules rest on', () => {
+    const E = { rule: 'REQ-BIL-001', path: './src/refund.ts', lineFrom: 41, lineTo: 43, quote: 'const LIMIT = 14' }
+    const suggest = SPECS_MCP_TOOLS.suggest_spec_change.input
+    const base = VALID.suggest_spec_change!
+    const parsed = suggest.parse({ ...base, evidence: [{ ...E, commit: 'A'.repeat(40), repository: 'octo-org/shop', routine: 'mayRefund', part: 'the limit' }] }) as { evidence: Array<Record<string, unknown>> }
+    expect(parsed.evidence[0]).toMatchObject({ path: 'src/refund.ts', commit: 'a'.repeat(40) })
+    expect(SPECS_MCP_TOOLS.propose_document.input.safeParse({ ...VALID.propose_document!, evidence: [E] }).success).toBe(true)
+    for (const wrong of [{ rule: '' }, { path: '../x' }, { path: undefined }, { lineFrom: 0 }, { lineFrom: undefined }, { quote: '' }, { quote: undefined }, { commit: 'main' }, { routine: 'a\nb' }, { url: 'https://example.test' }])
+      expect([wrong, suggest.safeParse({ ...base, evidence: [{ ...E, ...wrong }] }).success]).toEqual([wrong, false])
+    expect(suggest.safeParse({ ...base, kind: 'delete', text: undefined, evidence: [E] }).success).toBe(false)
+    const many = (count: number, chars: number) => suggest.safeParse({ ...base, evidence: Array.from({ length: count }, () => ({ ...E, quote: 'x'.repeat(chars) })) }).success
+    expect([many(SPECS_MCP_LIMITS.evidencePerCall, 10), many(SPECS_MCP_LIMITS.evidencePerCall + 1, 10)]).toEqual([true, false])
+    expect([many(25, 8000), many(26, 8000)]).toEqual([true, false])
+  })
+
   test('KB-4: list_done_work_items takes a project and a range of days or times; suggest_spec_change appends with at: end', () => {
     const done = SPECS_MCP_TOOLS.list_done_work_items.input
     expect(done.safeParse({ project: 'NEX', from: '2026-12-01' }).success).toBe(true)

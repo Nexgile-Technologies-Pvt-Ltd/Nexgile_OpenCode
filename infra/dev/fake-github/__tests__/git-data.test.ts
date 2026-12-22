@@ -210,6 +210,25 @@ describe('Git Data routes', () => {
   })
 })
 
+describe('a file at a commit (RUL-1)', () => {
+  it('answers a file with its blob and content, the size alone over 1 MB, a folder as one, and 404 for the rest', async () => {
+    const main = (await api('/branches/main')).body.commit.sha as string
+    const large = `${'x'.repeat(1023)}\n`.repeat(1100)
+    const sha = await commitOn(main, { 'src/preise/Erstattung für Kunden.ts': 'const limit = 500\n', 'big.sql': large })
+    const read = (path: string, ref: string) => api(`/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`)
+    const file = await read('src/preise/Erstattung für Kunden.ts', sha)
+    expect(file.status).toBe(200)
+    expect(file.body).toMatchObject({ type: 'file', path: 'src/preise/Erstattung für Kunden.ts', size: 18, encoding: 'base64' })
+    expect(Buffer.from(file.body.content, 'base64').toString('utf8')).toBe('const limit = 500\n')
+    expect((await api(`/git/blobs/${file.body.sha}`)).body.size).toBe(18)
+    expect((await read('big.sql', sha)).body).toMatchObject({ type: 'file', size: large.length, encoding: 'none', content: '' })
+    expect((await read('src/preise', sha)).body).toMatchObject({ type: 'dir' })
+    expect((await read('big.sql', main)).status).toBe(404)
+    const unknown = await read('big.sql', 'f'.repeat(40))
+    expect([unknown.status, unknown.body.message]).toEqual([404, `No commit found for the ref ${'f'.repeat(40)}`])
+  })
+})
+
 describe('pull requests of an export', () => {
   it('finds the open pull request by head and base, updates its description, and a _dev merge moves main', async () => {
     const main = (await api('/branches/main')).body.commit.sha as string

@@ -707,7 +707,14 @@ or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a fi
 heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
 there for the person, or one place is not in the text, nothing is written: `source_refused` names each and why
 (`details.sources`: `index` and `problem`), to be corrected or left out. While operators turn sources off
-(`specs.requirement_sources`), the text is taken without them and the answer says so. The answer is the suggestion's
+(`specs.requirement_sources`), the text is taken without them and the answer says so. RUL-1: `evidence` (up to 200, not
+with `delete`) says which lines of code a rule rests on ([rule-evidence.md](rule-evidence.md)): `rule`, the id its line
+begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the file, and optionally `repository`,
+`commit`, `routine` and `part`. The server compares them with the file; a piece that is wrong refuses the call as a
+source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). A text for a
+feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
+stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
+none (`specs.rule_evidence` turns both off). The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -752,7 +759,8 @@ spec's goes into its first document: requirements, design for design-first, the 
 and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
 text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
 checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
-(`invalid_input`). Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+(`invalid_input`). `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
+the project become the next numbers, in the text and in the evidence, and the answer says which. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
 use, a title with nothing to make a name of, too many sections), `source_refused`, `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
@@ -1364,6 +1372,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   is still being read: ask again in some minutes).
 - **2026-12 (LNG-1.3):** `search_knowledge` finds passages by what they mean too. A hit has an optional `match`: `words`,
   `meaning` or `both`. The description says so, and that a hit found by meaning alone is read before it is quoted.
+- **2026-12 (RUL-1.1):** `suggest_spec_change` and `propose_document` take `evidence`: the lines of code a rule rests on,
+  compared with the file. A suggestion for a feature that begins a line with another rule's id is refused.
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.

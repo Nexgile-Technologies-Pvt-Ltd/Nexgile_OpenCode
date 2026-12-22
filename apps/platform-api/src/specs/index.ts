@@ -31,6 +31,7 @@ import type {
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
+  SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
@@ -77,6 +78,7 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
@@ -106,6 +108,7 @@ export function specsHandlers(
     typeof SPECS_FEATURE_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
+    typeof SPECS_RULE_ID_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -151,6 +154,7 @@ export function specsHandlers(
     ...featureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),

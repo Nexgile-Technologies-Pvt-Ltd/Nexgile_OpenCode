@@ -884,6 +884,27 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_change.created|proposed|updated|deleted` (ids and codes, never a rule's words); kill switch
   `specs.rule_states`.
 
+**Ids of rules and evidence from code (RUL-1, `src/specs/rule-ids.ts`, `src/specs/rule-evidence/`, migration
+`0196_rule_evidence.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
+
+- **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;
+  `noteRuleIds` raises the counters to ids people wrote, after each revision of a feature. Whatever an agent writes goes
+  through `claimRuleIds`, `claimOrRenumber` (`mcp/tools/rule-ids.ts`) or, for a feature's whole text,
+  `settledFeatureText`. The pure part is `packages/spec-model/src/feature-rule-ids.ts`.
+- **Evidence** is a source of TRC-1 with the kind `code`; its lines are in `requirement_source_code`. `checkCodeSources`
+  (`rule-evidence/check.ts`) reads each file once through `GitHostClient.readFileAt` (GitHub and GitLab) within 8 s and
+  answers the file's own lines or a `problem`; what a silent host leaves is `unchecked`, and the job
+  `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
+- **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
+  the repository connected to the project and, for an agent, the person's own access to it (BRN-4).
+- **Logs** say counts and ids (`specs.rule_evidence.checked`), never a path or a line. Kill switch
+  `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
+  `repo-sync/__tests__/sources-file.integration.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
