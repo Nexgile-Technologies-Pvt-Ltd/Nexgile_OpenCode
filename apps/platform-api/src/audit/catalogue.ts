@@ -65,6 +65,7 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   RELEASE_KINDS,
+  PAST_VERSION_ORIGINS,
   RELEASE_STATES,
   PERSONAL_DATA_KINDS,
   PERSONAL_DATA_REASON_MAX_CHARS,
@@ -2679,6 +2680,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ items: Count, reason: z.string().max(200) }),
     description: "Support removed an outsider's name and email from the organisation's feedback items for a deletion request (`bun run admin feedback-find --erase`; actor the operator, reason the ticket); never the address.",
     sample: { items: 2, reason: 'PRIV-1234' },
+  },
+  // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
+  'specs.past_version.taken_over': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, origin: z.enum(PAST_VERSION_ORIGINS), entries: Count, names_left_out: z.boolean() }),
+    description: "A person took earlier versions or approvals of a document over from before Nexgile: from a file the agent read (`file`), a connected source, a table, or written by hand (`person`). They are no approval made in Nexgile.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', origin: 'file', entries: 3, names_left_out: false },
+  },
+  'specs.past_version.removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, taken_over: Count, proposed: Count }),
+    description: 'A person removed entries from what was taken over as the history of a document, or discarded proposed ones.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', taken_over: 1, proposed: 0 },
   },
   // SPC-06: document versions (ids, kinds, revisions, counts and bytes; never a name or the text).
   'specs.version.named': {

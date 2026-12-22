@@ -39,6 +39,7 @@ import type {
   SPECS_QUALITY_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
+  SPECS_PAST_VERSION_ROUTES,
   SPECS_VIEW_ROUTES,
 } from '@nexgile/platform-client'
 import { driftHandlers } from '../drift/routes.ts'
@@ -85,6 +86,7 @@ import { qualityHandlers } from './quality.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
+import { pastVersionHandlers } from './past-versions/routes.ts'
 
 export function specsHandlers(
   deps: AppDeps,
@@ -110,6 +112,7 @@ export function specsHandlers(
     typeof SPECS_APPROVAL_TEMPLATE_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
     typeof SPECS_VERSIONS_ROUTES &
+    typeof SPECS_PAST_VERSION_ROUTES &
     typeof SPECS_REPO_ROUTES &
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
@@ -153,6 +156,7 @@ export function specsHandlers(
     ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
     ...versionHandlers(deps),
+    ...pastVersionHandlers(deps),
     ...repoSyncHandlers(deps),
     ...prSyncHandlers(deps),
     ...savedViewHandlers(deps),

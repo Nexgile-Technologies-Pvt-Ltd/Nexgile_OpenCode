@@ -91,6 +91,7 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
     assets: [],
     specs: [{ id: 's', slug: 's', title: 'Checkout', type: 'feature', phases: [{ phase: 'design', approved: true }] }],
     approvals: [{ approvalId: 'a', specId: 's', phase: 'design', step: 'Legal', userId: null, name: null, approvedAt: new Date(0) }],
+    takenOver: [],
   })
   expect(text).toStartWith('# June \\| \\*2026\\*\n\nOne  \n&lt;script>alert(1)&lt;/script>\n\n| What | Value |\n|---|---|\n')
   expect(text).toContain('| Frozen at | 2027-06-30 10:05 UTC |\n| Frozen by | An account that is not there any more |')

@@ -102,7 +102,7 @@ project say so: a document outside one of them reads as added or removed.
 |---|---|
 | `.nexgile/specs/<spec>/requirements.md`, … | Each document as a file, at the path a [repository sync](repository.md) writes it to; the images its text shows are in `assets/` beside it |
 | `.nexgile/specs/<spec>/api/orders.yaml`, … | Each [API contract](api-contracts.md) as the file it is, byte for byte |
-| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals and the counts, to read |
+| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
 | `release.json` | The same for a program, with the ids, and the recorded work items, test cases and open comment threads |
 | `SHA256SUMS` | The SHA-256 sum of every other file |
 

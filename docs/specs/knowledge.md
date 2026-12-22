@@ -621,3 +621,7 @@ are looked at, by words and by meaning.
 the agents at once; its stored copies are deleted within minutes, and links to it disappear. Deleting a whole
 organisation deletes all its knowledge files. A person's account deletion keeps the files they added with the
 organisation ("Deleted user").
+
+A file that proves something in a document's [history from before Nexgile](past-versions.md#the-proof-stays) cannot be
+deleted while an entry names it. Remove the entries first. The version that proves it is also kept when newer versions of
+the file come.

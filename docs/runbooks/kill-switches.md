@@ -1088,6 +1088,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
   shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
 
+### specs.past_versions
+
+- **When**: taking over the history a document had before Nexgile (JSY-5) misbehaves: wrong or foreign entries are taken
+  over, reading files costs too much, or a list of versions loads a customer's SharePoint or Confluence.
+- **What people see**: the buttons to take history over are gone in a document's History tab and on the project's History
+  page; a request answers 403 `feature_disabled`, and a job that waits to read a file ends `feature_disabled`.
+  **Keeps working**: entries taken over stay readable in the History tab and in a release's download, an Admin can still
+  remove them, and a file that proves one still cannot be deleted. Nothing is deleted.
+- **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
+  checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
+
 ### specs.terms
 
 - **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the

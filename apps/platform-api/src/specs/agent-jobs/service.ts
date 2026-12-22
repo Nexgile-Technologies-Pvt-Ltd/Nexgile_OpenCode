@@ -80,7 +80,7 @@ export interface AgentJobsEnv {
    * and when the answer arrives, and so does TRC-1 `specs.requirement_sources` and IMP-3 `specs.rule_states`.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -159,7 +159,7 @@ export interface CreateAgentJobInput {
   workItemIds?: string[]
   /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
   driftCheckId?: string
-  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described (never taken from a request body). */
+  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described; JSY-5's `read_past_versions`: the file it reads (never taken from a request body). */
   knowledgeFileId?: string
   /** IMP-5's `urgent_fix`: the urgent fix the agent writes down (never taken from a request body). */
   urgentFixId?: string
@@ -242,6 +242,8 @@ export interface AgentJobBuildContext {
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
   /** DRD-8: `specs.knowledge_drawings` is on for the person who asked. */
   drawings?: boolean
+  /** JSY-5: `specs.past_versions` and `specs.knowledge` are on for them. */
+  pastVersions?: boolean
   /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
   guesses?: boolean
   /**

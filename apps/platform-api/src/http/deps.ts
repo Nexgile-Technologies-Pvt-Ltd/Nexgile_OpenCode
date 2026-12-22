@@ -36,6 +36,7 @@ import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
+import { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -124,6 +125,8 @@ export interface AppDeps {
   objects: ObjectsService
   /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
+  knowledgeConnectors: ConnectorRegistry
   /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
   embedder: KnowledgeEmbedder | null
   /**
@@ -246,6 +249,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
+  const knowledgeConnectors = overrides.knowledgeConnectors ?? new ConnectorRegistry()
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -298,6 +302,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
+    knowledgeConnectors,
     config,
     logger,
     metrics,

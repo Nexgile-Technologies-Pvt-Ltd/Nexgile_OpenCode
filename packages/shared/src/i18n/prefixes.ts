@@ -273,6 +273,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeFolders: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
+  // Specs product: JSY-5 (the history a document had before Nexgile).
+  pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).

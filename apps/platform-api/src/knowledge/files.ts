@@ -28,6 +28,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
+import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
@@ -719,6 +720,10 @@ export async function updateFile(
  */
 export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
+  // JSY-5: what a person took over from this file as a document's history rests on it
+  const entries = await provenBy(tx, fileId)
+  if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
+  await forgetProposalsOf(tx, fileId)
   await tx.named('knowledge.files.delete')`
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`

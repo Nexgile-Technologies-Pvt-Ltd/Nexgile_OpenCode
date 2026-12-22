@@ -46,7 +46,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `workItem.write` | yes | yes | yes |  |  | Create and change work items (SPC-10) |
 | `repo.export` | yes | yes | yes |  |  | Export specs to a connected repository (SPC-13) |
 | `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days; delete a feature (DOC-1) |
-| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06) |
+| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06); take over the history it had before Nexgile, and remove it (JSY-5) |
 | `workItem.delete` | yes | yes |  |  |  | Delete work items (SPC-10) |
 | `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
 | `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |

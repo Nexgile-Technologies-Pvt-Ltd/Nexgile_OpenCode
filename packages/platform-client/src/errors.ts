@@ -163,6 +163,11 @@ export const ERROR_CODES = {
   release_signed: { status: 409, i18nKey: 'specs.releases.errors.signed' },
   /** The scope holds no document, or names a spec or feature the project does not have (`details.reason`: `empty` or `unknown`; `details.ids`). */
   release_scope_invalid: { status: 422, i18nKey: 'specs.releases.errors.scopeInvalid' },
+  // JSY-5: the history a document had before Nexgile.
+  /** An entry, or a file it comes from, that cannot be taken over (`details.problem`: `day_missing`, `day_too_new`, `nothing_said`, `already`, `decided`, …; `details.madeOn`). */
+  past_version_refused: { status: 422, i18nKey: 'specs.pastVersions.errors.refused' },
+  /** The knowledge file proves entries of a document's history (`details.entries`): it is not deleted while they name it. */
+  file_is_proof: { status: 409, i18nKey: 'specs.pastVersions.errors.fileIsProof' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },

@@ -110,6 +110,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   too_many_mentions: 'A comment can mention at most 10 people.',
   edit_window_closed: 'This comment is more than 7 days old and can no longer be edited.',
   secret_in_comment: 'The comment looks like it holds a credential, so it was not posted. Remove it and post again.',
+  past_version_refused: 'This entry cannot be taken over.',
+  file_is_proof: 'This file proves what was taken over into the history of a document, so it is not deleted. Remove those entries first.',
   secret_in_description: 'The description looks like it holds a credential, so it was not saved. Remove it and save again.',
   personal_data_found: 'The text holds personal data: hide it, or say why it is kept (details.found has the kinds).',
   personal_data_refused: 'The text or file holds personal data this organisation does not store: see details.found.',

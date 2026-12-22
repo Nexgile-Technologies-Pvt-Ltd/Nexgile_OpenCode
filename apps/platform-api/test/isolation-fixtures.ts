@@ -1634,7 +1634,7 @@ function objectFixture(make: (objectId: string, orgId: string) => { params: Reco
  * SAG-02: a knowledge file of A's project (through the upload service, so it is `uploading` with version 1), with the
  * project's ids, the file's id and its name.
  */
-async function aKnowledgeFile(ctx: TwoOrgContext): Promise<{ projectId: string; fileId: string; ids: string[] }> {
+async function aKnowledgeFile(ctx: TwoOrgContext): Promise<{ projectId: string; documentId: string; fileId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const name = `a-secret-knowledge-${++n}.md`
@@ -1645,15 +1645,31 @@ async function aKnowledgeFile(ctx: TwoOrgContext): Promise<{ projectId: string; 
     { userId: owner },
   )
   const fileId = out.files[0]!.id
-  return { projectId: p.projectId, fileId, ids: [...p.ids, fileId, name, out.uploads[0]!.objectId] }
+  return { projectId: p.projectId, documentId: p.documentIds[0] as string, fileId, ids: [...p.ids, fileId, name, out.uploads[0]!.objectId] }
 }
 
 /** A fixture of a route that names A's knowledge file in its path. */
-function knowledgeFixture(make: (f: { projectId: string; fileId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeFixture(make: (f: { projectId: string; documentId: string; fileId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aKnowledgeFile(ctx)
       return { input: make(f, A(ctx)), ids: f.ids, mixed: make(f, B(ctx)) }
+    },
+  }
+}
+
+/** JSY-5: a fixture of a route on the history A's document had before Nexgile, with an entry taken over and one proposed. */
+function pastVersionFixture(make: (v: { documentId: string; proposedId: string; takenId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const v = { documentId: p.documentIds[0] as string, proposedId: Bun.randomUUIDv7(), takenId: Bun.randomUUIDv7() }
+      const name = `A secret approver ${++n}`
+      for (const [id, state] of [[v.proposedId, 'proposed'], [v.takenId, 'taken_over']] as const) {
+        await ctx.world.t.admin`insert into spec_past_versions (id, org_id, project_id, document_id, state, origin, version_label, dated_on, approved_by, taken_over_at)
+          values (${id}, ${A(ctx)}, ${p.projectId}, ${v.documentId}, ${state}, 'person', '1.0', '2023-03-12', ${name}, ${state === 'proposed' ? null : new Date()})`
+      }
+      return { input: make(v, A(ctx)), ids: [...p.ids, v.proposedId, v.takenId, name], mixed: make(v, B(ctx)) }
     },
   }
 }
@@ -3096,6 +3112,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restore': versionFixture((v, ctx) => ({ params: { orgId: A(ctx), versionId: v }, body: { revision: 0 } })),
   'specs.versions.restoreToPreview': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, query: { at: new Date(ctx.world.clock.now).toISOString() } })),
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
+  // JSY-5: the history a document had before Nexgile
+  'specs.pastVersions.list': pastVersionFixture((v, orgId) => ({ params: { orgId, documentId: v.documentId } })),
+  'specs.pastVersions.add': pastVersionFixture((v, orgId) => ({
+    params: { orgId, documentId: v.documentId },
+    body: { version: '1.0', datedOn: '2023-03-12', author: null, approvedBy: 'Written by B', approvedOn: null, meaning: null, fileId: null, url: 'https://wiki.example.test/b' },
+  })),
+  'specs.pastVersions.read': knowledgeFixture((f, orgId) => ({ params: { orgId, documentId: f.documentId }, body: { fileId: f.fileId } })),
+  'specs.pastVersions.fromSource': knowledgeFixture((f, orgId) => ({ params: { orgId, documentId: f.documentId }, body: { fileId: f.fileId } })),
+  'specs.pastVersions.confirm': pastVersionFixture((v, orgId) => ({
+    params: { orgId, documentId: v.documentId },
+    body: { entries: [{ id: v.proposedId, version: '1.0', datedOn: '2023-03-12', author: null, approvedBy: 'Written by B', approvedOn: null, meaning: null }] },
+  })),
+  'specs.pastVersions.remove': pastVersionFixture((v, orgId) => ({ params: { orgId, documentId: v.documentId }, body: { ids: [v.takenId] } })),
+  'specs.pastVersions.table': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { fileId: f.fileId } })),
   // SPC-13: export to a repository and downloads in its layout
   'specs.exports.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.exports.get': exportFixture((e, ctx) => ({ params: { orgId: A(ctx), exportId: e } })),

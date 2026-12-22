@@ -30,6 +30,7 @@ The Specs product uses these groups:
 | TRC epic (#853) | `specs.sources.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |
+| JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8) |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 | SGN epic (#863) | `specs.docFiles.*` (Word files and PDFs made from documents, SGN-3) |

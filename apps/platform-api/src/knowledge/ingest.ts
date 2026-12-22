@@ -65,6 +65,7 @@ import { confirmedDescriptions, markInText, storePictures } from './pictures/sto
 import { describePages, withDescriptions, type ConfirmedDescription } from './pictures/text.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
 import { refuseForSecret } from './refuse.ts'
+import { provenVersions } from './proofs.ts'
 import { storeReadingReport } from './report-store.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
@@ -277,7 +278,9 @@ export async function withPages(
 export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, fileId: string, current: number, kept: number): Promise<number> {
   const rows = await tx.named('knowledge.versions.list')<{ version: number; objectId: string | null }>`
     select version, object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
-  const drop = new Set(versionsToPrune(rows.map((r) => r.version), current, kept))
+  // JSY-5: a version that proves something taken over into a document's history stays, and does not count
+  const proven = await provenVersions(tx, fileId)
+  const drop = new Set(versionsToPrune(rows.map((r) => r.version).filter((v) => !proven.has(v) || v === current), current, kept))
   if (drop.size === 0) return 0
   for (const r of rows) {
     if (!drop.has(r.version)) continue

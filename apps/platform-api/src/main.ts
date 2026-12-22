@@ -143,11 +143,11 @@ import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
-import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
+import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -671,9 +671,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
-    // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
+    // SRC-5: connected sources are listed and copied page by page, by the connectors registered in `deps.knowledgeConnectors` (SRC-3 and later)
     registerSyncJobs(registry, {
-      connectors: new ConnectorRegistry(),
+      connectors: deps.knowledgeConnectors,
       objects: deps.objects,
       keys: deps.keys,
       config: config.knowledge,
@@ -757,6 +757,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     registerDescribeDrawingsKind()
+    // JSY-5: the approvals in an old file
+    registerReadPastVersionsKind()
     registerAutomationExportParts()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year

@@ -182,6 +182,7 @@ describe('bun run db:migrate', () => {
       'spec_github_deliveries',
       'spec_imports',
       'spec_migration_rehearsals',
+      'spec_past_versions',
       'spec_phase_approvals',
       'spec_phase_reopens',
       'spec_project_copies',

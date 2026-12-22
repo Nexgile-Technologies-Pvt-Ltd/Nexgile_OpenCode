@@ -88,6 +88,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
+  // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
+  'specs.past_version.taken_over': 'specs.project.activity.pastVersionTakenOver',
+  'specs.past_version.removed': 'specs.project.activity.pastVersionRemoved',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',

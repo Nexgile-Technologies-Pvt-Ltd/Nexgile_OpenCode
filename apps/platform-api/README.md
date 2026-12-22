@@ -2504,6 +2504,54 @@ stopped halfway, a job that always fails ending `dead`; compare over HTTP; resto
 restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
 time, a room another instance holds, and the restore time).
 
+## History from before Nexgile
+
+`src/specs/past-versions/` (JSY-5, #1094): the versions and approvals a document had in another system, as records with
+their proof ([docs/specs/past-versions.md](../../docs/specs/past-versions.md)). An entry is a `spec_past_versions` row
+(migration `0191_spec_past_versions.sql`), never a `spec_document_versions` row and never a `spec_phase_approvals` row:
+nothing that restores, compares or approves can find one. Forced row-level security with the usual `org_isolation`,
+`platform_roles` and `backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-past-versions.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/past-versions` | `specs.pastVersions.list` (the entries; for who may confirm them also what is `proposed`, and `manage`) | `specs.document.read` |
+| `POST /documents/:documentId/past-versions` | `specs.pastVersions.add` (201, `Idempotency-Key`; written by hand, with a file or a link) | `specs.version.restore` |
+| `POST …/past-versions/read` | `specs.pastVersions.read` (the agent job `read_past_versions`) | `specs.version.restore` |
+| `POST …/past-versions/from-source` | `specs.pastVersions.fromSource` (the versions the file's connected source lists) | `specs.version.restore` |
+| `POST …/past-versions/confirm` | `specs.pastVersions.confirm` (1 to 200 proposed entries, corrected or not; `withoutNames`; all or none) | `specs.version.restore` |
+| `DELETE /documents/:documentId/past-versions` | `specs.pastVersions.remove` (by ids, taken over or proposed) | `specs.version.restore` |
+| `POST /spec-projects/:projectId/past-versions/table` | `specs.pastVersions.table` (reads a CSV file; with `confirm`, the sum the person saw, takes it over) | `specs.version.restore` on the project |
+
+- **Refusals.** 422 `past_version_refused` with `details.problem`: `day_missing`, `day_too_new` (after the UTC day of
+  `spec_documents.created_at`, in `details.madeOn`), `nothing_said`, `already`, `decided` (confirmed or discarded
+  meanwhile), `secret`, `file_not_usable`, `no_versions_there`, `not_at_source`, `source_refused`, `table_unreadable`,
+  `table_changed`. 409 `job_running`, 422 `limit_reached` (`past_versions_per_document`: 500), 403 `feature_disabled` for
+  every change but removing while `specs.past_versions` is off. A knowledge note, another project's file and another
+  organisation's document are 404.
+- **The proof.** The current version of a knowledge file the person can read (`proofFile`): its name and SHA-256 are
+  copied to the entry. `knowledge/proofs.ts` keeps `deleteFile` from deleting it (409 `file_is_proof`) and
+  `pruneVersions` from dropping that version; proposals nobody confirmed go with their file.
+- **The agent.** `read-kind.ts` registers `read_past_versions`: the prompt and the parts of a long file are
+  `@nexgile/shared/specs/past-approvals`, and `checkedPastVersions` drops every name, version, meaning and day of the
+  answer that does not stand in the file.
+- **Connected sources.** A connector with `listsVersions` gives its readers `versions()`
+  (`knowledge/connectors/connector.ts`); `knowledge/connectors/versions.ts` reads the lists of Microsoft Graph
+  (`driveItem` versions) and Confluence Cloud (REST v2). The source is asked between two transactions, never inside one.
+- **What reads the entries.** `takenOverUntil(tx, documentIds, until)`: a release's export (`releases/export.ts`), and
+  the auditor's export once it is there (SCP-7). When a document that a release holds is purged, its entries move to the
+  kept document (`releases/hold.ts`).
+- **Activity and audit.** `specs.past_version.taken_over` (origin, how many, whether names were left out) and
+  `specs.past_version.removed`, through `recordSpecsEvent`; the project event `document.past_versions_changed`. Never a
+  name, a day or a quote; logs hold ids only.
+
+Tests: `src/specs/past-versions/__tests__/past-versions.integration.ts` (order, rights, confirming, sources, the table, no
+effect on phases, the proof, the switch), `__tests__/table.test.ts` (the CSV file),
+`packages/shared/src/specs/__tests__/past-approvals.test.ts` (reading a signature table, also with an empty line),
+`src/knowledge/__tests__/source-versions.test.ts` and `apps/web/e2e/specs/specs-past-versions.e2e.ts`.
+
 ## Releases
 
 `src/specs/releases/` freezes a whole project as one version (SCP-4, [docs/specs/releases.md](../../docs/specs/releases.md)),

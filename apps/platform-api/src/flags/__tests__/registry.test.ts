@@ -189,6 +189,12 @@ describe('the registry', () => {
       'specs.terms.update': 'specs.terms',
       'specs.terms.delete': 'specs.terms',
       'specs.terms.meanings': 'specs.terms',
+      // JSY-5: every change but removing; the entries stay readable
+      'specs.pastVersions.add': 'specs.past_versions',
+      'specs.pastVersions.read': 'specs.past_versions',
+      'specs.pastVersions.fromSource': 'specs.past_versions',
+      'specs.pastVersions.confirm': 'specs.past_versions',
+      'specs.pastVersions.table': 'specs.past_versions',
       'specs.standards.settings': 'specs.company_standards',
       'specs.standards.add': 'specs.company_standards',
       'specs.standards.update': 'specs.company_standards',

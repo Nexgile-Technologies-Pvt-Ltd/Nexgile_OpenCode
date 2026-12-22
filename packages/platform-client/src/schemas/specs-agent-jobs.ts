@@ -435,7 +435,17 @@ export const UrgentFixJobReport = z.object({
 })
 export type UrgentFixJobReport = z.infer<typeof UrgentFixJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ClearedReport])
+/**
+ * JSY-5's `read_past_versions` report (Read the approvals in a file): the knowledge file and, with the answer, how many
+ * entries it proposed and how many it left out. The entries themselves are in `specs.pastVersions.list`.
+ */
+export const ReadPastVersionsReport = z.object({
+  kind: z.literal('read_past_versions'),
+  fileId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

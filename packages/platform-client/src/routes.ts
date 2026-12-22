@@ -64,6 +64,7 @@ import { SPECS_RETURNED_FILE_ROUTES } from './schemas/specs-returned-files.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
+import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SPECS_VIEW_ROUTES } from './schemas/specs-views.ts'
@@ -145,6 +146,7 @@ export const ROUTES = {
   ...SPECS_WORK_ITEM_ROUTES,
   ...HANDOFF_ROUTES,
   ...SPECS_VERSIONS_ROUTES,
+  ...SPECS_PAST_VERSION_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

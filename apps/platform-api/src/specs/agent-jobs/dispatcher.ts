@@ -301,6 +301,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
           drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
+          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: job.requestedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: job.requestedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off

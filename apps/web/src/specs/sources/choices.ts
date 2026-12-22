@@ -3,7 +3,7 @@
  * organisation, the sentences of a chosen file, the project's work items and the comments of the document. The server
  * checks each choice again with the person's rights; a list here only helps to find it.
  */
-import type { SpecCommentThread } from '@nexgile/platform-client'
+import type { KnowledgeFile, SpecCommentThread } from '@nexgile/platform-client'
 import { plainSnippet } from '../comments/CommentsPanel'
 import { commentAuthor } from '../comments/model'
 import { shortened } from './model'
@@ -38,8 +38,8 @@ const PER_LIST = 25
 /** A comment's or a work item's words in a list. */
 const WORDS = 200
 
-/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. */
-export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string, t: Translate): Promise<Choices<FileChoice>> {
+/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. `accept`: only these files. */
+export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
   const lists = await Promise.allSettled([
     client.call('specs.knowledge.project.list', { params: { orgId: at.orgId, projectId: at.projectId }, query: { limit: PER_LIST, ...q } }),
@@ -49,7 +49,7 @@ export async function fileChoices(client: SourcesClient, at: { orgId: string; pr
   if (read.length === 0) throw (lists[0] as PromiseRejectedResult).reason
   const items = read.flatMap((page) =>
     page.items
-      .filter((f) => f.status === 'ready')
+      .filter((f) => f.status === 'ready' && accept(f))
       .map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
   )
   return { items, more: read.some((page) => page.nextCursor !== null) }

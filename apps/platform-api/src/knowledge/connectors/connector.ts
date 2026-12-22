@@ -60,16 +60,31 @@ export interface CallOptions {
   signal: AbortSignal
 }
 
+/** One earlier or current version of an original, as the source's own list of versions has it (JSY-5). */
+export interface SourceVersion {
+  /** As the source counts it: `3.0`, `12`. */
+  label: string
+  madeAt: Date
+  /** The name of who made it; null when the source does not say. */
+  by: string | null
+  /** What that person wrote about the version, when the source keeps such a note. */
+  note?: string | null
+}
+
 /** One job's view of a source: its settings and credential were read once. */
 export interface SourceReader {
   /** The page at `marker`; null: the first page of everything that is there. */
   changes(marker: string | null, opts: CallOptions): Promise<SourcePage>
   read(item: SourceItem, opts: CallOptions): Promise<SourceFile>
+  /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
+  versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }
 
 export interface KnowledgeConnector {
   /** `knowledge_sources.kind` of the sources it reads. */
   readonly kind: string
+  /** Its readers have `versions`: people are offered to take them over as a document's history. */
+  readonly listsVersions?: boolean
   open(source: SyncedSource, ctx: CallOptions & { db: Db }): Promise<SourceReader>
 }
 
