@@ -77,6 +77,7 @@ test('the toolbar has the button while the switch is on, and never on a knowledg
   expect(documentFileShown({ orgId: ORG_ID, kind: 'design' }, on)).toBe(true)
   expect(documentFileShown({ orgId: ORG_ID, kind: 'design' }, () => false)).toBe(false)
   expect(documentFileShown({ orgId: ORG_ID, kind: 'knowledge' }, on)).toBe(false)
+  expect(documentFileShown({ orgId: ORG_ID, kind: 'contract' }, on)).toBe(false)
 })
 
 describe('the request', () => {

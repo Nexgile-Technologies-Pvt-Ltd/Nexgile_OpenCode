@@ -321,6 +321,54 @@
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
 
 /*
+ * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
+ * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.
+ */
+.spec-editor .spec-editor-content:is([data-spec-editor-content="contract"], [data-version-content="contract"]) { padding: 0; min-height: 0; }
+.spec-editor .spec-source-block {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-height: 16rem;
+  max-height: max(20rem, calc(100vh - 14rem));
+  overflow: auto;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  border-radius: 0.375rem;
+}
+.spec-editor .spec-source-block:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+/* Three classes: TipTap's own `.ProseMirror [contenteditable="false"]` sets white-space, which would put the numbers in one line */
+.spec-editor .spec-source-block .spec-source-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  min-height: 16rem; /* the block's own, so the column reaches down beside a short file (stretch would end at its max-height) */
+  min-width: 3.25rem;
+  padding: 0.75rem 0.5rem 0.75rem 1.25rem;
+  text-align: end;
+  white-space: pre;
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  border-inline-end: 1px solid var(--border);
+  user-select: none;
+}
+.spec-editor .spec-editor-content pre.spec-source {
+  flex: 1 0 auto;
+  min-height: 14.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  font-size: inherit;
+  background: none;
+  border-radius: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+.spec-editor .spec-source-block .spec-comment-marker { inset-inline-start: 0.25rem; z-index: 2; margin-top: 0.25em; }
+
+/*
  * A large document (over LARGE_DOCUMENT_BLOCKS top-level blocks, extensions.ts) lays out and paints only the blocks
  * near the screen; the others keep the height they last had (2.5rem before they were ever drawn). Typing in 200 KB with
  * 20 remote carets moving went from p95 52 ms to about 33 ms on the built app (SPC-03's AC8 target is 50 ms).

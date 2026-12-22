@@ -90,4 +90,6 @@ describe('cursors', () => {
 test('the download is named after the kind and the time in UTC', () => {
   expect(versionFileName({ kind: 'named', createdAt: '2026-12-02T14:05:59.999Z' })).toBe('named-2026-12-02-1405.md')
   expect(versionFileName({ kind: 'auto', createdAt: '2026-01-09T03:00:00.000Z' })).toBe('auto-2026-01-09-0300.md')
+  // DSI-1: an API contract keeps its name and ending
+  expect(versionFileName({ kind: 'named', createdAt: '2026-12-02T14:05:59.999Z' }, 'orders.openapi.yaml')).toBe('orders.openapi-named-2026-12-02-1405.yaml')
 })

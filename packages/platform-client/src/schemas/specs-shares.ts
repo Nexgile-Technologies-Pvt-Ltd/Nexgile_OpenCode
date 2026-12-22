@@ -16,7 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
-import { SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 
 export const SPECS_SHARE_ROLES = ['commenter', 'viewer'] as const
 export type SpecsShareRole = (typeof SPECS_SHARE_ROLES)[number]
@@ -60,7 +60,7 @@ export const SharedDocument = z.strictObject({
   specTitle: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (`product`, `tech`, …); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   lock: SpecDocumentLockSchema,
   /** The share's role as it counts for the caller (an organisation viewer: `viewer`). */

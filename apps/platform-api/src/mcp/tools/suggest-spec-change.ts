@@ -47,7 +47,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
     const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
       const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`
-        select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null then d.name end as "name", d.size_bytes::int as "sizeBytes"
+        select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
         from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
         where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
       return rows[0] ?? null

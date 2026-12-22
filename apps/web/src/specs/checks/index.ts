@@ -40,7 +40,8 @@ if (typeof window !== 'undefined') {
     id: 'checks',
     titleKey: 'specs.productDocs.checks.title',
     component: ({ ctx }) => createElement(ChecksPanel, { ctx }),
-    visible: (ctx) => (CHECKED_KINDS as readonly string[]).includes(ctx.kind),
+    // an API contract's checks run from its own page (DSI-1, `contracts/checks.ts`)
+    visible: (ctx) => (CHECKED_KINDS as readonly string[]).includes(ctx.kind) || (ctx.kind === 'contract' && !ctx.shared),
   })
   const removeToolbar = registerSpecDocumentAction({
     id: 'insert-ears',

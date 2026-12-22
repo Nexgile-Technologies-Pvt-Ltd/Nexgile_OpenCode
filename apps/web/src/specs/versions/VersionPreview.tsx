@@ -3,13 +3,16 @@
  * read-only editor of the document's schema, under a banner with the version's name and time and the actions Compare
  * with current, Restore (Admins and Owners, not on an approved document), Download this version and Back to current.
  */
-import { EditorContent, useEditor } from '@tiptap/react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
+import { EditorContent, useEditor, type AnyExtension } from '@tiptap/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
-import { parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { kindIsSource, N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
 import { useVersionSources, VersionSourceMarks } from '../sources/useVersionSources'
@@ -101,7 +104,18 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
       return null
     }
   }, [markdown, kind])
-  const extensions = useMemo(() => [...specEditorExtensions(kind), VersionSourceMarks], [kind])
+  // an API contract's text has its line numbers here too (DSI-1)
+  const extensions = useMemo(
+    () => [
+      ...specEditorExtensions(kind).map((extension) =>
+        extension.name === N.specSource
+          ? (extension as unknown as { extend: (config: object) => AnyExtension }).extend({ addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createSourceBlockView(node, view) })
+          : extension,
+      ),
+      VersionSourceMarks,
+    ],
+    [kind],
+  )
   const editor = useEditor(
     {
       extensions,
@@ -117,7 +131,7 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
   useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label })
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-version-content={kind}>{markdown}</pre>
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className={kindIsSource(kind) ? 'spec-editor' : 'rounded-md border border-border p-3'}>
       <EditorContent editor={editor} />
     </div>
   )

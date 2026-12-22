@@ -90,6 +90,13 @@ describe('the frozen view', () => {
 })
 
 describe('the comparison', () => {
+  test('DSI-1: an API contract is named by its file, as a spec can have several', () => {
+    const contract = documentChange({ documentId: uid(16), kind: 'contract', title: 'orders.yaml', renamed: true, fromTitle: 'shop.yaml' })
+    const text = textOf(render(createElement(CompareResult, { compare: compare({ documents: [contract], requirements: [] }), documentPath: (d) => `/compare/${d}` })))
+    expect(text).toContain('Checkout: orders.yaml')
+    expect(text).toContain('shop.yaml')
+  })
+
   const show = (over: Parameters<typeof compare>[0] = {}) => render(createElement(CompareResult, { compare: compare(over), documentPath: (d) => `/compare/${d}` }))
   test('the whole counts, then the documents, the requirements by their ID and the approvals', () => {
     const html = show({

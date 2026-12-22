@@ -24,6 +24,7 @@ export const DOCUMENT_KIND_KEYS: Readonly<Record<ReleaseDocument['kind'], string
   feature: 'specs.automations.documentKind.feature',
   skill: 'specs.productDocs.kind.skill',
   knowledge: 'specs.releases.kind.knowledge',
+  contract: 'specs.workItems.context.documentKinds.contract',
 }
 
 export const WARNING_KEYS: Readonly<Record<ReleaseWarning, string>> = {

@@ -143,6 +143,7 @@ import {
   type FolderAnswer,
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
+import { placeRunContracts } from './contract-files'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
@@ -697,6 +698,8 @@ export class ThreadRunner {
         th.snapshotRef = undefined
         th.setup = undefined
       }) ?? current
+      const failed = this.contractsPlaced(project, current, current.worktree!)
+      if (failed) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} came back without its API contracts: ${failed.detail}`)
       const command = config.environment?.setupCommand?.trim()
       if (command) this.startSetup(workspaceId, project, current, command, !current.sessionId)
     }
@@ -1472,6 +1475,8 @@ export class ThreadRunner {
       th.snapshotRef = undefined
       th.setup = undefined
     }) ?? thread
+    const failed = this.contractsPlaced(project, current, current.worktree!)
+    if (failed) throw new Error(failed.detail)
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} got its worktree back before working again`)
     this.host.changed(workspaceId, config.id)
     const command = config.environment?.setupCommand?.trim()
@@ -1672,12 +1677,12 @@ export class ThreadRunner {
     if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
     const repoRoot = await this.worktrees.repoRootOf(folder)
     if (!wantsWorktree(thread) || !repoRoot) {
-      return { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
+      return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
     // A repository without a commit yet has nothing to branch from: the thread works in the folder.
     if (!thread.worktree && !(await this.worktrees.hasCommits(repoRoot))) {
       this.host.log?.info(`[threads] ${config.slug}: ${repoRoot} has no commit yet, so thread ${thread.id} works in the folder itself`)
-      return { kind: 'folder', dir: folder, git: true, plain: false }
+      return this.contractsPlaced(project, thread, repoRoot) ?? { kind: 'folder', dir: folder, git: true, plain: false }
     }
     let current = thread
     if (!current.worktree || !existsSync(current.worktree)) {
@@ -1728,6 +1733,9 @@ export class ThreadRunner {
       current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     }
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
+    // DSI-1: the API contracts of its work item's spec, before its setup command runs
+    const contractsFailed = this.contractsPlaced(project, current, current.worktree)
+    if (contractsFailed) return contractsFailed
     // THR-13: a worktree and branch in each of its other repositories.
     const reposFailed = await this.prepareRepos(workspaceId, project, current)
     if (reposFailed) return { kind: 'failed', detail: reposFailed }
@@ -1740,6 +1748,20 @@ export class ThreadRunner {
     }
     if (setupBlocksStart(current.setup)) return { kind: 'wait' }
     return { kind: 'worktree', dir: current.workDir ?? current.worktree, branch: current.branch, base: current.base }
+  }
+
+  /**
+   * DSI-1: puts the API contracts its run came with into `checkout` (git ignores them there). Returns why they could
+   * not be put there, or undefined.
+   */
+  private contractsPlaced(project: LoadedProject, thread: ThreadRecord, checkout: string): { kind: 'failed'; detail: string } | undefined {
+    try {
+      const placed = placeRunContracts(project.workspaceRootPath, project.config.slug, thread.workItem?.runId, checkout)
+      if (placed.length) this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} has ${placed.length} API contract file(s) in its checkout`)
+      return undefined
+    } catch (error) {
+      return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   /**

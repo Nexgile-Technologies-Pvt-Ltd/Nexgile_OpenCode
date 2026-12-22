@@ -57,6 +57,14 @@
  * toward the storage quota: `quota_exceeded` leaves that image out and the rest goes on), adds its attachment to the
  * first document that shows it (`specs.attachment.added`), and points the link at it; a link to a file left out stays
  * as written.
+ *
+ * API contracts (DSI-1): a spec folder's `api/<file name>` goes to the contract whose sync state is at its path, else to
+ * the spec's contract of that name, else it becomes a new contract of the spec. It is text like a document's (planned,
+ * merged and applied the same way), kept byte for byte (a byte order mark and carriage returns too; no link in it is
+ * rewritten), and read up to 2 MB. Refused are a name the rule for contracts does not allow (`invalid_name`), one that
+ * another contract of the spec has but for the case of its letters (`name_taken`), more than ten in a spec
+ * (`contract_limit_reached`), a new one while the Design phase is approved here (`document_locked`), and a new or changed
+ * one while the kill switch `specs.contracts` is off (`feature_off`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
@@ -71,6 +79,8 @@ import {
   type SpecImportResolution,
   type SpecPhase,
 } from '@nexgile/platform-client'
+import { documentMaxBytes } from '@nexgile/spec-editor'
+import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACTS_PER_SPEC } from '@nexgile/spec-model/contracts/files'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
@@ -87,13 +97,15 @@ import { addImportedImage } from '../attachments.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
+import { textOfBytes } from '../contracts/repository.ts'
+import { createContract } from '../contracts/store.ts'
 import { categoryIdByName } from '../design-docs/categories.ts'
 import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
-import { projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
+import { CONTRACTS_FOLDER, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
 import { importSources, parseSourcesFile, planSources, SOURCES_FILE, SOURCES_FILE_MAX_BYTES, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
@@ -137,6 +149,8 @@ export interface ImportEnv {
   onVersionWritten?: (kind: 'import') => void
   /** PLT-17's objects, for the images added in the repository (SPC-17); without it, their links stay as written. */
   objects?: Pick<ObjectsService, 'putFromServer'>
+  /** DSI-1: whether API contracts can be added and changed (the kill switch `specs.contracts`); when left out they can. */
+  contractsOpen?: boolean
   /** TRC-1: whether `sources.json` is read; without it the file is left alone. */
   sources?: SourcesFileEnv
 }
@@ -144,10 +158,13 @@ export interface ImportEnv {
 const SHA = /^[0-9a-f]{40,64}$/
 /** The files a spec folder may hold. */
 const SPEC_FILES = new Set(['requirements.md', 'bugfix.md', 'design.md', 'tasks.md', WORKFLOW_FILE, SOURCES_FILE])
-/** One of a spec folder's documents (not `workflow.json` or `sources.json`). */
+/** The start of an API contract's name in a spec folder (DSI-1): `api/`. */
+const CONTRACT_PREFIX = `${CONTRACTS_FOLDER}/`
+const isContractFile = (file: string) => file.startsWith(CONTRACT_PREFIX)
+/** One of a spec folder's Markdown documents (not `workflow.json`, `sources.json` or an API contract, whose text is left as it is). */
 const isDocumentFile = (name: string) => name.endsWith('.md')
-/** The largest file of a name that is read: a `sources.json` holds the sources of every document of its spec. */
-const maxBytesOf = (path: string) => (path.endsWith(`/${SOURCES_FILE}`) ? SOURCES_FILE_MAX_BYTES : SPEC_DOCUMENT_MAX_BYTES)
+/** The largest file that is read, by its name in its spec's folder: a `sources.json` holds the sources of every document of its spec. */
+const maxBytesOf = (name: string) => (name === SOURCES_FILE ? SOURCES_FILE_MAX_BYTES : isContractFile(name) ? MAX_CONTRACT_BYTES : SPEC_DOCUMENT_MAX_BYTES)
 /** Blobs read at once. */
 const READ_CONCURRENCY = 8
 /** A stored plan stays under the column's 8 MB check. */
@@ -165,7 +182,7 @@ export interface ListedFile {
 }
 
 export interface Listing {
-  /** Spec folders by slug: file name → entry. */
+  /** Spec folders by slug: file name (`api/<name>` for an API contract, DSI-1) → entry. */
   specs: Map<string, Map<string, ListedFile>>
   /** Steering files by name (`<name>.md` without `.md`). */
   steering: Map<string, ListedFile>
@@ -206,12 +223,12 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
-  const take = (f: ListedFile): boolean => {
+  const take = (f: ListedFile, maxBytes: number = SPEC_DOCUMENT_MAX_BYTES): boolean => {
     if (notAFile(f.entry)) {
       out.refused.push(refusedFile(f.path, 'not_a_file'))
       return false
     }
-    if ((f.entry.size ?? 0) > maxBytesOf(f.path)) {
+    if ((f.entry.size ?? 0) > maxBytes) {
       out.refused.push(refusedFile(f.path, 'too_large', { blobSha: blobShaOf(f.entry) }))
       return false
     }
@@ -269,17 +286,21 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
         badFolders.add(slug)
         continue
       }
-      if (rest.length > 2 || !SPEC_FILES.has(file)) {
-        out.refused.push(refusedFile(entry.path, 'unknown_file', { spec: slug }))
+      // an API contract (DSI-1): <specs root>/<slug>/api/<file name>, nothing deeper
+      const contract = rest.length === 3 && file === CONTRACTS_FOLDER ? rest[2]! : null
+      if (contract === null ? rest.length > 2 || !SPEC_FILES.has(file) : !isContractName(contract)) {
+        out.refused.push(refusedFile(entry.path, contract === null ? 'unknown_file' : 'invalid_name', { spec: slug, ...(contract === null ? {} : { kind: 'contract' as const }) }))
         continue
       }
       const f = { path: entry.path, entry }
-      if (!take(f)) {
+      const name = contract === null ? file : `${CONTRACT_PREFIX}${contract}`
+      if (!take(f, maxBytesOf(name))) {
         out.refused[out.refused.length - 1]!.spec = slug
+        if (contract !== null) out.refused[out.refused.length - 1]!.kind = 'contract'
         continue
       }
       const folder = out.specs.get(slug) ?? new Map<string, ListedFile>()
-      folder.set(file, f)
+      folder.set(name, f)
       out.specs.set(slug, folder)
       continue
     }
@@ -302,27 +323,33 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
   return out
 }
 
+/** UTF-8 text of a Markdown document or `workflow.json` (a byte order mark is left out); throws for anything else. */
+const markdownDecoder = new TextDecoder('utf-8', { fatal: true })
+/** A blob's text: an API contract's byte for byte (DSI-1), another file's without a byte order mark; null when it is not UTF-8. */
+function textOf(blob: Uint8Array, contract: boolean): string | null {
+  if (contract) return textOfBytes(blob)
+  try {
+    return markdownDecoder.decode(blob)
+  } catch {
+    return null
+  }
+}
+
 /** Each listed file's text, by path; null for one that is not UTF-8. */
 async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, listing: Listing): Promise<Map<string, string | null>> {
-  const all = [...[...listing.specs.values()].flatMap((m) => [...m.values()]), ...listing.steering.values(), ...listing.skills.values(), ...listing.features.values()]
+  const all = [
+    ...[...listing.specs.values()].flatMap((m) => [...m].map(([name, f]) => ({ ...f, name }))),
+    ...[...listing.steering.values(), ...listing.skills.values(), ...listing.features.values()].map((f) => ({ ...f, name: '' })),
+  ]
   const out = new Map<string, string | null>()
   let bytes = 0
-  const decoder = new TextDecoder('utf-8', { fatal: true })
   for (let i = 0; i < all.length; i += READ_CONCURRENCY) {
     const batch = all.slice(i, i + READ_CONCURRENCY)
     const blobs = await Promise.all(batch.map((f) => host.readBlob(ref, f.entry.sha)))
     batch.forEach((f, j) => {
       const b = blobs[j]!
       bytes += b.byteLength
-      if (b.byteLength > maxBytesOf(f.path)) {
-        out.set(f.path, null)
-        return
-      }
-      try {
-        out.set(f.path, decoder.decode(b))
-      } catch {
-        out.set(f.path, null)
-      }
+      out.set(f.path, b.byteLength > maxBytesOf(f.name) ? null : textOf(b, isContractFile(f.name)))
     })
     // a tree without sizes (GitHub gives them; a host may not) is checked as the bytes come
     if (bytes > REPO_SYNC_LIMITS.importTextBytes) throw tooLarge('import_text_bytes', REPO_SYNC_LIMITS.importTextBytes, 'An import reads at most 50 MB of text: choose folders.')
@@ -332,7 +359,7 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
 
 // ── images (SPC-17) ─────────────────────────────────────────────────────────
 
-/** The paths of the listed spec documents (not `workflow.json` or `sources.json`). */
+/** The paths of the listed Markdown documents of specs (not `workflow.json`, `sources.json` or an API contract). */
 const specDocumentPaths = (listing: Listing) => [...listing.specs.values()].flatMap((m) => [...m.entries()].filter(([name]) => isDocumentFile(name)).map(([, f]) => f.path))
 
 /** The attachment ids of the `assets/<id>-…` links of the listed spec documents. */
@@ -423,6 +450,8 @@ export interface PlanTargets {
   reservedSkillNames?: ReadonlySet<string>
   /** DOC-1.3: the same for features. */
   reservedFeatureNames?: ReadonlySet<string>
+  /** DSI-1: false while API contracts are switched off: a new or changed one is refused. */
+  contractsOpen?: boolean
   /** TRC-1: what the `sources.json` of each spec here would do, by the spec's slug. */
   sources?: ReadonlyMap<string, SourcesTarget>
 }
@@ -493,6 +522,33 @@ export const newSteeringKind = (name: string): 'product' | 'steering' => starter
  */
 const mineOf = (doc: Pick<ImportTargetDocument, 'kind' | 'name' | 'markdown'>): string => (doc.kind === 'skill' ? projectDocumentText({ kind: 'skill', name: doc.name, markdown: doc.markdown }) : doc.markdown)
 
+/** The plan of the API contracts of one spec folder (DSI-1, see the file comment), in the order of their names. */
+function planContracts(slug: string, files: ReadonlyMap<string, ListedFile>, existing: ImportTargetSpec | null, texts: ReadonlyMap<string, string | null>, targets: PlanTargets): SpecImportFile[] {
+  const here = existing?.documents.filter((d) => d.kind === 'contract') ?? []
+  const workflow = existing ? parseWorkflowState(existing.workflow) : null
+  const designApproved = workflow !== null && isPhaseApproved(workflow, 'design')
+  // the names of the spec's contracts, and of the new ones planned so far: one of each, whatever the case of its letters
+  const names = new Set(here.map((d) => d.name!.toLowerCase()))
+  return [...files].filter(([file]) => isContractFile(file)).map(([file, f]) => {
+    const name = file.slice(CONTRACT_PREFIX.length)
+    const blobSha = blobShaOf(f.entry)
+    const refused = (reason: SpecImportRefusal, doc?: ImportTargetDocument) => refusedFile(f.path, reason, { spec: slug, kind: 'contract', blobSha, documentId: doc?.id ?? null, revision: doc?.revision ?? null })
+    const text = texts.get(f.path)
+    if (text === null || text === undefined) return refused('invalid_text')
+    const doc = here.find((d) => targets.states.get(d.id)?.path === f.path) ?? here.find((d) => d.name === name)
+    if (doc) {
+      const planned = planDocument(f.path, slug, 'contract', doc, text, blobSha, targets.states)
+      return targets.contractsOpen === false && planned.status !== 'unchanged' && planned.status !== 'refused' ? refused('feature_off', doc) : planned
+    }
+    if (targets.contractsOpen === false) return refused('feature_off')
+    if (names.has(name.toLowerCase())) return refused('name_taken')
+    if (designApproved) return refused('document_locked')
+    if (names.size >= MAX_CONTRACTS_PER_SPEC) return refused('contract_limit_reached')
+    names.add(name.toLowerCase())
+    return { ...refused('invalid_text'), status: 'new' as const, reason: null }
+  })
+}
+
 function planDocument(path: string, spec: string | null, kind: SpecDocumentKind, doc: ImportTargetDocument, text: string, blobSha: string | null, states: Map<string, SyncState>): SpecImportFile {
   const base = states.get(doc.id)?.baseMarkdown ?? null
   const p = planFile({ base, mine: mineOf(doc), theirs: text, kind })
@@ -510,13 +566,16 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
     const existing = targets.specs.get(slug) ?? null
     const repoType = typeOfFolder(theirs, files)
     const type = existing?.type ?? repoType
+    const typeChanged = existing !== null && existing.type !== repoType
+    if (!typeChanged) out.push(...planContracts(slug, files, existing, texts, targets))
     for (const [name, f] of files) {
       const blobSha = blobShaOf(f.entry)
       const text = texts.get(f.path)
-      if (existing && existing.type !== repoType) {
+      if (typeChanged) {
         out.push(refusedFile(f.path, 'type_changed', { spec: slug, blobSha }))
         continue
       }
+      if (isContractFile(name)) continue // planned above
       if (name === WORKFLOW_FILE) {
         if (!theirs) {
           out.push(refusedFile(f.path, 'invalid_workflow', { spec: slug, kind: 'workflow', blobSha }))
@@ -648,7 +707,7 @@ async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>
 /** The listing without the `sources.json` files: nothing is said about them while `specs.requirement_sources` is off. */
 function leaveSourcesOut(listing: Listing): void {
   for (const [slug, files] of listing.specs) if (files.delete(SOURCES_FILE) && files.size === 0) listing.specs.delete(slug)
-  listing.refused = listing.refused.filter((f) => !(f.spec !== null && f.path.endsWith(`/${SOURCES_FILE}`)))
+  listing.refused = listing.refused.filter((f) => !(f.spec !== null && f.kind !== 'contract' && f.path.endsWith(`/${SOURCES_FILE}`)))
 }
 
 const sourcesDocument = (d: ImportTargetDocument): SourcesDocument => ({ id: d.id, kind: d.kind, markdown: d.markdown, locked: d.lock === 'approved' })
@@ -713,7 +772,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     )
     // the links to the project's images read back (SPC-17), so an exported commit plans as unchanged
     const texts = withKnownImages(listing, read, input.orgId, new Set(targets.images.keys()))
-    plan = buildPlan(listing, texts, targets)
+    plan = buildPlan(listing, texts, { ...targets, ...(env.contractsOpen === undefined ? {} : { contractsOpen: env.contractsOpen }) })
     plan = [...plan, ...(await planAssets(host, ref, listing, texts, plan, targets.counts))].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     if (Buffer.byteLength(JSON.stringify(plan), 'utf8') > PLAN_MAX_BYTES) throw tooLarge('plan_bytes', PLAN_MAX_BYTES, 'The import has too many conflicts to show at once: choose folders.')
   } catch (err) {
@@ -885,8 +944,10 @@ async function addAssetAttachments(c: ApplyContext, tx: OrgTx, slug: string, doc
 /** The steps of one existing document (see the file comment). */
 async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
-  if (f.spec !== null) await storeAssets(c, f.spec, c.texts.get(f.path)!)
-  const theirs = f.spec !== null ? withStoredAssets(c, f.spec, c.texts.get(f.path)!) : c.texts.get(f.path)!
+  // the images a spec's Markdown shows; an API contract's text is left as it is (DSI-1)
+  const imagesOf = f.kind === 'contract' ? null : f.spec
+  if (imagesOf !== null) await storeAssets(c, imagesOf, c.texts.get(f.path)!)
+  const theirs = imagesOf !== null ? withStoredAssets(c, imagesOf, c.texts.get(f.path)!) : c.texts.get(f.path)!
   for (let attempt = 1; ; attempt++) {
     const prepared = await env.db.withOrg(
       row.orgId,
@@ -895,21 +956,22 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
         if (!doc) throw new ApiError('not_found', `The document of ${f.path} was deleted meanwhile.`, { details: { path: f.path } })
         const state = (await syncStates(tx, c.repo.id)).get(doc.id) ?? null
         const p = planFile({ base: state?.baseMarkdown ?? null, mine: mineOf(doc), theirs, kind: doc.kind })
+        const maxBytes = documentMaxBytes(doc.kind, env.maxDocumentBytes)
         let text: string | null
         // a resolution is for a file the preview showed as a conflict
         const resolution = f.status === 'conflict' ? c.resolutions[f.path] : undefined
         if (resolution && 'text' in resolution) {
           if (doc.revision !== f.revision) throw new ApiError('stale_revision', `${f.path} changed here since the preview: preview the import again.`, { details: { paths: [f.path], revision: doc.revision } })
-          text = resolveConflict(f.path, [], resolution)
+          text = resolveConflict(f.path, [], resolution, maxBytes)
         } else if (p.status === 'conflict') {
           if (!resolution) throw unresolved([f.path], `${f.path} changed here since the preview and now conflicts: preview the import again.`, 'changed')
-          text = resolveConflict(f.path, p.chunks, resolution)
+          text = resolveConflict(f.path, p.chunks, resolution, maxBytes)
         } else text = p.status === 'unchanged' ? null : p.text
         // a resolution typed or picked from the preview links the stored images too
-        if (text !== null && f.spec !== null) text = withStoredAssets(c, f.spec, text)
+        if (text !== null && imagesOf !== null) text = withStoredAssets(c, imagesOf, text)
         if (text !== null && text === doc.markdown) text = null
         if (text !== null && doc.lock === 'approved') throw new ApiError('document_locked', `${f.path} is approved here: reopen its phase, then import again.`, { details: { paths: [f.path] } })
-        if (text !== null && Buffer.byteLength(text, 'utf8') > env.maxDocumentBytes) throw new ApiError('limit_reached', `${f.path} would be larger than a document can be.`, { details: { limit: 'document_bytes', max: env.maxDocumentBytes, path: f.path } })
+        if (text !== null && Buffer.byteLength(text, 'utf8') > maxBytes) throw new ApiError('limit_reached', `${f.path} would be larger than a document can be.`, { details: { limit: 'document_bytes', max: maxBytes, path: f.path } })
         if (text === null) return { text, revision: doc.revision, state }
         const before = await writeDocumentVersion(tx, doc.id, { kind: 'import', createdBy: actor.userId }, versionCtx(env))
         if (before.materialized) c.after.push(before.materialized)
@@ -934,7 +996,7 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
           if (after.materialized) c.after.push(after.materialized)
         }
         await putSyncState(tx, c.repo.id, { documentId: f.documentId!, path: f.path, baseMarkdown: theirs, baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
-        if (prepared.text !== null && f.spec !== null) await addAssetAttachments(c, tx, f.spec, f.documentId!, prepared.text)
+        if (prepared.text !== null && imagesOf !== null) await addAssetAttachments(c, tx, imagesOf, f.documentId!, prepared.text)
         c.applied.push(f.path)
         await updateImport(tx, row.id, { applied: c.applied })
       },
@@ -944,12 +1006,38 @@ async function applyDocument(c: ApplyContext, f: SpecImportFile): Promise<void> 
   }
 }
 
+/** A new API contract of `specId` (DSI-1) with the repository's text, as an `import` version, and its sync state. */
+async function addContract(c: ApplyContext, tx: OrgTx, specId: string, f: SpecImportFile): Promise<void> {
+  const text = c.texts.get(f.path)!
+  const contract = await createContract(tx, c.env.specs, c.actor, specId, { name: f.path.slice(f.path.lastIndexOf('/') + 1), text, from: 'import' })
+  const v = await writeDocumentVersion(tx, contract.id, { kind: 'import', createdBy: c.actor.userId }, versionCtx(c.env))
+  if (v.materialized) c.after.push(v.materialized)
+  await putSyncState(tx, c.repo.id, { documentId: contract.id, path: f.path, baseMarkdown: text, baseBlobSha: f.blobSha!, baseCommitSha: c.row.commitSha! })
+}
+
+/** An API contract that a spec of the project does not have yet (DSI-1). */
+async function applyNewContract(c: ApplyContext, f: SpecImportFile): Promise<void> {
+  await c.env.db.withOrg(
+    c.row.orgId,
+    async (tx) => {
+      const [spec] = await tx.named('specs.repo_sync.import.spec')<{ id: string }>`
+        select id from specs where org_id = ${tx.orgId} and project_id = ${c.row.projectId} and slug = ${f.spec} and deleted_at is null`
+      if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
+      await addContract(c, tx, spec.id, f)
+      c.applied.push(f.path)
+      await updateImport(tx, c.row.id, { applied: c.applied })
+    },
+    { userId: c.actor.userId, name: 'specs.repo_sync.import.new_contract' },
+  )
+}
+
 /** A spec the project does not have: made with the repository's text, then its approvals (one transaction). */
 async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile[]): Promise<void> {
   const { env, row, actor } = c
   const wf = files.find((f) => f.kind === 'workflow')
-  const docs = files.filter((f) => f.kind !== 'workflow' && f.kind !== 'sources')
+  const docs = files.filter((f) => f.kind !== 'workflow' && f.kind !== 'sources' && f.kind !== 'contract')
   const sources = files.find((f) => f.kind === 'sources')
+  const contracts = files.filter((f) => f.kind === 'contract')
   const theirs = workflowOf(wf ? c.texts.get(wf.path) : undefined) ?? null
   const type = typeOfFolder(theirs, new Map(docs.map((f) => [`${f.kind}.md`, f])))
   for (const f of docs) await storeAssets(c, slug, c.texts.get(f.path)!)
@@ -980,9 +1068,11 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
         await putSyncState(tx, c.repo.id, { documentId: doc.id, path: f.path, baseMarkdown: textOf(f), baseBlobSha: f.blobSha!, baseCommitSha: row.commitSha! })
         await addAssetAttachments(c, tx, slug, doc.id, textOf(f))
       }
+      // before the approvals: one of the Design phase takes the spec's contracts with it (DSI-1)
+      for (const f of contracts) await addContract(c, tx, created.spec.id, f)
       for (const phase of theirs ? approvalsToImport(theirs, null) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, created.spec.id, phase, actor)
-        if (approved?.materialized) c.after.push(approved.materialized)
+        if (approved) c.after.push(...approved.materialized)
         if (approved) c.approvals += 1
       }
       c.applied.push(...files.map((f) => f.path))
@@ -1027,7 +1117,7 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
       if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
       for (const phase of theirs ? approvalsToImport(theirs, parseWorkflowState(spec.workflow)) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, spec.id, phase, actor)
-        if (approved?.materialized) c.after.push(approved.materialized)
+        if (approved) c.after.push(...approved.materialized)
         if (approved) c.approvals += 1
       }
       c.applied.push(f.path)
@@ -1149,6 +1239,25 @@ function applyOrder(plan: readonly SpecImportFile[], applied: ReadonlySet<string
   return todo.sort((a, b) => (a.spec ?? '￿').localeCompare(b.spec ?? '￿') || rank(a) - rank(b) || (a.path < b.path ? -1 : 1))
 }
 
+/** The slugs of `todo` whose new files are API contracts of a spec that the project has, or had when the import was previewed (DSI-1). */
+async function specsMade(c: ApplyContext, todo: readonly SpecImportFile[]): Promise<Set<string>> {
+  const fresh = todo.filter((f) => f.status === 'new' && f.spec !== null)
+  const other = new Set(fresh.filter((f) => f.kind !== 'contract').map((f) => f.spec!))
+  const slugs = [...new Set(fresh.map((f) => f.spec!))].filter((slug) => !other.has(slug))
+  if (slugs.length === 0) return new Set()
+  const previewed = c.row.plan.filter((f) => f.documentId !== null && f.spec !== null && slugs.includes(f.spec)).map((f) => f.spec!)
+  return c.env.db.withOrg(
+    c.row.orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.repo_sync.import.specs_made')<{ slug: string }>`
+        select slug from specs where org_id = ${tx.orgId} and project_id = ${c.row.projectId} and deleted_at is null
+          and slug in (select jsonb_array_elements_text((${{ v: slugs }}::jsonb) -> 'v'))`
+      return new Set([...previewed, ...rows.map((r) => r.slug)])
+    },
+    { userId: c.actor.userId, name: 'specs.repo_sync.import.specs_made' },
+  )
+}
+
 export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Promise<SpecImport> {
   const loaded = await env.db.withOrg(
     input.orgId,
@@ -1167,8 +1276,12 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
   const done = new Set(row.applied)
   const missing = row.plan.filter((f) => f.status === 'conflict' && !done.has(f.path) && !resolutions[f.path]).map((f) => f.path)
   if (missing.length > 0) throw unresolved(missing)
+  // API contracts were switched off since the preview (DSI-1)
+  if (env.contractsOpen === false && row.plan.some((f) => f.kind === 'contract' && f.status !== 'unchanged' && f.status !== 'refused' && !done.has(f.path))) {
+    throw new ApiError('feature_disabled', 'API contracts are switched off for now: preview the import again to leave them out.', { details: { flag: 'specs.contracts' } })
+  }
   // a resolution that cannot resolve its conflict as previewed is refused before anything changes
-  for (const f of row.plan) if (f.status === 'conflict' && !done.has(f.path)) resolveConflict(f.path, f.chunks, resolutions[f.path]!)
+  for (const f of row.plan) if (f.status === 'conflict' && !done.has(f.path)) resolveConflict(f.path, f.chunks, resolutions[f.path]!, f.kind === 'contract' ? MAX_CONTRACT_BYTES : undefined)
 
   return env.db.withOrg(
     input.orgId,
@@ -1189,28 +1302,36 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
         for (const f of all) if (f.kind === 'asset') c.assets.set(f.path, { file: f })
         const todo = all.filter((f) => f.kind !== 'asset')
         // the repository's text again, by blob (a blob never changes): the plan keeps no file text
-        const decoder = new TextDecoder('utf-8', { fatal: true })
         const needed = todo.filter((f) => f.blobSha)
         for (let i = 0; i < needed.length; i += READ_CONCURRENCY) {
           const batch = needed.slice(i, i + READ_CONCURRENCY)
           const blobs = await Promise.all(batch.map((f) => host.readBlob(ref, f.blobSha!)))
-          batch.forEach((f, j) => c.texts.set(f.path, decoder.decode(blobs[j]!)))
+          batch.forEach((f, j) => {
+            const text = textOf(blobs[j]!, f.kind === 'contract')
+            if (text === null) throw new ApiError('conflict', `${f.path} is not UTF-8 text.`, { details: { reason: 'invalid_text', path: f.path } })
+            c.texts.set(f.path, text)
+          })
         }
         // the links to the project's images read back, as the preview did
-        const specDocs = todo.filter((f) => f.spec !== null && f.kind !== 'workflow' && f.kind !== 'sources' && c.texts.has(f.path))
+        const specDocs = todo.filter((f) => f.spec !== null && f.kind !== 'workflow' && f.kind !== 'sources' && f.kind !== 'contract' && c.texts.has(f.path))
         const ids = [...new Set(specDocs.flatMap((f) => assetIdsIn(c.texts.get(f.path)!)))]
         if (ids.length > 0) {
           const known = new Set((await env.db.withOrg(input.orgId, (tx) => documentImages(tx, row.projectId, ids), { userId: input.actor.userId, name: 'specs.repo_sync.import.images' })).keys())
           for (const f of specDocs) c.texts.set(f.path, fromAssetLinks(c.texts.get(f.path)!, input.orgId, known))
         }
+        // a spec folder is new here when a file of it other than a contract is, or when the project has no such spec
+        const made = await specsMade(c, todo)
         const newSpecs = new Map<string, SpecImportFile[]>()
-        for (const f of todo) if (f.status === 'new' && f.spec !== null) newSpecs.set(f.spec, [...(newSpecs.get(f.spec) ?? []), f])
+        for (const f of todo) if (f.status === 'new' && f.spec !== null && !made.has(f.spec)) newSpecs.set(f.spec, [...(newSpecs.get(f.spec) ?? []), f])
         for (const f of todo) {
           if (f.spec !== null && newSpecs.has(f.spec)) {
             const files = newSpecs.get(f.spec)!
             newSpecs.delete(f.spec)
             await applyNewSpec(c, f.spec, files)
-          } else if (f.spec !== null && f.status === 'new') continue // applied with its spec
+          } else if (f.spec !== null && f.status === 'new') {
+            if (made.has(f.spec)) await applyNewContract(c, f)
+            continue // otherwise it was applied with its spec
+          }
           else if (f.kind === 'workflow') await applyWorkflow(c, f)
           else if (f.kind === 'sources') await applySources(c, f)
           else if (f.status === 'new') await (f.kind === 'skill' ? applyNewSkill(c, f) : f.kind === 'feature' ? applyNewFeature(c, f) : applyNewSteering(c, f))

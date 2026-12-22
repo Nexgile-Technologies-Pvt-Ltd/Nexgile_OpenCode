@@ -47,6 +47,7 @@ export const NODE_USE: Record<NodeName, 'root' | 'block' | 'part' | 'inline' | '
   [N.specTableHeader]: 'part',
   [N.specTableCell]: 'part',
   [N.rawBlock]: 'block',
+  [N.specSource]: 'block',
   [N.frontMatter]: 'left_out',
   [N.link]: 'mark',
   [N.bold]: 'mark',
@@ -223,6 +224,9 @@ class TreeReader {
         }
       case N.specEmbed:
         return { type: 'embed', place: this.places++, href: textAttr(node, 'href'), label: textAttr(node, 'label'), ...change }
+      case N.specSource:
+        // the whole of an API contract (DSI-1), as one block of code
+        return { type: 'code', place: this.places++, language: null, text: plainTextOf(node), ...change }
       case N.rawBlock:
         return { type: 'raw', place: this.places++, text: plainTextOf(node), ...change }
       case N.frontMatter:

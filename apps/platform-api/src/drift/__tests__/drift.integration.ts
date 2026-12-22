@@ -1108,6 +1108,62 @@ describe('the agent job and its verdict (M2)', () => {
     }
   })
 
+  test('DSI-1: an API file that a pull request breaks is a difference from its contract; one it leaves alone is information', async () => {
+    const [k1] = lockout.keys as [string]
+    const orders = (price: string) => `openapi: 3.1.0\ninfo: { title: Secret name, version: "1" }\npaths:\n  /orders:\n    get:\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema: { type: object, properties: { id: { type: string }${price} } }\n`
+    const full = orders(', price: { type: number }')
+    const connection = await scalar(w.t.admin`select id from spec_project_repositories where project_id = ${project.nex} and org_id = ${A} order by created_at limit 1`) as string
+    const contract = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, repository_id, repository_path)
+      select ${contract}, ${A}, ${project.nex}, spec_id, 'contract', 'orders.yaml', 'orders.yaml', ${full}, ${new Bun.CryptoHasher('sha256').update(full).digest('hex')}, ${full.length}, ${connection}, 'api/orders.yaml'
+      from spec_documents where id = ${lockout.requirementsId}`
+    try {
+      answer({ [k1]: 'matches' })
+      const n = await open(REPO.alpha, `${k1} An API`, { head: 'dsi1-contract' })
+      const after = async (files: Record<string, string>) => {
+        await dev(REPO.alpha, `/${n}/push`, { files })
+        await deliver()
+        await agentRuns()
+        const row = (await rowsOf(REPO.alpha, n)).at(-1)!
+        return { row, summary: runsOf(REPO.alpha, headOf(REPO.alpha, n)).at(-1)!.output!.summary!, contracts: (await agentJob(row.jobId!)).result.verdict.contracts }
+      }
+      // the file is not there yet, and this pull request does not add it
+      const none = await after({ 'src/lock/a.ts': 'export {}\n' })
+      expect(none.row).toMatchObject({ conclusion: 'success', counts: { contractChanges: 0 } })
+      expect(none.summary).toContain('**API contracts**\n- `api/orders.yaml`: the file is not in this commit (not changed by this pull request, information only)')
+      // it brings the file, without a field that the contract has
+      const broken = await after({ 'api/orders.yaml': orders('') })
+      expect(broken.row).toMatchObject({ status: 'completed', conclusion: 'neutral', counts: { items: 1, matches: 1, contractChanges: 1 } })
+      expect(broken.summary).toContain('; 1 breaking difference from an API contract.')
+      expect(broken.summary).toContain('- `api/orders.yaml`: 1 breaking difference')
+      // GitHub gets no word of the contract
+      for (const hidden of ['price', 'Secret name', '/orders:']) expect(broken.summary).not.toContain(hidden)
+      expect(broken.contracts).toEqual({ total: 1, items: [expect.objectContaining({ documentId: contract, name: 'orders.yaml', path: 'api/orders.yaml', changed: true, state: 'compared', breaking: 1, notes: 0 })] })
+      expect(broken.contracts.items[0].changes[0]).toEqual({ breaking: true, message: expect.stringContaining('price') })
+      // and then as the contract says
+      const right = await after({ 'api/orders.yaml': full })
+      expect(right.row).toMatchObject({ conclusion: 'success', counts: { contractChanges: 0 } })
+      expect(right.summary).toContain('- `api/orders.yaml`: no breaking difference')
+      const listed = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=5`)
+      expect(listed.body.items.map((x: { counts: { contractChanges?: number } }) => x.counts?.contractChanges).slice(0, 3)).toEqual([0, 1, 0])
+
+      // GitHub cannot give the commit: the check goes on without it
+      const off = gh.fault({ method: 'GET', path: new RegExp(`/repos/${REPO.alpha}/git/trees/`), status: 502, body: { message: 'Bad gateway' } } as never)
+      try {
+        const without = await after({ 'src/lock/b.ts': 'export {}\n' })
+        expect(without.row).toMatchObject({ status: 'completed', conclusion: 'success' })
+        expect(without.row.counts!.contractChanges).toBeUndefined()
+        expect(without.summary).not.toContain('API contracts')
+        expect(log.lines.some((l) => l.includes('"event":"drift.contracts_unread"') && !l.includes('orders'))).toBe(true)
+      } finally {
+        off()
+      }
+    } finally {
+      await w.t.admin`delete from spec_documents where id = ${contract}`
+    }
+  })
+
   test("CIX-5: a library the pull request copies in, generated files and a folder the project left out are not listed; a shop's own vendor folder is", async () => {
     const [k1, k2] = lockout.keys as [string, string]
     answer({ [k1]: 'matches', [k2]: 'matches' })

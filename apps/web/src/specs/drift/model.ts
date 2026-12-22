@@ -87,6 +87,8 @@ export function countsWords(counts: DriftCounts | null): Words[] | null {
   if (counts.unexpected > 0) out.push({ key: 'specs.drift.counts.unexpected', values: { count: counts.unexpected } })
   // SYNC-6: changed files no document's code link covers (information only)
   if (counts.uncovered !== undefined && counts.uncovered > 0) out.push({ key: 'specs.drift.counts.uncovered', values: { count: counts.uncovered } })
+  // DSI-1: what the repository's API files lack of the project's API contracts
+  if (counts.contractChanges !== undefined && counts.contractChanges > 0) out.push({ key: 'specs.drift.counts.contractChanges', values: { count: counts.contractChanges } })
   return out
 }
 

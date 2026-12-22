@@ -30,12 +30,13 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
 
 /**
  * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
- * a knowledge note's page, `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document
- * without a spec (steering).
+ * an API contract's page, `/o/<slug>/specs/<KEY>/s/<spec>/contract/<documentId>` (DSI-1); a knowledge note's page,
+ * `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document without a spec (steering).
  */
 export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string }): string {
   if (data.documentKind === 'knowledge' && data.documentId) return `${orgPath(ctx)}/specs/knowledge/${enc(data.documentId)}`
   const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
+  if (data.documentKind === 'contract' && data.specSlug && data.documentId) return `${project}/s/${enc(data.specSlug)}/contract/${enc(data.documentId)}`
   return data.specSlug ? `${project}/s/${enc(data.specSlug)}/${enc(data.documentKind)}` : project
 }
 
@@ -549,7 +550,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
   const body: Msg =
     data.specSlug === null
       ? { key: `${P}.specs.comment.${kind}.body` }
-      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
+      : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
   return {
     subject,
     heading: subject,

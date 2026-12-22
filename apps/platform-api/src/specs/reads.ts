@@ -190,6 +190,7 @@ export interface SpecView {
 }
 
 /** The documents of each spec, in workflow order (requirements or bugfix, design, tasks). */
+/** The Markdown documents of specs. Their API contracts are read apart (`contracts/store.ts`, DSI-1): a spec holds one document of each kind here. */
 async function documentsOf(tx: OrgTx, specIds: string[]): Promise<Map<string, DocumentSummary[]>> {
   // The ids come from the database (UUIDs), so the array literal needs no quoting; Bun's driver sends a JS array as text.
   const out = new Map<string, DocumentSummary[]>(specIds.map((id) => [id, []]))
@@ -197,7 +198,7 @@ async function documentsOf(tx: OrgTx, specIds: string[]): Promise<Map<string, Do
   const rows = await tx.named('specs.document.summaries')<DocumentSummary & { specId: string }>`
     select id, spec_id as "specId", kind, title, revision::float8 as revision, size_bytes as "sizeBytes", updated_at as "updatedAt"
     from spec_documents
-    where org_id = ${tx.orgId} and spec_id = any(${`{${specIds.join(',')}}`}::uuid[]) and deleted_at is null
+    where org_id = ${tx.orgId} and spec_id = any(${`{${specIds.join(',')}}`}::uuid[]) and deleted_at is null and kind <> 'contract'
     order by spec_id, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], kind), id`
   for (const { specId, ...doc } of rows) out.get(specId)?.push(doc)
   return out

@@ -98,6 +98,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     limit ${REPO_SYNC_LIMITS.specsPerTransfer + 1}`
   if (ids && specs.length !== ids.length) throw new ApiError('not_found', 'A spec is not one of this project.', { details: { missing: ids.filter((id) => !specs.some((s) => s.id === id)) } })
   if (specs.length > REPO_SYNC_LIMITS.specsPerTransfer) throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs: choose some.`, { details: { limit: 'specs_per_export', max: REPO_SYNC_LIMITS.specsPerTransfer } })
+  // contracts are up to 2 MB each: their sizes are added up before any text is read
+  const [contracts] = await tx.named('specs.repo_sync.contract_bytes')<{ bytes: number }>`
+    select coalesce(sum(size_bytes), 0)::float8 as bytes from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and kind = 'contract' and spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])`
+  if (contracts!.bytes > REPO_SYNC_LIMITS.contractBytes) {
+    throw new ApiError('limit_reached', 'The API contracts of an export add up to at most 50 MB: export fewer specs at once.', { details: { limit: 'export_contract_bytes', max: REPO_SYNC_LIMITS.contractBytes } })
+  }
   const repositoryId = opts.repositoryId ?? null
   const docs = await tx.named('specs.repo_sync.documents')<LayoutDocument & { specId: string | null }>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents

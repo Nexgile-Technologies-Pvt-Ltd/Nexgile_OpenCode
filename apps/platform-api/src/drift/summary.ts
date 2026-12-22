@@ -7,7 +7,8 @@
  * - public repository: the title, the counts and the link to Nexgile only (no evidence, path, item title or spec text);
  * - private repository: a table of the linked items (key with a link, verdict, evidence of at most 300 characters),
  *   the changed files no item covers, the changed files no document covers (SYNC-6, information only: at most 50 by
- *   path, the rest counted), and how many spec sections would change with the link to review them; never quoted spec
+ *   path, the rest counted), the API files compared with the project's API contracts (DSI-1: the file's path and how many
+ *   breaking differences it has, never what they are), and how many spec sections would change with the link to review them; never quoted spec
  *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only.
  *
  * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
@@ -18,6 +19,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
+import { contractDiffers, type DriftContract } from './contracts.ts'
 import type { CheckOutput } from './output.ts'
 import { DRIFT_MAX_FILES } from './pull-request-job.ts'
 import type { DriftCheckRow } from './store.ts'
@@ -54,7 +56,25 @@ export function countsLine(c: DriftCounts): string {
   const parts = [`${c.matches} match`, `${c.partial} partial`, `${c.differs} differ`, `${c.notAddressed} not addressed`]
   // SYNC-6: the changed files no document covers, when they could be read (information only)
   const uncovered = c.uncovered === undefined ? '' : `; ${plural(c.uncovered, 'changed file no document covers', 'changed files no document covers')}`
-  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}.`
+  // DSI-1: absent when no API contract of the project names a file of the repository
+  const contracts = c.contractChanges === undefined ? '' : `; ${plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')}`
+  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}${contracts}.`
+}
+
+/** The heading of DSI-1's list of API files compared with their contracts. */
+export const CONTRACTS_HEADING = '**API contracts**'
+
+const CONTRACT_STATES: Record<Exclude<DriftContract['state'], 'compared'>, string> = {
+  file_missing: 'the file is not in this commit',
+  file_unreadable: 'the file cannot be read as an API description',
+  contract_unreadable: 'its contract cannot be read as an API description',
+  other_format: 'the file and its contract follow different standards',
+}
+
+/** One API file and what the comparison found, in the repository's words only. */
+function contractLine(c: DriftContract): string {
+  const found = c.state === 'compared' ? (c.breaking === 0 ? 'no breaking difference' : plural(c.breaking, 'breaking difference', 'breaking differences')) : CONTRACT_STATES[c.state]
+  return `- ${codeSpan(c.path, 200)}: ${found}${c.changed ? '' : ' (not changed by this pull request, information only)'}`
 }
 
 /** The heading of SYNC-6's list of changed files no document covers. */
@@ -120,6 +140,23 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
       lines.push(line)
       used += line.length + 1
     }
+  }
+  const contracts = verdict.contracts
+  if (contracts && contracts.items.length > 0) {
+    const head = ['', CONTRACTS_HEADING]
+    lines.push(...head)
+    used += head.join('\n').length + 1
+    // the ones this pull request breaks first
+    const list = [...contracts.items].sort((a, b) => Number(contractDiffers(b)) - Number(contractDiffers(a)))
+    let shown = 0
+    for (const c of list) {
+      const line = contractLine(c)
+      if (!fits(line)) break
+      lines.push(line)
+      used += line.length + 1
+      shown++
+    }
+    if (contracts.total > shown) lines.push(`- and ${contracts.total - shown} more`)
   }
   const uncovered = verdict.uncovered
   if (uncovered && uncovered.total > 0) {

@@ -5,6 +5,7 @@
  *   time, named after the repository), with the item on its record, its first 10 criteria as "Done when" lines, the
  *   rest in its task, a `work_item_run` line under its card, and the PR title rule in its first message.
  * - The same run again answers the first thread; another item of the same checkout runs in the same project.
+ * - DSI-1: the spec's API contracts are files in its checkout that git does not see, also after its worktree came back.
  * - Every refusal is a code, and nothing is made for one.
  * - `WorkItemThreadEvents`: at most one change per thread every 2 s, the latest state wins, a change the platform
  *   already has sends nothing, a thread first seen resolved is only remembered, and the desktop (no hook) reads nothing.
@@ -12,7 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { forgetThreadSessions } from '@nexgile/shared/agent'
@@ -277,6 +278,79 @@ describe('startWorkItemThread: the thread', () => {
     expect(thread.mode).toBe('chat')
     // A Chat thread works in the folder and opens no pull request
     expect(result.branch).toBeUndefined()
+  })
+})
+
+describe('startWorkItemThread: the API contracts of its spec (DSI-1)', () => {
+  const ORDERS = '\uFEFFopenapi: 3.1.0\r\ninfo: { title: Größe ✓, version: "1" }\r\npaths: {}'
+  const contracts = [
+    { path: 'orders/api/orders.yaml', text: ORDERS },
+    { path: 'common/api/errors.json', text: '{"openapi":"3.1.0"}', reference: true },
+  ]
+
+  it('are files in its checkout, byte for byte, that git does not see; the task says to follow them', async () => {
+    const result = await start({ input: input({ contracts }) })
+    if (!result.ok) throw new Error(`refused: ${result.code} ${result.message}`)
+    const thread = allThreads()[0]!
+    const at = (path: string) => join(thread.worktree!, '.nexgile', 'contracts', path)
+    expect(readFileSync(at('orders/api/orders.yaml'), 'utf8')).toBe(ORDERS)
+    expect(readFileSync(at('common/api/errors.json'), 'utf8')).toBe('{"openapi":"3.1.0"}')
+    // no part of the thread's changes, whatever it adds
+    expect(git(thread.worktree!, ['status', '--porcelain', '--untracked-files=all'])).toBe('')
+    git(thread.worktree!, ['add', '-A'])
+    expect(git(thread.worktree!, ['diff', '--cached', '--name-only'])).toBe('')
+    // nor of the project's own folder
+    expect(existsSync(join(folder, '.nexgile'))).toBe(false)
+    const first = sessions.sent[0]!.text
+    expect(first).toContain('- `.nexgile/contracts/orders/api/orders.yaml` in your checkout')
+    expect(first).toContain('- Follow the API contracts in `.nexgile/contracts/`')
+    expect(first).not.toContain('Größe')
+  })
+
+  it('come back with a worktree that was removed and reopened, as they were sent', async () => {
+    const result = await start({ input: input({ contracts }) })
+    if (!result.ok) throw new Error(result.code)
+    const thread = allThreads()[0]!
+    const file = join(thread.worktree!, '.nexgile', 'contracts', 'orders', 'api', 'orders.yaml')
+    writeFileSync(file, 'changed by the thread')
+    sessions.end(thread.sessionId!)
+    await service.runner.resolveThread('ws', result.projectId, thread.id)
+    expect(existsSync(thread.worktree!)).toBe(false)
+    await service.runner.reopenThread('ws', result.projectId, thread.id)
+    expect(readFileSync(file, 'utf8')).toBe(ORDERS)
+  })
+
+  it('a path that is none, two of the same name, or more than fits is refused, and nothing is made', async () => {
+    const text = 'openapi: 3.1.0'
+    for (const bad of [
+      'orders.yaml',
+      [{ path: '../../../escape.yaml', text }],
+      [{ path: 'orders/api/orders.yaml' }],
+      [{ path: 'orders/api/orders.yaml', text }, { path: 'orders/api/Orders.yaml', text }],
+      Array.from({ length: 61 }, (_, i) => ({ path: `orders/api/c${i}.yaml`, text })),
+      [{ path: 'orders/api/orders.yaml', text: 'x'.repeat(8 * 1024 * 1024 + 1) }],
+    ]) expect(await start({ input: input({ contracts: bad as never }) })).toMatchObject({ ok: false, code: 'invalid_input' })
+    expect(projects()).toHaveLength(0)
+  })
+
+  it('a repository whose .nexgile is a link or a file is told apart: nothing is written through it', async () => {
+    const outside = join(dir, 'outside')
+    mkdirSync(outside)
+    symlinkSync(outside, join(folder, '.nexgile'))
+    git(folder, ['add', '-A'])
+    git(folder, ['commit', '-qm', 'a link'])
+    git(folder, ['push', '-q', 'origin', 'main'])
+    const result = await start({ input: input({ contracts }) })
+    expect(result.ok).toBe(true)
+    expect(readdirSync(outside)).toEqual([])
+    // it failed before it had a session of its own, and says why
+    expect(allThreads()[0]!.sessionId).toBeUndefined()
+    expect(JSON.stringify(allThreads()[0])).toContain('.nexgile in the repository is a link')
+  })
+
+  it('a run without any leaves the checkout as it is', async () => {
+    await start()
+    expect(existsSync(join(allThreads()[0]!.worktree!, '.nexgile'))).toBe(false)
   })
 })
 

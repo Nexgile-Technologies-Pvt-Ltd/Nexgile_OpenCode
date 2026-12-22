@@ -78,6 +78,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     summary: 'Plan the first phase',
   },
   propose_wireframe: { document: DOC, quote: { exact: 'at its top' }, label: 'Wireframe: sign-in 🔐', html: '<!doctype html><main><button disabled>Sign in</button></main>', note: 'The three states of Requirement 1' },
+  propose_contract: { spec: 'sign-in', name: 'sign-in.yaml', text: 'openapi: 3.1.0\ninfo: { title: Sign in 🔐, version: 1.0.0 }\npaths: {}\n', summary: 'The routes of sign-in' },
   propose_terms: {
     terms: [{ term: 'customer', meaning: 'A person or company that buys from us.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer', language: 'en' }, { term: 'Vertrag', meaning: 'Was wir mit einem Kunden vereinbaren.' }],
   },
@@ -105,7 +106,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("sixty-one tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five, UX-3's one, IMP-10's one and DSI-4's two), snake_case, each read or write, with a title and a description", () => {
+  test("sixty-two tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one and DSI-4's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -151,6 +152,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_delete',
       'propose_work_item_changes',
       'propose_wireframe',
+      'propose_contract',
       'propose_test_cases',
       'propose_terms',
       'ask_questions',
@@ -169,7 +171,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(61)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(62)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -534,9 +536,34 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(output.safeParse({ ...page, markdown: '' }).success).toBe(false)
   })
 
+  test('DSI-1: propose_contract takes a drafted file or one of a repository, never both, under a file name of its own', () => {
+    const contract = SPECS_MCP_TOOLS.propose_contract.input
+    const base = VALID.propose_contract!
+    const { text: _text, ...withoutText } = base
+    const repository = { path: 'api/openapi.yaml' }
+    expect(contract.safeParse(base).success).toBe(true)
+    expect(contract.safeParse({ ...withoutText, repository }).success).toBe(true)
+    expect(contract.safeParse({ ...withoutText, repository: { ...repository, repository: 'acme/shop', requirements: [{ route: 'GET /orders/{id}', requirements: ['1.1', '2'] }] } }).success).toBe(true)
+    expect(contract.safeParse(withoutText).success).toBe(false)
+    expect(contract.safeParse({ ...base, repository }).success).toBe(false)
+    expect(contract.safeParse({ ...base, text: '' }).success).toBe(false)
+    expect(contract.safeParse({ ...base, text: 'x'.repeat(100_000) }).success).toBe(true)
+    expect(contract.safeParse({ ...base, text: 'x'.repeat(100_001) }).success).toBe(false)
+    expect(contract.safeParse({ ...base, text: 'openapi: 3.1.0\u0000' }).success).toBe(false)
+    for (const name of ['', 'orders', 'orders.txt', '../orders.yaml', 'a/b.yaml', 'a\\b.yaml', '.yaml', 'a..b.yaml', `${'x'.repeat(200)}.yaml`, 'two\nlines.yaml']) expect({ name, ok: contract.safeParse({ ...base, name }).success }).toEqual({ name, ok: false })
+    for (const name of ['orders.yaml', 'orders.openapi.yml', 'Orders_v2-1.json']) expect({ name, ok: contract.safeParse({ ...base, name }).success }).toEqual({ name, ok: true })
+    for (const path of ['', '/etc/passwd.yaml', '../openapi.yaml', 'api/../../x.yaml', 'https://example.test/openapi.yaml', 'api/openapi.txt']) expect({ path, ok: contract.safeParse({ ...withoutText, repository: { path } }).success }).toEqual({ path, ok: false })
+    const routes = (requirements: unknown) => contract.safeParse({ ...withoutText, repository: { ...repository, requirements } }).success
+    expect(routes([])).toBe(true)
+    expect(routes([{ route: 'GET /a', requirements: [] }])).toBe(false)
+    expect(routes([{ route: 'GET /a', requirements: ['1'] }, { route: 'GET /a', requirements: ['2'] }])).toBe(false)
+    expect(routes(Array.from({ length: 200 }, (_, i) => ({ route: `GET /${i}`, requirements: ['1'] })))).toBe(true)
+    expect(routes(Array.from({ length: 201 }, (_, i) => ({ route: `GET /${i}`, requirements: ['1'] })))).toBe(false)
+  })
+
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)

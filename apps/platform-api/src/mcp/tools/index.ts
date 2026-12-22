@@ -32,6 +32,7 @@
  * answers `insufficient_scope` with why, rather than `forbidden`.
  * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
  * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
+ * DSI-1 added the turn's `propose_contract` (chat-only, and not listed while `specs.contracts` is off).
  * DSI-4 added the read tool `list_terms` (the project's word for each thing), for every client, and the turn's
  * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
  */
@@ -71,6 +72,7 @@ import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
 import { proposeTermsTool } from './propose-terms.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
+import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
@@ -147,6 +149,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeDeleteTool,
   proposeWorkItemChangesTool,
   proposeWireframeTool,
+  proposeContractTool,
   proposeTermsTool,
   proposeTestCasesTool,
   askQuestionsTool,
@@ -183,6 +186,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // UX-1: wireframes only while their kill switch is on
   const wireframesOff = (name: string) =>
     name === 'propose_wireframe' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_wireframes', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // DSI-1: API contracts only while their kill switch is on
+  const contractsOff = (name: string) => name === 'propose_contract' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.contracts', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
@@ -201,10 +206,10 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-4: the project's list of terms only while its kill switch is on
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2, WI-2, UX-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
-  // propose_wireframe, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
+  // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     !listedWhenOn(name)
       ? null
@@ -216,16 +221,18 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
             ? ITEM_CHANGES_OFF
             : wireframesOff(name)
               ? WIREFRAMES_OFF
-              : webOff(name)
-                ? WEB_OFF
-                : doneOff(name)
-                  ? DONE_WORK_ITEMS_OFF
-                  : feedbackOff(name)
-                    ? FEEDBACK_AGENT_OFF
-                    : findingsOff(name)
-                      ? SECURITY_FINDINGS_OFF
-                      : termsOff(name)
-                      ? TERMS_OFF
+              : contractsOff(name)
+                ? CONTRACTS_OFF
+                : webOff(name)
+                  ? WEB_OFF
+                  : doneOff(name)
+                    ? DONE_WORK_ITEMS_OFF
+                    : feedbackOff(name)
+                      ? FEEDBACK_AGENT_OFF
+                      : findingsOff(name)
+                        ? SECURITY_FINDINGS_OFF
+                        : termsOff(name)
+                          ? TERMS_OFF
                       : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

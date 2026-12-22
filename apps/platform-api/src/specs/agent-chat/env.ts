@@ -6,6 +6,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
+import { contractsEnv } from '../contracts/routes.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import type { AgentChatEnv } from './service.ts'
 
@@ -46,6 +47,7 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     suggestions: suggestionsEnv(deps),
     checkSpecs: specsCheckOf(deps),
     comments: commentsEnv(deps),
+    contracts: contractsEnv(deps),
     knowledge: {
       objects: deps.objects,
       context: {

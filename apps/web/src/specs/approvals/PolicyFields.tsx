@@ -53,13 +53,15 @@ export interface PolicyFieldsProps {
   stepsAllowed: boolean
   /** RPL-2: shows "a rehearsal in which every check held" among what blocks an approval. */
   rehearsal?: boolean
+  /** DSI-1: shows "a reason for each breaking change of an API contract" among them. */
+  contracts?: boolean
   /** Step ids the saved policy has, which a new step does not take over. */
   savedStepIds?: readonly string[]
   busy?: boolean
   peopleHint: string
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], rehearsal = false, busy = false, peopleHint }: PolicyFieldsProps) {
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], rehearsal = false, contracts = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
@@ -145,6 +147,11 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
         {rehearsal && (
           <Check checked={draft.requireRehearsal} disabled={busy} onChange={(on) => onChange({ ...draft, requireRehearsal: on })} data-policy-block="rehearsal">
             {t('specs.migration.policy.require')}
+          </Check>
+        )}
+        {contracts && (
+          <Check checked={draft.requireBreakingChangeReasons} disabled={busy} onChange={(on) => onChange({ ...draft, requireBreakingChangeReasons: on })} data-policy-block="breaking-changes">
+            {t('specs.contracts.approval.policy')}
           </Check>
         )}
       </fieldset>

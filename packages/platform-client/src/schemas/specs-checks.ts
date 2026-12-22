@@ -8,6 +8,9 @@
  * GET /api/v1/orgs/:orgId/documents/:documentId/checks   specs.document.checks    specs.document.read (the same limit)
  * GET /api/v1/orgs/:orgId/specs/:specId/traceability     specs.traceability.get   specs.document.read (the same limit)
  *
+ * An API contract of the spec (DSI-1) is checked against its standard (`@nexgile/spec-model/contracts/check`): findings
+ * of source `contract` with the contract's file name in `document`, on lines of its text.
+ *
  * Results are kept per set of document revisions. A run longer than 2 s is stopped: 503 `unavailable` with
  * `Retry-After: 5`, and nothing is kept. The traceability is the same run's (`runSpecChecks`'s `traceability`).
  */
@@ -17,7 +20,7 @@ import { Id } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret', 'contract'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({
@@ -27,6 +30,8 @@ export const SpecCheckFinding = z.strictObject({
   // the checks run on a spec's documents and the project's steering, product and system design documents, never on a
   // knowledge note (KB-3)
   file: SpecDocumentKindSchema.exclude(['knowledge']),
+  /** The file name of an API contract (DSI-1); absent for every other document. */
+  document: z.string().max(100).optional(),
   line: z.number().int().min(1),
   message: z.string().max(4000),
   messageKey: z.string().max(128).optional(),
@@ -46,7 +51,7 @@ export const SpecCheckFinding = z.strictObject({
  */
 export const SpecChecksResult = z.strictObject({
   /** The documents checked, at the revisions checked. */
-  documents: z.array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, revision: z.number().int().min(1) })).max(10),
+  documents: z.array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, revision: z.number().int().min(1) })).max(20),
   findings: z.array(SpecCheckFinding).max(1000),
   omitted: z.number().int().min(0),
   diagnostics: z.array(z.unknown()),

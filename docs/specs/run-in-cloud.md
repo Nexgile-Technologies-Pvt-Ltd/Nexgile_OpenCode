@@ -95,6 +95,11 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
 
 - the item's brief as you would read it (SPC-10's agent brief), and the spec's documents when the spec is not in the
   branch yet, both marked as data, not instructions;
+- the spec's [API contracts](api-contracts.md) (DSI-1) as files in the thread's checkout,
+  `.nexgile/contracts/<spec>/api/<file name>`, as they were when the run started, with the contracts of other specs they
+  refer to; git ignores the folder there, so they are never part of the pull request. The thread is told to follow them
+  and to say in its report where one cannot be followed. They hold at most 8 MB together; what does not fit is named in
+  the task. Off with `specs.contracts`;
 - the acceptance criteria: the first 10 as the thread's "Done when" lines, the rest listed in the task so none is lost;
 - when you started it anyway, the items it waits for that were not done;
 - the rules: work only on this item; the pull request's title starts with `<KEY>: ` and its body links the item; never

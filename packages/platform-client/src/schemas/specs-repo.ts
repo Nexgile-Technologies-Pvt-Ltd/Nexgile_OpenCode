@@ -18,7 +18,8 @@
  * `/spec-exports/:exportId`, not `/exports/:exportId`, which is the organisation's privacy export (`orgs.exports.get`), and
  * an import at `/spec-imports/:importId` for the same reason.
  *
- * The repository layout (`.nexgile/specs/<slug>/{requirements,bugfix,design,tasks}.md` and `workflow.json`, product
+ * The repository layout (`.nexgile/specs/<slug>/{requirements,bugfix,design,tasks}.md`, its API contracts in `api/`
+ * (DSI-1) and `workflow.json`, product
  * and steering documents under `.nexgile/steering/`) is the exchange format of the desktop app and the agents; the
  * roots are the connected repository's `specsRoot` and `steeringRoot` (SPC-01). docs/specs/repository.md has the rules.
  */
@@ -43,6 +44,8 @@ export const REPO_SYNC_LIMITS = {
   archiveBytes: 50 * 1024 * 1024,
   /** Bytes of file text one import reads. */
   importTextBytes: 50 * 1024 * 1024,
+  /** DSI-1: bytes of the API contracts (each at most 2 MB) of one export or archive. */
+  contractBytes: 50 * 1024 * 1024,
   /** Characters of a repository path. */
   pathChars: 400,
   /** An export or import still `running` after this many minutes is `failed` (`abandoned`). */
@@ -191,6 +194,10 @@ export type SpecImportFileStatus = (typeof SPEC_IMPORT_FILE_STATUSES)[number]
  * (`asset_too_large`), not a PNG, JPEG, GIF or WebP by its name and bytes (`asset_type_not_allowed`), more than 20,000
  * pixels a side or 100 million pixels (`image_too_large`), past 200 images on its document or past what one import
  * brings (`asset_limit_reached`), or past the organisation's storage quota when it was applied (`quota_exceeded`).
+ *
+ * DSI-1: an API contract (`api/<file name>`, over 2 MB `too_large`) beyond the ten a spec holds (`contract_limit_reached`),
+ * whose name another contract of the spec has but for the case of its letters (`name_taken`), or that is new or changed
+ * while API contracts are switched off (`feature_off`).
  */
 export const SPEC_IMPORT_NOTES = ['kind_from_export'] as const
 
@@ -210,6 +217,9 @@ export const SPEC_IMPORT_REFUSALS = [
   'image_too_large',
   'asset_limit_reached',
   'quota_exceeded',
+  'contract_limit_reached',
+  'name_taken',
+  'feature_off',
 ] as const
 export type SpecImportRefusal = (typeof SPEC_IMPORT_REFUSALS)[number]
 

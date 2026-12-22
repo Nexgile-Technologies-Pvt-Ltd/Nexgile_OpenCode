@@ -9,6 +9,8 @@
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * which never keeps anyone from approving. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
+ * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
+ * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
  * SGN-1: for a phase with steps the dialog says for which step the approval counts, and asks someone who belongs to more
  * than one open step; someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
  */
@@ -19,6 +21,8 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
+import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, stepsToApprove, type ApprovalProblem, type StepView } from './model'
@@ -73,7 +77,16 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; policy: ApprovalPolicy; rehearsal: RehearsalState | null; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
+export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone, onStale }: {
+  target: ApprovalCallTarget
+  step: StepView
+  policy: ApprovalPolicy
+  rehearsal: RehearsalState | null
+  onClose(): void
+  onDone(result: SpecPhaseApprovalResult): void
+  /** An API contract changed, came or went since: the page reads the approvals again. */
+  onStale?(): void
+}) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
@@ -83,24 +96,38 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
   const open = useOpen()
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
   const revision = approveRevision(step.revision, problem?.revision)
+  const [round, setRound] = useState(0)
+  const [reasons, setReasons] = useState<Reasons>({})
+  const [touched, setTouched] = useState(false)
+  const comparisons = useContractComparisons(target.client, target.orgId, step.contracts, round)
+  const comparing = step.contracts.some((c) => (comparisons[c.documentId]?.status ?? 'loading') === 'loading')
+  const reasonsMissing = policy.requireBreakingChangeReasons === true && step.contracts.some((c) => missingReasons(reasonAsks(comparisons[c.documentId] ?? { status: 'loading' }), reasons[c.documentId]).length > 0)
   // the steps the person may approve in: the first unless they choose another
   const choices = stepsToApprove(step)
   const [chosen, setChosen] = useState<string | null>(null)
   const stepId = choices.find((s) => s.id === chosen)?.id ?? choices[0]?.id
 
   async function approve() {
-    if (running.current || revision === null || tooLong) return
+    if (running.current || revision === null || tooLong || comparing) return
+    setTouched(true)
+    if (reasonsMissing) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
       const trimmed = note.trim()
-      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}), ...(choices.length > 1 && stepId ? { stepId } : {}) } })
+      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}), ...(choices.length > 1 && stepId ? { stepId } : {}), ...(step.contracts.length > 0 ? { contracts: approveContracts(step.contracts, comparisons, reasons, policy.requireBreakingChangeReasons === true) } : {}) } })
       if (open.current) onDone(result)
     } catch (error) {
       if (!open.current) return
       // the newer text is on the page: approving again approves the revision a stale refusal names
-      setProblem(approvalProblem(error))
+      const next = approvalProblem(error)
+      setProblem(next)
+      if (next.contract) {
+        // the dialog compares the contracts as they are now; the person looks again
+        setRound((n) => n + 1)
+        onStale?.()
+      }
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -112,14 +139,14 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
       name="approve-phase"
       title={t(step.myOutdated ? 'specs.approvals.approve.againTitle' : 'specs.approvals.approve.title', { file: step.file })}
       busy={busy}
-      wide={step.myOutdated ? 'lg' : false}
-      scrollBody={step.myOutdated !== null}
+      wide={step.myOutdated ? 'lg' : step.contracts.length > 0}
+      scrollBody={step.myOutdated !== null || step.contracts.length > 0 || undefined}
       onClose={onClose}
       onSubmit={() => void approve()}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || revision === null || tooLong} aria-disabled={busy} data-approve-confirm="">
+          <PrimaryButton type="submit" disabled={busy || revision === null || tooLong || comparing} aria-disabled={busy || comparing} data-approve-confirm="">
             {busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('specs.approvals.approve.approveRevision', { revision: problem.revision }) : t('specs.approvals.actions.approve')}
           </PrimaryButton>
         </>
@@ -137,6 +164,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
         </fieldset>
       )}
       <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} />
+      {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}

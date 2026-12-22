@@ -111,6 +111,8 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                 </div>
                 {/* the steps say what the phase waits for, so "Waiting for approval" is not said twice */}
                 {(step.steps.length === 0 || step.state !== 'current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
+                {/* DSI-1: they are approved with the Design phase */}
+                {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
                 {step.steps.length > 0 && <GroupList steps={step.steps} />}
                 {step.waitsFor.length > 0 && <p className="text-foreground/70" data-step-waits="">{t('specs.approvals.step.yourTurnLater', { steps: step.waitsFor.join(', ') })}</p>}
                 {step.outdatedNames.length > 0 && (

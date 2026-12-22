@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { RehearsalState, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import type { ApprovedContract, RehearsalState, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
@@ -36,6 +36,8 @@ export interface StepView {
   revision: number | null
   pendingSuggestions: number
   openComments: number
+  /** DSI-1: the spec's API contracts, on its Design phase. */
+  contracts: NonNullable<SpecPhaseStatus['contracts']>
   /** SGN-1: the policy's steps of this phase with where each stands (none for a phase of one list). */
   steps: SpecApprovalStepStatus[]
   /** The names of the steps before the person's own that are not done yet, while they wait for their turn. */
@@ -100,6 +102,7 @@ export function stepsOf(approvals: SpecApprovals, someone: string, userId?: stri
       revision: status.revision,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
       outdatedNames: outdated.map((a) => nameOf(a.displayName, someone)),
@@ -180,6 +183,8 @@ export interface HistoryEntry {
   source: SpecPhaseApproval['source']
   /** The phases a reopen withdrew, or the people asked. */
   also: string[]
+  /** DSI-1: the API contracts approved with the Design phase. */
+  contracts?: ApprovedContract[]
   /** SGN-1: the step an approval was given in, or that sent the phase back. */
   step?: string
 }
@@ -203,7 +208,7 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
     const actor = nameOf(a.displayName, someone)
-    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}) })
+    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}) })
     if (a.withdrawnAt) {
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? nameOf(names.get(a.withdrawnBy) ?? (a.withdrawnBy === a.userId ? a.displayName : null), someone) : actor
@@ -279,11 +284,17 @@ export function rehearsalOf(approvals: Pick<SpecApprovals, 'policy' | 'phases' |
 export interface ApprovalProblem extends SpecsProblem {
   /** 409 `stale_revision`: the revision to look at again. */
   revision?: number
+  /** DSI-1: an API contract of the phase changed, came or went since the dialog compared it. */
+  contract?: true
 }
 
 /** The sentence of a failed approval call: SPC-07's codes, then the Specs pages' own (`specsProblem`). */
 export function approvalProblem(error: unknown): ApprovalProblem {
   const code = codeOf(error)
+  // DSI-1: the revision this one names is the contract's, not the phase's document's
+  const contract = code === 'stale_revision' ? detailString(error, 'name') : undefined
+  if (contract !== undefined) return { key: 'specs.contracts.approval.stale', values: { name: contract }, contract: true }
+  if (code === 'conflict' && reasonOf(error) === 'breaking_change_reasons_missing') return { key: 'specs.contracts.approval.reasonsMissing', contract: true }
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
     const reason = reasonOf(error)

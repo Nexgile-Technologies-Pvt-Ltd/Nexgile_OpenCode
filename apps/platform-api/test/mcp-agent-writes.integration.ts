@@ -239,14 +239,14 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 // ── the tools of a turn ─────────────────────────────────────────────────────
 
 describe('the tools of a turn', () => {
-  test("a turn's token lists the read tools, the three suggestions-only write tools, the six proposal tools, GRN-1.1's workflow progress, TST-5's file_bug and FB-3's three feedback writes (proposals too); never a tool that decides", async () => {
+  test("a turn's token lists the read tools, the three suggestions-only write tools, the proposal tools, GRN-1.1's workflow progress, TST-5's file_bug and FB-3's three feedback writes (proposals too); never a tool that decides", async () => {
     await withTurn(await turnOf(f.people.editor), async (c) => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort()
       expect(names).toEqual(
         [...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_web_page', 'search_web'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_contract', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_web_page', 'search_web'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })

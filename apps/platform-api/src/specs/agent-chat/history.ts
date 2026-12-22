@@ -231,6 +231,8 @@ export function citationUrl(c: AgentChatCitation, place: ChatExportPlace): strin
   if (c.kind === 'item') return `${project}/items/${enc(c.key)}`
   const hash = c.blockId ? `#${enc(c.blockId)}` : ''
   if (c.specSlug && SPEC_PAGE_KINDS.has(c.documentKind)) return `${project}/s/${enc(c.specSlug)}/${c.documentKind}${hash}`
+  // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
+  if (c.specSlug && c.documentKind === 'contract') return `${project}/s/${enc(c.specSlug)}/contract/${enc(c.documentId)}`
   if (c.documentName) return `${project}/product/${enc(c.documentName)}${hash}`
   return null
 }

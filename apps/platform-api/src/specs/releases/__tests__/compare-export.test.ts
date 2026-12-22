@@ -67,6 +67,10 @@ describe('the paths of the zip', () => {
     const paths = documentPaths({ specsRoot: '.', steeringRoot: '..' }, [held('1', { name: 'x' })])
     expect([...paths.values()]).toEqual(['documents/1.md'])
   })
+  test("DSI-1: an API contract keeps its file name in its spec's `api` folder, also beside one of the same name in another spec", () => {
+    const contract = (id: string, specSlug: string) => held(id, { kind: 'contract', name: 'orders.yaml', title: 'orders.yaml', specId: specSlug, specSlug, specTitle: specSlug, specType: 'feature' })
+    expect([...documentPaths(ROOTS, [contract('1', 'checkout'), contract('2', 'refunds')]).values()]).toEqual(['docs/specs/checkout/api/orders.yaml', 'docs/specs/refunds/api/orders.yaml'])
+  })
 })
 
 describe('SHA256SUMS', () => {

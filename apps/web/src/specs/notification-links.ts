@@ -6,6 +6,8 @@
  * - a knowledge note (KB-3, document kind `knowledge`): the note's page, `/o/<slug>/specs/knowledge/<documentId>`, with
  *   a comment's thread open; without a usable document id, Specs home (an organisation note's project key is that of
  *   a project nobody sees);
+ * - an API contract (DSI-1, document kind `contract`): its page, `/o/<slug>/specs/<KEY>/s/<specSlug>/contract/<documentId>`,
+ *   with a comment's thread open; without a usable document id, the spec;
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
@@ -34,7 +36,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -95,9 +97,15 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')
-  if (!kind || !isDocumentKind(kind)) return specPath(org.slug, key, specSlug)
   const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
-  return specPath(org.slug, key, specSlug, kind, thread && THREAD_ID.test(thread) ? thread : null)
+  const threadId = thread && THREAD_ID.test(thread) ? thread : null
+  // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
+  if (kind === 'contract') {
+    const documentId = payloadString(item, 'documentId')
+    return documentId && isDocumentId(documentId) ? specContractPath(org.slug, key, specSlug, documentId, { threadId }) : specPath(org.slug, key, specSlug)
+  }
+  if (!kind || !isDocumentKind(kind)) return specPath(org.slug, key, specSlug)
+  return specPath(org.slug, key, specSlug, kind, threadId)
 }
 
 export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {

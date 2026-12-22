@@ -5,6 +5,7 @@
  * | File | What it is |
  * |---|---|
  * | `<specs root>/<slug>/<kind>.md`, `<steering root>/<name>.md`, … | The documents at the paths a repository export writes them to, with the names and folders of the freeze |
+ * | `<specs root>/<slug>/api/<file name>` | The API contracts of a spec (DSI-1), byte for byte |
  * | `…/assets/<id>-<name>` | The images, prototypes and videos the texts show, beside the document that shows them |
  * | `CONTENTS.md` | The release, its documents with their sums, the phases and who approved them, and how much of everything else |
  * | `release.json` | The same with the ids, and the recorded work items, test cases and open points |
@@ -80,7 +81,7 @@ const words = (text: string) =>
 const file = (path: string) => (/[`|]/.test(path) ? words(path) : `\`${path}\``)
 const table = (head: readonly string[], rows: readonly (readonly string[])[]) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
 const minute = (at: Date) => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-const KIND_WORDS: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks', product: 'Product', steering: 'Steering', system_design: 'System design', feature: 'Feature', skill: 'Skill' }
+const KIND_WORDS: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks', product: 'Product', steering: 'Steering', system_design: 'System design', feature: 'Feature', skill: 'Skill', contract: 'API contract' }
 
 interface Described {
   project: { key: string; name: string }
@@ -156,11 +157,13 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
         where d.org_id = ${tx.orgId} and d.release_id = ${release.id}`
     ).map((r) => [r.id, r.markdown]),
   )
-  const known: Map<string, AssetAttachment> = env.objects ? await documentImages(tx, release.projectId, [...new Set([...texts.values()].flatMap((t) => attachmentIdsIn(t, tx.orgId)))]) : new Map()
+  const known: Map<string, AssetAttachment> = env.objects ? await documentImages(tx, release.projectId, [...new Set(held.flatMap((d) => (d.kind === 'contract' ? [] : attachmentIdsIn(texts.get(d.documentId) ?? '', tx.orgId))))]) : new Map()
   const shown = new Map<string, AssetAttachment>()
   const documents = held.map((d): ExportedDocument => {
     const path = paths.get(d.documentId)!
-    const { markdown, used } = toAssetLinks(texts.get(d.documentId) ?? '', tx.orgId, known)
+    const text = texts.get(d.documentId) ?? ''
+    // an API contract is for other tools: no address in it is written anew
+    const { markdown, used } = d.kind === 'contract' ? { markdown: text, used: [] } : toAssetLinks(text, tx.orgId, known)
     for (const id of used) shown.set(`${folderOf(path)}${assetPath(id, known.get(id)!.name)}`, known.get(id)!)
     const content = projectDocumentText({ kind: d.kind, name: d.name, markdown })
     return { ...d, path, content, fileSha256: sha256(content) }

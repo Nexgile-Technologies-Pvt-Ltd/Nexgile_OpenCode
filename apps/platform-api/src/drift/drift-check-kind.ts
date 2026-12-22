@@ -16,7 +16,8 @@
  *   with the `drift_check` token (a GitLab merge request's with its connection's token) and never stored (the job's `instruction` is shown to its viewers, so it holds none).
  *   A pull request that is gone, closed, or whose head moved ends the job (`target_gone`).
  * - The answer (`parseDriftCheckReply`): each item's verdict and evidence (masked), the unexpected changes, the
- *   changed files no document covers (SYNC-6, `uncovered.ts`: read from the host, information only), and each
+ *   changed files no document covers (SYNC-6, `uncovered.ts`: read from the host, information only), the project's API
+ *   contracts against the repository's API files (DSI-1, `contracts.ts`), and each
  *   spec update on a heading that is once in its document as SPC-04 suggestions of the `automation` source, author the
  *   responsible person, source details `{ automationName: 'Drift check', agentRunId, driftCheckId, prRepository,
  *   prNumber, headSha }` (the web app's "Drift check on #<n>"). Nothing changes a document without a person. The row
@@ -57,6 +58,7 @@ import { keyOf, readItemsByIds, type WorkItemRow } from '../specs/work-items/rec
 import { uuidArray } from '../specs/work-items/rules.ts'
 import type { SuggestionActor } from '../specs/suggestions.ts'
 import { driftConclusion, driftCounts } from './conclusion.ts'
+import { readContractDrift } from './contracts.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
 import { DRIFT_MAX_FILES, pullRequestDataOf, readMergeRequestForDrift, type CheckStarter, type JobCanceller, type PullRequestData } from './pull-request-job.ts'
@@ -409,7 +411,9 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
       // SYNC-6: the changed files no document covers (information only; absent when the host could not be read)
       const drift = envOf()
       const uncovered = drift ? await readUncoveredFiles(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }) : null
-      const counts = driftCounts(kept, made, uncovered)
+      // DSI-1: the API contracts that name an API file of this repository, against that file at the head commit
+      const contracts = drift ? await readContractDrift(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber, headSha: still.headSha }, Object.values(c.items)) : null
+      const counts = driftCounts(kept, made, uncovered, contracts)
 
       await saveReport(env, job, (r) => ({
         ...r,
@@ -418,6 +422,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           unexpected: kept.unexpected,
           specUpdates: kept.specUpdates.map((u, i) => ({ document: u.document, heading: [...u.heading].slice(0, 300).join(''), reason: u.reason, suggestions: perUpdate[i] ?? 0 })),
           ...(uncovered ? { uncovered } : {}),
+          ...(contracts ? { contracts } : {}),
         },
         counts: { ...((r.counts as Record<string, number> | undefined) ?? {}), ...counts },
       }))
@@ -427,7 +432,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           const row = await readCheck(tx, c.driftCheckId, { lock: true })
           if (!row || row.jobId !== job.id || !['queued', 'running'].includes(shownStatus(row))) return
           const settings = await readDriftSettings(tx, row.projectId)
-          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral')
+          const conclusion = driftConclusion(kept, settings?.conclusionOnDifference ?? 'neutral', contracts)
           await completeWithVerdict(tx, row, conclusion, counts, job.id)
         },
         { name: 'drift.result' },

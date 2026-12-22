@@ -53,7 +53,8 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
   }
 }
 
-/** The file name of a document's Markdown download: its name in a repository (layout.ts), without the folders. */
+/** The file name of a document's download: its name in a repository (layout.ts), without the folders. */
 export function markdownFileName(doc: Pick<SpecDocumentRow, 'kind' | 'name'>): string {
+  if (doc.kind === 'contract' && doc.name) return doc.name
   return projectDocumentPath({ steeringRoot: '.' }, doc)?.slice(2) ?? `${doc.kind}.md`
 }

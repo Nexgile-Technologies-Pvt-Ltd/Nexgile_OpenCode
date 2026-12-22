@@ -7,23 +7,22 @@
  * query.
  */
 import type { AgentChatTurnChange } from '@nexgile/platform-client'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, featurePath, knowledgeNotePath, projectDocPath, skillPath, specPath, SPEC_DOCUMENT_KINDS } from '../../paths'
+import { designDocPath, featurePath, isDocumentKind, knowledgeNotePath, projectDocPath, skillPath, specPartPath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
 /**
  * The document's page, or null when it cannot be told (a spec without its slug, a project document without its name):
- * a spec's document, a system design (`/design/`), a skill (`/skills/`), a feature (`/features/`), a knowledge note
+ * a spec's document, its API contract (`/contract/<id>`), a system design (`/design/`), a skill (`/skills/`), a feature (`/features/`), a knowledge note
  * (`/knowledge/<id>`) or another project document (`/product/`).
  * The Agent changes box's links use it too (`changedDocumentHref`).
  */
 export function documentPath(change: Pick<AgentChatTurnChange, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: ChatPlace): string | null {
   // KB-3: a knowledge note opens by its document's id
   if (change.kind === 'knowledge') return knowledgeNotePath(place.orgSlug, change.documentId)
-  if ((SPEC_DOCUMENT_KINDS as readonly string[]).includes(change.kind)) {
-    return change.specSlug ? specPath(place.orgSlug, place.projectKey, change.specSlug, change.kind as SpecDocKind) : null
+  if (change.kind === 'contract' || isDocumentKind(change.kind)) {
+    return change.specSlug ? specPartPath(place.orgSlug, place.projectKey, change.specSlug, change) : null
   }
   if (!change.name) return null
   if (change.kind === 'system_design') return designDocPath(place.orgSlug, place.projectKey, change.name)

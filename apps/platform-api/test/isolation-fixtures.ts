@@ -21,6 +21,7 @@ import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
+import { createContract } from '../src/specs/contracts/store.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { setSpecFeatures } from '../src/specs/features.ts'
 import { createThread, type CommentsEnv } from '../src/specs/comments.ts'
@@ -631,6 +632,26 @@ function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { p
       const d = await aProjectDoc(ctx)
       const input = make(d.id, ctx)
       return { input, ids: d.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** DSI-1: an API contract A's owner added to A's spec (its id), with the project's ids, its file name and its text. */
+async function aContract(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const name = `secret-api-${p.key.toLowerCase()}.yaml`
+  const contract = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createContract(tx, sctx, { userId: owner, source: 'person' }, p.specId, { name, from: 'starter' }), { userId: owner })
+  return { id: contract.id, ids: [...p.ids, contract.id, name, 'openapi: 3.1.0'] }
+}
+
+function contractFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aContract(ctx)
+      const input = make(c.id, ctx)
+      return { input, ids: c.ids, mixed: underB(ctx, input) }
     },
   }
 }
@@ -2575,6 +2596,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skills.mergeLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId, documentId: c.copyId }, body: { version: 2 } })),
   'specs.skills.keepLibrary': libraryCopyFixture((c, orgId) => ({ params: { orgId, projectId: c.projectId, documentId: c.copyId }, body: { version: 2 } })),
   // DOC-1: A's spec's features and A's feature's changes; B setting A's feature on A's spec
+  // DSI-1: the API contracts of A's spec and project, and changing, replacing, comparing and deleting A's contract
+  'specs.contracts.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.contracts.ofProject': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.contracts.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { name: 'made-by-b.yaml' } })),
+  'specs.contracts.update': contractFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { name: 'renamed-by-b.yaml' } })),
+  'specs.contracts.replace': contractFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { text: 'openapi: 3.1.0 # by B', revision: 1 } })),
+  'specs.contracts.delete': contractFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  'specs.contracts.compare': contractFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, query: { base: 'approved' } })),
   'specs.features.ofSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId } })),
   'specs.features.setForSpec': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), specId: f.specId }, body: { documentIds: [f.id] } })),
   'specs.features.changes': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),

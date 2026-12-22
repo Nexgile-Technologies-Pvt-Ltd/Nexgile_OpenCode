@@ -119,6 +119,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification } from './notifier'
 import { StatusBoardKeeper } from './status-board'
+import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
 import { appClosedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import { createProjectWithContext } from '@nexgile/shared/projects'
@@ -1380,6 +1381,9 @@ export class ThreadsService {
       return refuse('invalid_input', 'A work item thread needs the item\'s brief, its acceptance criteria and the repository.')
     }
     if (request.mode !== undefined && request.mode !== 'code' && request.mode !== 'chat') return refuse('invalid_input', `There is no mode "${String(request.mode)}" a work item thread runs in.`)
+    // DSI-1: the API contracts its checkout gets as files
+    const badContracts = contractsProblem(input?.contracts)
+    if (badContracts) return refuse('invalid_input', badContracts)
     const sources = request.enabledSourceSlugs === undefined ? undefined : request.enabledSourceSlugs
     if (sources !== undefined && (!Array.isArray(sources) || sources.length > 100 || sources.some(slug => !text(slug)))) {
       return refuse('invalid_input', 'The sources a thread may use are a list of at most 100 source names.')
@@ -1455,6 +1459,7 @@ export class ThreadsService {
 
     let started: { threadId: string }
     try {
+      if (input?.contracts?.length) keepRunContracts(root, config.slug, runId, input.contracts)
       const common = {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(request.mode === 'chat' ? { mode: 'chat' as const } : {}),
@@ -1479,6 +1484,7 @@ export class ThreadsService {
           ...common,
         })
     } catch (error) {
+      if (input?.contracts?.length) dropRunContracts(root, config.slug, runId)
       if (error instanceof ThreadStartRefusal) {
         // The Daily cap was reached meanwhile, or RUN-09's full volume
         return this.dailyCapRefusal() ? refuse('daily_cap', error.message) : refuse('disk_full', error.message)

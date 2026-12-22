@@ -13,6 +13,8 @@
  * - both changed: `merge3Chunks(base, mine, theirs)`, `merged` when no region conflicts, else `conflict` with the
  *   chunks; without a base the whole file is one conflicting region.
  *
+ * An API contract (DSI-1) is planned by these rules as text: what the merged text says is checked by the spec's Checks.
+ *
  * A `conflict` is resolved per file: one side for every region (`take`), a side per region in order (`regions`), or
  * the whole text (`text`, which must hold no conflict markers).
  */
@@ -79,10 +81,10 @@ export function tasksStatusMerge(base: string | null, mine: string, theirs: stri
 export const conflictCount = (chunks: readonly SpecImportChunk[]) => chunks.filter((c) => c.kind === 'conflict').length
 
 /** The text of a resolved `conflict` (see the file comment); 422 `unresolved_conflicts` naming `path` when it does not resolve. */
-export function resolveConflict(path: string, chunks: readonly SpecImportChunk[], resolution: SpecImportResolution): string {
+export function resolveConflict(path: string, chunks: readonly SpecImportChunk[], resolution: SpecImportResolution, maxBytes: number = SPEC_DOCUMENT_MAX_BYTES): string {
   if ('text' in resolution) {
     if (hasConflictMarkers(resolution.text)) throw unresolved([path], 'The resolved text still holds conflict markers.', 'markers')
-    if (Buffer.byteLength(resolution.text, 'utf8') > SPEC_DOCUMENT_MAX_BYTES) throw unresolved([path], 'The resolved text is larger than a document can be.', 'too_large')
+    if (Buffer.byteLength(resolution.text, 'utf8') > maxBytes) throw unresolved([path], 'The resolved text is larger than a document can be.', 'too_large')
     return resolution.text
   }
   const sides = 'take' in resolution ? null : resolution.regions

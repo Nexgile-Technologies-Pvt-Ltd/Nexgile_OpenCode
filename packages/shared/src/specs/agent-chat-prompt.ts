@@ -682,6 +682,10 @@ export interface AgentChatPromptInput {
    */
   wireframesAvailable?: boolean;
   /**
+   * DSI-1: the turn may propose API contracts (`propose_contract`: `specs.contracts` on). Only with `writesAvailable`.
+   */
+  contractsAvailable?: boolean;
+  /**
    * DSI-4: the project's list of terms is on (`specs.terms`): the agent reads it with `list_terms`, and with
    * `writesAvailable` proposes words for it (`propose_terms`).
    */
@@ -825,6 +829,10 @@ export const AGENT_CHAT_TEST_CASES_TOOL_LINE =
  */
 export const AGENT_CHAT_WIREFRAMES_TOOL_LINE =
   "- propose_wireframe: a clickable wireframe of a requirement's screens and states, one self-contained HTML page (CSS and script inline, nothing loaded from another site), suggested as an embed after the block you quote. A change the person asks for is the next version of the same wireframe (give its attachment id as wireframe); the earlier versions are kept.";
+
+/** DSI-1: the line of the instructions on `propose_contract` (with the writes, while the turn may propose API contracts). */
+export const AGENT_CHAT_CONTRACTS_TOOL_LINE =
+  "- propose_contract: an API contract (an OpenAPI or AsyncAPI file) for a spec: one you draft from its requirements (read them first; each route names the acceptance criteria it is for in x-requirements, and no route is there that no criterion asks for), or an API file of a connected repository taken over (you then say which criteria each of its routes is for). A contract the spec has is a document like the others: read it with read_spec_document and change it with suggest_spec_change, never with a second contract. Say in your answer what each route is for, and what the requirements left open.";
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
   "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
@@ -1104,6 +1112,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
+      ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',

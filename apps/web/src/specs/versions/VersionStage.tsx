@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
-import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { kindIsSource, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { CompareView } from './CompareView'
 import { historyRights } from './history-model'
 import { useVersionTitle } from './parts'
@@ -46,7 +46,7 @@ export function VersionStage({ client, orgId, documentId, kind, view, allowed, l
           onRestore={setRestoring}
         />
       ) : (
-        <CompareView client={client} orgId={orgId} documentId={documentId} from={view.from} to={view.to} />
+        <CompareView client={client} orgId={orgId} documentId={documentId} from={view.from} to={view.to} initialMode={kindIsSource(kind) ? 'lines' : undefined} />
       )}
       {restoring && (
         <RestoreDialog
