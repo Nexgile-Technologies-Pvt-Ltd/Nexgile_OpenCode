@@ -1,20 +1,29 @@
 /**
  * Spec document kinds, the size limits and the error the codec throws for an oversized document.
  */
+import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import { MAX_PROJECT_DOC_BYTES } from '@nexgile/spec-model/project-docs'
 
 /**
  * Every document the Specs product edits: the three spec documents (requirements or bugfix, design, tasks), steering
- * and product documents, system design, project skills (SSK-1), a knowledge note's text (KB-3, `knowledge`) and
- * feature documents (DOC-1).
+ * and product documents, system design, project skills (SSK-1), a knowledge note's text (KB-3, `knowledge`),
+ * feature documents (DOC-1) and API contracts (DSI-1, `contract`), whose text is YAML or JSON and not Markdown.
  */
-export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'knowledge' | 'feature'
+export type SpecDocumentKind = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'steering' | 'product' | 'system_design' | 'skill' | 'knowledge' | 'feature' | 'contract'
 
-export const SPEC_DOCUMENT_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'knowledge', 'feature']
+export const SPEC_DOCUMENT_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'knowledge', 'feature', 'contract']
 
 export function isSpecDocumentKind(value: unknown): value is SpecDocumentKind {
   return typeof value === 'string' && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(value)
 }
+
+/** Whether a document of the kind is source text (an API contract's YAML or JSON), kept as one block of code and never read as Markdown. */
+export function kindIsSource(kind: SpecDocumentKind): boolean {
+  return kind === 'contract'
+}
+
+/** The kinds whose text is Markdown: every kind but the source kinds ({@link kindIsSource}). */
+export const MARKDOWN_DOCUMENT_KINDS: readonly SpecDocumentKind[] = SPEC_DOCUMENT_KINDS.filter((kind) => !kindIsSource(kind))
 
 /** Kinds whose first node may be YAML front matter (`---` … `---`), as steering files have (system design documents too, SPC-09, and skills, SSK-1). */
 export function kindHasFrontMatter(kind: SpecDocumentKind): boolean {
@@ -32,10 +41,11 @@ export const KNOWLEDGE_DOCUMENT_MAX_BYTES = 200 * 1024
  * steering files, which the desktop cuts at 256 KB (`MAX_STEERING_FILE_BYTES`), so they hold at most that, and so do
  * system design documents (SPC-09), exported into the steering folder by default, skills (SSK-1), exported as the
  * `SKILL.md` files the desktop reads, and feature documents (DOC-1), project documents like them; a knowledge note
- * {@link KNOWLEDGE_DOCUMENT_MAX_BYTES} (KB-3); every other kind {@link SPECS_MAX_DOCUMENT_BYTES}.
+ * {@link KNOWLEDGE_DOCUMENT_MAX_BYTES} (KB-3); an API contract 2 MB (DSI-1); every other kind {@link SPECS_MAX_DOCUMENT_BYTES}.
  */
 export function documentByteLimit(kind: SpecDocumentKind): number {
   if (kind === 'knowledge') return KNOWLEDGE_DOCUMENT_MAX_BYTES
+  if (kind === 'contract') return MAX_CONTRACT_BYTES
   return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill' || kind === 'feature' ? MAX_PROJECT_DOC_BYTES : SPECS_MAX_DOCUMENT_BYTES
 }
 

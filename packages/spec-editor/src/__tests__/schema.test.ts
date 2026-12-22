@@ -2,13 +2,13 @@ import { describe, expect, it } from 'bun:test'
 import { getSchema } from '@tiptap/core'
 import { parseSpecMarkdown } from '../codec.ts'
 import * as entry from '../index.ts'
-import { SPEC_DOCUMENT_KINDS } from '../kinds.ts'
+import { MARKDOWN_DOCUMENT_KINDS, SPEC_DOCUMENT_KINDS } from '../kinds.ts'
 import { N, NODE_ATTRS, SOURCED_NODES } from '../nodes.ts'
 import { specEditorExtensions, specSchema } from '../schema.ts'
 
 describe('the editor schema', () => {
-  it('builds for every kind, with every node and mark of the table', () => {
-    for (const kind of SPEC_DOCUMENT_KINDS) {
+  it('builds for every Markdown kind, with every node and mark of the table', () => {
+    for (const kind of MARKDOWN_DOCUMENT_KINDS) {
       const schema = specSchema(kind)
       for (const name of [N.paragraph, N.heading, N.blockquote, N.bulletList, N.orderedList, N.listItem, N.horizontalRule, N.hardBreak, N.text, N.image]) {
         expect(schema.nodes[name]).toBeDefined()

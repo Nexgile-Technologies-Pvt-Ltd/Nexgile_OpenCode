@@ -11,9 +11,9 @@ import Image from '@tiptap/extension-image'
 import Link from '@tiptap/extension-link'
 import { DOMParser as PMDOMParser, Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
-import { kindHasFrontMatter, type SpecDocumentKind } from './kinds.ts'
+import { kindHasFrontMatter, kindIsSource, type SpecDocumentKind } from './kinds.ts'
 import { isSafeHref, isSafeImageSrc } from './links.ts'
-import { BLOCK_SUGGESTION_NODES, N, SOURCED_NODES } from './nodes.ts'
+import { BLOCK_SUGGESTION_NODES, N, NODE_ATTRS, SOURCED_NODES } from './nodes.ts'
 import { isTableAlign } from './tables.ts'
 
 /** Attributes the Markdown keeps but the page never shows: not rendered to HTML, not copied to a split-off node. */
@@ -63,11 +63,32 @@ const SpecAttributes = Extension.create({
 /** Blocks that stand at the top level of a document only (EDT-3's embeds: their Markdown is read there only). */
 const TOP_LEVEL_GROUP = 'topLevelBlock'
 
+/**
+ * DSI-1: the text of an API contract. One block of code: Enter and Tab are characters, a paste is plain text, and the
+ * only marks are those of suggestions, so that a proposed change stands in the text as in any other document.
+ */
+const SpecSource = Node.create({
+  name: N.specSource,
+  content: 'text*',
+  marks: `${N.suggestionInsert} ${N.suggestionDelete}`,
+  code: true,
+  defining: true,
+  isolating: true,
+  addAttributes() {
+    return Object.fromEntries(Object.entries(NODE_ATTRS[N.specSource]!).map(([name, value]) => [name, hidden(value)]))
+  },
+  parseHTML: () => [{ tag: 'pre', preserveWhitespace: 'full' as const }],
+  renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { class: 'spec-source', dir: 'ltr' }), 0],
+})
+
+/** The text node of a contract's schema: StarterKit brings it to every other kind. */
+const PlainText = Node.create({ name: N.text, group: 'inline' })
+
 function documentNode(kind: SpecDocumentKind) {
   return Node.create({
     name: N.doc,
     topNode: true,
-    content: kindHasFrontMatter(kind) ? `${N.frontMatter}? (block | ${TOP_LEVEL_GROUP})+` : `(block | ${TOP_LEVEL_GROUP})+`,
+    content: kindIsSource(kind) ? N.specSource : kindHasFrontMatter(kind) ? `${N.frontMatter}? (block | ${TOP_LEVEL_GROUP})+` : `(block | ${TOP_LEVEL_GROUP})+`,
   })
 }
 
@@ -367,6 +388,7 @@ function suggestionMark(name: string, tag: 'ins' | 'del') {
 
 /** The extensions of a spec document's editor: the same list on the server and in the browser. */
 export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
+  if (kindIsSource(kind)) return [documentNode(kind), PlainText, SpecSource, suggestionMark(N.suggestionInsert, 'ins'), suggestionMark(N.suggestionDelete, 'del')]
   const extensions: AnyExtension[] = [
     documentNode(kind),
     StarterKit.configure({
