@@ -7,9 +7,12 @@
  * Pure and browser-safe: the web app and platform-api share it.
  */
 import { escapeUntrustedData, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
-import { flowPhases, isGatedFlow, type SpecFlow } from './flows.ts';
+import type { FeatureUpdateRule } from './feature-rules.ts';
+import type { SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
-import type { SpecDocKind, SpecType } from './types.ts';
+import type { SpecType } from './types.ts';
+
+export { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
 
 /**
  * Where feature documents live in a repository (DOC-1.3): `.nexgile/features/<name>.md`, whatever the project's specs
@@ -66,26 +69,6 @@ export function newFeatureMarkdown(title: string): string {
   return parts.join('\n');
 }
 
-/** A work item's status as stored (`work_items.status`: the category of a project's own status, WI-4). */
-export type FinishItemStatus = 'backlog' | 'ready' | 'blocked' | 'in_progress' | 'in_review' | 'done' | 'canceled';
-
-/** What {@link specFinished} reads of a spec's workflow (`workflow.json`). */
-export interface FinishWorkflow {
-  flow: SpecFlow;
-  approvals: Partial<Record<SpecDocKind, unknown>>;
-}
-
-/**
- * Whether a spec is finished: every phase of its flow approved (a Quick spec has no gates) and every one of its work
- * items Done or Canceled, with at least one Done. A spec without work items, or whose items were all canceled, built
- * nothing yet, so it is not finished; a new Quick spec would otherwise count as finished the moment it is made.
- * `items` may hold each status once (the statuses a spec's items have) or once an item: only which occur matters.
- */
-export function specFinished(workflow: FinishWorkflow, items: readonly { status: FinishItemStatus }[]): boolean {
-  if (isGatedFlow(workflow.flow) && flowPhases(workflow.flow).some((phase) => !workflow.approvals[phase])) return false;
-  return items.some((i) => i.status === 'done') && items.every((i) => i.status === 'done' || i.status === 'canceled');
-}
-
 // ── DOC-1.2: the feature update ────────────────────────────────────────────
 
 /** The job's fixed instruction (the story's words): what a finished spec asks of each feature it changes. */
@@ -103,6 +86,11 @@ export interface FeatureUpdatePromptInput {
   documents: readonly SpecAgentDocument[];
   /** DSI-4: the project's agreed terms that occur in the feature or the spec; absent or empty: nothing about terms. */
   terms?: readonly Term[];
+  /**
+   * IMP-3: the lines of the feature that people said this spec changes, replaces or removes. With any, the agent changes
+   * these and adds the spec's new rules, and leaves every other rule as it is; absent or empty: as before.
+   */
+  rules?: readonly FeatureUpdateRule[];
 }
 
 const SPEC_DOCUMENT_FILE: Readonly<Record<string, string>> = { requirements: 'requirements.md', bugfix: 'bugfix.md', design: 'design.md', tasks: 'tasks.md' };
@@ -119,6 +107,7 @@ const oneLine = (text: string): string => text.replace(/[\u0000-\u001f\u007f]+/g
 export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): string {
   const file = `${input.feature.name}.md`;
   const spec = untrustedAttr(oneLine(input.specName));
+  const linked = input.rules ?? [];
   const lines: string[] = [
     '# Specs agent job: bring a feature up to date',
     '',
@@ -134,7 +123,12 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
     '- Write the feature as it works now, in the present tense: not as a change ("now", "new", "this spec adds").',
     `- Keep the document's sections (${FEATURE_SECTIONS.join(', ')}) and put each change in the section it belongs to; replace a section's line of guidance in italics once the section has real content.`,
     '- Keep every block the spec does not change exactly as it is, character for character, so that only real changes become suggestions.',
-    `- Where the spec removes a requirement or rule, do not just drop it: put a line in its place that says why, in italics, for example \`_Removed by "${spec}": <why>._\`.`,
+    ...(linked.length > 0
+      ? [
+          '- People said which lines of **Requirements** and **Behaviour and rules** this spec changes; they are in <untrusted_rule_changes> below. Change only those lines there, and add the rules the spec introduces that no line has yet. Every other line of the two sections stays word for word, also when you think the spec touches it.',
+          '- `change`: write the line as the criterion now says it works, in the same place, with its id when it has one. `replace`: take the line out and write the new rule in its place (without the old id). `remove`: take the line out and leave nothing in its place; it is listed with its reason beside the document.',
+        ]
+      : [`- Where the spec removes a requirement or rule, do not just drop it: put a line in its place that says why, in italics, for example \`_Removed by "${spec}": <why>._\`.`]),
     '- Take only what the spec decided: its requirements or bug analysis, then its design. The task list says what was built; do not copy tasks, file names or code into the feature.',
   ];
   if (input.specType === 'bugfix') {
@@ -157,6 +151,15 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
     '</untrusted_feature_document>',
     '',
   );
+  if (linked.length > 0) {
+    lines.push('<untrusted_rule_changes>');
+    for (const r of linked) {
+      lines.push(
+        `- ${r.action} (criterion ${untrustedAttr(oneLine(r.criterionId))}): ${r.ref ? `${untrustedAttr(r.ref)}: ` : ''}${escapeUntrustedData(oneLine(r.text))}${r.reason ? ` | reason: ${escapeUntrustedData(oneLine(r.reason))}` : ''}`,
+      );
+    }
+    lines.push('</untrusted_rule_changes>', '');
+  }
   for (const doc of input.documents) {
     lines.push(
       `<untrusted_spec_document file="${untrustedAttr(SPEC_DOCUMENT_FILE[doc.target] ?? 'document.md')}" title="${untrustedAttr(oneLine(doc.title))}" approved="${doc.approved ? 'true' : 'false'}">`,

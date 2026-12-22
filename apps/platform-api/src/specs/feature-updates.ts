@@ -21,6 +21,8 @@
  *   reason (`cost_limit`, `jobs_limit`, `forbidden`, `document_approved`, `document_too_large`, `target_gone`); while
  *   someone's job on the feature still runs, the update waits (two minutes, up to six attempts, then `job_running`).
  *   A job that was made is `started`; its own status says the rest (the changes list, features.ts).
+ * - IMP-3: with `specs.rule_states` on, the finish makes the spec's changes of rules land that its features say already
+ *   (`finishRuleChanges`), and a reopened spec takes its landings back (`reopenRuleChanges`; feature-rules.ts).
  * - Nothing here changes a document: the agent's answer becomes suggestions of source `agent` that a person accepts or
  *   rejects. Payloads, log lines and link rows hold ids, numbers and codes only.
  */
@@ -33,6 +35,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from './activity.ts'
 import { FEATURE_UPDATE_KIND, registerFeatureUpdateKind } from './agent-jobs/kinds/feature-update.ts'
 import { DAILY_COST_LIMIT_KEY } from './agent-jobs/limits.ts'
 import { createAgentJobWith, type AgentJobsEnv } from './agent-jobs/service.ts'
+import { finishRuleChanges, reopenRuleChanges } from './feature-rules.ts'
 
 export const FEATURE_UPDATE_JOB = 'specs.feature_update'
 export const FEATURE_FINISH_SUBSCRIBER = 'features.finish'
@@ -80,8 +83,8 @@ export type FeatureUpdateReason =
 export interface FeatureUpdatesEnv {
   db: Db
   logger: Logger
-  /** `specs.feature_updates` (DOC-1.2's kill switch) and `specs.agent_drafting`, per organisation and person. */
-  flagEnabled: (key: 'specs.feature_updates' | 'specs.agent_drafting', ctx: { orgId: string; userId?: string }) => boolean
+  /** `specs.feature_updates` (DOC-1.2's kill switch), `specs.agent_drafting` and IMP-3's `specs.rule_states`, per organisation and person. */
+  flagEnabled: (key: 'specs.feature_updates' | 'specs.agent_drafting' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
   /** SAG-01's environment (main.ts configures it); without it an update is tried again later. */
   jobs: () => AgentJobsEnv | null
   now: () => number
@@ -117,7 +120,7 @@ export type FinishOutcome = { kind: 'finished'; finish: number; features: number
  * author); a spec no longer finished gets `finished_at` null. A deleted spec, or one whose state did not change,
  * changes nothing. Safe to run any number of times (the dedupe key and the lock).
  */
-export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | null, at: Date): Promise<FinishOutcome> {
+export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | null, at: Date, opts: { ruleStates?: boolean } = {}): Promise<FinishOutcome> {
   const [spec] = await tx.named('specs.features.finish_lock')<SpecFinishRow>`
     select id, project_id as "projectId", workflow, deleted_at as "deletedAt", finished_at as "finishedAt", finish_count as "finishCount",
            created_by as "createdBy"
@@ -129,10 +132,12 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
   if (finished === (spec.finishedAt !== null)) return { kind: 'unchanged' }
   if (!finished) {
     await tx.named('specs.features.reopened')`update specs set finished_at = null where org_id = ${tx.orgId} and id = ${spec.id}`
+    if (opts.ruleStates) await reopenRuleChanges(tx, spec.id, at)
     return { kind: 'reopened' }
   }
   const finish = spec.finishCount + 1
   await tx.named('specs.features.finished')`update specs set finished_at = ${at}, finish_count = ${finish} where org_id = ${tx.orgId} and id = ${spec.id}`
+  if (opts.ruleStates) await finishRuleChanges(tx, spec.id, at)
   const links = await tx.named('specs.features.update_queued')<{ documentId: string }>`
     update spec_feature_links l
     set update_finish = ${finish}, update_state = 'queued', update_reason = null, update_job_id = null, update_at = ${at}
@@ -156,7 +161,7 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
 }
 
 /** The subscriber: the spec of an activity row (none for a work item without a spec) is looked at again. */
-export async function onFinishActivity(env: Pick<FeatureUpdatesEnv, 'db' | 'logger' | 'now'>, entry: SpecsActivityEntry): Promise<FinishOutcome> {
+export async function onFinishActivity(env: Pick<FeatureUpdatesEnv, 'db' | 'logger' | 'now' | 'flagEnabled'>, entry: SpecsActivityEntry): Promise<FinishOutcome> {
   const specId = entry.specId ?? null
   if (!specId) return { kind: 'unchanged' }
   // A change of a work item's title or labels cannot finish a spec; its status, its spec or its removal can
@@ -164,7 +169,7 @@ export async function onFinishActivity(env: Pick<FeatureUpdatesEnv, 'db' | 'logg
     const fields = (entry.data as { fields?: unknown } | null)?.fields
     if (Array.isArray(fields) && !fields.some((f) => f === 'status' || f === 'spec')) return { kind: 'unchanged' }
   }
-  const outcome = await env.db.withOrg(entry.orgId, (tx) => noteSpecProgress(tx, specId, entry.actorUserId ?? null, new Date(env.now())), { name: 'specs.features.finish' })
+  const outcome = await env.db.withOrg(entry.orgId, (tx) => noteSpecProgress(tx, specId, entry.actorUserId ?? null, new Date(env.now()), { ruleStates: env.flagEnabled('specs.rule_states', { orgId: entry.orgId }) }), { name: 'specs.features.finish' })
   if (outcome.kind === 'finished') {
     env.logger.info('A spec was finished: the features it changes are brought up to date', {
       event: 'specs.spec.finished',

@@ -65,6 +65,7 @@ export const FLAG_KEYS = [
   'specs.agent_job_tools',
   'specs.agent_job_sources',
   'specs.feature_updates',
+  'specs.rule_states',
   'specs.agent_job_guesses',
   'specs.drift_checks',
   'specs.code_drift',

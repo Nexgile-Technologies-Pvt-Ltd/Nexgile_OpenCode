@@ -40,6 +40,7 @@ import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN }
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
+import { RuleChangeActionSchema } from './schemas/specs-feature-rules.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
@@ -98,6 +99,9 @@ export const SPECS_MCP_LIMITS = {
   documentPageChars: 100_000,
   /** `read_wireframe` (UX-3): one page of a wireframe's or HTML prototype's page, as written (a page holds at most 1 MB). */
   wireframePageChars: 100_000,
+  /** `read_spec_document` (IMP-3): the rules whose state it names, and the characters of the words it quotes of each. */
+  ruleStates: 100,
+  ruleStateChars: 600,
   /** `list_projects` answers at most this many projects. */
   projects: 200,
   /** `list_work_items` and KB-4's `list_done_work_items` pages. */
@@ -1669,6 +1673,33 @@ const ListSpecDocumentsOutput = z.strictObject({
     .max(SPECS_MCP_LIMITS.specs),
 })
 
+/** IMP-3: which rules of a document do not hold as it (or a spec) says: planned rules are not in the code yet. */
+export const RuleStatesNote = z.strictObject({
+  /** A spec's document: the spec is planned or in work, so what the document says is not in the code yet. Null for a feature document. */
+  spec: z.strictObject({ slug: z.string().max(64), state: z.enum(['planned', 'in_work']) }).nullable(),
+  rules: z
+    .array(
+      z.strictObject({
+        /** The feature document that holds the rule. */
+        documentId: Id,
+        ref: z.string().max(80).nullable(),
+        /** What holds today. */
+        today: z.string().max(SPECS_MCP_LIMITS.ruleStateChars),
+        /** The spec that changes it, and where that one stands (finished: the feature document does not say it yet). */
+        spec: z.string().max(64),
+        state: z.enum(['planned', 'in_work', 'finished']),
+        action: RuleChangeActionSchema,
+        criterionId: z.string().max(32),
+        /** The words the spec gives it; null when it removes the rule or the criterion is gone. */
+        wording: z.string().max(SPECS_MCP_LIMITS.ruleStateChars).nullable(),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.ruleStates),
+  /** All of them; `rules` holds the first. */
+  total: z.number().int().min(0),
+})
+export type RuleStatesNote = z.infer<typeof RuleStatesNote>
+
 const ReadSpecDocumentOutput = z.strictObject({
   id: Id,
   kind: SpecDocumentKindSchema,
@@ -1679,10 +1710,12 @@ const ReadSpecDocumentOutput = z.strictObject({
   total: z.number().int().min(0),
   /** More text follows: read again with `offset` = `offset` + the length of `markdown`. */
   truncated: z.boolean(),
+  /** IMP-3: on the first page, the rules an open spec changes; absent when there is nothing to say. */
+  ruleStates: RuleStatesNote.optional(),
 })
 
 const SearchSpecsOutput = z.strictObject({
-  results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40) })).max(SPECS_MCP_LIMITS.searchResultsMax),
+  results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40), specState: z.enum(['planned', 'in_work']).optional().describe('The spec changes rules that hold today and is not finished: what it says is not in the code yet') })).max(SPECS_MCP_LIMITS.searchResultsMax),
 })
 
 /** DRD-1: what was found while a file was read, in plain words (no text, little text); absent when there is nothing to say. */
@@ -2479,7 +2512,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      'The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included.',
+      'The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included. ruleStates, when the answer has it, says which rules a planned spec changes: planned rules are not in the code yet.',
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),

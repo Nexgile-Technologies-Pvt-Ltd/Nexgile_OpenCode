@@ -367,6 +367,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents`, `template` |  | A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
 | `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
+| `specs.rule_change.created` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | A person said what a criterion of a spec does to a rule of a feature document (IMP-3): change, replace or remove it. Never the rule's words or the reason. |
+| `specs.rule_change.proposed` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it. |
+| `specs.rule_change.updated` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `fields` |  | What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values. |
+| `specs.rule_change.deleted` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3). |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |

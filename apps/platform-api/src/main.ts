@@ -112,6 +112,7 @@ import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
+import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
@@ -497,6 +498,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
+    // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
+    const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())
     // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })

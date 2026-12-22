@@ -51,6 +51,7 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { aRuleChange } from './helpers/feature-rules.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -550,6 +551,28 @@ function featureFixture(make: (feature: { id: string; specId: string; projectId:
       const f = await aFeature(ctx)
       const input = make(f, ctx)
       return { input, ids: f.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-3: A's feature with a rule that a criterion of A's spec changes, both with words only A knows. */
+function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const words = { rule: 'The system shall keep the first secret rule of A.', criterion: 'The system shall keep the next secret rule of A.' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [requirements] = await tx.named('tests.requirements_of')<{ id: string }>`select id from spec_documents where org_id = ${ctx.orgA.id} and spec_id = ${f.specId} and kind = 'requirements'`
+          return aRuleChange(tx, sctx, { userId: owner, source: 'person' }, { featureId: f.id, specId: f.specId, requirementsId: requirements!.id }, words)
+        },
+        { userId: owner },
+      )
+      const input = make({ featureId: f.id, specId: f.specId, ...made }, ctx)
+      return { input, ids: [...f.ids, made.ruleId, made.changeId, words.rule, words.criterion], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2427,6 +2450,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
+  // IMP-3: the rules of A's feature and what A's spec does to them
+  'specs.featureRules.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.ruleChanges.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId } })),
+  'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
+  'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
+  'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

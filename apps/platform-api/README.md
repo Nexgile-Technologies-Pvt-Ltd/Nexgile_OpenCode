@@ -833,6 +833,43 @@ and on its specs; rights per role and another organisation), `project-copy.integ
 tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
 feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
+**The state of each rule (IMP-3, `src/specs/feature-rules.ts`, migration `0165_feature_rules.sql`).** Each line of a
+feature's **Requirements** and **Behaviour and rules** is a rule with a row in `feature_rules`; a criterion of a spec says
+in `spec_rule_changes` which rule it changes, replaces or removes. People read about it in
+[docs/specs/features.md](../../docs/specs/features.md#live-planned-or-retired).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/rules` | `specs.featureRules.list` | `specs.document.read` |
+| `GET /specs/:specId/rule-changes` | `specs.ruleChanges.list` | `specs.document.read` |
+| `POST /specs/:specId/rule-changes` `{ criterionId, ruleId, action, reason? }` | `specs.ruleChanges.create` | `specs.document.edit` |
+| `PATCH /specs/:specId/rule-changes/:changeId` `{ action?, reason?, status? }` | `specs.ruleChanges.update` | `specs.document.edit` |
+| `DELETE /specs/:specId/rule-changes/:changeId` | `specs.ruleChanges.delete` (204) | `specs.document.edit` |
+
+- **Reading the rules.** `syncFeatureRules` matches the lines to the rows after each revision (`onDocumentMaterialized`)
+  and before any answer when the rows are behind (`spec_documents.rules_revision`): by the id the line begins with, by
+  its words, then by likeness (`packages/spec-model/src/feature-rules.ts`), so a rule keeps its row while its words
+  change. RUL-1 and the stories after it hang their data on these rows.
+- **States.** `specRuleState` works out planned, in work, finished and canceled from the workflow and the work items at
+  each read; no column holds one. A finished spec's change lands when the text of the feature has it
+  (`landed_at`, and `live_since` or `retired_at` on the rule, with the spec's `finished_at`); `reopenRuleChanges` takes
+  that back. The `features.finish` subscriber calls both.
+- **The link follows its criterion**: `followRuleChangesInTx` (`src/specs/rule-change-rows.ts`) runs in
+  `materializeInTx`, as the sources of TRC-1 do. A criterion that is gone keeps the link without words
+  (`criterion_gone_at`), and it decides nothing once the spec is finished.
+- **Agents.** A draft or refine of requirements reads the rules of the spec's features and may propose links
+  (`proposeRuleChanges`, status `proposed`); the feature update of a finished spec gets the accepted ones
+  (`changesForUpdate`), and `keepUnlinkedRules` puts back every other rule its answer changed. `feature-rules-agent.ts`
+  tells coding agents and the chat which rules are only planned.
+- **Limits, audit, switch.** 2,000 rules a feature, 200 links a spec (422 `limit_reached`, `rule_changes_per_spec`);
+  `specs.rule_change.created|proposed|updated|deleted` (ids and codes, never a rule's words); kill switch
+  `specs.rule_states`.
+
+Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
+finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
+the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
+`e2e/specs/specs-feature-rules.e2e.ts`.
+
 **The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
 answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
 one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's

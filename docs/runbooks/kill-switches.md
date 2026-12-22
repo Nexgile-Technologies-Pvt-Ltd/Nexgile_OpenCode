@@ -681,6 +681,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_job_guesses`, then `set specs.agent_job_guesses --enabled true`; the
   next job dispatched asks again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.rule_states
+
+- **When**: the states of a feature's rules (IMP-3) misbehave: a wrong state on many rules, reading the rules after
+  each revision or a finish loads the database, or the drafts' proposals are wrong or too many.
+- **What people see**: the **Rules** tab of a feature and the **Rule changes** tab of a spec say that they are turned
+  off, and no line of a feature carries a mark; the routes (`GET .../documents/:id/rules`, `.../specs/:id/rule-changes`)
+  answer 403 `feature_disabled`. A draft proposes no rule changes, a feature update may change any rule of the feature,
+  and coding agents are not told which rules are planned. **Keeps working**: feature documents, their **Changes** and
+  their updates; Draft and Refine; every link people made is kept.
+- **Command and back on**: `kill specs.rule_states`, then `set specs.rule_states --enabled true`; the rules are read
+  from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
+  or finish of its feature, not at once. Per organisation with a rule.
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview

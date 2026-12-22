@@ -94,6 +94,9 @@
   "feedback_forms": {
     "optional": true
   },
+  "feature_rules": {
+    "optional": true
+  },
   "feedback_items": {
     "optional": true
   },
@@ -422,6 +425,9 @@
     "optional": true
   },
   "spec_suggestions": {
+    "optional": true
+  },
+  "spec_rule_changes": {
     "optional": true
   },
   "spec_sync_states": {

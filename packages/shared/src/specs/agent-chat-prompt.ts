@@ -508,6 +508,11 @@ export interface AgentChatPromptDocument {
    * absent: at the top. The prompt lists the features in the tree's order, so the agent reads the tree from the list.
    */
   parent?: string | null;
+  /**
+   * IMP-3: a document of a spec that changes rules which hold today and is not finished: what it says is not in the
+   * code yet. Absent for every other document.
+   */
+  specState?: 'planned' | 'in_work' | null;
   /** Its Markdown, or null when only its id and title go in the prompt (the agent reads it with the tools). */
   markdown: string | null;
 }
@@ -983,9 +988,14 @@ export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuesti
 export const AGENT_CHAT_FEATURE_TREE_NOTE =
   "Feature documents (kind \"feature\") are listed in the order of the project's feature tree (its Features page), each with its name: `parent` is the id of the feature it sits under, and a feature without `parent` is at the top.";
 
+/** IMP-3: what `state` on a document means, said before the documents when any has it. */
+export const AGENT_CHAT_PLANNED_NOTE =
+  'A document with `state="planned"` or `state="in work"` belongs to a spec that changes rules which hold today: what it says is not in the code yet. Asked how something works today, answer from the feature documents, and say what is planned only as planned.';
+
 function documentTag(d: AgentChatPromptDocument, text: string | null): string[] {
   const attrs = [`id="${untrustedAttr(d.id)}"`, `kind="${untrustedAttr(d.kind)}"`, `title="${untrustedAttr(oneLine(d.title))}"`];
   if (d.specName) attrs.push(`spec="${untrustedAttr(oneLine(d.specName))}"`);
+  if (d.specState) attrs.push(`state="${d.specState === 'planned' ? 'planned' : 'in work'}"`);
   // GRN-5.1: a feature's place in the feature tree, and the name a proposal names it by
   if (d.kind === 'feature' && d.name) attrs.push(`name="${untrustedAttr(oneLine(d.name))}"`);
   if (d.kind === 'feature' && d.parent) attrs.push(`parent="${untrustedAttr(d.parent)}"`);
@@ -1132,11 +1142,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (d.id === contextDocumentId) continue;
     docs.push(...documentTag(d, input.toolsAvailable ? null : take(d)));
   }
+  const planned = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.specState);
+  if (planned && docs.length === 0) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
   if (docs.length > 0) {
     lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '');
     // GRN-5.1: how to read the feature tree from the list (said only when the project has features)
     const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.kind === 'feature');
     if (features) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    if (planned) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
     lines.push(...docs, '');
   }
   return `${lines.join('\n')}\n`;

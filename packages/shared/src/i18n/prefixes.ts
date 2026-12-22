@@ -266,6 +266,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   terms: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
+  // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
+  rules: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

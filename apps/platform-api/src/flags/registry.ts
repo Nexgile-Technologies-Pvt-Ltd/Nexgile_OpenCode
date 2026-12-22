@@ -555,6 +555,17 @@ export const FLAGS = [
     enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
   },
   {
+    key: 'specs.rule_states',
+    description:
+      'Rule states (IMP-3): whether each rule of a feature document is live, changing with an open spec, or retired, and which criterion of a spec changes which rule. While off, the routes of rules and rule changes answer 403 feature_disabled, the pages show no marks, agents read no states, drafts propose no rule changes, and a feature update may change any rule, as before IMP-3. Nothing is deleted; the rules are read again when it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.featureRules.list', 'specs.ruleChanges.list', 'specs.ruleChanges.create', 'specs.ruleChanges.update', 'specs.ruleChanges.delete'] },
+    enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',

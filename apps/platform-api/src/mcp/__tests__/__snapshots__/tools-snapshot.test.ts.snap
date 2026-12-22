@@ -1521,7 +1521,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read a spec document",
     },
-    "description": "The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included.",
+    "description": "The Markdown of a spec document, by its id or by spec and kind, in pages of at most 100000 characters: when truncated is true, read again from offset plus the length returned. Pending suggestions are not included. ruleStates, when the answer has it, says which rules a planned spec changes: planned rules are not in the code yet.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -1619,6 +1619,125 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maximum": 9007199254740991,
           "minimum": 1,
           "type": "integer",
+        },
+        "ruleStates": {
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "change",
+                      "replace",
+                      "remove",
+                    ],
+                    "type": "string",
+                  },
+                  "criterionId": {
+                    "maxLength": 32,
+                    "type": "string",
+                  },
+                  "documentId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string",
+                  },
+                  "ref": {
+                    "anyOf": [
+                      {
+                        "maxLength": 80,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "spec": {
+                    "maxLength": 64,
+                    "type": "string",
+                  },
+                  "state": {
+                    "enum": [
+                      "planned",
+                      "in_work",
+                      "finished",
+                    ],
+                    "type": "string",
+                  },
+                  "today": {
+                    "maxLength": 600,
+                    "type": "string",
+                  },
+                  "wording": {
+                    "anyOf": [
+                      {
+                        "maxLength": 600,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                },
+                "required": [
+                  "documentId",
+                  "ref",
+                  "today",
+                  "spec",
+                  "state",
+                  "action",
+                  "criterionId",
+                  "wording",
+                ],
+                "type": "object",
+              },
+              "maxItems": 100,
+              "type": "array",
+            },
+            "spec": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "slug": {
+                      "maxLength": 64,
+                      "type": "string",
+                    },
+                    "state": {
+                      "enum": [
+                        "planned",
+                        "in_work",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "slug",
+                    "state",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "total": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "spec",
+            "rules",
+            "total",
+          ],
+          "type": "object",
         },
         "total": {
           "maximum": 9007199254740991,
@@ -1830,6 +1949,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "specSlug": {
                 "maxLength": 64,
+                "type": "string",
+              },
+              "specState": {
+                "description": "The spec changes rules that hold today and is not finished: what it says is not in the code yet",
+                "enum": [
+                  "planned",
+                  "in_work",
+                ],
                 "type": "string",
               },
               "title": {

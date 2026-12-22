@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,7 +53,7 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-09, SPC-10, SPC-11, SPC-12, SPC-13, SPC-17, SAG-01, SAG-06, DOC-5 and DOC-1 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-09, SPC-10, SPC-11, SPC-12, SPC-13, SPC-17, SAG-01, SAG-06, DOC-5, DOC-1 and IMP-3 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
@@ -64,6 +64,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_DESIGN_DOCS_ROUTES),
       ...Object.keys(SPECS_SKILLS_ROUTES),
       ...Object.keys(SPECS_FEATURE_ROUTES),
+      ...Object.keys(SPECS_FEATURE_RULE_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
       ...Object.keys(SPECS_CHECKS_ROUTES),
       ...Object.keys(SPECS_APPROVAL_ROUTES),
@@ -184,6 +185,7 @@ describe('the specs module sources', () => {
         'specs.findings.removePerson specs.document.comment spec_security_finding',
         'specs.findings.update specs.document.comment spec_security_finding',
         'specs.exports.get specs.project.view spec_export',
+        'specs.featureRules.list specs.document.read spec_document',
         'specs.imports.apply specs.repo.import spec_import',
         'specs.imports.create specs.repo.import spec_project',
         'specs.imports.discard specs.repo.import spec_import',
@@ -262,6 +264,10 @@ describe('the specs module sources', () => {
         'specs.repositories.rescan specs.repositories.manage spec_project',
         'specs.securityContacts.get specs.project.view spec_project',
         'specs.securityContacts.set specs.members.manage spec_project',
+        'specs.ruleChanges.create specs.document.edit spec',
+        'specs.ruleChanges.delete specs.document.edit spec',
+        'specs.ruleChanges.list specs.document.read spec',
+        'specs.ruleChanges.update specs.document.edit spec',
         'specs.shares.list specs.members.manage spec_document',
         'specs.shares.mine org.read -',
         'specs.shares.mineGet specs.document.read spec_document_shared',

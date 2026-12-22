@@ -3,8 +3,14 @@
  * accepted text only, a pending suggestion is a mark and not text, SPC-04), by id or by spec and kind, in pages of at
  * most 100,000 characters. Characters are JavaScript's (UTF-16 code units); a page never ends between the two halves
  * of a surrogate pair, so the pages joined are the document.
+ *
+ * IMP-3: the first page says which rules an open spec changes (`ruleStates`, and in words after the text). The
+ * words are other documents' of the project, which whoever reaches this tool's answer may read: a share of one document
+ * (EDT-7) does not open it here.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
+import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { getDocument } from '../../specs/reads.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
@@ -39,14 +45,16 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
       : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
   )
-  const doc = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, states } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
-    return getDocument(tx, found.hit.id)
+    const row = await getDocument(tx, found.hit.id)
+    const told = row && !input.offset && deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
+    return { doc: row, states: told ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, new Date(deps.app.now())) : null }
   })
   if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
   const page = pageOf(doc.markdown, input.offset ?? 0, input.limit ?? SPECS_MCP_LIMITS.documentPageChars)
-  const result = { id: doc.id, kind: doc.kind, revision: doc.revision, ...page }
+  const result = { id: doc.id, kind: doc.kind, revision: doc.revision, ...page, ...(states ? { ruleStates: states } : {}) }
   const next = page.offset + page.markdown.length
   const text = page.truncated ? `${page.markdown}\n\n_(${page.total - next} more characters: call again with offset ${next}.)_` : page.markdown
-  return { result, text: text || '(The document is empty.)' }
+  return { result, text: [text || '(The document is empty.)', ...(states ? [ruleStatesText(states)] : [])].join('\n\n') }
 })

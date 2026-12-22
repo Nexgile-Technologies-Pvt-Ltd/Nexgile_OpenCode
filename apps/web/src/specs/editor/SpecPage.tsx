@@ -65,6 +65,8 @@ import '../repo'
 import '../shares'
 // SPC-09: the Links, Linked from and Design level tabs, and Link to code
 import '../design-docs'
+// IMP-3: the Rule changes tab of requirements and bugfix documents
+import '../feature-rules'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {

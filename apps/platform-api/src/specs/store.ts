@@ -72,6 +72,8 @@ export type SpecsLimitName =
   | 'features_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
   | 'rehearsals_per_spec'
+  // IMP-3: what the criteria of one spec do to the rules of its features (`FEATURE_RULE_LIMITS.changesPerSpec`)
+  | 'rule_changes_per_spec'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void

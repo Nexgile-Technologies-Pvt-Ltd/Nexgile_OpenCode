@@ -13,6 +13,7 @@
 import { BUGFIX_PROMPT_GUIDE } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
+import { parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, type DraftedRuleChange } from './feature-rules.ts';
 import type { RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
@@ -194,6 +195,12 @@ export interface SpecAgentJobPromptInput {
    */
   namedSources?: boolean;
   /**
+   * IMP-3: the rules of the features this spec changes, for a requirements or bugfix document. The agent is asked, after
+   * the document, for a `rule-changes` block that says which criterion changes, replaces or removes which of them
+   * (`specAgentRuleChanges`); at most `RULE_CHANGES_PROMPT_RULES` are listed. Absent or empty: none are asked for.
+   */
+  featureRules?: readonly SpecAgentFeatureRule[];
+  /**
    * SSK-2.2: the project's skills tied to the target's kind of writing (`specAgentRuleActionOf`), as their text is now:
    * the team's writing rules, which the job follows. Absent or empty: none.
    */
@@ -203,6 +210,14 @@ export interface SpecAgentJobPromptInput {
    * `TERM_LIMITS.promptTerms`. Absent or empty: nothing about terms.
    */
   terms?: readonly Term[];
+}
+
+/** IMP-3: a rule of a feature document as a drafting prompt lists it: what holds today. */
+export interface SpecAgentFeatureRule {
+  /** The feature's title. */
+  feature: string;
+  ref: string | null;
+  text: string;
 }
 
 /** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
@@ -610,15 +625,25 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
     );
   }
 
+  const rules = (input.featureRules ?? []).slice(0, RULE_CHANGES_PROMPT_RULES);
+  if (rules.length > 0) {
+    lines.push('<untrusted_feature_rules>');
+    rules.forEach((r, i) => lines.push(`${i + 1}. [${untrustedAttr(oneLine(r.feature))}] ${r.ref ? `${untrustedAttr(r.ref)}: ` : ''}${escapeUntrustedData(oneLine(r.text))}`));
+    lines.push('</untrusted_feature_rules>', '');
+  }
+
+  const after = [...(input.namedSources ? [SPEC_AGENT_NAMED_SOURCES_LANGUAGE] : []), ...(input.guesses ? ['guesses'] : []), ...(rules.length > 0 ? [RULE_CHANGES_LANGUAGE] : [])];
+  const blocks = after.length === 0 ? '' : after.length === 1 ? ` but the ${after[0]} block below` : ` but the ${after.length === 2 ? 'two' : 'three'} blocks below`;
   lines.push(
     '## Answer',
     '',
-    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it${input.guesses && input.namedSources ? ' but the two blocks below' : input.guesses ? ' but the guesses block below' : input.namedSources ? ` but the ${SPEC_AGENT_NAMED_SOURCES_LANGUAGE} block below` : ''}.`,
+    `Answer with exactly one fenced code block tagged \`${SPEC_AGENT_REPLY_LANGUAGE}\` that holds the whole of ${words}, and nothing after it${blocks}.`,
     'Open it with a fence longer than any fence inside the document (for example ````markdown with four backticks) and close it with the same fence.',
     `The document must be at most ${SPEC_AGENT_REPLY_MAX_CHARS.toLocaleString('en-US')} characters. Do not wrap it in any other text inside the block.`,
   );
   if (input.namedSources) lines.push('', ...namedSourcesSection(input.target));
   if (input.guesses) lines.push('', ...guessesSection());
+  if (rules.length > 0) lines.push('', ...ruleChangesSection());
   return `${lines.join('\n')}\n`;
 }
 
@@ -639,6 +664,23 @@ function namedSourcesSection(target: SpecAgentTarget): string[] {
     `The quote is copied exactly from the file, at most ${SOURCE_QUOTE_MAX_CHARS.toLocaleString('en-US')} characters: one whole sentence, or one row of a table. Each quote is looked for in the file, and one that is not there is thrown away, so never write one from memory. A place that rests on two passages gets two lines.`,
     'Do not write (Source: …) or (Knowledge: …) for a knowledge file in the document itself; keep those the document already has. Leave the block out when nothing you wrote rests on a knowledge file.',
   ];
+}
+
+/** IMP-3: which criterion of the draft changes which rule that holds today. */
+function ruleChangesSection(): string[] {
+  return [
+    '## Which rules of today it changes',
+    '',
+    'The numbered lines in <untrusted_feature_rules> are the rules of the features this spec changes, as they hold today. They are live in the code; what this spec asks for is planned and is not in the code yet.',
+    `Where a criterion of your document changes, replaces or removes one of them, say so: after the markdown block, add one fenced code block tagged \`${RULE_CHANGES_LANGUAGE}\` with one JSON object a line, at most ${RULE_CHANGES_MAX}:`,
+    '{"criterion": "<the id of the criterion as your document numbers it, such as 1.2>", "rule": <the number of the rule>, "action": "change" | "replace" | "remove", "reason": "<one sentence, needed for remove>"}',
+    'Use `change` when the same rule gets other words or another value, `replace` when another rule takes its place, `remove` when nothing does. A person confirms each one. Leave out a rule that stays as it is, and leave the block out when no rule changes.',
+  ];
+}
+
+/** IMP-3: what a drafting answer says its criteria do to the `listed` rules of its prompt (`parseRuleChanges`). */
+export function specAgentRuleChanges(reply: string, listed: number): DraftedRuleChange[] {
+  return parseRuleChanges(lastFencedBlock(reply, (tag) => tag.toLowerCase() === RULE_CHANGES_LANGUAGE), Math.min(listed, RULE_CHANGES_PROMPT_RULES));
 }
 
 /** GRN-6.2: where the agent had to guess, it says so; each guess becomes a comment on its passage for the team to answer. */

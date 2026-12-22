@@ -71,6 +71,12 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      // IMP-3: the rules of a feature and what a spec's criteria do to them
+      'specs.featureRules.list': 'specs.rule_states',
+      'specs.ruleChanges.list': 'specs.rule_states',
+      'specs.ruleChanges.create': 'specs.rule_states',
+      'specs.ruleChanges.update': 'specs.rule_states',
+      'specs.ruleChanges.delete': 'specs.rule_states',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',

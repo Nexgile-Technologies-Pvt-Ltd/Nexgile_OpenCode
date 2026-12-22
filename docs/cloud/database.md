@@ -726,6 +726,15 @@ The base tables:
   policies an organisation keeps under a name (unique per organisation, letter case aside), in the two parts a spec
   stores its policy in, and who last saved each (null once that person is deleted). The template a project's new specs
   start with is a key of `spec_projects.settings`. Rows go with their organisation. Expand only.
+- `feature_rules` and `spec_rule_changes` (IMP-3, migration `0165_feature_rules.sql`,
+  [features.md](../specs/features.md#live-planned-or-retired)) follow the tenant convention. `feature_rules` has a row
+  for each line of a feature's **Requirements** and **Behaviour and rules**, so that a rule stays the same row while its
+  words change: its id in the text, its words and place, since when and through which spec they are live, and for a
+  retired one when, why and through which spec it left. `spec_rule_changes` says which criterion of a spec changes,
+  replaces or removes which rule; a link follows its criterion when the spec's text is stored
+  (`src/specs/rule-change-rows.ts`). Where a spec stands (planned, in work, finished, canceled) is in no column: it is
+  worked out when it is read. `spec_documents.rules_revision` is the revision a feature's rules were read at. Rows go
+  with their document and spec. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

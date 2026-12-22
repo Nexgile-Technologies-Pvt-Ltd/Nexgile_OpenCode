@@ -1209,6 +1209,30 @@ export const AUDIT_ACTIONS = {
     description: 'The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, features: 2 },
   },
+  'specs.rule_change.created': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A person said what a criterion of a spec does to a rule of a feature document (IMP-3): change, replace or remove it. Never the rule's words or the reason.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
+  'specs.rule_change.proposed': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: 'The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'remove' },
+  },
+  'specs.rule_change.updated': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, fields: z.array(z.enum(['action', 'reason', 'status'])).min(1).max(3) }),
+    description: "What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', fields: ['status'] },
+  },
+  'specs.rule_change.deleted': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
   'specs.spec.deleted': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid }),

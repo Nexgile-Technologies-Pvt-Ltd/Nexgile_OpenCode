@@ -188,7 +188,16 @@ Read. The Markdown of a document, by `document` (id), or by `spec` and `kind` (w
 by slug). Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
-are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+are not included.
+
+The first page also says which rules do not hold as they are written (IMP-3,
+[features.md](features.md#live-planned-or-retired)), in `ruleStates` and in words after the text. For a feature
+document, `rules` has each rule that a spec changes: `today` (what holds now), `spec`, its `state` (`planned`,
+`in_work`, or `finished` when the document does not say it yet), `action`, `criterionId` and `wording` (the words the
+spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
+criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
+with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `search_specs`
 
@@ -203,7 +212,8 @@ documents, comments or work items; `limit` is 1 to 50, default 10. Each result h
 and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
 app's address). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
-sign-in, shared with the REST route. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
+sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
+has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
@@ -1230,6 +1240,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DSI-4):** `list_terms`, a read tool of every client (`specs:read`): the words a project agreed on, one for
   each thing, and with `meanings` the words its documents define themselves; and `propose_terms`, a write tool of the
   Ask the agent chat only: words for that list, which wait until a person agrees.
+- **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature
+  that a spec changes, with today's words and the planned ones, and whether the spec is planned or in work), and its
+  description says so; a result of `search_specs` may have `specState`. The instructions say that planned rules are not
+  in the code yet.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.
