@@ -218,7 +218,7 @@ describe('the scenarios', () => {
     expect(journey.facts.filter((f) => !names.includes(f.id)).map((f) => f.id)).toEqual([])
     // the tests themselves are for the runner container, never for this repository's own `bun test`
     expect(Object.keys(journey.acceptance).every((path) => !path.endsWith('.fixture'))).toBe(true)
-    expect(JOURNEYS_DIR).toEndWith('/journeys/')
+    expect(JOURNEYS_DIR.replaceAll('\\', '/')).toEndWith('/journeys/')
   })
 
   it('refuses a name that is a path and an "unchanged" file the repository does not have', () => {
