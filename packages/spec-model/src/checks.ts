@@ -16,6 +16,8 @@
  *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
  * - RPL-2: the tables of a spec that moves data (`data-migration.ts`): the mapping of its design document and the
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
+ * - SCP-5: the quality targets of a requirements or product document without a proof (`SPEC_QUALITY_NO_PROOF`, a hint):
+ *   neither a named measurement nor, in a spec, an active test case (`tested`, when the caller knows them);
  * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
  *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
@@ -32,13 +34,15 @@ import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFindin
 import { bugfixSectionOfHeading, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
 import { checkMapping, checkMigrationChecks } from './data-migration.ts';
 import { DEFAULT_SPEC_LANGUAGE, EARS_LANGUAGES, SPEC_LANGUAGES, specLanguageOf, unavailableChecks, writtenLanguage, type LanguageCheck, type SpecLanguage } from './ears-languages.ts';
-import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue } from './ears.ts';
+import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue, type ParsedRequirementsMd } from './ears.ts';
 import { traceSpec, type SpecTraceability } from './traceability.ts';
 import { lintSpec } from './grammar/spec/lint.ts';
 import { parseSpec } from './grammar/spec/document.ts';
 import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
+import { qualityTargetsOf } from './quality-targets.ts';
+import type { QualityTopic } from './quality-catalogue.ts';
 import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
 import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
@@ -56,9 +60,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'terms' | 'frontMatter' | 'secret';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'frontMatter' | 'secret';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'frontMatter', 'secret'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -81,6 +85,8 @@ export interface SpecCheckFinding {
   suggestion?: string;
   /** What the text of `column` and `length` can be replaced by, as it stands (`SPEC_TERM`: the agreed word). */
   replacement?: string;
+  /** SCP-5: the topic of the catalogue of quality targets that puts a number to the vague word it is about. */
+  qualityTopic?: QualityTopic;
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -101,6 +107,11 @@ export interface SpecChecksOptions {
   terms?: readonly Term[];
   /** LNG-3: the project's language, for a document that does not show its own. */
   language?: SpecLanguage;
+  /**
+   * SCP-5: the criteria an active test case covers, by ID. Without it (nobody knows yet) no quality target of a spec
+   * is said to have no proof; an empty list says that no criterion has a test case.
+   */
+  tested?: readonly string[];
 }
 
 export interface SpecFrontMatterCheck {
@@ -298,9 +309,10 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   // The desktop's EARS linter and analysis, on the requirements document
   let earsIssues: EarsLintIssue[] = [];
   let analysis: RequirementsAnalysis | null = null;
+  let parsed: ParsedRequirementsMd | undefined;
   const requirements = byKind.get('requirements');
   if (requirements !== undefined) {
-    const parsed = parseRequirementsMd(requirements, { language: options.language });
+    parsed = parseRequirementsMd(requirements, { language: options.language });
     const issues = lintEarsRequirements(parsed);
     earsIssues = issues.map((issue) => ({ ...issue, line: issue.line + 1 }));
     for (const issue of earsIssues) {
@@ -329,6 +341,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         message: f.message,
         ...(f.criterionId ? { criterionId: f.criterionId } : {}),
         ...(f.suggestion ? { suggestion: f.suggestion } : {}),
+        ...(f.qualityTopic ? { qualityTopic: f.qualityTopic } : {}),
       });
     }
   }
@@ -356,6 +369,27 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
     if (markdown === undefined) continue;
     for (const f of check(markdown)) {
       findings.push({ code: f.code, source: 'migration', severity: f.severity, file, line: f.line, message: f.message, messageKey: `specs.migration.checks.${f.key}`, values: f.values });
+    }
+  }
+
+  // SCP-5: quality targets nothing shows to be reached. A product document's criteria have no test cases of their own.
+  for (const file of ['requirements', 'product'] as const) {
+    const markdown = byKind.get(file);
+    if (markdown === undefined || (file === 'requirements' && !options.tested)) continue;
+    const tested = new Set(file === 'requirements' ? options.tested : []);
+    for (const target of qualityTargetsOf(markdown, { language: options.language, ...(file === 'requirements' ? { parsed } : {}) }).targets) {
+      if (target.measuredBy || tested.has(target.criterionId)) continue;
+      findings.push({
+        code: 'SPEC_QUALITY_NO_PROOF',
+        source: 'quality',
+        severity: 'info',
+        file,
+        line: target.line,
+        message: `Quality target ${target.criterionId} (${target.name}) has no proof: ${file === 'product' ? 'name what measures it' : 'cover it with a test case, or name what measures it'}.`,
+        messageKey: file === 'product' ? 'specs.quality.checks.noMeasurement' : 'specs.quality.checks.noProof',
+        values: { id: target.criterionId, name: target.name },
+        criterionId: target.criterionId,
+      });
     }
   }
 
