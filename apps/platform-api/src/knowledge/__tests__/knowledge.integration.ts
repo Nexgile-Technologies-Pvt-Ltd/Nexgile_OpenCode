@@ -163,7 +163,7 @@ describe('upload, ready hook and ingest', () => {
     expect((await t.admin`select state from objects where id = ${docx.objectId}`)[0]?.state).toBe('ready')
     expect(await fileRow(docx.fileId)).toMatchObject({ status: 'processing', current_version: 1 })
     const jobs = await ingestJobs(docx.fileId)
-    expect(jobs.map((j) => [j.payload, j.dedupe_key])).toEqual([[{ fileId: docx.fileId, version: 1 }, `knowledge-ingest:${docx.fileId}:1`]])
+    expect(jobs.map((j) => [j.payload, j.dedupe_key])).toEqual([[{ fileId: docx.fileId, version: 1 }, `knowledge-ingest:${docx.fileId}:1:${docx.objectId}`]])
     // verify again (at least once delivery): no second job, no change
     await objects.verify(A(), docx.objectId)
     expect(await ingestJobs(docx.fileId)).toHaveLength(1)
@@ -214,6 +214,16 @@ describe('upload, ready hook and ingest', () => {
     expect(paths.map((path) => path.join())).toContain('Hidden sheet: Rates 2025')
   }, 60_000)
 
+  test('DRD-6: a workbook is found by the name of a named range and by its formula, with the headings of what it works with', async () => {
+    const xlsx = await upload('refund-fees.xlsx', fixture('excel-formulas.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(await createIngestHandler(deps())({ fileId: xlsx.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hits = (await search('FeeRate')).filter((h) => h.file_id === xlsx.fileId)
+    expect(hits.map((h) => h.heading_path.join(' > ')).sort()).toEqual(['Named ranges', 'Refunds > Formulas on this sheet'])
+    expect(hits.map((h) => h.text).join('\n')).toContain('- FeeRate = `Rates!$B$2`, now 0.02, with Rates!B2 (Refund fee / Value)')
+    expect(hits.map((h) => h.text).join('\n')).toContain('- C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)`')
+    expect((await search('status open paid')).some((h) => h.file_id === xlsx.fileId)).toBe(true)
+  }, 60_000)
+
   test('DRD-4: a country of an exported Confluence page is found in its row, with its amount and days, and its merged region', async () => {
     const page = await upload('travel.html', fixture('confluence-export.html'), 'text/html')
     expect(await createIngestHandler(deps())({ fileId: page.fileId, version: 1 }, jobCtx())).toBe('ready')
@@ -230,6 +240,44 @@ describe('upload, ready hook and ingest', () => {
       { code: 'hidden_text', count: 1, places: [] },
       { code: 'macros', count: 1, places: ['drawio'] },
     ])
+  }, 60_000)
+
+  test('DRD-7: a decision in the speaker notes is found, and the hit names its slide', async () => {
+    const deck = await upload('returns.pptx', fixture('slides-notes.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+    expect(await createIngestHandler(deps())({ fileId: deck.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hits = async (words: string) => (await search(words)).filter((h) => h.file_id === deck.fileId)
+    const [decision] = await hits('Legal agreed')
+    expect(decision!.heading_path).toEqual(['Slide 4: Refunds'])
+    expect(decision!.text).toContain('Speaker notes: Decided on 3 March: 5 days, Legal agreed.')
+    // last year's terms stand on a hidden slide, and the hit says so
+    expect((await hits('Refunds 30 days')).map((h) => h.heading_path.join())).toEqual(['Slide 3: Terms of last year (hidden slide)'])
+    const [row] = await hits('Spain')
+    expect(row!.text).toContain('| Country | Limit | Days |')
+    expect(row!.text).toContain('| Spain |  | 10 |')
+  }, 60_000)
+
+  test('DRD-10: words of an old text file and of a CSV file are found with their accents', async () => {
+    const reportOf = async (fileId: string) => (await t.admin`select reading_report from knowledge_versions where file_id = ${fileId}`)[0]?.reading_report
+    const txt = await upload('returns.txt', fixture('returns-windows-1252.txt'), 'text/plain')
+    const csv = await upload('rates.csv', fixture('rates-semicolon.csv'), 'text/csv')
+    // its column of streets is personal data unless the organisation does not look for addresses (DSI-6)
+    await t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}') || '{"personalData":{"address":"allow"}}') where id = ${A()}`
+    for (const { fileId } of [txt, csv]) expect(await createIngestHandler(deps())({ fileId, version: 1 }, jobCtx())).toBe('ready')
+    await t.admin`update organizations set settings = settings #- '{specs,personalData}' where id = ${A()}`
+    expect((await search('Rückgabe')).find((h) => h.file_id === txt.fileId)!.text).toContain('Ab einem Wert von 40 € trägt das Geschäft die Kosten, außer bei Maßanfertigungen.')
+    const hit = (await search('Süd')).find((h) => h.file_id === csv.fileId)!
+    expect(hit.text).toContain('| Row | Zone | Straße | Gebühr |')
+    expect(hit.text).toContain('| 2 | Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
+    for (const { fileId } of [txt, csv]) expect(await reportOf(fileId)).toEqual([{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }])
+
+    const japanese = await upload('returns-ja.txt', fixture('returns-shift-jis.txt'), 'text/plain')
+    expect(await createIngestHandler(deps())({ fileId: japanese.fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect((await chunksOf(japanese.fileId)).map((c) => c.text).join()).toContain('お届けから30日以内であれば返品できます。')
+
+    // a picture that only its name makes a text file
+    const picture = await upload('photo.txt', fixture('checkout-screen.png'), 'text/plain')
+    expect(await createIngestHandler(deps())({ fileId: picture.fileId, version: 1 }, jobCtx())).toBe('failed')
+    expect(await fileRow(picture.fileId)).toMatchObject({ status: 'failed', failed_reason: 'convert_error' })
   }, 60_000)
 })
 
@@ -294,7 +342,7 @@ describe('refused and failed', () => {
   test('a crash fails the attempt; the next attempt makes the file ready once, with as many chunks as a clean run', async () => {
     let crashes = 1
     const crashing: KnowledgeExtractor = {
-      mode: 'process',
+      ...extractor,
       async extract(bytes, type, opts) {
         if (crashes-- > 0) throw new ExtractUnavailable('the converter process died')
         return extractor.extract(bytes, type, opts)
@@ -311,7 +359,7 @@ describe('refused and failed', () => {
   }, 90_000)
 
   test("the last attempt's crash fails the file with convert_error", async () => {
-    const broken: KnowledgeExtractor = { mode: 'process', extract: async () => Promise.reject(new ExtractUnavailable('down')) }
+    const broken: KnowledgeExtractor = { ...extractor, extract: async () => Promise.reject(new ExtractUnavailable('down')) }
     const u = await upload('never.md', text('# Never\n\nConverted.\n'), 'text/markdown')
     expect(await createIngestHandler(deps({ extractor: broken }))({ fileId: u.fileId, version: 1 }, jobCtx(3))).toBe('failed')
     expect(await fileRow(u.fileId)).toMatchObject({ status: 'failed', failed_reason: 'convert_error' })
@@ -433,7 +481,7 @@ describe('the reading report (DRD-1)', () => {
 test('a file moved while it is converted is searchable where it is now', async () => {
   const u = await upload('moved-meanwhile.md', text('# Moved\n\nThe tangerine clause.'), 'text/markdown')
   const moving: KnowledgeExtractor = {
-    mode: 'process',
+    ...extractor,
     async extract(bytes, type, opts) {
       await t.admin`update knowledge_files set project_id = null where id = ${u.fileId}`
       return extractor.extract(bytes, type, opts)
@@ -453,7 +501,7 @@ describe('knowledge.reconvert (DRD-1)', () => {
   let answers: Array<[words: string, answer: () => Promise<Awaited<ReturnType<KnowledgeExtractor['extract']>>>]> = []
   const read: string[] = []
   const improved: KnowledgeExtractor = {
-    mode: 'process',
+    ...extractor,
     async extract(bytes) {
       const body = new TextDecoder().decode(bytes)
       read.push(body)

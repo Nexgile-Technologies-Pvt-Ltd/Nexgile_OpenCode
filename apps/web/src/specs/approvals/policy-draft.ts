@@ -1,0 +1,250 @@
+/**
+ * An approval policy while it is edited (SPC-07, SGN-1), as data: one list of people for a phase, or steps in an order,
+ * for every phase and where wanted for one phase alone. Used by a spec's Approval settings and by an organisation's
+ * approval templates (`PolicyFields.tsx` shows it).
+ *
+ * The steps are a list with a mark "at the same time as the step above" instead of order numbers. The marks belong to
+ * the places, so moving a step lets two steps trade places and keeps which places run side by side.
+ */
+import {
+  APPROVAL_LIMITS,
+  APPROVER_ROLES,
+  type ApprovalPolicy,
+  type ApprovalStep,
+  type ApproverRole,
+  type EarlierApprovals,
+  type PhaseApprovalRule,
+  type SpecPhase,
+  type UpdateApprovalPolicyBody,
+} from '@nexgile/platform-client'
+import { shortSteps, stepsOfPhase, type ApprovalStepRule } from '@nexgile/spec-model/approval-steps'
+
+export interface StepDraft {
+  id: string
+  name: string
+  /** Runs at the same time as the step above (never the first). */
+  together: boolean
+  approverRoles: ApproverRole[]
+  approvers: string[]
+  /** NaN while the field is empty. */
+  required: number
+}
+
+export interface RuleDraft {
+  approverRoles: ApproverRole[]
+  approvers: string[]
+  required: number
+  /** null: one list, no steps. */
+  steps: StepDraft[] | null
+}
+
+export interface PolicyDraft {
+  rule: RuleDraft
+  phases: Partial<Record<SpecPhase, RuleDraft>>
+  blockOnOpenComments: boolean
+  blockOnPendingSuggestions: boolean
+  /** RPL-2: the last approval waits for a rehearsal in which every check held (a spec that moves data only). */
+  requireRehearsal: boolean
+  /** DSI-1: whoever approves the design gives a reason for each breaking change of an API contract. */
+  requireBreakingChangeReasons: boolean
+  allowSamePerson: boolean
+  earlierApprovals: EarlierApprovals
+  /** null: nobody is reminded; NaN while the field is empty. */
+  remindAfterDays: number | null
+}
+
+/** Someone a policy can name and count. `role`: on the project (absent for an organisation's template). */
+export interface PolicyCandidate {
+  userId: string
+  displayName: string | null
+  role?: ApproverRole
+}
+
+/** `phase`: a rule of one phase; null: the rule of every phase. */
+export type RuleScope = SpecPhase | null
+
+// ---- from and to a policy ----
+
+function ruleDraft(rule: PhaseApprovalRule): RuleDraft {
+  const steps = rule.steps ? [...rule.steps].map((step, index) => ({ step, index })).sort((a, b) => a.step.order - b.step.order || a.index - b.index).map(({ step }) => step) : null
+  return {
+    approverRoles: [...rule.approverRoles],
+    approvers: [...rule.approvers],
+    required: rule.required,
+    steps: steps ? steps.map((s, i) => ({ id: s.id, name: s.name, together: i > 0 && steps[i - 1]!.order === s.order, approverRoles: [...s.approverRoles], approvers: [...s.approvers], required: s.required })) : null,
+  }
+}
+
+export function draftOf(policy: ApprovalPolicy): PolicyDraft {
+  return {
+    rule: ruleDraft(policy),
+    phases: Object.fromEntries(Object.entries(policy.phases ?? {}).flatMap(([phase, rule]) => (rule ? [[phase, ruleDraft(rule)]] : []))),
+    blockOnOpenComments: policy.blockOnOpenComments,
+    blockOnPendingSuggestions: policy.blockOnPendingSuggestions,
+    requireRehearsal: policy.requireRehearsal,
+    requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
+    allowSamePerson: policy.allowSamePerson ?? false,
+    earlierApprovals: policy.earlierApprovals ?? 'again_if_changed',
+    remindAfterDays: policy.remindAfterDays ?? null,
+  }
+}
+
+/** The turn of each step, from 1: steps at the same time share one. */
+export function turnsOf(steps: readonly Pick<StepDraft, 'together'>[]): number[] {
+  let turn = 0
+  return steps.map((s, i) => (i > 0 && s.together ? turn : ++turn))
+}
+
+function ruleOf(draft: RuleDraft): PhaseApprovalRule {
+  if (!draft.steps) return { approverRoles: draft.approverRoles, approvers: draft.approvers, required: draft.required }
+  const turns = turnsOf(draft.steps)
+  const steps: ApprovalStep[] = draft.steps.map((s, i) => ({ id: s.id, name: s.name.trim(), order: turns[i]!, approverRoles: s.approverRoles, approvers: s.approvers, required: s.required }))
+  // what a reader that knows no steps goes by; the server works out the same
+  return {
+    approverRoles: APPROVER_ROLES.filter((role) => steps.some((s) => s.approverRoles.includes(role))),
+    approvers: [...new Set(steps.flatMap((s) => s.approvers))].slice(0, APPROVAL_LIMITS.approvers),
+    required: Math.min(APPROVAL_LIMITS.requiredMax, steps.reduce((sum, s) => sum + s.required, 0)),
+    steps,
+  }
+}
+
+/** The whole policy (a template is saved so). */
+export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
+  const phases = Object.fromEntries(Object.entries(draft.phases).flatMap(([phase, rule]) => (rule ? [[phase, ruleOf(rule)]] : [])))
+  return {
+    ...ruleOf(draft.rule),
+    blockOnOpenComments: draft.blockOnOpenComments,
+    blockOnPendingSuggestions: draft.blockOnPendingSuggestions,
+    requireRehearsal: draft.requireRehearsal,
+    ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
+    ...(Object.keys(phases).length > 0 ? { phases } : {}),
+    ...(draft.allowSamePerson ? { allowSamePerson: true } : {}),
+    ...(draft.earlierApprovals !== 'again_if_changed' ? { earlierApprovals: draft.earlierApprovals } : {}),
+    ...(draft.remindAfterDays !== null ? { remindAfterDays: draft.remindAfterDays } : {}),
+  }
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
+const sameWho = (a: PhaseApprovalRule, b: PhaseApprovalRule) => sameSet(a.approverRoles, b.approverRoles) && sameSet(a.approvers, b.approvers) && a.required === b.required
+const sameSteps = (a: readonly ApprovalStep[] | undefined, b: readonly ApprovalStep[] | undefined) =>
+  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((s, i) => s.id === b![i]!.id && s.name === b![i]!.name && s.order === b![i]!.order && sameWho(s, b![i]!))
+const sameRule = (a: PhaseApprovalRule | undefined, b: PhaseApprovalRule | undefined) => (a && b ? sameWho(a, b) && sameSteps(a.steps, b.steps) : a === b)
+
+/** The fields that differ from `before`, as the change of a spec's policy is sent (empty when nothing changed; `null` takes a field away). */
+export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Partial<UpdateApprovalPolicyBody> {
+  const out: Partial<UpdateApprovalPolicyBody> = {}
+  // with steps, the list and the number are worked out from them and never sent
+  if (!after.steps) {
+    if (!sameSet(before.approverRoles, after.approverRoles)) out.approverRoles = after.approverRoles
+    if (!sameSet(before.approvers, after.approvers)) out.approvers = after.approvers
+    if (before.required !== after.required) out.required = after.required
+  }
+  if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
+  if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
+  if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
+  if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
+  if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null
+  const phases = new Set([...Object.keys(before.phases ?? {}), ...Object.keys(after.phases ?? {})]) as Set<SpecPhase>
+  if ([...phases].some((phase) => !sameRule(before.phases?.[phase], after.phases?.[phase]))) out.phases = after.phases ?? null
+  if ((before.allowSamePerson ?? false) !== (after.allowSamePerson ?? false)) out.allowSamePerson = after.allowSamePerson ?? false
+  if ((before.earlierApprovals ?? 'again_if_changed') !== (after.earlierApprovals ?? 'again_if_changed')) out.earlierApprovals = after.earlierApprovals ?? 'again_if_changed'
+  if ((before.remindAfterDays ?? null) !== (after.remindAfterDays ?? null)) out.remindAfterDays = after.remindAfterDays ?? null
+  return out
+}
+
+// ---- editing the steps ----
+
+/** An id no step of the draft has; `taken` adds the ids the saved policy had, whose approvals name them. */
+export function freshStepId(draft: PolicyDraft, taken: Iterable<string> = []): string {
+  const used = new Set([...taken, ...[draft.rule, ...Object.values(draft.phases)].flatMap((rule) => rule?.steps?.map((s) => s.id) ?? [])])
+  let n = 1
+  while (used.has(`step-${n}`)) n++
+  return `step-${n}`
+}
+
+/** The ids of every step a policy has. */
+export function stepIdsOf(policy: ApprovalPolicy): string[] {
+  return [policy, ...Object.values(policy.phases ?? {})].flatMap((rule) => rule?.steps?.map((s) => s.id) ?? [])
+}
+
+/** The step at `index` trades places with its neighbour; what runs side by side stays with the places. */
+export function moveStep(steps: readonly StepDraft[], index: number, by: -1 | 1): StepDraft[] {
+  const to = index + by
+  if (index < 0 || to < 0 || index >= steps.length || to >= steps.length) return [...steps]
+  const out = [...steps]
+  out[index] = { ...steps[to]!, together: steps[index]!.together }
+  out[to] = { ...steps[index]!, together: steps[to]!.together }
+  return out
+}
+
+/** Without the step at `index`; the step after it never joins the turn before by that. */
+export function removeStep(steps: readonly StepDraft[], index: number): StepDraft[] {
+  const gone = steps[index]
+  return steps.filter((_, i) => i !== index).map((s, i) => (i === index && gone && !gone.together ? { ...s, together: false } : i === 0 ? { ...s, together: false } : s))
+}
+
+// ---- what is wrong with it ----
+
+export type StepFault = 'nameEmpty' | 'nameTwice' | 'nameTooLong' | 'nobody' | 'required'
+
+const requiredOk = (n: number) => Number.isInteger(n) && n >= APPROVAL_LIMITS.requiredMin && n <= APPROVAL_LIMITS.requiredMax
+
+/** What a step still misses, by its place. */
+export function stepFaults(steps: readonly StepDraft[]): StepFault[][] {
+  const names = steps.map((s) => s.name.trim().toLowerCase())
+  return steps.map((s, i) => {
+    const out: StepFault[] = []
+    if (!names[i]) out.push('nameEmpty')
+    else if (s.name.trim().length > APPROVAL_LIMITS.stepNameChars) out.push('nameTooLong')
+    else if (names.indexOf(names[i]!) !== i) out.push('nameTwice')
+    if (s.approverRoles.length === 0 && s.approvers.length === 0) out.push('nobody')
+    if (!requiredOk(s.required)) out.push('required')
+    return out
+  })
+}
+
+/** Whether every field of a rule holds something the server takes (whether people are enough is `shortOf`). */
+export function ruleComplete(rule: RuleDraft): boolean {
+  return rule.steps ? rule.steps.length > 0 && stepFaults(rule.steps).every((f) => f.length === 0) : requiredOk(rule.required)
+}
+
+export const remindersOk = (draft: PolicyDraft) => draft.remindAfterDays === null || (Number.isInteger(draft.remindAfterDays) && draft.remindAfterDays >= 1 && draft.remindAfterDays <= APPROVAL_LIMITS.reminderDaysMax)
+
+export function draftComplete(draft: PolicyDraft): boolean {
+  return remindersOk(draft) && [draft.rule, ...Object.values(draft.phases)].every((rule) => !rule || ruleComplete(rule))
+}
+
+export interface ShortRule {
+  scope: RuleScope
+  /** The step that lacks people; null for a rule of one list. */
+  step: string | null
+  people: number
+  required: number
+  /** There are enough people for the step alone, but another step needs them too. */
+  shared: boolean
+}
+
+/**
+ * The steps nobody could complete with the people there are, for a sentence before the policy is saved. `candidates`
+ * with a role are a project's people. Without one (an organisation's template) a role stands for any number of people.
+ */
+export function shortOf(draft: PolicyDraft, candidates: readonly PolicyCandidate[]): ShortRule[] {
+  const byRole = candidates.some((c) => c.role !== undefined)
+  const known = new Set(candidates.map((c) => c.userId))
+  const out: ShortRule[] = []
+  for (const [scope, rule] of [[null, draft.rule], ...Object.entries(draft.phases)] as Array<[RuleScope, RuleDraft | undefined]>) {
+    if (!rule || !ruleComplete(rule)) continue
+    const steps = stepsOfPhase(ruleOf(rule), 'any')
+    const most = steps.reduce((sum, s) => sum + s.required, 0)
+    const people = (step: ApprovalStepRule) => {
+      const named = step.approvers.filter((id) => known.has(id))
+      if (byRole) return candidates.filter((c) => (c.role !== undefined && step.approverRoles.includes(c.role)) || named.includes(c.userId)).map((c) => c.userId)
+      return step.approverRoles.length > 0 ? [...named, ...Array.from({ length: most }, (_, i) => `someone ${i}`)] : named
+    }
+    for (const s of shortSteps(steps, people, { allowSamePerson: draft.allowSamePerson })) out.push({ scope, step: s.name, people: s.people, required: s.required, shared: s.people >= s.required })
+  }
+  return out
+}
+
+/** Whether any rule of the draft has steps (the settings about steps are shown then). */
+export const draftHasSteps = (draft: PolicyDraft) => [draft.rule, ...Object.values(draft.phases)].some((rule) => rule?.steps)

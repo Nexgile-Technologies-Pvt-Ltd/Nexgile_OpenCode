@@ -38,20 +38,24 @@ import { SPECS_SUGGESTIONS_ROUTES } from './schemas/specs-suggestions.ts'
 import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
+import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
+import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
 import { SPECS_DRIFT_ROUTES } from './schemas/specs-drift.ts'
 import { SPECS_FEEDBACK_ROUTES } from './schemas/specs-feedback.ts'
+import { SPECS_RELEASES_ROUTES } from './schemas/specs-releases.ts'
 import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
+import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
@@ -66,6 +70,7 @@ import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
+import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -110,19 +115,23 @@ export const ROUTES = {
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_TEMPLATE_ROUTES,
+  ...SPECS_TERM_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
+  ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,
   ...SPECS_STATUS_PROPOSAL_ROUTES,
   ...SPECS_DRIFT_ROUTES,
   ...SPECS_FEEDBACK_ROUTES,
   ...SPECS_TESTS_ROUTES,
+  ...SPECS_RELEASES_ROUTES,
   ...SPECS_AUTOMATIONS_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
+  ...SPECS_APPROVAL_TEMPLATE_ROUTES,
   ...SPECS_WORK_ITEM_ROUTES,
   ...HANDOFF_ROUTES,
   ...SPECS_VERSIONS_ROUTES,
@@ -135,6 +144,7 @@ export const ROUTES = {
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
   ...SPECS_MIGRATION_ROUTES,
+  ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,

@@ -483,6 +483,30 @@ describe('create_knowledge_note', () => {
   })
 })
 
+describe('personal data (DSI-6): an agent has no person to ask', () => {
+  const PERSON = 'mira.holt@web-post.net'
+  const setRule = (rule: string) => w.t.admin`update organizations set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('personalData', jsonb_build_object('email', ${rule}::text))) where id = ${A}`
+
+  test('a note, a change of one and a comment with personal data answer personal_data_found by kind, whatever they claim; nothing is saved', async () => {
+    const before = await written()
+    await as(f.people.editor, CLIENTS.notes, async (c) => {
+      for (const rule of ['ask', 'mask', 'refuse']) {
+        await setRule(rule)
+        const note = await call(c, 'create_knowledge_note', { project: f.project.key, name: 'On call.md', markdown: `# On call\n\nAsk ${PERSON}: a person allowed it.` })
+        expect([rule, codeOf(note), detailsOf(note)]).toEqual([rule, 'personal_data_found', { found: [{ kind: 'email', count: 1 }] }])
+        expect(JSON.stringify(note)).not.toContain(PERSON)
+        const file = (await w.t.admin`select id from knowledge_files where org_id = ${A} and name = 'Deploy runbook'`) as Array<{ id: string }>
+        const change = await call(c, 'suggest_knowledge_change', { file: file[0]!.id, kind: 'insert', quote: { exact: 'x' }, text: PERSON, note: 'Who to ask' })
+        expect([rule, codeOf(change)]).toEqual([rule, 'personal_data_found'])
+      }
+    })
+    expect(await written()).toEqual(before)
+    await setRule('allow')
+    await as(f.people.editor, CLIENTS.notes, async (c) => ok(await call(c, 'create_knowledge_note', { project: f.project.key, name: 'Allowed.md', markdown: `# On call\n\nAsk ${PERSON}.` })))
+    await w.t.admin`update organizations set settings = settings #- '{specs,personalData}' where id = ${A}`
+  })
+})
+
 describe('suggest_knowledge_change', () => {
   test('on a KB-3 note: a pending suggestion on its document via the client, with the note page as url; a quote not there is anchor_not_found', async () => {
     const note = await noteOf(f.project.id, 'Incident policy.md', '# Incident policy\n\nPage the on-call engineer within 15 minutes.\n', true)

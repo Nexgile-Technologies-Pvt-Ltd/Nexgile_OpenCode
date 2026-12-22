@@ -43,8 +43,8 @@ as it is.
 
 ## Components and data models
 
-A design document names the parts of the system in two kinds of fenced block, written in YAML inside the fence
-(DOC-3; `packages/spec-model/src/design-blocks.ts`):
+A design document names the parts of the system in fenced blocks, written in YAML inside the fence: components and data
+models, and the [sheets of outside systems](#integrations) (DOC-3; `packages/spec-model/src/design-blocks.ts`):
 
 ````markdown
 ```component
@@ -80,6 +80,9 @@ read again 150 ms after the last key. A block that does not read shows each erro
 block ("Line 5: Field 2: The field has no type."). The source stays below the card, always shown and editable, and the
 fence is stored exactly as typed, errors and all: the card only reads it.
 
+A component's dependency shows as a link to its page once the project defines the name, and the card of a block that
+components depend on says **Used by** and names them, each a link (DSI-3).
+
 **The registry.** Each time a document is saved, the service records the valid blocks of every live document of the
 project (the first 200 blocks of a document): name, kind, document and place (`spec_design_components`). It refuses
 nothing: two blocks with the same name (in any case, `BillingService` and `billingservice`) are both kept, and both
@@ -95,9 +98,77 @@ no live document defines it. `#` inside a word (`C#`), before a digit or in code
 components; `#` is the way to mention one.
 
 **The component's page** (`…/design/components/<Name>`) lists the blocks that define the name now (each with its
-document, the line of its fence and what it says), warns when there are more than one, and lists under **Mentioned in**
+document, the line of its fence, what it says and the components that use it), warns when there are more than one, and lists under **Mentioned in**
 the documents that mention it. The **Design page** lists every name of the registry once, with its kind and the
 document that defines it.
+
+## Integrations
+
+A product works with systems of others: a payment provider, a mail service, a partner's API. Each gets one sheet
+(DSI-3), an `integration` block in a system design document, that says how the team reaches it, its limits and what
+happens when it fails:
+
+````markdown
+```integration
+name: Cardway
+purpose: Charge the card of an order
+owner: Payments team
+contact: Partner support
+contract: https://docs.cardway.test/charges
+sign_in: OAuth client credentials
+test_system: https://sandbox.cardway.test
+test_data: The cards of the provider's test guide
+limits:
+  - 100 calls a minute
+personal_data: [name on the card]
+when_slow: The charge fails after 10 seconds, and the customer can try again
+when_wrong: The order is refused, and nothing is charged
+when_down: The order waits and is charged later
+costs: 1.4 % of each charge
+contract_end: 2027-06-30
+found:
+  - date: 2026-11-02
+    note: A refund shows after two minutes
+```
+````
+
+Only `name` is required, with the same rule as a component's. Every other key answers a question, and what the sheet
+does not answer yet shows as a question, never as an error:
+
+| Key | The question |
+|---|---|
+| `purpose` | What do we use it for? |
+| `owner` | Who looks after it on our side? |
+| `contact` | Whom do we ask on their side? A role, such as partner support, never a person: an email address or a telephone number is an error |
+| `contract` | Where is the contract or the description? |
+| `sign_in` | How do we sign in? The kind, never a key (at most 200 characters) |
+| `test_system`, `test_data` | Where is its test system, and which test data may we use? |
+| `limits` | What are its limits? A list |
+| `personal_data` | What personal data do we send? A list; write `none` when there is none |
+| `when_slow`, `when_wrong`, `when_down` | What happens when it is slow, answers wrongly or is down? |
+| `costs`, `contract_end` | What does it cost, and when does the contract end? |
+
+`found` is not a question: it keeps what the team found out by trying, each with a real `date` (`YYYY-MM-DD`) and a
+`note`, shown newest first. Any other key is an error with its line, as in the other blocks.
+
+**A key never belongs in a sheet.** The service reads no sheet that holds what looks like a credential: the card says so
+at once, with the line; the document's checks name its line (`SPEC_SECRET`), an export of it is refused (`secret_in_export`), and the sheet is not in the list
+below until the value is gone. Say the kind of sign-in and where the key is kept, such as "a key in our secret store".
+
+**In the editor** the sheet shows as a card like the others: what it answers, then **Not answered yet** with each open
+question and the key that answers it. A contract that is nothing but an address is a link.
+
+**The Integrations list** on the Design page names each sheet, its document, the components that use it, and the
+questions it leaves open. A component uses a system when its `depends_on` names it, in any case; then the component's
+card and page link to the sheet, and the sheet's to the component. The list has no sheet of another project.
+
+The agent helps in two skills: **Review design** reports a design that calls an outside system when neither the design
+nor its sheet says what happens when it is slow, wrong or down ([skills.md](skills.md#review-design)), and **Reverse
+engineering** proposes a sheet for each outside system the code calls ([reverse-engineering.md](reverse-engineering.md#what-it-writes)).
+
+An operator can turn the sheets off with the kill switch `specs.integration_sheets`
+([kill-switches.md](../runbooks/kill-switches.md#specsintegration_sheets)): the list and the sheets' pages are gone,
+and the blocks and their cards stay in the documents.
 
 ## Categories
 
@@ -371,7 +442,8 @@ parts the code already builds with their files and proposes work items only for 
 - Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository, 40 rows of files not counted, and
   the first 200 files of a row.
 - A Mermaid fence over 50 KB is not drawn in the editor.
-- A ```` ```component ```` or ```` ```model ```` block: 20,000 characters (a longer one is not read), a name of at most
+- A ```` ```component ````, ```` ```model ```` or ```` ```integration ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first
-  200 blocks of each document and lists at most 5,000 blocks a project.
+  200 blocks of each document and lists at most 5,000 blocks a project. A block names the first 20 components that use
+  it.
 - 50 design categories a project; a name of at most 60 characters and a starting text of at most 20,000.

@@ -833,6 +833,43 @@ and on its specs; rights per role and another organisation), `project-copy.integ
 tree), `test/mcp-agent-writes.integration.ts` and `agent-chat/__tests__/chat.integration.ts` (`propose_move` of a
 feature, and applying it), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
+**The state of each rule (IMP-3, `src/specs/feature-rules.ts`, migration `0165_feature_rules.sql`).** Each line of a
+feature's **Requirements** and **Behaviour and rules** is a rule with a row in `feature_rules`; a criterion of a spec says
+in `spec_rule_changes` which rule it changes, replaces or removes. People read about it in
+[docs/specs/features.md](../../docs/specs/features.md#live-planned-or-retired).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /documents/:documentId/rules` | `specs.featureRules.list` | `specs.document.read` |
+| `GET /specs/:specId/rule-changes` | `specs.ruleChanges.list` | `specs.document.read` |
+| `POST /specs/:specId/rule-changes` `{ criterionId, ruleId, action, reason? }` | `specs.ruleChanges.create` | `specs.document.edit` |
+| `PATCH /specs/:specId/rule-changes/:changeId` `{ action?, reason?, status? }` | `specs.ruleChanges.update` | `specs.document.edit` |
+| `DELETE /specs/:specId/rule-changes/:changeId` | `specs.ruleChanges.delete` (204) | `specs.document.edit` |
+
+- **Reading the rules.** `syncFeatureRules` matches the lines to the rows after each revision (`onDocumentMaterialized`)
+  and before any answer when the rows are behind (`spec_documents.rules_revision`): by the id the line begins with, by
+  its words, then by likeness (`packages/spec-model/src/feature-rules.ts`), so a rule keeps its row while its words
+  change. RUL-1 and the stories after it hang their data on these rows.
+- **States.** `specRuleState` works out planned, in work, finished and canceled from the workflow and the work items at
+  each read; no column holds one. A finished spec's change lands when the text of the feature has it
+  (`landed_at`, and `live_since` or `retired_at` on the rule, with the spec's `finished_at`); `reopenRuleChanges` takes
+  that back. The `features.finish` subscriber calls both.
+- **The link follows its criterion**: `followRuleChangesInTx` (`src/specs/rule-change-rows.ts`) runs in
+  `materializeInTx`, as the sources of TRC-1 do. A criterion that is gone keeps the link without words
+  (`criterion_gone_at`), and it decides nothing once the spec is finished.
+- **Agents.** A draft or refine of requirements reads the rules of the spec's features and may propose links
+  (`proposeRuleChanges`, status `proposed`); the feature update of a finished spec gets the accepted ones
+  (`changesForUpdate`), and `keepUnlinkedRules` puts back every other rule its answer changed. `feature-rules-agent.ts`
+  tells coding agents and the chat which rules are only planned.
+- **Limits, audit, switch.** 2,000 rules a feature, 200 links a spec (422 `limit_reached`, `rule_changes_per_spec`);
+  `specs.rule_change.created|proposed|updated|deleted` (ids and codes, never a rule's words); kill switch
+  `specs.rule_states`.
+
+Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
+finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
+the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
+`e2e/specs/specs-feature-rules.e2e.ts`.
+
 **The feature tree in the web app (DOC-2.2, `apps/web/src/specs/features/`).** `FeatureTree.tsx` draws the tree route's
 answer as an ARIA tree (`role="tree"`, rows with `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded`,
 one row in the tab order) on the Features tab and, through `FeatureNavigator.tsx`, beside a feature's and a spec's
@@ -902,7 +939,7 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
-| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-components` | `specs.designDocs.components` (DOC-3: the component registry, every block by name, each marked `duplicate` when its name is defined twice, with the components that use it (`usedBy`) and, DSI-3, the questions a sheet leaves open (`missing`); `integrations` says whether the sheets of outside systems are answered) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-components/:name` | `specs.designDocs.component` (DOC-3: the blocks that define a name, in any case, with what they say; none for a name no live document defines) | `specs.document.read` |
 | `GET /spec-projects/:projectId/design-categories` | `specs.designCategories.list` (DOC-3: the project's categories with their document counts) | `specs.document.read` |
 | `POST /spec-projects/:projectId/design-categories` `{ name, startingText? }` | `specs.designCategories.create` (201, `Idempotency-Key`) | `specs.project.manage` |
@@ -928,6 +965,11 @@ all under `/api/v1/orgs/:orgId`):
   a warning: both blocks are listed, marked `duplicate`. `#Name` in a document is a mention of kind `component`
   (`…/design/components/<Name>`) stored with the name's lower-case key, so the component's page lists the documents
   that mention it in any case; its chip says the defining document's title and the block's kind.
+- **Integrations** (DSI-3): an ```integration block, the sheet of an outside system, is a third kind of the registry. A
+  sheet with what looks like a credential is left out as a malformed block is (`findSecretsInContent`; the document's
+  checks name the line, `SPEC_SECRET`). `missing` lists the questions of `INTEGRATION_QUESTIONS` it does not answer, and
+  `usedBy` of every entry the components whose `depends_on` names it, in any case (at most 20). While
+  `specs.integration_sheets` is off, the sheets stay stored, neither route answers one, and `integrations` is false.
 - **Decision log** (DOC-3): the list route returns each decision's `status` (the first line under `## Status`) and
   `date` (a `YYYY-MM-DD` under `## Date`), decisions last, oldest date first (the day it was made when it has none).
 - **Export path** (`design-docs/export-path.ts`), checked when the document is made and when it changes, not only at
@@ -1287,6 +1329,35 @@ token of no person matches nothing), `label` (any case) and `sort` (`number`, `q
 being those the project's themes have, for the filter. `GET /documents/:documentId/connected` lists the themes set to the feature with `via`
 `feature`. The organisation export's `themes.json` holds the new columns (`feedback_theme_labels` is not exported:
 its labels are in `work_item_labels`).
+
+**A theme's business case (SCP-8, #1059; migration `0167_theme_cases.sql`, `src/feedback/cases.ts`, `case-routes.ts`,
+`case-reminders.ts`; guide [docs/specs/feedback.md](../../docs/specs/feedback.md#business-cases))**: at most one row of
+`feedback_theme_cases` per theme, and its decisions in `feedback_theme_decisions`, never changed or deleted.
+
+| Route | Id | Right |
+|---|---|---|
+| `GET /spec-projects/:projectId/theme-cases?sort&state&themes` | `specs.themeCases.list` (at most 1,000, with their theme) | `feedback.read` |
+| `PUT /themes/:themeId/case` `{ state, …fields, updatedAt }` | `specs.themeCases.save` | `feedback.triage` |
+| `DELETE /themes/:themeId/case` | `specs.themeCases.remove` (204; only one nobody decided) | `feedback.triage` |
+| `POST /themes/:themeId/case/decisions` `{ decision, reason, laterOn?, updatedAt }` | `specs.themeCases.decide` (201, `Idempotency-Key`) | `feedback.triage` |
+| `POST /themes/:themeId/case/result` `{ result, note? }` | `specs.themeCases.result` | `feedback.triage` |
+
+- **States.** `idea`, `working` and `to_decide` are open and written by `PUT`; `yes`, `no` and `later` come from a decision
+  only and close the case. A theme's answer holds `case` (null without one) and `casesOn`, the lists `caseState`.
+- **Refusals.** 409 `version_conflict` (`details.current`) for a version that is not the one seen, 409 `case_decided` for a
+  change of a decided case, 422 `case_reason_same` for the last decision's reason said again (any case and spacing), 409
+  `case_not_shipped` for a result without a shipped yes, 422 `limit_reached` past 199 decisions
+  (`decisions_per_theme_case`), 403 `feature_disabled` while `specs.theme_cases` is off (reads go on).
+- **Dates.** The worker's `specs.theme_cases.due` runs every hour: it finds the cases due with the system role (ids only)
+  and writes each inside its own organisation, where the date, the switch and the archived state are checked again.
+  A `later` reads as `to_decide` from its UTC day on, written or not. Notifications `specs.theme_case.returned` and
+  `specs.theme_case.value_check` go to the person who decided and the theme's assignee, once.
+- **A spec from a yes.** `specs.themes.createSpec` puts the case at the start of the new spec's first document and keeps it
+  as its first requirement source (`caseIntroduction`, `caseStatement`).
+- **The agent.** `update_feedback_theme` takes a draft as `case`; `@nexgile/spec-model/theme-case` refuses a number that is
+  neither in the source it names nor marked as a guess. `applyCaseDraft` writes it as the person who applies it.
+- **Events**: `feedback.case_saved`, `case_removed`, `case_decided`, `case_returned` and `case_result`: ids, field names
+  and states, never a text, a reason or an amount.
 
 The web app (`apps/web/src/specs/agent/`, [docs/specs/agent-jobs.md](../../docs/specs/agent-jobs.md)) shows **Draft with
 agent** and **Refine with agent** in the document toolbar, **Ask agent** in the selection menu, and the Agent tab: the
@@ -1794,6 +1865,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
+| `GET /approval-candidates` | `specs.approvals.candidates` (the people a policy can name and count: Editors and up) | owners and admins |
 | `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
 | `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
 | `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
@@ -1856,6 +1928,13 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
     `remindAfterDays` days since it opened: since the last approval of the step before, or the review request.
   - The kill switch `specs.approval_steps` refuses new steps (403 `feature_disabled`) and stops the reminders; steps that
     are set go on counting.
+- **Approval templates** (`approval-templates.ts`, `approval_policy_templates`): an organisation keeps at most 50 policies
+  under a name. `GET|POST /approval-templates` and `PATCH|DELETE /approval-templates/:templateId` (`org.read`; `org.update`
+  to write, a person only), `GET|PUT /spec-projects/:projectId/approval-default` (`specs.document.read`;
+  `specs.project.manage`). `createSpec` copies the chosen template into the spec whatever made the spec; a template that
+  changes or goes changes no spec, and one that goes leaves its projects with Standard (`DEFAULT_APPROVAL_POLICY`, no row).
+  409 `name_taken`; 422 `not_enough_approvers` only for a step of named people that needs more than it names. Audit
+  `specs.approval_template.created|updated|deleted` and `specs.approval_default.changed`, ids and counts only.
 - **Notifications** (PLT-12, ids only): `specs.phase.step_opened` to the people of a step when it opens (once),
   `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
   review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the
@@ -2263,7 +2342,8 @@ routes with their access, limits and audit row, `searchCode`, the kill switch an
 
 `src/specs/versions/` is the history of spec documents (SPC-06). Every `spec_document_versions` row is written by
 SPC-02's `writeDocumentVersion` (`src/specs/collab/versions.ts`): an `auto` version after a pause in a document's changes,
-a `named` one when a person names the current state, `approval` (SPC-07), `import` and `export` (SPC-13), and `restore`.
+a `named` one when a person names the current state, `approval` (SPC-07), `import` and `export` (SPC-13), `restore`, and
+`baseline` (a freeze of the project, [Releases](#releases)).
 Migrations `0051_specs_versions.sql` and `0052_specs_versions_indexes.sql` add the columns below and the timeline,
 retention and restore-source indexes. People read the history in the spec page's History tab
 ([docs/specs/versions.md](../../docs/specs/versions.md)).
@@ -2333,7 +2413,8 @@ spec's workflow and approvals are not changed. `specs.spec.restored_to` sums it 
 **Retention** (`versions/prune.ts`, the hourly `specs.versions.prune` job on the worker role, system task
 `retention.sweep`): every version is kept for `SPECS_VERSIONS_KEEP_ALL_DAYS` (30); after that the last unnamed `auto`
 version of each hour (UTC) is kept until `SPECS_VERSIONS_KEEP_HOURLY_DAYS` (90), then the last of each day. A named
-version, any other kind, a version a restore copied and a document's newest version are never pruned. Past
+version, any other kind, a version a restore copied, a version a frozen release holds (SCP-4) and a document's newest
+version are never pruned. Past
 `SPECS_MAX_VERSIONS_PER_DOCUMENT` (5,000) the oldest prunable versions go first, whatever their age. The CRDT state of
 unnamed `auto` versions older than 30 days is dropped (the Markdown stays). Batches of 1,000, one statement each, which
 checks the row again; a run stopped halfway and run again deletes exactly what one run would.
@@ -2353,6 +2434,31 @@ authors after compaction, naming, renaming and idempotency, refusals, the timeli
 stopped halfway, a job that always fails ending `dead`; compare over HTTP; restore with two editors connected, two
 restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
 time, a room another instance holds, and the restore time).
+
+## Releases
+
+`src/specs/releases/` freezes a whole project as one version (SCP-4, [docs/specs/releases.md](../../docs/specs/releases.md)),
+behind the kill switch `specs.releases`. Migration `0163_specs_releases.sql`; routes `SPECS_RELEASES_ROUTES`.
+
+- `freeze.ts` is the freeze: one transaction locks the scope's documents in the order of their ids, writes a `baseline`
+  version (`writeDocumentVersion`) for each whose text is newer than its last version, and then reads everything else and
+  writes it down in **one statement**, so documents and states are from one moment. `spec_document_versions.upto_update_id`
+  says which documents have no edit since their last version, so only the others are loaded. A deadlock runs the
+  transaction again (three times at most); any other failure leaves nothing.
+- `scope.ts` is what a release holds (`scopeTables`, the same words for the check and the freeze), the warnings and the
+  policy that makes one a stop. `store.ts` lists, plans, changes and deletes; `registerReleaseGuard` lets another module
+  refuse a delete (a signed approval, SGN). `authz.ts` has the rights: `releases.read`, `.write` and `.delete`.
+- `hold.ts` keeps held versions when `specs.purge` deletes their document: they move, with the files their text shows, to
+  a kept document (no text, no spec, deleted from the start, named `frozen-<id>`), which the purge takes once no release
+  holds it. **A new job that deletes versions or documents must leave out what `spec_release_documents` names**; the
+  foreign key makes its transaction fail otherwise.
+
+Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.deleted` and `specs.release_policy.changed` (ids,
+counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
+time) and `specs.release.freeze_retried`. Versions written count in `specs_versions_written_total{kind="baseline"}`.
+
+Tests: `releases.integration.ts` (PostgreSQL: 300 documents frozen while five people type, what a release holds after
+everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log).
 
 ## Repository sync
 
@@ -2652,6 +2758,45 @@ three `spec-migration-*` templates.
 - **Events**: `specs.rehearsal.added` (how many checks, how many did not hold) and `specs.rehearsal.deleted`, never a
   name or a value.
 
+## Terms
+
+`src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which
+is the base of every project's ([docs/specs/terms.md](../../docs/specs/terms.md)). What a term does with a text (finding
+words in English, German and French endings, the exceptions, Terminology sections, the prompt's lines, `glossary.md`) is
+`@nexgile/spec-model/terms`, pure and shared with the checks worker of the web app. A term is a `spec_terms` row
+(migration `0162_spec_terms.sql`): `project_id` set for a project's, null for the organisation's, one word per language
+in each list (`term_key`, `termKey`), forced row-level security with the usual `org_isolation`, `platform_roles` and
+`backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-terms.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/terms` | `specs.terms.list` (`enabled`, the project's terms and the organisation's) | `specs.document.read` |
+| `POST /spec-projects/:projectId/terms` | `specs.terms.create` (201, `Idempotency-Key`) | `specs.document.edit` |
+| `PUT /spec-projects/:projectId/terms/:termId` | `specs.terms.update` (the whole term and the `revision` it was made from) | `specs.document.edit` |
+| `DELETE /spec-projects/:projectId/terms/:termId` | `specs.terms.delete` (204) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/term-meanings` | `specs.terms.meanings` (the words the documents' Terminology sections define, 30 a minute) | `specs.document.read` |
+| `GET`, `POST /spec-terms`, `PUT`, `DELETE /spec-terms/:termId` | `specs.orgTerms.list`, `create`, `update`, `delete` | `org.read`, `org.update` |
+
+- **Refusals.** 409 `name_taken` (`details.termId`: the row that has the word), 409 `stale_revision` (nothing is
+  written), 422 `limit_reached` (`terms_per_project`, `terms_per_org`: 500), 400 when the person to ask is not a member
+  of the organisation, 403 `feature_disabled` for every change while `specs.terms` is off. Another organisation's or
+  project's term is 404.
+- **What uses them** (`usableTerms`: agreed terms only, the project's definition in the place of the organisation's,
+  none while the switch is off): the checks (`checks/handlers.ts`), the prompts of agent jobs (`promptTerms`: the terms
+  that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
+  `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
+  `source` `agent`.
+- **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
+  `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
+  fields changed, never a word or a meaning. Logs hold ids only.
+
+Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
+`src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
+
 ## Document templates
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
@@ -2775,10 +2920,22 @@ anyone else gets 404, signed out 401.
   each sheet piece by piece (`readInPieces`) and keeps the first 100,000 filled cells (`MAX_FILLED_CELLS`), so a sheet of
   a million rows takes about 150 MB; the shared strings are read after the sheets, and only those a cell needs are kept.
   The child process is told how many characters a text may have (`KNOWLEDGE_EXTRACT_MAX_CHARS`), and the text is cut to
-  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/xlsx-values.ts` writes a number as
-  its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and columns are marked (`hidden_cells`),
-  and notes and threaded comments follow the table of their cell (`comments`). `__tests__/excel-file.ts` writes the made-up
-  files of the tests.
+  that at a whole row; `cells_left_out` names each sheet that is not whole. `convert/table-text.ts` writes the tables,
+  `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
+  columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
+  Formulas (DRD-6) are collected by `convert/xlsx-formulas.ts`, where a formula and its copies have one key, so that a
+  shared formula and the same one typed into each cell are one line. `convert/xlsx-rules.ts` writes them after the tables
+  with the headings of their references, then the data validation rules, and the named ranges and tables of
+  `convert/xlsx-workbook.ts` last. At most `MAX_FORMULA_LINES` (2,000) a workbook; `formulas_left_out` names the sheets.
+  Only the file name of another workbook is written, never its folder.
+  `__tests__/excel-file.ts` writes the made-up files of the tests.
+- **PowerPoint files** (`convert/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
+  `ppt/presentation.xml`, with the number PowerPoint shows. `convert/pptx-text.ts` writes the text as HTML for
+  `convert/html-markdown.ts`, so lists, links and tables have the rules of a Word file; a box takes its place and its
+  bullets from the layout and the master where it has none. `convert/pptx-order.ts` puts the boxes in the order a person
+  reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
+  SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
+  (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
@@ -2787,6 +2944,12 @@ anyone else gets 404, signed out 401.
   page is named in its place and in the note (`macros`). `convert/markdown-writer.ts` writes the Markdown with turndown's
   rules in one pass, because turndown needs half a minute for a page of 5 MB; a test compares both. Nothing is fetched
   (`__tests__/converters/no-network.ts` runs the converter without a way out).
+- **Text and CSV files** (DRD-10). `convert/encoding.ts` decodes the bytes of every text type: a byte order mark, valid
+  UTF-8, a page's own `<meta charset>`, then `chardet` with rules of ours for Central European languages and for short
+  lists of Chinese, Japanese and Korean names; what was guessed is named in the note `encoding_guessed`. Bytes that are no
+  text fail with `convert_error`. `convert/csv.ts` finds the separator and writes the rows with `convert/table-text.ts`,
+  which writes the tables of a workbook too, up to the same `MAX_FILLED_CELLS` (`cells_left_out`). The web app's preview
+  decodes a page or a Markdown file by its report (`KnowledgePreview.tsx`).
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and
@@ -2799,6 +2962,21 @@ anyone else gets 404, signed out 401.
   A file gives `languages` (found) and `language` (chosen, null for none); `PATCH /knowledge/:fileId` `{ language }`
   (`knowledge.write`, audit `specs.knowledge.file_language_set`) stores the choice and queues `knowledge.language`, which
   reads the chunks again and changes only those that differ. A later version keeps the choice.
+- **Personal data** (`personal-data/`, DSI-6, migrations `0168_knowledge_personal_data.sql` and `0169`). The converter
+  also answers what `scanFile` finds in the file's own bytes (`file.ts`; `markup.ts` for Word, PowerPoint and HTML,
+  `workbook.ts` for Excel, both without a tree, so what is not hidden keeps its bytes; `zip.ts` piece by piece), and the
+  ingest joins it with what the converted text holds. `judgePersonalData` (`policy.ts`) turns the findings, the
+  organisation's rules (`organizations.settings`, `specs.personalData`) and a person's decision into one verdict for every
+  way in: store, hide, hold or refuse. `held` files answer 409 (`reason: 'held'`) to downloads and previews, and are in no
+  search. The three session-only routes `specs.knowledge.personalData.get|examples|decide` serve the dialog; the examples are
+  covered in the converter's process and stored nowhere. Hiding runs in the converter too, the new file is scanned again,
+  takes the object's place and the old object is purged after the commit. Texts that come whole (`texts.ts`) are judged
+  before anything is stored: `checkText` for notes (422 `personal_data_found`, `personal_data_refused`), `enforceText`
+  for comments and questions, `refusePersonalData` for the MCP tools. Jobs (`jobs.ts`): `knowledge.personal_data_sweep` and
+  `knowledge.personal_data_review`. The kill switch `specs.personal_data` stops the looking. Audit:
+  `specs.knowledge.personal_data_found|decided|expired`, `org.personal_data_policy_changed`; no value is logged, audited
+  or counted in a metric. `__tests__/fixtures/make-personal-data.py` writes the made-up Office files of the tests. People
+  read [docs/specs/personal-data.md](../../docs/specs/personal-data.md).
 - **Search** (`retrieve.ts`). PostgreSQL full text (`websearch_to_tsquery`, `ts_rank_cd`) over the chunks the viewer
   may read, checked before the query; at most 2 hits per file; snippets pass `redactSecretsInText`. The REST search,
   the MCP tools and the agent jobs use it (`knowledge_search_seconds{route}`). The query runs in the

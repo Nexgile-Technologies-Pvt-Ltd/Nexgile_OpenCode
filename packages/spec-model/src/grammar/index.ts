@@ -5,7 +5,7 @@
  * with it, so a document the agent's checkpoint refuses is refused here too.
  *
  * Keep these files as they are in the agent (tabs, double quotes); only the import suffixes and the
- * mode-slug helper differ.
+ * mode-slug helper differ. Added here since: stable IDs (GRN-9) and criteria in German and French (LNG-3).
  */
 export * from "./spec/paths.ts"
 export * from "./spec/constants.ts"

@@ -8,8 +8,10 @@
  * - Rights: `specs.document.read` on the spec or the document; another organisation's id is 404.
  * - 60 calls a minute a person on each route (the 120 a minute of an MCP client or API token apply once these routes
  *   take tokens, with SAG-01 and HND-01).
- * - The result is kept per set of document revisions (`ChecksCache`): a revision is never checked twice, and a
- *   changed document is simply a new key. Findings only, never text beyond what a finding quotes.
+ * - The project's agreed terms (DSI-4, `terms.ts`) are read for each call, so agents see the same hints about words as
+ *   the web app's Checks tab.
+ * - The result is kept per set of document revisions and terms (`ChecksCache`): a revision is never checked twice with
+ *   the same terms, and a changed document is simply a new key. Findings only, never text beyond what a finding quotes.
  * - DSI-1: a spec's API contracts are checked too, on threads of their own (`../contracts/check.ts`): their findings
  *   follow the documents'. One that takes too long gives a finding that says so instead of the 503.
  * - A run longer than 2 s is stopped (`runner.ts`): 503 `unavailable` with `Retry-After: 5`, nothing kept,
@@ -28,13 +30,14 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contractFindingsOf, type ContractFindings } from '../contracts/check.ts'
 import { documentResource, specResource, traceProject } from '../http.ts'
 import { getSpecRow } from '../store.ts'
+import { usableTerms } from '../terms.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
 
 /** 60 calls a minute a person (Production readiness of SPC-08). */
 export const CHECKS_RATE: readonly RateLimitRule[] = [{ key: 'user', limit: 60, windowSeconds: 60 }]
 
-/** The kinds the checks read (a skill's front matter too, SSK-1); a system design document is not checked. */
-const CHECKED: readonly string[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill']
+/** The kinds the checks read (a skill's front matter too, SSK-1; a feature and a system design document since DSI-4). */
+const CHECKED: readonly string[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'system_design', 'skill', 'feature']
 
 /** How long a stopped run's 503 asks the caller to wait. */
 export const CHECKS_RETRY_AFTER_SECONDS = 5
@@ -77,14 +80,22 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, and the options the grammar reads. */
+/** The key of a result: the documents at their revisions, the options the grammar reads, and the terms. */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}`
+  const terms = options.terms?.length ? new Bun.CryptoHasher('sha256').update(JSON.stringify(options.terms)).digest('hex') : ''
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${terms}`
 }
 
-async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
+/** The options of a project's checks: its agreed terms beside `options`. */
+async function withTerms(deps: AppDeps, tx: OrgTx, projectId: string, options: Omit<SpecChecksOptions, 'secrets' | 'terms'>): Promise<Omit<SpecChecksOptions, 'secrets'>> {
+  const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
+  return terms.length > 0 ? { ...options, terms } : options
+}
+
+async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: Omit<SpecChecksOptions, 'secrets' | 'terms'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
   const { runner, cache } = checksOf()
+  const options = await withTerms(deps, tx, projectId, given)
   const key = checksKey(documents, options)
   let result = cache.get(key)
   deps.metrics.specsChecksCache.inc({ result: result ? 'hit' : 'miss' })
@@ -122,9 +133,9 @@ async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: C
  * ACC-3: a spec's traceability from the same cached run as its Checks tab, for the project home's `uncovered_criteria`
  * prompt; null when the run cannot be had now (stopped or unavailable: the home leaves the prompt out).
  */
-export async function specTraceability(ctx: RequestContext, deps: AppDeps, tx: OrgTx, spec: { id: string; slug: string; type: SpecChecksOptions['type'] }): Promise<SpecChecksResult['traceability'] | null> {
+export async function specTraceability(ctx: RequestContext, deps: AppDeps, tx: OrgTx, spec: { id: string; projectId: string; slug: string; type: SpecChecksOptions['type'] }): Promise<SpecChecksResult['traceability'] | null> {
   try {
-    const { result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+    const { result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
     return result.traceability
   } catch (error) {
     if (error instanceof ApiError && error.code === 'unavailable') return null
@@ -144,6 +155,7 @@ function answer(documents: CheckedDocument[], result: SpecChecksResult, contract
     earsIssues: result.earsIssues,
     analysis: result.analysis,
     bugfix: result.bugfix,
+    languages: result.languages,
   }
 }
 
@@ -190,7 +202,7 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
         const spec = await getSpecRow(tx, params.specId)
         if (!spec) throw new ApiError('not_found')
         traceProject(ctx, spec.projectId)
-        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
         return answer(documents, result, await contractsOf(ctx, tx, spec))
       },
     },
@@ -205,7 +217,7 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
         if (!spec) throw new ApiError('not_found')
         traceProject(ctx, spec.projectId)
         // the same run as the spec's checks, so a cached result answers both
-        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
         return traceAnswer(documents, result)
       },
     },
@@ -226,11 +238,11 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
         if (doc.specId) {
           const spec = await getSpecRow(tx, doc.specId)
           if (!spec) throw new ApiError('not_found')
-          const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+          const { documents, result } = await check(ctx, deps, tx, spec.projectId, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
           return answer(documents, result, await contractsOf(ctx, tx, spec))
         }
-        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, findings: [], omitted: 0 })
-        const { documents, result } = await check(ctx, deps, tx, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
+        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, languages: [], findings: [], omitted: 0 })
+        const { documents, result } = await check(ctx, deps, tx, doc.projectId, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
         return answer(documents, result)
       },
     },

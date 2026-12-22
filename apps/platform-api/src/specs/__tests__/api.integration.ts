@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DEFAULT_APPROVAL_POLICY } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
@@ -17,6 +18,7 @@ import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { createApprovalTemplate } from '../approval-templates.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
@@ -38,6 +40,7 @@ import { addContext } from '../work-items/context.ts'
 import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
+import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
 import { png } from './attachment-fixtures.ts'
@@ -154,6 +157,9 @@ interface Scene {
   knowledgeDocumentId: string | null
   /** DOC-1: a feature document the spec changes, when asked for one. */
   featureId: string | null
+  /** IMP-3: a rule of that feature and the spec's change of it, when asked for one. */
+  ruleId: string | null
+  ruleChangeId: string | null
   /** SSK-4: the project's copy of A's Specs agent library skill, holding version 1 of 2, when asked for one. */
   libraryCopyId: string | null
 }
@@ -168,7 +174,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -193,8 +199,9 @@ async function scene(
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
       const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design', description: 'Use when wording API errors.' }) : null
       const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
-      const feature = opts.feature ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
+      const feature = opts.feature || opts.ruleChange ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
       if (feature) await setSpecFeatures(tx, sctx, owner, spec.id, [feature.id])
+      const change = feature && opts.ruleChange ? await aRuleChange(tx, sctx, owner, { featureId: feature.id, specId: spec.id, requirementsId: documents.find((d) => d.kind === 'requirements')!.id }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
@@ -215,6 +222,8 @@ async function scene(
         skillId: skill?.id ?? null,
         categoryId: category?.id ?? null,
         featureId: feature?.id ?? null,
+        ruleId: change?.ruleId ?? null,
+        ruleChangeId: change?.changeId ?? null,
         agentJobId: agentJob?.id ?? null,
         threadId: null,
         commentId: null,
@@ -415,7 +424,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -630,6 +639,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
+  // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
+  'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
+  'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },
+  'specs.ruleChanges.create': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/rule-changes`, { criterionId: '1.1', ruleId: s.ruleId, action: 'change' }) },
+  'specs.ruleChanges.update': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`, { reason: 'The bank asks for it' }) },
+  'specs.ruleChanges.delete': { action: 'document.edit', ok: 204, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`) },
   // SAG-01 agent jobs (the rest of their cases: src/specs/agent-jobs/__tests__/jobs.integration.ts)
   'specs.agentJobs.create': {
     action: 'document.edit',
@@ -674,6 +689,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
   // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
   'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },
+  'specs.approvals.candidates': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approval-candidates`) },
   'specs.approvals.updatePolicy': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/approval-policy`, { blockOnOpenComments: true }) },
   'specs.phases.approve': {
     action: 'phase.approve',
@@ -985,6 +1001,21 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.orgTemplates.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-templates/spec-design`) },
   'specs.orgTemplates.put': { action: 'org.manage', ok: 200, call: (_s, who) => api(who, 'PUT', `${org()}/spec-templates/spec-design`, { markdown: '# {{title}}\n\n## Design\n' }) },
   'specs.orgTemplates.reset': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/spec-templates/spec-design`) },
+  // SGN-1: an organisation's approval templates as its document templates; a project's choice (Standard here, so no later
+  // scene's spec starts with another policy) by those who manage it.
+  'specs.approvalTemplates.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/approval-templates`) },
+  'specs.approvalTemplates.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/approval-templates`, { name: `By ${crypto.randomUUID()}`, policy: DEFAULT_APPROVAL_POLICY }) },
+  'specs.approvalTemplates.update': { action: 'org.manage', ok: 200, call: async (_s, who) => api(who, 'PATCH', `${org()}/approval-templates/${await anApprovalTemplate()}`, { name: `By ${crypto.randomUUID()}` }) },
+  'specs.approvalTemplates.delete': { action: 'org.manage', ok: 204, call: async (_s, who) => api(who, 'DELETE', `${org()}/approval-templates/${await anApprovalTemplate()}`) },
+  'specs.approvalDefault.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/approval-default`) },
+  'specs.approvalDefault.put': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/approval-default`, { templateId: null }) },
+}
+
+/** An approval template of the organisation: a new one for each call, also while Specs is off (and then without an audit entry, which that test counts). */
+async function anApprovalTemplate(): Promise<string> {
+  const { userId } = c.members.A.owner
+  const made = await w.t.db.withOrg(A, (tx) => createApprovalTemplate(tx, { ...sctx, audit: { record: async () => undefined } as unknown as SpecsContext['audit'] }, { userId, source: 'person' }, { name: `Template ${crypto.randomUUID()}`, policy: DEFAULT_APPROVAL_POLICY }), { userId })
+  return made.id
 }
 
 const runs = new Map<string, Promise<string>>()
@@ -1155,11 +1186,12 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_SOURCES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_TESTS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
     // TST-1's test case routes take the tests.* actions, with their own (src/testing/__tests__/test-cases.integration.ts);
+    // SCP-4's release routes take the releases.* actions, with their own (src/specs/releases/__tests__/releases.integration.ts);
     // SAG-09's agent chats are personal: any member who may view the project starts one, and only that person reads or
     // changes it, so another member, an admin and another organisation get 404, a viewer may not apply a proposal, and
     // signed out is 401 (src/specs/agent-chat/__tests__/chat.integration.ts, and turns.integration.ts for the answer stream)
@@ -1175,10 +1207,11 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)
             !(id in SPECS_FINDING_ROUTES) &&
-            // TRC-1: what a requirement rests on, with its own roles test (src/specs/__tests__/requirement-sources.integration.ts)
-            !(id in SPECS_SOURCES_ROUTES) &&
+            // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
+            !(id in SPECS_MIGRATION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
+            !(id in SPECS_RELEASES_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),
         )
         .sort(),

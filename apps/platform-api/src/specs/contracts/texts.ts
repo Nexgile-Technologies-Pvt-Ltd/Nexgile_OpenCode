@@ -157,5 +157,23 @@ export function projectFilesAt(query: Query, projectId: string, at: Date): Contr
   }
 }
 
+/** The contracts as the frozen release holds them, under the names of that time; one outside its scope as it was at `at`. */
+export function releaseFiles(query: Query, projectId: string, releaseId: string, at: Date): ContractFiles {
+  const earlier = projectFilesAt(query, projectId, at)
+  return {
+    async find(paths) {
+      const rows = await query(
+        (tx) => tx.named('specs.contracts.release_paths')<{ slug: string; name: string; sha: string; bytes: number; versionId: string }>`
+          select h.spec_slug as slug, h.name, v.markdown_sha256 as sha, octet_length(v.markdown) as bytes, v.id as "versionId"
+          from spec_release_documents h join spec_document_versions v on v.id = h.version_id and v.org_id = h.org_id
+          where h.org_id = ${tx.orgId} and h.release_id = ${releaseId} and h.kind = 'contract' and h.spec_slug || '/api/' || h.name = any(${pathArray(paths)}::text[])`,
+      )
+      const held = rows.map((r) => ({ path: contractPath(r.slug, r.name), sha: r.sha, bytes: r.bytes, text: () => versionText(query, r.versionId) }))
+      const missing = paths.filter((p) => !held.some((h) => h.path === p))
+      return missing.length === 0 ? held : [...held, ...(await earlier.find(missing))]
+    },
+  }
+}
+
 /** A text[] literal of paths (a reference may hold any character). */
 const pathArray = (paths: readonly string[]) => `{${paths.map((p) => `"${p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`

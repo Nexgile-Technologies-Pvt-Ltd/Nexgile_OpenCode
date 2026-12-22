@@ -61,9 +61,16 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  RELEASE_KINDS,
+  RELEASE_STATES,
+  PERSONAL_DATA_KINDS,
+  PERSONAL_DATA_REASON_MAX_CHARS,
+  PERSONAL_DATA_RULES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  SPEC_TERM_LANGUAGES,
+  SPEC_TERM_STATES,
   TEMPLATE_TYPES,
   TEST_BUG_FIELDS,
   TEST_BUG_LINK_ORIGINS,
@@ -74,6 +81,11 @@ import {
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
   THEME_STATUSES,
+  EMPTY_THEME_CASE,
+  THEME_CASE_OPEN_STATES,
+  THEME_CASE_OUTCOMES,
+  THEME_CASE_RESULTS,
+  THEME_CASE_STATES,
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   REQUIREMENT_SOURCE_KINDS,
@@ -113,10 +125,16 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** DSI-6: kinds of personal data and how many of each. */
+const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
 const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
+
+const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
+const TermState = z.enum(SPEC_TERM_STATES)
+const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-05: what every comment thread event says about it. */
@@ -275,7 +293,7 @@ const CloudRunDetails = z.strictObject({
 const VersionNameDetails = z.strictObject({
   project_id: Uuid,
   document_id: Uuid,
-  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore']),
+  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore', 'baseline']),
   revision: z.number().int().min(0).nullable(),
   name_chars: z.number().int().min(0).max(100),
 })
@@ -512,6 +530,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ enabled: z.boolean() }),
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
+  },
+  'org.personal_data_policy_changed': {
+    targetType: ORG,
+    details: z.strictObject({ changes: z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), from: z.enum(PERSONAL_DATA_RULES), to: z.enum(PERSONAL_DATA_RULES) })).max(PERSONAL_DATA_KINDS.length) }),
+    description: 'What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6).',
+    sample: { changes: [{ kind: 'iban', from: 'ask', to: 'refuse' }] },
   },
   'org.deleted': {
     targetType: ORG,
@@ -1201,6 +1225,30 @@ export const AUDIT_ACTIONS = {
     description: 'The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, features: 2 },
   },
+  'specs.rule_change.created': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A person said what a criterion of a spec does to a rule of a feature document (IMP-3): change, replace or remove it. Never the rule's words or the reason.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
+  'specs.rule_change.proposed': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: 'The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'remove' },
+  },
+  'specs.rule_change.updated': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, fields: z.array(z.enum(['action', 'reason', 'status'])).min(1).max(3) }),
+    description: "What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', fields: ['status'] },
+  },
+  'specs.rule_change.deleted': {
+    targetType: 'spec_rule_change',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, document_id: Uuid, action: z.enum(['change', 'replace', 'remove']) }),
+    description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
+  },
   'specs.spec.deleted': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid }),
@@ -1465,6 +1513,44 @@ export const AUDIT_ACTIONS = {
     sample: { template_type: 'work-item' },
   },
 
+  // DSI-4: the terms of a project and of its organisation (the language, the state and the changed fields; never a word).
+  'specs.term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed' },
+  },
+  'specs.term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A project's term was changed or agreed (the field names only).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed', fields: ['meaning', 'state'] },
+  },
+  'specs.term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term of a project was deleted (or a proposed one was not taken).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'proposed' },
+  },
+  'specs.org_term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term was added to the organisation's list, the base of every project's.",
+    sample: { language: 'de', state: 'agreed' },
+  },
+  'specs.org_term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A term of the organisation's list was changed (the field names only).",
+    sample: { language: 'de', state: 'agreed', fields: ['avoid'] },
+  },
+  'specs.org_term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term of the organisation's list was deleted.",
+    sample: { language: 'fr', state: 'agreed' },
+  },
+
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).
   'specs.design_category.created': {
     targetType: 'spec_design_category',
@@ -1594,7 +1680,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(12),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
@@ -1603,6 +1689,31 @@ export const AUDIT_ACTIONS = {
     }),
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
+  },
+  // SGN-1: templates of approval policies. Never a name of one, or of a step or a person.
+  'specs.approval_default.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, template_id: Uuid.nullable() }),
+    description: "A project chose the approval template its new specs start with (`template_id`; null: Standard). Specs that exist keep their policy.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', template_id: '01a2273d-97a2-7000-9e62-918f72541c9d' },
+  },
+  'specs.approval_template.created': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, steps: z.number().int().min(1).max(10) }),
+    description: 'An organisation made a template of an approval policy (the most steps a phase has in it).',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', steps: 3 },
+  },
+  'specs.approval_template.updated': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, steps: z.number().int().min(1).max(10) }),
+    description: 'An approval template was renamed or changed; specs that started with it keep their policy.',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', steps: 2 },
+  },
+  'specs.approval_template.deleted': {
+    targetType: 'organization',
+    details: z.strictObject({ template_id: Uuid, projects: Count }),
+    description: 'An approval template was deleted; `projects` that chose it start new specs with Standard again.',
+    sample: { template_id: '01a2273d-97a2-7000-9e62-918f72541c9d', projects: 1 },
   },
   // SPC-10: work items (the key, field names and status words; never a title, a description or a reason).
   'specs.work_item.created': {
@@ -1703,6 +1814,51 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, count: Count, changed: Count, fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length) }),
     description: 'Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', count: 12, changed: 10, fields: ['status', 'labels'] },
+  },
+  // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
+  'specs.release.created': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, kind: z.enum(RELEASE_KINDS), scope: z.enum(['project', 'features', 'specs']), repositories: Count }),
+    description: "A project owner or admin made a release or a baseline of a project: its kind, what it is to hold and how many repositories it names.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', kind: 'baseline', scope: 'project', repositories: 1 },
+  },
+  'specs.release.updated': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, fields: z.array(z.enum(['name', 'kind', 'date', 'note', 'scope', 'repositories'])).max(6) }),
+    description: 'A project owner or admin changed a planned release (`fields`).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', fields: ['date', 'note'] },
+  },
+  'specs.release.frozen': {
+    targetType: 'release',
+    details: z.strictObject({
+      projectId: Uuid,
+      releaseId: Uuid,
+      documents: Count,
+      specs: Count,
+      features: Count,
+      approvals: Count,
+      workItems: Count,
+      testCases: Count,
+      pendingSuggestions: Count,
+      openPoints: Count,
+      unapprovedPhases: Count,
+      versions_written: Count,
+    }),
+    description:
+      "A project owner or admin froze a release: how many documents, specs, feature documents, approvals, work items and test cases it holds, what it warned about (pending suggestions, open points, phases without approval), and how many document versions were written for it.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, specs: 12, features: 8, approvals: 9, workItems: 64, testCases: 30, pendingSuggestions: 0, openPoints: 2, unapprovedPhases: 3, versions_written: 5 },
+  },
+  'specs.release.deleted': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, state: z.enum(RELEASE_STATES), documents: Count, reason_chars: Count }),
+    description: 'A project owner deleted a release: whether it was frozen, how many documents it held and how long the reason is (the reason itself stays with the release).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', state: 'frozen', documents: 42, reason_chars: 58 },
+  },
+  'specs.release_policy.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, pendingSuggestions: z.enum(['warn', 'stop']), openPoints: z.enum(['warn', 'stop']), unapprovedPhases: z.enum(['warn', 'stop']) }),
+    description: "A project owner or admin changed what stops a freeze of the project and what only warns.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', pendingSuggestions: 'stop', openPoints: 'warn', unapprovedPhases: 'stop' },
   },
   // TST-3: test runs and their results (ids, counts, results and field names; never a name, a step or a comment's text).
   'specs.test_run.created': {
@@ -2247,6 +2403,36 @@ export const AUDIT_ACTIONS = {
     description: "A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['status'], status: 'planned' },
   },
+  'feedback.case_saved': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, fields: z.array(z.enum(['state', ...Object.keys(EMPTY_THEME_CASE)])).max(10), state: z.enum(THEME_CASE_OPEN_STATES) }),
+    description: "A feedback theme's business case was started or changed (SCP-8): the names of the fields that changed and how far the case is, never a text or an amount.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, fields: ['problem', 'cost'], state: 'working' },
+  },
+  'feedback.case_removed': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: "A feedback theme's business case was removed (SCP-8; only one that nobody decided about).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.case_decided': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, decision: z.enum([...THEME_CASE_OUTCOMES, 'reopened']), from: z.enum(THEME_CASE_STATES) }),
+    description: "A decision about a feedback theme's business case (SCP-8): yes, no, later or reopened, and the state before it. Never the reason, which stays in the case's history.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, decision: 'yes', from: 'to_decide' },
+  },
+  'feedback.case_returned': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count }),
+    description: "The date of a decision Later came, so the feedback theme's business case waits for a decision again (SCP-8; by the system).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3 },
+  },
+  'feedback.case_result': {
+    targetType: 'feedback_theme',
+    details: z.strictObject({ project_id: Uuid, number: Count, result: z.enum(THEME_CASE_RESULTS) }),
+    description: 'Someone said whether the promised value of a business case came true, after its theme shipped (SCP-8): yes, partly or no, never the note.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 3, result: 'partly' },
+  },
   'feedback.theme_merged': {
     targetType: 'feedback_theme',
     details: z.strictObject({ project_id: Uuid, number: Count, into_id: Uuid, into_number: Count, items: Count, quotes: Count }),
@@ -2505,6 +2691,35 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: Count, rule: Code, line: Count }),
     description: 'The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable.',
     sample: { version: 1, rule: 'secret.aws-access-key', line: 12 },
+  },
+  // DSI-6: personal data in knowledge files: kinds and counts, never a value.
+  'specs.knowledge.personal_data_found': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, state: z.enum(['held', 'listed', 'refused']), found: PersonalDataCounts }),
+    description:
+      'Personal data was found in a version, by kind and count: the file waits for a decision and nobody reads it (`held`), it was stored before and is listed for a decision (`listed`), or the policy refused it and its bytes are deleted (`refused`).',
+    sample: { version: 1, state: 'held', found: [{ kind: 'email', count: 2998 }] },
+  },
+  'specs.knowledge.personal_data_decided': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({
+      version: Count,
+      found: PersonalDataCounts,
+      decision: z.enum(['discard', 'hide', 'keep']),
+      hidden: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      kept: z.array(z.enum(PERSONAL_DATA_KINDS)).max(PERSONAL_DATA_KINDS.length),
+      columns_left_out: Count,
+      reason: z.string().max(PERSONAL_DATA_REASON_MAX_CHARS).nullable(),
+    }),
+    description:
+      'A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused.',
+    sample: { version: 1, found: [{ kind: 'email', count: 2998 }], decision: 'keep', hidden: [], kept: ['email'], columns_left_out: 0, reason: 'Made-up addresses of our test system' },
+  },
+  'specs.knowledge.personal_data_expired': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, days: Count }),
+    description: 'A version that waited for a decision about its personal data was deleted, because nobody decided in time.',
+    sample: { version: 1, days: 7 },
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',

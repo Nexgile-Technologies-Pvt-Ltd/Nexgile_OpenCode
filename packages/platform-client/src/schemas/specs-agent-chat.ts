@@ -110,6 +110,7 @@ import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
+import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
@@ -497,6 +498,9 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
     type: z.enum(THEME_TYPES).nullable().optional(),
     priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
     status: z.enum(THEME_STATUSES).optional(),
+    /** SCP-8: a draft of the theme's business case, on the version of it the agent read (null: none yet): applying it on another answers 409 `stale`. */
+    case: ThemeCaseDraft.optional(),
+    caseSeen: Timestamp.nullable().optional(),
   }),
   z.strictObject({
     tool: z.literal('merge_feedback_themes'),

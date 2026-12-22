@@ -48,8 +48,11 @@ A file ends in one of these states; only the first two are outages:
   fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
   Failed with Retry; it stays downloadable.
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
-- `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value).
+- `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
+  personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
+- `held`: the file holds personal data and waits for a person's decision ([Personal data](#personal-data)). Not an
+  outage either.
 
 - **`SpecsKnowledgeIngestFailing`**: more than 20% of the ingests that finished in the last hour (at least 10) ended
   `failed`. Usually one kind of file the converter cannot read, a converter that got slower, or caps set too low.
@@ -94,6 +97,40 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     `knowledge.chunks_count_failed`; the worker's `job_failed` and `job_dead` lines for `knowledge.*` kinds.
 - The extract service's own logs: `knowledge.extract_service_started` at start-up, or the reason it refused to start
   (`extract service: refusing to start …`). It logs nothing per file.
+
+## Personal data
+
+DSI-6: before a version's text is indexed, `knowledge.ingest` looks for personal data in the file's own bytes and in its
+converted text ([personal-data.md](../specs/personal-data.md)). `knowledge_versions.personal_data` is the state:
+
+| State | Meaning |
+| --- | --- |
+| null | nobody looked: stored before DSI-6, or while `specs.personal_data` was off; the review job reads it |
+| `clear` | none was found |
+| `held` | waits for a decision; no download, preview or search; deleted 7 days after `personal_data_at` |
+| `hide` | decided: the ingest job writes the file without the values |
+| `hidden` | only the file without the values is stored |
+| `kept` | a person kept the values, with a reason in `personal_data_decision` and in the audit log |
+| `listed` | found in a file or note that was stored already; it stays readable until someone decides |
+| `refused` | by the organisation's rules; `object_id` is null, the bytes are gone |
+| `unread` | stored before, and it cannot be read |
+
+- **Logs**: `knowledge.personal_data_hidden` (`kinds`, `columns_left_out`, `objects_deleted`),
+  `knowledge.personal_data_expired` (a version nobody decided about was deleted), `knowledge.personal_data_reviewed` (one
+  run of the review: `clear`, `listed`, `unread`, `skipped`, `postponed`), `knowledge.personal_data_postponed` (the
+  converter did not answer, or `older_converter`). They hold ids, kinds and counts.
+- **A person says that a file is stuck**: `held` is not stuck. The Knowledge page has **Decide…** for the people who may
+  change the files, and says how many files wait. Nobody else can decide, an operator neither.
+- **`older_converter` in the logs**: the extract service is older than the API and does not know the check. Files stay
+  Processing until it is deployed; nothing is stored unchecked.
+- **A person needs a deleted file back**: the bytes are deleted from the store with the decision, so that they are nowhere.
+  They upload the file again.
+- **The review of old files is slow**: it reads one file at a time in the places uploads are converted in, for at most 4
+  minutes of every 10. `select count(*) from knowledge_versions where personal_data is null` (as the organisation) says
+  how many are left; images stay null.
+- **It marks too much, or damages a file**: turn off `specs.personal_data`
+  ([kill-switches.md](kill-switches.md#specspersonal_data)) and open an issue with the kind and the shape of the value,
+  never the value itself.
 
 ## First 5 minutes
 

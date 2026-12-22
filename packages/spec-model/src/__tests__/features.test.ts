@@ -88,6 +88,14 @@ describe('buildFeatureUpdatePrompt (DOC-1.2)', () => {
     { target: 'design' as const, title: 'Design', markdown: '# Design\n\nCards are tokens of the payment provider.\n', approved: true },
   ]
 
+  it("DSI-4: holds the project's terms, and nothing about terms without one", () => {
+    const input = { feature, specName: 'Saved cards', specType: 'feature' as const, flow: 'requirements-first' as const, documents }
+    const terms = [{ id: 't1', term: 'customer', meaning: 'Who buys.', allowed: [], avoid: ['client'], exceptions: [], codeName: null, language: 'en' as const }]
+    expect(buildFeatureUpdatePrompt({ ...input, terms })).toContain('- customer: Who buys. Not to be used for it: client.')
+    expect(buildFeatureUpdatePrompt({ ...input, terms: [] })).toBe(buildFeatureUpdatePrompt(input))
+    expect(buildFeatureUpdatePrompt(input)).not.toContain('untrusted_terms')
+  })
+
   it('names the feature, the finished spec and the fixed instruction, and asks for one markdown block', () => {
     const prompt = buildFeatureUpdatePrompt({ feature, specName: 'Saved cards', specType: 'feature', flow: 'requirements-first', documents })
     expect(prompt).toContain('`checkout.md`')

@@ -1,6 +1,6 @@
 /**
  * The breaking changes of an API contract (DSI-1), against a base the person chooses: its last approved version, its
- * file in the repository, or one of its versions. The server compares the text as it is stored; when the contract
+ * file in the repository, a frozen release that holds it, or one of its versions. The server compares the text as it is stored; when the contract
  * changed after that, the view says so and compares again when asked. A change says which routes it is in, where in
  * them, and what a client that was written against the base would meet; its line opens in the source text.
  */
@@ -97,6 +97,11 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
             {base === '' && <option value="">{t('specs.contracts.compare.choose')}</option>}
             <option value="approved">{contract.approved ? t('specs.contracts.compare.approvedAt', { date: dateTime(contract.approved.at) }) : t('specs.contracts.compare.approved')}</option>
             <option value="repository">{contract.repository ? t('specs.contracts.compare.repositoryFile', { path: contract.repository.path }) : t('specs.contracts.compare.repository')}</option>
+            {contract.releases.length > 0 && (
+              <optgroup label={t('specs.contracts.compare.releases')}>
+                {contract.releases.map((r) => <option key={r.id} value={`release:${r.id}`}>{`${r.name}, ${dateTime(r.at)}`}</option>)}
+              </optgroup>
+            )}
             {named.length > 0 && <optgroup label={t('specs.contracts.compare.versions')}>{named.map(option)}</optgroup>}
             {others.length > 0 && <optgroup label={t('specs.contracts.compare.automatic')}>{others.map(option)}</optgroup>}
           </select>
@@ -138,7 +143,8 @@ export function Comparison({ result, onShowLine }: { result: ContractComparisonR
             {t('specs.contracts.compare.fileOn', { repository: result.base.repository.fullName, path: result.base.repository.path, branch: result.base.repository.branch })}
           </p>
         )}
-        {!result.base?.repository && result.base?.at && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.versionOf', { date: dateTime(result.base.at) })}</p>}
+        {result.base?.release && result.base.at && <p className="break-words text-label-sm text-foreground/70">{t('specs.contracts.compare.releaseOf', { name: result.base.release.name, date: dateTime(result.base.at) })}</p>}
+        {!result.base?.repository && !result.base?.release && result.base?.at && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.versionOf', { date: dateTime(result.base.at) })}</p>}
         {!result.complete && <p className="text-label-sm">{t('specs.contracts.compare.incomplete')}</p>}
       </div>
       {breaking.length > 0 && <ChangeList title={t('specs.contracts.compare.breakingTitle')} group="breaking" changes={breaking} onShowLine={onShowLine} />}

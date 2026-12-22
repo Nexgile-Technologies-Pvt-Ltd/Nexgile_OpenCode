@@ -22,6 +22,7 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
@@ -59,6 +60,9 @@ export type SpecsLimitName =
   | 'design_documents_per_project'
   // DOC-5: a template's Markdown (`MAX_TEMPLATE_BYTES`)
   | 'template_bytes'
+  // DSI-4: the terms of a project, and of the organisation (`SPEC_TERM_LIMITS.perList`)
+  | 'terms_per_project'
+  | 'terms_per_org'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
@@ -70,6 +74,8 @@ export type SpecsLimitName =
   | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
   | 'rehearsals_per_spec'
+  // IMP-3: what the criteria of one spec do to the rules of its features (`FEATURE_RULE_LIMITS.changesPerSpec`)
+  | 'rule_changes_per_spec'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void
@@ -426,6 +432,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     const taken = await liveSlugs(tx, projectId)
     throw new ApiError('conflict', 'A spec with this name exists in the project.', { details: { reason: 'slug_taken', slug, suggestedSlug: nextFreeSpecName(input.name, (s) => taken.has(s)) } })
   }
+  // SGN-1: who approves it, from the template of approval policies the project chose
+  await copyApprovalDefault(tx, projectId, id)
   const documents: SpecDocumentRow[] = []
   // DOC-5: the project's own template of each document, where it has one
   const starter = input.type === 'feature' ? input.template : undefined

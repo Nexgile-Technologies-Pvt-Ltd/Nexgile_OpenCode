@@ -163,7 +163,14 @@ test.afterAll(async () => {
  * Templates and WI-4's Statuses; an Admin also has General, Repositories, Pull requests, SAG-05's Feedback form, DOC-3's
  * Design categories and #793's Test accounts (shown while Tests, `specs.tests`, is on: its default, as on the stack).
  */
-const READER_TABS = () => [en('specs.project.settings.members'), en('specs.project.settings.driftChecks'), en('specs.project.settings.templates'), en('specs.project.settings.statuses')]
+const READER_TABS = () => [
+  en('specs.project.settings.members'),
+  en('specs.project.settings.driftChecks'),
+  en('specs.project.settings.templates'),
+  en('specs.project.settings.terms'),
+  en('specs.project.settings.statuses'),
+  en('specs.project.settings.securityContacts'),
+]
 const ADMIN_TABS = () => [
   en('specs.project.settings.general'),
   en('specs.project.settings.members'),
@@ -172,9 +179,11 @@ const ADMIN_TABS = () => [
   en('specs.project.settings.driftChecks'),
   en('specs.project.settings.feedbackForm'),
   en('specs.project.settings.templates'),
+  en('specs.project.settings.terms'),
   en('specs.project.settings.statuses'),
   en('specs.project.settings.designCategories'),
   en('specs.project.settings.testAccounts'),
+  en('specs.project.settings.securityContacts'),
 ]
 
 test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {

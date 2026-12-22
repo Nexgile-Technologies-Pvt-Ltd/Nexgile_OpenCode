@@ -1,44 +1,46 @@
 /**
- * A spec's approval policy (SPC-07 step 1), for the project's owners and admins: the roles whose people may approve,
- * the project's editors and up named as approvers, how many approvals a phase needs (1 to 5, and not more than the
- * people who may approve: 422 `not_enough_approvers`), and whether open comments or pending suggestions block an
- * approval. RPL-2: for a spec that moves data, whether its last approval waits for a rehearsal in which every check
- * held. Save sends only what changed. Lowering the number approves nothing by itself (Finish approval does);
- * taking someone out withdraws their open approvals.
+ * A spec's approval policy (SPC-07 step 1, SGN-1), for the project's owners and admins: who approves (roles and named
+ * people, as one list or as steps in an order, for every phase or one alone), how many of them, and what blocks an
+ * approval (`PolicyFields`); RPL-2: for a spec that moves data, also whether its last approval waits for a rehearsal in
+ * which every check held (one whose table of checks was taken out can still turn it off). It can start from one of the organisation's approval templates. Save sends only what
+ * changed. A policy the project's people cannot fulfil says so before it is saved, and is not sent. Lowering the number
+ * approves nothing by itself (Finish approval does); open approvals a changed policy no longer counts are withdrawn,
+ * and the dialog names them before it closes.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, APPROVER_ROLES, type ApprovalPolicy, type SpecProjectMember, type UpdateApprovalPolicyBody } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, type ApprovalPolicy, type ApprovalPolicyResult, type ApprovalTemplate, type SpecApprovals, type SpecPhase, type UpdateApprovalPolicyBody } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
+import { useFlag } from '../../shell/flags'
+import { SpecsProblemNotice } from '../components/parts'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, nameOf, type ApprovalProblem } from './model'
+import { draftComplete, draftOf, policyChanges, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
+import { PolicyFields } from './PolicyFields'
 
-const EDITOR_AND_UP = new Set(['owner', 'admin', 'editor'])
+export { policyChanges }
 
-/** The fields that differ from `before` (an empty object when nothing changed). */
-export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Partial<ApprovalPolicy> {
-  const out: Partial<ApprovalPolicy> = {}
-  const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
-  if (!sameSet(before.approverRoles, after.approverRoles)) out.approverRoles = after.approverRoles
-  if (!sameSet(before.approvers, after.approvers)) out.approvers = after.approvers
-  if (before.required !== after.required) out.required = after.required
-  if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
-  if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
-  if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
-  if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
-  return out
-}
+/** The value of "Standard" in the choice of a template (a template's own value is its id). */
+const STANDARD = 'standard'
 
-export function ApprovalPolicyDialog({ target, projectId, policy, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
+export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<ApprovalPolicy>({ ...policy, approverRoles: [...policy.approverRoles], approvers: [...policy.approvers] })
-  const [members, setMembers] = useState<SpecProjectMember[] | null>(null)
+  const stepsAllowed = useFlag('specs.approval_steps', target.orgId)
+  const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
+  /** The people who can be named; null while they load. */
+  const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
+  /** Whether `candidates` are all of them: without that nobody can say who is missing, and the server does. */
+  const [complete, setComplete] = useState(false)
+  const [templates, setTemplates] = useState<ApprovalTemplate[]>([])
+  const [template, setTemplate] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
+  const [dropped, setDropped] = useState<{ policy: ApprovalPolicy; approvals: NonNullable<ApprovalPolicyResult['dropped']> } | null>(null)
   const running = useRef(false)
+  const known = useRef(approvers)
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -47,38 +49,45 @@ export function ApprovalPolicyDialog({ target, projectId, policy, movesData, has
     }
   }, [])
 
-  // the project's editors and up, who can be named as approvers
   useEffect(() => {
     let alive = true
-    void (async () => {
-      const out: SpecProjectMember[] = []
-      let cursor: string | undefined
-      try {
-        for (let page = 0; page < 5; page += 1) {
-          const answer = await target.client.call('specs.members.list', { params: { orgId: target.orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          out.push(...answer.items.filter((m) => EDITOR_AND_UP.has(m.role)))
-          if (!answer.nextCursor) break
-          cursor = answer.nextCursor
-        }
-      } catch {
-        // the named approvers stay as they are; the list is only for adding people
-      }
-      if (alive) setMembers(out)
-    })()
+    target.client.call('specs.approvals.candidates', { params: { orgId: target.orgId, specId: target.specId } }).then(
+      (answer) => {
+        if (!alive) return
+        setCandidates(answer.items)
+        setComplete(!answer.more)
+      },
+      // the ones who may approve now are known by name; the list is for adding people
+      () => alive && setCandidates(known.current.map(({ userId, displayName }) => ({ userId, displayName }))),
+    )
+    // without the templates the dialog works as it did
+    target.client.call('specs.approvalTemplates.list', { params: { orgId: target.orgId } }).then((answer) => alive && setTemplates(answer.items), () => undefined)
     return () => {
       alive = false
     }
-  }, [target.client, target.orgId, projectId])
+  }, [target.client, target.orgId, target.specId])
 
-  const required = Number.isInteger(values.required) && values.required >= APPROVAL_LIMITS.requiredMin && values.required <= APPROVAL_LIMITS.requiredMax
-  const changes = policyChanges(policy, values)
-  const someone = t('specs.approvals.someone')
-  const known = new Map((members ?? []).map((m) => [m.userId, m]))
-  // people named who are not listed (no longer editors): shown so they can be taken out
-  const people = [...(members ?? []), ...values.approvers.filter((u) => !known.has(u)).map((userId) => ({ userId, displayName: null, role: null }))]
+  const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates) : []), [draft, candidates, complete])
+  const savedStepIds = useMemo(() => stepIdsOf(policy), [policy])
+  // DSI-1: for a spec with an API contract, and where the policy or the chosen template asks for reasons already
+  const asksReasons = hasContracts || policy.requireBreakingChangeReasons === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangeReasons === true
+  const ready = draftComplete(draft) && short.length === 0
+
+  function change(next: PolicyDraft) {
+    setDraft(next)
+    setProblem(null)
+  }
+
+  function startFrom(value: string) {
+    setTemplate(value)
+    const from = value === STANDARD ? DEFAULT_APPROVAL_POLICY : templates.find((x) => x.id === value)?.policy
+    // whether this spec's data needs a rehearsal is not the template's to say
+    if (from) change({ ...draftOf(from), requireRehearsal: draft.requireRehearsal })
+  }
 
   async function save() {
-    if (running.current || !required) return
+    if (running.current || !ready) return
+    const changes = policyChanges(policy, policyOfDraft(draft))
     if (Object.keys(changes).length === 0) {
       onClose()
       return
@@ -87,8 +96,10 @@ export function ApprovalPolicyDialog({ target, projectId, policy, movesData, has
     setBusy(true)
     setProblem(null)
     try {
-      const saved = await target.client.call('specs.approvals.updatePolicy', { params: { orgId: target.orgId, specId: target.specId }, body: changes as UpdateApprovalPolicyBody })
-      if (open.current) onDone(saved)
+      const { dropped: gone, ...saved } = await target.client.call('specs.approvals.updatePolicy', { params: { orgId: target.orgId, specId: target.specId }, body: changes as UpdateApprovalPolicyBody })
+      if (!open.current) return
+      if (gone && gone.length > 0) setDropped({ policy: saved, approvals: gone })
+      else onDone(saved)
     } catch (error) {
       if (open.current) setProblem(approvalProblem(error))
     } finally {
@@ -97,101 +108,72 @@ export function ApprovalPolicyDialog({ target, projectId, policy, movesData, has
     }
   }
 
-  const toggle = <T extends string>(list: readonly T[], item: T, on: boolean): T[] => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item))
+  if (dropped) {
+    const someone = t('specs.approvals.someone')
+    return (
+      <SettingsDialog
+        key="dropped"
+        name="approval-policy-dropped"
+        title={t('specs.approvals.policy.dropped.title')}
+        description={<p>{t('specs.approvals.policy.dropped.description', { count: dropped.approvals.length })}</p>}
+        onClose={() => onDone(dropped.policy)}
+        onSubmit={() => onDone(dropped.policy)}
+        actions={<PrimaryButton type="submit" autoFocus data-approval-dropped-close="">{t('specs.approvals.policy.dropped.close')}</PrimaryButton>}
+      >
+        <ul className="flex flex-col gap-1 text-label-sm" data-approval-dropped={dropped.approvals.length}>
+          {dropped.approvals.map((a) => (
+            <li key={a.approvalId} className="break-words">
+              {a.stepName
+                ? t('specs.approvals.policy.dropped.inStep', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
+                : t('specs.approvals.policy.dropped.item', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase] })}
+            </li>
+          ))}
+        </ul>
+      </SettingsDialog>
+    )
+  }
+
   return (
     <SettingsDialog
       name="approval-policy"
       title={t('specs.approvals.policy.title')}
       description={<p>{t('specs.approvals.policy.description')}</p>}
       busy={busy}
-      wide
+      wide="lg"
+      scrollBody
       onClose={onClose}
       onSubmit={() => void save()}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || !required} aria-disabled={busy} data-approval-policy-save="">
+          <PrimaryButton type="submit" disabled={busy || !ready} aria-disabled={busy} data-approval-policy-save="">
             {busy ? t('specs.approvals.policy.saving') : t('specs.approvals.policy.save')}
           </PrimaryButton>
         </>
       }
     >
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.policy.roles')}</legend>
-        {APPROVER_ROLES.map((role) => (
-          <label key={role} className="flex items-center gap-2 text-label-sm">
-            <input type="checkbox" checked={values.approverRoles.includes(role)} disabled={busy} onChange={(event) => setValues({ ...values, approverRoles: toggle(values.approverRoles, role, event.target.checked) })} data-policy-role={role} />
-            {t(ROLE_KEYS[role])}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.policy.people')}</legend>
-        <p className="text-label-sm text-foreground/70">{t('specs.approvals.policy.peopleHint')}</p>
-        {members === null && <p className="text-label-sm text-foreground/70">{t('specs.approvals.policy.loadingPeople')}</p>}
-        <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
-          {people.map((person) => (
-            <label key={person.userId} className="flex items-center gap-2 text-label-sm">
-              <input
-                type="checkbox"
-                checked={values.approvers.includes(person.userId)}
-                disabled={busy || (!person.role && !values.approvers.includes(person.userId))}
-                onChange={(event) => setValues({ ...values, approvers: toggle(values.approvers, person.userId, event.target.checked) })}
-                data-policy-person={person.userId}
-              />
-              <span>
-                {nameOf(person.displayName, someone)}
-                {person.role ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span>}
-              </span>
-            </label>
-          ))}
+      {templates.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-template`} className="text-label-sm font-medium">{t('specs.approvals.policy.startFrom')}</label>
+          <select
+            id={`${id}-template`}
+            value={template}
+            disabled={busy}
+            aria-describedby={`${id}-template-hint`}
+            onChange={(event) => startFrom(event.target.value)}
+            className="h-9 w-full max-w-sm rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            data-policy-template=""
+          >
+            <option value="" disabled>{t('specs.approvals.policy.startFromNone')}</option>
+            <option value={STANDARD}>{t('specs.approvals.templates.standard')}</option>
+            {templates.filter((x) => stepsAllowed || (!x.policy.steps && !x.policy.phases)).map((x) => (
+              <option key={x.id} value={x.id}>{x.name}</option>
+            ))}
+          </select>
+          <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
-      </fieldset>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-required`} className="text-label-sm font-medium">{t('specs.approvals.policy.required')}</label>
-        <input
-          id={`${id}-required`}
-          type="number"
-          inputMode="numeric"
-          min={APPROVAL_LIMITS.requiredMin}
-          max={APPROVAL_LIMITS.requiredMax}
-          value={Number.isFinite(values.required) ? values.required : ''}
-          disabled={busy}
-          aria-invalid={required ? undefined : true}
-          aria-describedby={`${id}-required-hint`}
-          onChange={(event) => setValues({ ...values, required: event.target.value === '' ? Number.NaN : Number(event.target.value) })}
-          className={`h-9 w-24 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${required ? 'border-border' : 'border-destructive'}`}
-          data-policy-required=""
-        />
-        <p id={`${id}-required-hint`} className={`text-label-sm ${required ? 'text-foreground/70' : 'text-destructive'}`}>
-          {t('specs.approvals.policy.requiredHint', { min: APPROVAL_LIMITS.requiredMin, max: APPROVAL_LIMITS.requiredMax })}
-        </p>
-      </div>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.policy.blocks')}</legend>
-        <label className="flex items-center gap-2 text-label-sm">
-          <input type="checkbox" checked={values.blockOnPendingSuggestions} disabled={busy} onChange={(event) => setValues({ ...values, blockOnPendingSuggestions: event.target.checked })} data-policy-block="suggestions" />
-          {t('specs.approvals.policy.blockSuggestions')}
-        </label>
-        <label className="flex items-center gap-2 text-label-sm">
-          <input type="checkbox" checked={values.blockOnOpenComments} disabled={busy} onChange={(event) => setValues({ ...values, blockOnOpenComments: event.target.checked })} data-policy-block="comments" />
-          {t('specs.approvals.policy.blockComments')}
-        </label>
-        {/* RPL-2: only for a spec that moves data; one whose table of checks was taken out can still turn it off */}
-        {(movesData || policy.requireRehearsal) && (
-          <label className="flex items-center gap-2 text-label-sm">
-            <input type="checkbox" checked={values.requireRehearsal} disabled={busy} onChange={(event) => setValues({ ...values, requireRehearsal: event.target.checked })} data-policy-block="rehearsal" />
-            {t('specs.migration.policy.require')}
-          </label>
-        )}
-        {/* DSI-1: only for a spec with an API contract; one whose contracts were deleted can still turn it off */}
-        {(hasContracts || policy.requireBreakingChangeReasons) && (
-          <label className="flex items-center gap-2 text-label-sm">
-            <input type="checkbox" checked={values.requireBreakingChangeReasons === true} disabled={busy} onChange={(event) => setValues({ ...values, requireBreakingChangeReasons: event.target.checked })} data-policy-block="breaking-changes" />
-            {t('specs.contracts.approval.policy')}
-          </label>
-        )}
-      </fieldset>
+      )}
+      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

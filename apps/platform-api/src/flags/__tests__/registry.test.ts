@@ -71,6 +71,12 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      // IMP-3: the rules of a feature and what a spec's criteria do to them
+      'specs.featureRules.list': 'specs.rule_states',
+      'specs.ruleChanges.list': 'specs.rule_states',
+      'specs.ruleChanges.create': 'specs.rule_states',
+      'specs.ruleChanges.update': 'specs.rule_states',
+      'specs.ruleChanges.delete': 'specs.rule_states',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -102,6 +108,7 @@ describe('the registry', () => {
       'specs.designDocs.paths': 'specs.repo_sync',
       'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
+      ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
       'specs.testCases.list': 'specs.tests',
       'specs.testCases.create': 'specs.tests',
       'specs.testCases.bulk': 'specs.tests',
@@ -157,6 +164,19 @@ describe('the registry', () => {
       // RPL-2: entering and deleting a rehearsal (reading them is not behind it)
       'specs.rehearsals.create': 'specs.data_migration',
       'specs.rehearsals.delete': 'specs.data_migration',
+      // DSI-4: the lists answer enabled: false instead
+      'specs.terms.create': 'specs.terms',
+      'specs.terms.update': 'specs.terms',
+      'specs.terms.delete': 'specs.terms',
+      'specs.terms.meanings': 'specs.terms',
+      'specs.orgTerms.create': 'specs.terms',
+      'specs.orgTerms.update': 'specs.terms',
+      'specs.orgTerms.delete': 'specs.terms',
+      // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
+      'specs.themeCases.save': 'specs.theme_cases',
+      'specs.themeCases.remove': 'specs.theme_cases',
+      'specs.themeCases.decide': 'specs.theme_cases',
+      'specs.themeCases.result': 'specs.theme_cases',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

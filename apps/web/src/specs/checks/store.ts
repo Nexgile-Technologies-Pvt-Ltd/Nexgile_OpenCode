@@ -13,6 +13,8 @@ export interface ShownFinding extends SpecCheckFinding {
   id: string
   text: string
   underlined: boolean
+  /** DSI-4: a pending suggestion already proposes another word here. */
+  suggested?: boolean
 }
 
 export type ChecksStatus = 'idle' | 'running' | 'ready' | 'unavailable'
@@ -45,7 +47,7 @@ export const EMPTY_CHECKS_VIEW: ChecksView = Object.freeze({
 
 interface Entry {
   view: ChecksView
-  actions: { retry(): void; reveal(id: string): void } | null
+  actions: { retry(): void; reveal(id: string): void; replace(id: string): Promise<void> } | null
 }
 
 const entries = new Map<string, Entry>()
@@ -64,7 +66,7 @@ export const checksStore = {
     entries.set(documentId, { ...entry, view: { ...entry.view, ...change } })
     emit(documentId)
   },
-  /** The runner's Retry and "go to finding"; the function returned removes them and the document's findings. */
+  /** The runner's Retry, "go to finding" and Replace; the function returned removes them and the document's findings. */
   attach(documentId: string, actions: Entry['actions']): () => void {
     const entry = entries.get(documentId) ?? { view: EMPTY_CHECKS_VIEW, actions: null }
     entries.set(documentId, { ...entry, actions })
@@ -80,6 +82,10 @@ export const checksStore = {
   },
   reveal(documentId: string, id: string): void {
     entries.get(documentId)?.actions?.reveal(id)
+  },
+  /** Proposes the finding's `replacement` as a suggestion (DSI-4); rejects when it could not be made. */
+  replace(documentId: string, id: string): Promise<void> {
+    return entries.get(documentId)?.actions?.replace(id) ?? Promise.reject(new Error('the document is not checked'))
   },
   subscribe(documentId: string, listener: () => void): () => void {
     let set = listeners.get(documentId)

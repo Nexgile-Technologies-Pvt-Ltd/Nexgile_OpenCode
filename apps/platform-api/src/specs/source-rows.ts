@@ -54,8 +54,8 @@ export async function followSourcesInTx(tx: OrgTx, input: { documentId: string; 
       and r.anchor = c.was and r.anchor_text = c.was_text and (r.anchor_gone_at is not null) = c.was_gone`
 }
 
-/** The sources that count in a document now, as a version keeps them: `[{ id, a: the place }]`. */
-export function activeSourcesOf(tx: OrgTx, documentId: string) {
+/** The sources that count in a document now, as a version keeps them: `[{ id, a: the place }]`. `documentId`: an id, or a column of the caller's statement. */
+export function activeSourcesOf(tx: OrgTx, documentId: string | ReturnType<OrgTx['fragment']>) {
   return tx.fragment`coalesce((
     select jsonb_agg(jsonb_build_object('id', r.id, 'a', r.anchor) order by r.id) from requirement_sources r
     where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null), '[]'::jsonb)`

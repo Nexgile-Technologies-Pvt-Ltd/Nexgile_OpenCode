@@ -4,13 +4,18 @@
  * is not approved), Waiting for approval with "1 of 2" when more than one is needed, In review (the people asked), or
  * Approved by names on a date; and the buttons the server says the person may use (`stepsOf`). A Quick spec says
  * "Quick spec: no approval steps" and has no buttons. Each file name links to its document's tab.
+ *
+ * SGN-1: a phase whose policy has steps lists them in order with where each stands ("Legal ✓, Security: 1 of 2,
+ * Business: waiting"), says to someone whose step waits what it waits for, and names the approvals given for an earlier
+ * text. Owners and admins also see which steps the project's people cannot complete.
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecApprovals } from '@nexgile/platform-client'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { FLOW_KEYS, DESIGN_LEVEL_KEYS } from '../phase'
-import { statusWords, stepsOf, stepWords, type StepAction, type StepView } from './model'
+import { groupWords, statusWords, stepsOf, stepWords, type StepAction, type StepView } from './model'
 
 export interface WorkflowBarProps {
   approvals: SpecApprovals
@@ -22,10 +27,13 @@ export interface WorkflowBarProps {
   onManagePolicy?(): void
   /** Dates as the page's language writes them. */
   formatDate(iso: string): string
+  /** Who looks (their own approval of an earlier text). */
+  userId?: string
 }
 
 const ACTION_KEYS: Record<StepAction, string> = {
   approve: 'specs.approvals.actions.approve',
+  sendBack: 'specs.approvals.actions.sendBack',
   finish: 'specs.approvals.actions.finish',
   withdraw: 'specs.approvals.actions.withdraw',
   reopen: 'specs.approvals.actions.reopen',
@@ -34,6 +42,7 @@ const ACTION_KEYS: Record<StepAction, string> = {
 
 const ACTION_LABEL_KEYS: Record<StepAction, string> = {
   approve: 'specs.approvals.actions.approveFile',
+  sendBack: 'specs.approvals.actions.sendBackFile',
   finish: 'specs.approvals.actions.finishFile',
   withdraw: 'specs.approvals.actions.withdrawFile',
   reopen: 'specs.approvals.actions.reopenFile',
@@ -49,10 +58,11 @@ const STATE_KEYS: Record<StepView['state'], string> = {
 
 const MARKS: Record<StepView['state'], string> = { approved: '✓', current: '●', inReview: '●', waiting: '○' }
 
-export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, formatDate }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, formatDate, userId }: WorkflowBarProps) {
   const { t } = useTranslation()
   const someone = t('specs.approvals.someone')
-  const steps = stepsOf(approvals, someone)
+  const steps = stepsOf(approvals, someone, userId)
+  const short = approvals.shortSteps ?? []
   const status = statusWords(approvals)
   const flow = approvals.workflow.flow
   const level = flow === 'design-first' && approvals.workflow.designLevel ? DESIGN_LEVEL_KEYS[approvals.workflow.designLevel] : null
@@ -99,9 +109,17 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                     <span className="sr-only"> {t(STATE_KEYS[step.state])}</span>
                   </ShellLink>
                 </div>
-                <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>
+                {/* the steps say what the phase waits for, so "Waiting for approval" is not said twice */}
+                {(step.steps.length === 0 || step.state !== 'current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
                 {/* DSI-1: they are approved with the Design phase */}
                 {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
+                {step.steps.length > 0 && <GroupList steps={step.steps} />}
+                {step.waitsFor.length > 0 && <p className="text-foreground/70" data-step-waits="">{t('specs.approvals.step.yourTurnLater', { steps: step.waitsFor.join(', ') })}</p>}
+                {step.outdatedNames.length > 0 && (
+                  <p className="break-words text-foreground/70" data-step-outdated={step.outdatedNames.length}>
+                    {t(step.myOutdated ? 'specs.approvals.step.outdatedMine' : 'specs.approvals.step.outdated', { names: step.outdatedNames.join(', ') })}
+                  </p>
+                )}
                 {step.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {step.actions.map((action) => {
@@ -111,11 +129,11 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                           key={action}
                           className="h-7 px-2 text-label-sm"
                           disabled={busy !== null}
-                          aria-label={t(ACTION_LABEL_KEYS[action], { file: step.file })}
+                          aria-label={t(action === 'approve' && step.myOutdated ? 'specs.approvals.actions.approveAgainFile' : ACTION_LABEL_KEYS[action], { file: step.file })}
                           onClick={() => onAction(action, step)}
                           data-step-action={action}
                         >
-                          {t(ACTION_KEYS[action])}
+                          {t(action === 'approve' && step.myOutdated ? 'specs.approvals.actions.approveAgain' : ACTION_KEYS[action])}
                         </Button>
                       )
                     })}
@@ -126,6 +144,34 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
           })}
         </ol>
       )}
+      {short.length > 0 && (
+        <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-short-steps={short.length}>
+          {short.map((s) => (
+            <li key={`${s.phase}:${s.id}`} className="break-words">
+              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[s.phase], step: s.name, count: s.people, required: s.required })}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
+  )
+}
+
+/** The policy's steps of a phase, one after the other as a sentence that wraps, so that five of them fit a phone. */
+function GroupList({ steps }: { steps: StepView['steps'] }) {
+  const { t } = useTranslation()
+  return (
+    <ol aria-label={t('specs.approvals.step.groups')} className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5" data-step-groups={steps.length}>
+      {steps.map((step, index) => {
+        const words = groupWords(step)
+        return (
+          <li key={step.id} className={`min-w-0 break-words ${step.state === 'open' ? 'font-medium text-foreground' : 'text-foreground/70'}`} data-step-group={step.id} data-group-state={step.state} data-group-count={step.count}>
+            {t(words.key, words.values)}
+            {step.state === 'done' && <span className="sr-only"> {t('specs.approvals.state.approved')}</span>}
+            {index < steps.length - 1 && ','}
+          </li>
+        )
+      })}
+    </ol>
   )
 }

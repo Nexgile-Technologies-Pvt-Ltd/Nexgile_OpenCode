@@ -304,6 +304,10 @@ describe("FB-3: a change to the project's feedback", () => {
     expect(proposalLine(cleared, en)).toBe('Change THM-1 “Checkout is slow”: clear the brief, no feature, no type.')
     expect(proposalLine(feedback({ tool: 'update_feedback_theme', theme, status: 'archived' }), en)).toBe('Change THM-1 “Checkout is slow”: status Archived.')
     expect(applyLabel(all, en)).toBe('Update theme')
+    // SCP-8: the drafted business case is named; what it says is on the card
+    const drafted = feedback({ tool: 'update_feedback_theme', theme, priority: 'high', case: { problem: 'It hangs.' }, caseSeen: null })
+    expect(proposalLine(drafted, en)).toBe('Change THM-1 “Checkout is slow”: priority High, a draft of its business case.')
+    expect(applyLabel(drafted, en)).toBe('Update theme')
     const one = feedback({ tool: 'merge_feedback_themes', into: theme, themes: [{ id: DUP, number: 4, title: 'Checkout takes too long' }] })
     expect(proposalLine(one, en)).toBe('Merge THM-4 Checkout takes too long into THM-1 “Checkout is slow”.')
     const two = feedback({ tool: 'merge_feedback_themes', into: theme, themes: [{ id: DUP, number: 4, title: 'Too long' }, { id: ITEM, number: 5, title: 'Slow pay' }] })

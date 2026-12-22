@@ -1,10 +1,10 @@
 /**
- * A contract compared with an earlier text of it (DSI-1): its last approved version, any of its versions, or its file
- * in a connected repository. The comparison itself is `@nexgile/spec-model/contracts/compare`, on a worker thread; a
+ * A contract compared with an earlier text of it (DSI-1): its last approved version, any of its versions, the text a
+ * frozen release holds, or its file in a connected repository. The comparison itself is `@nexgile/spec-model/contracts/compare`, on a worker thread; a
  * result is kept by the texts it was made from.
  *
  * Each side brings the other contracts it refers to: the contract as it is now those of now, a version those of its
- * own time, a repository's file those of the same commit. So a change in a shared schema of another contract is found
+ * own time, a release those it holds, a repository's file those of the same commit. So a change in a shared schema of another contract is found
  * in every contract that uses it.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -19,7 +19,7 @@ import { connectedRepository } from '../repo-sync/store.ts'
 import { repositoryContract, type RepositoryHost } from './repository.ts'
 import { contractWork, type ContractWork } from './runner.ts'
 import { getContract } from './store.ts'
-import { currentText, projectFiles, projectFilesAt, TooManyReferences, versionText, withReferences, type ContractFile, type ContractWithFiles, type Query } from './texts.ts'
+import { currentText, projectFiles, projectFilesAt, releaseFiles, TooManyReferences, versionText, withReferences, type ContractFile, type ContractWithFiles, type Query } from './texts.ts'
 
 export interface ContractsEnv {
   db: Pick<Db, 'withOrg'>
@@ -185,7 +185,18 @@ export async function contractAgainstFile(env: ContractsEnv & { host: Repository
   })
 }
 
-/** The contract `documentId` against `base`: its last approved version, its file in the repository, or a version of it. */
+/** The text of a contract that a frozen release holds, and its place at that time; null when it holds none, or the release is gone. */
+async function heldContract(tx: OrgTx, documentId: string, releaseId: string): Promise<{ versionId: string; path: string; name: string; at: Date } | null> {
+  const [row] = await tx.named('specs.contracts.held')<{ versionId: string; slug: string; file: string; name: string; at: Date }>`
+    select h.version_id as "versionId", h.spec_slug as slug, h.name as file, r.name, r.frozen_at as at
+    from spec_release_documents h join spec_releases r on r.org_id = h.org_id and r.id = h.release_id
+    where h.org_id = ${tx.orgId} and h.release_id = ${releaseId} and h.document_id = ${documentId} and h.kind = 'contract' and r.state = 'frozen' and r.deleted_at is null`
+  return row ? { versionId: row.versionId, path: contractPath(row.slug, row.file), name: row.name, at: row.at } : null
+}
+
+const RELEASE_BASE = 'release:'
+
+/** The contract `documentId` against `base`: its last approved version, its file in the repository, the text a release holds, or a version of it. */
 export async function compareContract(env: ContractsEnv, orgId: string, userId: string, documentId: string, base: string): Promise<{ projectId: string; result: ContractComparisonResult }> {
   const work = env.work ?? contractWork()
   const query: Query = (run) => env.db.withOrg(orgId, run, { userId, name: 'specs.contracts.compare' })
@@ -216,6 +227,7 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
       versionName: null,
       revision: null,
       at: null,
+      release: null,
       repository: { repositoryId: chosen.repo.id, fullName: read.fullName, path: chosen.path, branch: read.branch, commitSha: read.commitSha },
     }
     if (!read.file || (await read.file.text()) === null) return nothing('repository_file_missing', of)
@@ -223,21 +235,29 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
     return compareWith(before, of)
   }
 
-  const versionId = base === 'approved' ? contract.approvedVersionId : base
+  const releaseId = base.startsWith(RELEASE_BASE) ? base.slice(RELEASE_BASE.length) : null
+  const held = releaseId === null ? null : await query((tx) => heldContract(tx, documentId, releaseId))
+  if (releaseId !== null && !held) throw new ApiError('not_found', 'There is no such release with this API contract.')
+  const versionId = held ? held.versionId : base === 'approved' ? contract.approvedVersionId : base
   if (versionId === null) return nothing('never_approved')
   const version = await query((tx) => versionRow(tx, versionId))
   if (!version) throw new ApiError('not_found', 'There is no such version.')
   if (version.documentId !== documentId) throw new ApiError('different_documents')
   const before = await contractRun(env, documentId, () =>
-    withReferences(work, { path: contract.path, sha: version.sha, bytes: version.bytes, text: () => versionText(query, version.id) }, projectFilesAt(query, contract.projectId, version.createdAt)),
+    withReferences(
+      work,
+      { path: held?.path ?? contract.path, sha: version.sha, bytes: version.bytes, text: () => versionText(query, version.id) },
+      held && releaseId ? releaseFiles(query, contract.projectId, releaseId, held.at) : projectFilesAt(query, contract.projectId, version.createdAt),
+    ),
   )
   return compareWith(before, {
-    kind: base === 'approved' ? 'approved' : 'version',
+    kind: held ? 'release' : base === 'approved' ? 'approved' : 'version',
     versionId: version.id,
     versionKind: version.kind,
     versionName: version.name,
     revision: version.revision,
-    at: version.createdAt.toISOString(),
+    at: (held?.at ?? version.createdAt).toISOString(),
+    release: held && releaseId ? { id: releaseId, name: held.name } : null,
     repository: null,
   })
 }

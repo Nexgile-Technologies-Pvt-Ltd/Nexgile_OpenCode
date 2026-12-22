@@ -251,6 +251,45 @@
 .spec-check-badge-info { background: var(--accent-tint); color: var(--accent-text); }
 
 /**
+ * Terms (DSI-4, `terms/term-marks.ts`): in the reading view each of the project's terms has a thin line under it, and
+ * its meaning in a card at the word while the pointer is on it or it has the focus. The card stays inside the
+ * editor's width, also at 320 px.
+ */
+.spec-editor .spec-term {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+.spec-editor .spec-term:focus-visible {
+  border-radius: 0.125rem;
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+.spec-editor .spec-term-card {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: min(22rem, 100%);
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.spec-editor .spec-term-card p { margin: 0; }
+.spec-editor .spec-term-card-word { font-weight: 600; }
+.spec-editor .spec-term-card-meaning { margin-top: 0.125rem; white-space: pre-line; }
+.spec-editor .spec-term-card-more { margin-top: 0.25rem; color: var(--muted-foreground); }
+
+/**
  * Comments (SPC-05, `comments/CommentHighlights.ts`): commented text has a light background and a solid line under it,
  * and a marker button in the margin beside where it starts (Tab reaches it, Enter opens the thread), so it never rests
  * on colour alone. The open thread's text is drawn stronger. The marker keeps the line it starts on (absolute, with no
@@ -656,6 +695,11 @@
 .spec-editor .spec-design-block-body th, .spec-editor .spec-design-block-body td { border: 0; padding: 0.125rem 0.75rem 0.125rem 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block-body th { font-weight: 500; }
 .spec-editor .spec-design-block-errors { margin: 0.375rem 0 0; padding-left: 1rem; list-style: disc; font-size: 0.8125rem; color: var(--destructive-text); }
+.spec-editor .spec-design-block-body dd a, .spec-editor .spec-design-block-used-by a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.spec-editor .spec-design-block-body dd a:focus-visible, .spec-editor .spec-design-block-used-by a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.spec-editor .spec-design-block-used-by { margin: 0.375rem 0 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+.spec-editor .spec-design-block-open { margin: 0.5rem 0 0; font-weight: 500; }
+.spec-editor .spec-design-block-questions { margin: 0.125rem 0 0; padding-left: 1rem; list-style: disc; overflow-wrap: anywhere; }
 .spec-editor .spec-design-block .spec-design-block-source { margin: 0; }
 @media (max-width: 30rem) {
   .spec-editor .spec-design-block-body dl { grid-template-columns: minmax(0, 1fr); }
@@ -830,6 +874,35 @@
 .spec-editor a.spec-criterion-tests:hover,
 .spec-editor a.spec-criterion-tests:focus-visible { text-decoration: underline; }
 .spec-editor .spec-criterion-tests-none { color: var(--foreground-70, inherit); }
+
+/**
+ * IMP-3: "Will change with <spec>" after a rule of a feature that an open spec changes: a button that opens the new
+ * wording in the Rules tab. It may wrap: a spec's title is longer than a narrow page.
+ */
+.spec-editor .spec-rule-mark {
+  display: inline;
+  margin-left: 0.375rem;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0.0625rem 0.375rem;
+  background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: baseline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.spec-editor .spec-rule-mark:hover { text-decoration: underline; }
+.spec-editor .spec-rule-mark:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 1px;
+}
 
 /* EDT-2: the suggestion the review bar shows ("2 / 9"), marked even while the focus is in the bar: one tinted run with
    a line under it across its deleted and inserted parts (a transparent outline shows in forced-colours mode) */

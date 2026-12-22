@@ -25,6 +25,9 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
   Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
 - A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
+  note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
+  refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
@@ -239,7 +242,24 @@ the project's `Decision log` note.
   them are left out.
 - **Page headers, footers and watermarks** stand once at the top: `Page header: DRAFT, superseded by policy 12`. One that
   Word does not show is left out, and so are page numbers.
-- Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
+- **A formula** is read as a line of text, such as `F=(a+b)/100`, in PowerPoint files too. The text of a shape or a text
+  box follows the paragraph it hangs on.
+- Headings, lists, links, fields and footnotes are read as text. A picture is read as its description alone.
+
+## How a PowerPoint file is read
+
+- **Each slide is a section**, "Slide 4: Refunds", with its number and its title, in the order that PowerPoint shows. A
+  search hit names the slide it found.
+- **The boxes** of a slide are read from top to bottom and from left to right. Boxes that stand close together stay
+  together, so two columns are read one after the other. Lists keep their levels, tables their rows and columns, and the
+  boxes of a SmartArt graphic are read as a list.
+- **Speaker notes** follow their slide: `Speaker notes: Decided on 3 March: 5 days, Legal agreed.`
+- **Comments** come after them, with their replies: `[Comment 1: Is Spain right?] [Reply to comment 1: Yes]`. The names of
+  the people who wrote them are left out.
+- **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
+  A box that somebody hid on its slide is left out, and the file says so.
+- **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
+  fills in are left out. A picture is read as its description alone. Charts, and the arrows between boxes, are not read.
 
 ## How an Excel file is read
 
@@ -253,8 +273,16 @@ the project's `Decision log` note.
   its headings.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
-  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula is read as the
-  result Excel stored.
+  brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
+  Excel stored in the table, or `(not calculated)` when the file has none.
+- **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
+  `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
+  is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
+  At most 2,000 different formulas are read for each workbook.
+- **Named ranges** and tables come at the end of the file with what they point to: `FeeRate = Rates!$B$2, now 0.02`. A
+  search for the name finds the workbook.
+- **What can be entered** in a cell stands under that heading, with the choices of a list, the bounds of a number or a date,
+  and the words Excel shows: `D2:D41 (Status): one of Open, Paid`. Macros and conditional formats are not read.
 - **Hidden sheets** come after the visible ones as "Hidden sheet: Rates 2025", with the words "This sheet is hidden in
   Excel and may be out of date.". Hidden rows and columns stay in their table, marked `(hidden)`. The file names them
   ([below](#what-a-file-says-about-itself)), and a search hit from a hidden sheet says so in its heading.
@@ -285,6 +313,23 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
   picture is read as its description alone, and code keeps its lines.
 - **A raised number** after a number or a word is read with a sign before it: `500^1 EUR` is 500 with footnote 1.
 
+## How a text file or a CSV file is read
+
+- **Accents and other alphabets are kept**, also in files of old systems that are not stored as UTF-8. A file that begins
+  with a byte order mark says how it is stored; Excel's "Unicode text" does. A web page can name its encoding, and a file
+  that is valid UTF-8 is read as that. For any other file the encoding is worked out from its text, and the file says
+  which one was used ([below](#what-a-file-says-about-itself)): Windows-1252 (Western Europe), Windows-1250 and ISO-8859-2
+  (Central Europe), Windows-1251 and KOI8-R (Cyrillic), Greek, Turkish, Hebrew, Arabic and Baltic ones, Shift_JIS and
+  EUC-JP (Japanese), GB18030 and Big5 (Chinese), and EUC-KR (Korean).
+- **A guess can be wrong** in a file with only a few such letters. Code pages of DOS and of mainframes (EBCDIC) are not
+  recognized: save such a file as UTF-8 first.
+- **A CSV file** (`.csv`) is a table, like a sheet of [an Excel file](#how-an-excel-file-is-read): with its headings, the
+  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons and tabs are
+  recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line breaks;
+  its lines are read as one, with ` / ` between them. A file without a separator is read as plain text.
+- **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
+  `.txt`, [fails](#refused-and-failed-files).
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -296,14 +341,17 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| This file has struck-through text (3). | A Word file or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
-| This file has comments (3). | A Word file has that many comments, or a workbook that many notes and comments on cells; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
 | This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
-| This web page has hidden text (2). It was left out. | The page holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it on the page and upload the file again. |
+| This presentation has hidden slides (2). | PowerPoint leaves out that many slides when it is shown; the note has their numbers. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
+| This file has hidden text (2). It was left out. | A web page or a slide holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it there and upload the file again. |
 | This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
-| This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
+| This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
+| This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
+| This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -344,6 +392,8 @@ part by part, so a file with an English and a German half is found in both. How 
 | What you see | Why | What to do |
 | --- | --- | --- |
 | Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
+| Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
 | Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |

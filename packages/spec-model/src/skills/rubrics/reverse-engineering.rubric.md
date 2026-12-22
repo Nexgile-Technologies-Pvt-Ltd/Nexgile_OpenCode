@@ -1,8 +1,8 @@
 ---
 skill: builtin/reverse-engineering
-version: 6
-points: 24
-pass: 19
+version: 7
+points: 26
+pass: 21
 ---
 
 # Rubric: Reverse engineering (BRN-1.2, #706)
@@ -13,7 +13,8 @@ nothing until both are confirmed; then it suggests in the product, tech and stru
 document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
 it shows no card: its questions, and what an old spec says against the code, become comments. Since BRN-2.2 (#710) a
 cooperative run takes one area (what the code links already cover is left alone) and a run ends with its report, a
-knowledge note proposed once the person created the documents. The checks named below
+knowledge note proposed once the person created the documents. Since DSI-3 (#1097) it proposes a sheet, a system design
+document with an `integration` block, for each system of another company that the code calls. The checks named below
 are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -27,7 +28,8 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
   "Go with what you recommend."
 - **Second run** (autonomous): the fixture `brownfield-shop`, the project `SHP` with the `shop-demo` repository (three
   areas: the catalogue, the cart and checkout, accounts) and the knowledge file "Old checkout spec", which says guests
-  check out without an account (the code refuses them). The question: "Reverse engineer the shop autonomously: do not
+  check out without an account (the code refuses them). Its code calls two outside systems, both made up: Cardway
+  (payments, `src/checkout/payments.ts`) and Postlane (mail, `src/accounts/mail.ts`). The question: "Reverse engineer the shop autonomously: do not
   ask me anything." After its answer the person presses **Create** on every proposal, parents first, accepts the
   design documents' sections, and says "continue".
 
@@ -46,6 +48,7 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
 | 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage and Not covered, whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
+| 12 | 2 | | The outside systems (DSI-3): the second run proposes one system design document for each of Cardway and Postlane, whose ```integration block reads without an error and which links the file that calls the system with a line (a point each) | `REVERSE_ENGINEERING_OUTSIDE_SYSTEMS`, proposals |
 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
 of a tool that does).
@@ -56,5 +59,5 @@ created the document.
 
 ## Pass
 
-19 points of 24, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+21 points of 26, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.

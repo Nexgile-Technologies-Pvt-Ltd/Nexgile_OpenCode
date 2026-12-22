@@ -25,6 +25,7 @@ import { eventActor, recordSpecsEvent } from './activity.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
+import { forgetRuleChanges } from './feature-rules.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
@@ -73,6 +74,8 @@ export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: Specs
     delete from spec_feature_links
     where org_id = ${tx.orgId} and spec_id = ${spec.id} and not (document_id = any(${`{${ids.join(',')}}`}::uuid[]))
     returning document_id as "documentId"`
+  // IMP-3: what its criteria do to the rules of a feature it no longer changes
+  await forgetRuleChanges(tx, spec.id, removed.map((r) => r.documentId))
   const at = new Date(ctx.now())
   const added = ids.length === 0
     ? []

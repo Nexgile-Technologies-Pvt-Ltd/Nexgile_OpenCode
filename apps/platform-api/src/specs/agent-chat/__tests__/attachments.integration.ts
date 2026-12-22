@@ -14,13 +14,13 @@
  * or an audit row.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { AGENT_CHAT_LIMITS, AgentChatAttachmentUpload, AgentChatDetail, SentAgentChatMessage } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatAttachmentUpload, AgentChatDetail, PERSONAL_DATA_KINDS, SentAgentChatMessage } from '@nexgile/platform-client'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
@@ -71,7 +71,8 @@ const secrets = new Set<string>()
 const kept = (text: string) => (secrets.add(text), text)
 
 /** What converts documents: a fake that returns the bytes as text, unless a test sets another. */
-const echo: KnowledgeExtractor = { mode: 'process', extract: async (b) => ({ markdown: new TextDecoder().decode(b), report: [], converterVersion: 1 }) }
+const noHiding = { hide: async (b: Uint8Array) => b, examples: async () => ({}) }
+const echo: KnowledgeExtractor = { ...noHiding, mode: 'process', extract: async (b) => ({ markdown: new TextDecoder().decode(b), report: [], converterVersion: 1 }) }
 let extractor: KnowledgeExtractor = echo
 const jobsEnv = (): ChatAttachmentJobsEnv => ({ objects: w.deps.objects, extractor, concurrency: 2, metrics: createChatAttachmentMetrics(w.deps.metrics.registry) })
 const registry = new JobRegistry()
@@ -429,24 +430,68 @@ describe('what is refused at upload', () => {
 
   test('a converter that cannot be reached is retried, and fails convert_error on the last attempt; a timeout fails at once; text past 2,000,000 characters is too_large', async () => {
     const chatId = await newChat(P.editor)
-    extractor = { mode: 'service', extract: async () => Promise.reject(new ExtractUnavailable('the extract service did not answer')) }
+    extractor = { ...noHiding, mode: 'service', extract: async () => Promise.reject(new ExtractUnavailable('the extract service did not answer')) }
     const u = await uploadOnly(P.editor, chatId, note())
     await expect(convert(u.id, 1)).rejects.toThrow(ExtractUnavailable)
     expect((await row(u.id))!.status).toBe('processing')
     await convert(u.id, 3)
     expect(await row(u.id)).toMatchObject({ status: 'failed', reason: 'convert_error' })
-    extractor = { mode: 'process', extract: async () => Promise.reject(new ExtractError('timeout')) }
+    extractor = { ...noHiding, mode: 'process', extract: async () => Promise.reject(new ExtractError('timeout')) }
     const t = await uploadOnly(P.editor, chatId, note())
     await convert(t.id, 1)
     expect(await row(t.id)).toMatchObject({ status: 'failed', reason: 'timeout' })
-    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_001), report: [], converterVersion: 1 }) }
+    extractor = { ...noHiding, mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_001), report: [], converterVersion: 1 }) }
     const big = await uploadOnly(P.editor, chatId, note())
     await convert(big.id, 1)
     expect(await row(big.id)).toMatchObject({ status: 'failed', reason: 'too_large' })
-    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_000), report: [], converterVersion: 1 }) }
+    extractor = { ...noHiding, mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_000), report: [], converterVersion: 1 }) }
     const edge = await uploadOnly(P.editor, chatId, note())
     await convert(edge.id, 1)
     expect((await row(edge.id))!.status).toBe('ready')
+  })
+})
+
+// ── personal data (DSI-6) ───────────────────────────────────────────────────
+
+describe('personal data in a file of a question', () => {
+  const policy = (rules: Record<string, string>) => api.call(P.admin, 'PUT', `${org()}/settings/personal-data`, { policy: { ...Object.fromEntries(PERSONAL_DATA_KINDS.map((k) => [k, 'ask'])), ...rules } })
+  afterEach(async () => {
+    expect((await policy({})).status).toBe(200)
+  })
+  const PERSON = kept('mira.holt@web-post.net')
+  const customers = () => file(`customers-${run}-${Math.random().toString(36).slice(2, 8)}.md`, 'text/markdown', bytes(`# Customers\n\nWrite to ${PERSON} about the chairs.\n`))
+
+  test('ask: the chip says what is in it, by kind and count; the agent is told not to repeat it', async () => {
+    const chatId = await newChat(P.editor)
+    const u = await upload(P.editor, chatId, customers())
+    const { attachment } = (await api.call(P.editor, 'GET', `${filesPath(chatId)}/${u.id}`)).body
+    expect(attachment).toMatchObject({ status: 'ready' })
+    expect(attachment.readingReport).toEqual([{ code: 'personal_data', count: 1, places: ['email'] }])
+    expect(await objectState(u.objectId)).toBe('ready')
+  })
+
+  test('mask: the agent reads the text without it, and the file itself is not kept', async () => {
+    expect((await policy({ email: 'mask' })).status).toBe(200)
+    const chatId = await newChat(P.editor)
+    const u = await upload(P.editor, chatId, customers())
+    const r = await row(u.id)
+    expect([r!.status, r!.text]).toEqual(['ready', '# Customers\n\nWrite to [email address hidden] about the chairs.\n'])
+    expect(r!.reading_report).toEqual([{ code: 'personal_data_hidden', count: 1, places: ['email'] }])
+    expect(await objectState(u.objectId)).toBe('deleting')
+  })
+
+  test('refuse: the file is refused with a reason of its own, and a question that holds it is too; masked questions are stored without it', async () => {
+    expect((await policy({ email: 'refuse', phone: 'mask' })).status).toBe(200)
+    const chatId = await newChat(P.editor)
+    const u = await upload(P.editor, chatId, customers())
+    expect(await row(u.id)).toMatchObject({ status: 'refused', reason: 'personal_data_in_attachment', text: null })
+    expect(await objectState(u.objectId)).toBe('deleting')
+    const asked = await send(P.editor, chatId, `Who is ${PERSON}?`)
+    expect([asked.status, asked.body.error]).toMatchObject([422, { code: 'personal_data_refused', details: { found: [{ kind: 'email', count: 1 }] } }])
+    expect(asked.text).not.toContain(PERSON)
+    const masked = await send(P.editor, chatId, `Is ${kept('+44 7700 900199')} ours?`)
+    expect(masked.status).toBe(202)
+    expect(masked.body.question.text).toBe('Is [phone number hidden] ours?')
   })
 })
 

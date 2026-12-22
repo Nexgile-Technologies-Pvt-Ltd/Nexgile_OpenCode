@@ -16,6 +16,8 @@ import {
   createDb,
   DbUnavailableError,
   MIGRATIONS_DIR,
+  readVectorSupport,
+  vectorAdvice,
   type Db,
   type DbObserver,
 } from '@nexgile/db'
@@ -154,6 +156,21 @@ export async function checkStartupMigrations(db: Db, dir = MIGRATIONS_DIR): Prom
   const { pending, unknown } = await checkMigrations(db, dir)
   if (pending.length > 0) throw new MigrationsMissingError(pending)
   return { unknown }
+}
+
+/**
+ * LNG-1: whether the database can search by meaning, once at startup. Without pgvector the service runs as before and
+ * this warning names the step to do (`vector_missing`); it never stops the start.
+ */
+export async function reportVectorSupport(db: Db, logger: Pick<Logger, 'info' | 'warn'>): Promise<void> {
+  try {
+    const support = await db.system('migrations', (tx) => readVectorSupport(tx.sql))
+    const advice = vectorAdvice(support)
+    if (advice) logger.warn(advice.charAt(0).toUpperCase() + advice.slice(1), { event: 'vector_missing', vector_state: support.state, vector_version: support.created ?? support.offered })
+    else logger.info('The database has pgvector', { event: 'vector_ready', vector_version: support.created })
+  } catch (err) {
+    logger.warn('Whether the database has pgvector could not be read', { event: 'vector_unknown', err })
+  }
 }
 
 /** GET /readyz `database`: `select 1` on the ping connection (the registry gives it 2 s). */

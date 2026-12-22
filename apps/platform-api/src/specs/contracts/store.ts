@@ -1,6 +1,6 @@
 /**
  * The API contracts of a spec (DSI-1): rows of `spec_documents` with kind `contract`, a spec and a file name
- * (migration 0156). Their text is a document's text: it is edited live, versioned, commented on and approved like the
+ * (migration 0170). Their text is a document's text: it is edited live, versioned, commented on and approved like the
  * spec's Markdown documents, and kept byte for byte.
  *
  * - A spec holds at most `MAX_CONTRACTS_PER_SPEC` of them (422 `limit_reached`, `contracts_per_spec`), each at most
@@ -13,7 +13,7 @@
  * - Events `specs.contract.created|updated|replaced|deleted`: ids, sizes and field names, never a name or text.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import type { SpecContract } from '@nexgile/platform-client'
+import { CONTRACT_LIMITS, type SpecContract } from '@nexgile/platform-client'
 import { MAX_CONTRACT_BYTES, MAX_CONTRACTS_PER_SPEC, type ContractFormat } from '@nexgile/spec-model/contracts/files'
 import { sniffContractFormat } from '@nexgile/spec-model/contracts/source'
 import { starterContract } from '@nexgile/spec-model/contracts/starter'
@@ -43,6 +43,8 @@ export interface ContractRow {
   approvedVersionId: string | null
   approvedRevision: number | null
   approvedAt: Date | null
+  /** The frozen releases that hold the contract, the newest first. */
+  releases: Array<{ id: string; name: string; at: string }>
   createdAt: Date
   updatedAt: Date
 }
@@ -50,6 +52,9 @@ export interface ContractRow {
 const CONTRACT_COLUMNS = (tx: OrgTx) => tx.fragment`
   d.id, d.spec_id as "specId", d.project_id as "projectId", d.name, left(d.markdown, ${FORMAT_HEAD_CHARS}) as head, d.revision::float8 as revision, d.size_bytes as "sizeBytes", d.lock,
   d.repository_id as "repositoryId", d.repository_path as "repositoryPath", v.id as "approvedVersionId", v.revision::float8 as "approvedRevision", v.created_at as "approvedAt",
+  coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'at', r.frozen_at) order by r.frozen_at desc, r.id desc) from (
+    select r.id, r.name, r.frozen_at from spec_release_documents h join spec_releases r on r.org_id = h.org_id and r.id = h.release_id
+    where h.org_id = d.org_id and h.document_id = d.id and r.state = 'frozen' and r.deleted_at is null order by r.frozen_at desc, r.id desc limit ${CONTRACT_LIMITS.releases}) r), '[]') as releases,
   d.created_at as "createdAt", d.updated_at as "updatedAt"`
 const CONTRACT_FROM = (tx: OrgTx) => tx.fragment`
   spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id left join spec_document_versions v on v.id = d.approved_version_id and v.org_id = d.org_id`
@@ -66,6 +71,7 @@ export function contractJson(c: ContractRow): SpecContract {
     lock: c.lock,
     repository: c.repositoryId !== null && c.repositoryPath !== null ? { repositoryId: c.repositoryId, path: c.repositoryPath } : null,
     approved: c.approvedVersionId !== null && c.approvedAt !== null ? { versionId: c.approvedVersionId, revision: c.approvedRevision, at: c.approvedAt.toISOString() } : null,
+    releases: c.releases.map((r) => ({ id: r.id, name: r.name, at: new Date(r.at).toISOString() })),
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   }

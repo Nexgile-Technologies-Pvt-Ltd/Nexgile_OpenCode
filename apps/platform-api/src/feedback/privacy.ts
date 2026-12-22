@@ -13,7 +13,8 @@
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
  * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
- * `feedback-quotes.json` (FB-1) of every project with feedback (part `feedback`; FB-2 adds each theme's type, priority,
+ * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
+ * decision (SCP-8) (part `feedback`; FB-2 adds each theme's type, priority,
  * feature, assignee and brief); a person's export gets `feedback.json`, the items they sent
  * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
@@ -240,6 +241,13 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         quotes: await tx.named('feedback.export_quotes')<Record<string, unknown>>`
           select id, org_id, project_id, theme_id, item_id, text, start_offset, end_offset, created_by, created_at
           from feedback_quotes where org_id = ${orgId} and project_id = ${p.id} order by created_at, id`,
+        cases: await tx.named('feedback.export_cases')<Record<string, unknown>>`
+          select theme_id, org_id, project_id, state, to_char(later_on, 'YYYY-MM-DD') as later_on, problem, audience, value, measure, risks, do_nothing, figures,
+            shipped_at, result, result_note, result_by, result_at, created_by, updated_by, created_at, updated_at
+          from feedback_theme_cases where org_id = ${orgId} and project_id = ${p.id} order by created_at, theme_id`,
+        decisions: await tx.named('feedback.export_decisions')<Record<string, unknown>>`
+          select id, org_id, project_id, theme_id, decision, to_char(later_on, 'YYYY-MM-DD') as later_on, reason, decided_by, decided_at
+          from feedback_theme_decisions where org_id = ${orgId} and project_id = ${p.id} order by decided_at, id`,
       }),
       { name: 'feedback.export_project' },
     )
@@ -298,6 +306,38 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         createdAt: iso(q.created_at as Date),
       })),
     )
+    // SCP-8: only a project that has cases gets the file
+    if (out.cases.length > 0) {
+      ctx.archive.addRedactedJson(
+        `${dir}/theme-cases.json`,
+        out.cases.map((c) => ({
+          themeId: c.theme_id,
+          orgId: c.org_id,
+          projectId: c.project_id,
+          state: c.state,
+          laterOn: c.later_on,
+          problem: c.problem,
+          audience: c.audience,
+          value: c.value,
+          measure: c.measure,
+          risks: c.risks,
+          doNothing: c.do_nothing,
+          figures: c.figures,
+          shippedAt: iso(c.shipped_at as Date | null),
+          result: c.result,
+          resultNote: c.result_note,
+          resultBy: c.result_by,
+          resultAt: iso(c.result_at as Date | null),
+          createdBy: c.created_by,
+          updatedBy: c.updated_by,
+          createdAt: iso(c.created_at as Date),
+          updatedAt: iso(c.updated_at as Date),
+          decisions: out.decisions
+            .filter((d) => d.theme_id === c.theme_id)
+            .map((d) => ({ id: d.id, decision: d.decision, laterOn: d.later_on, reason: d.reason, decidedBy: d.decided_by, decidedAt: iso(d.decided_at as Date) })),
+        })),
+      )
+    }
     items += out.items.length
     themes += out.themes.length
   }

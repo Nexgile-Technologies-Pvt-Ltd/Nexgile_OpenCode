@@ -14,9 +14,10 @@
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
 import { createHash } from 'node:crypto'
-import { currentLegalVersion, type RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
+import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
@@ -45,9 +46,13 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
 import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
+import { createFrozenRelease } from '../src/specs/releases/freeze.ts'
+import { freezeEnv } from '../src/specs/releases/routes.ts'
+import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { aRuleChange } from './helpers/feature-rules.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -551,6 +556,28 @@ function featureFixture(make: (feature: { id: string; specId: string; projectId:
   }
 }
 
+/** IMP-3: A's feature with a rule that a criterion of A's spec changes, both with words only A knows. */
+function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const words = { rule: 'The system shall keep the first secret rule of A.', criterion: 'The system shall keep the next secret rule of A.' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [requirements] = await tx.named('tests.requirements_of')<{ id: string }>`select id from spec_documents where org_id = ${ctx.orgA.id} and spec_id = ${f.specId} and kind = 'requirements'`
+          return aRuleChange(tx, sctx, { userId: owner, source: 'person' }, { featureId: f.id, specId: f.specId, requirementsId: requirements!.id }, words)
+        },
+        { userId: owner },
+      )
+      const input = make({ featureId: f.id, specId: f.specId, ...made }, ctx)
+      return { input, ids: [...f.ids, made.ruleId, made.changeId, words.rule, words.criterion], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -581,6 +608,26 @@ function contractFixture(make: (documentId: string, ctx: TwoOrgContext) => { par
   }
 }
 
+/** SGN-1: an approval template of organisation A (its id), with its name. */
+async function anApprovalTemplate(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const name = `A's approvers ${crypto.randomUUID()}`
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+  const { id } = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createApprovalTemplate(tx, sctx, { userId: owner, source: 'person' }, { name, policy: DEFAULT_APPROVAL_POLICY }), { userId: owner })
+  return { id, ids: [id, name] }
+}
+
+/** `mixed` only where the request names the template: B's own list and a template B makes are B's. */
+function approvalTemplateFixture(make: (templateId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const t = await anApprovalTemplate(ctx)
+      const input = make(t.id, ctx)
+      return { input, ids: t.ids, ...(input.params.templateId ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
 /** DOC-3: a design category A's owner added to A's project (its id), with the project's ids, its name and its text. */
 async function aDesignCategory(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -598,6 +645,44 @@ function designCategoryFixture(make: (categoryId: string, ctx: TwoOrgContext) =>
       const c = await aDesignCategory(ctx)
       const input = make(c.id, ctx)
       return { input, ids: c.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+const TERM_OF_B = { term: 'client', meaning: 'Written by B', allowed: [], avoid: [], exceptions: [], codeName: null, language: 'en', state: 'agreed', ownerUserId: null, revision: 1 }
+
+/** DSI-4: a term of A's project, or of A's list (`projectId` null). */
+async function aTerm(ctx: TwoOrgContext, projectId: string | null): Promise<string> {
+  const id = crypto.randomUUID()
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.spec_term')`
+      insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, state, source)
+      values (${id}, ${tx.orgId}, ${projectId}, ${`word ${id}`}, ${`word ${id}`}, 'en', 'A secret meaning', 'agreed', 'person')`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return id
+}
+
+/** A fixture of a route that names a term of A's project in its path. */
+function termFixture(make: (termId: string, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = await aTerm(ctx, p.projectId)
+      const input = make(id, p, ctx)
+      return { input, ids: [...p.ids, id, 'A secret meaning'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** A fixture of a route that names a term of A's organisation in its path. */
+function orgTermFixture(make: (termId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = await aTerm(ctx, null)
+      const input = make(id, ctx)
+      return { input, ids: [id, 'A secret meaning'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -827,6 +912,27 @@ function testRunFixture(
   return {
     setup: async (ctx) => {
       const r = await aTestRun(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SCP-4: a frozen baseline and a planned release of A's project (its spec's documents, its test case and its work item in the record). */
+async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; ids: string[] }> {
+  const c = await aTestCase(ctx)
+  const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
+  const env = freezeEnv(ctx.world.deps)
+  const frozen = await createFrozenRelease(env, actor, ctx.orgA.id, c.projectId, { name: `A secret baseline ${++n}`, kind: 'baseline', note: 'A secret release note' })
+  const planned = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRelease(tx, env, actor, c.projectId, { name: `A secret plan ${++n}`, kind: 'release' }, { freezing: false }), { userId: actor.userId })
+  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, ids: [...c.ids, frozen.id, planned.id, 'A secret baseline', 'A secret plan', 'A secret release note'] }
+}
+
+/** A fixture of a route that names A's release or its project. */
+function releaseFixture(make: (r: Awaited<ReturnType<typeof aRelease>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aRelease(ctx)
       const input = make(r, ctx)
       return { input, ids: r.ids, mixed: underB(ctx, input) }
     },
@@ -1722,6 +1828,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // AGT-8: A's web search setting, read or turned off by B's members: 404 before anything is read
   'orgs.specsWebSearch.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
+  'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
   'orgs.restore': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'me.delete': { exempt: "deletes the caller's own account and takes no id (the signed-out pass covers it; privacy.integration.ts)" },
@@ -2373,6 +2481,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.features.tree': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.features.connected': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id } })),
   'specs.features.move': featureFixture((f, ctx) => ({ params: { orgId: A(ctx), documentId: f.id }, body: { parentId: null } })),
+  // IMP-3: the rules of A's feature and what A's spec does to them
+  'specs.featureRules.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  'specs.ruleChanges.list': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId } })),
+  'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
+  'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
+  'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // SPC-09: A's system design documents, and the links and backlinks of A's document
   // DOC-5: a project's templates (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
   'specs.templates.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
@@ -2385,6 +2499,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.orgTemplates.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
   'specs.orgTemplates.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' }, body: { markdown: 'Written by B' } }, ids: [] }) },
   'specs.orgTemplates.reset': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
+  // DSI-4: a project's terms (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
+  'specs.terms.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.terms.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { term: 'customer', avoid: ['client'] } })),
+  'specs.terms.update': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: TERM_OF_B })),
+  'specs.terms.delete': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id } })),
+  'specs.terms.meanings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.orgTerms.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
+  'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
+  'specs.orgTerms.delete': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id } })),
+  // SGN-1: A's approval templates (B's caller is not A's member) and the one A's project starts new specs with
+  'specs.approvalTemplates.list': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.approvalTemplates.create': approvalTemplateFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { name: 'Written by B', policy: DEFAULT_APPROVAL_POLICY } })),
+  'specs.approvalTemplates.update': approvalTemplateFixture((id, ctx) => ({ params: { orgId: A(ctx), templateId: id }, body: { name: 'Written by B' } })),
+  'specs.approvalTemplates.delete': approvalTemplateFixture((id, ctx) => ({ params: { orgId: A(ctx), templateId: id } })),
+  'specs.approvalDefault.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.approvalDefault.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { templateId: null } })),
   'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
@@ -2454,6 +2585,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.traceability.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   // SPC-07: approvals of A's spec; B's owner gets 404 and nothing is approved, reopened, asked or changed in A
   'specs.approvals.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.approvals.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   'specs.approvals.updatePolicy': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { required: 1 } })),
   'specs.phases.approve': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' }, body: { revision: 1 } })),
   'specs.phases.withdrawApproval': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, phase: 'requirements' } })),
@@ -2542,6 +2674,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
   'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.examples': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.personalData.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'discard', version: 1 } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
@@ -2605,6 +2740,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  // SCP-4: A's releases; B's members get 404, nothing of A (no name, note, document or state), and nothing is frozen, changed or deleted
+  'specs.releases.list': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.releases.create': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { name: 'Made by B', kind: 'baseline', freeze: true } })),
+  'specs.releases.check': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: {} })),
+  'specs.releases.setPolicy': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { pendingSuggestions: 'stop', openPoints: 'stop', unapprovedPhases: 'stop' } })),
+  'specs.releases.get': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId } })),
+  'specs.releases.update': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1, name: 'Renamed by B' } })),
+  'specs.releases.freeze': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1 } })),
+  'specs.releases.delete': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, body: { reason: 'Deleted by B' } })),
   // TST-3: A's runs, executions and results; B's members get 404, nothing of A (no name, environment, step or comment), and nothing is made, changed, ended or exported
   'specs.testCases.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), caseId: r.caseId } })),
   'specs.testRuns.list': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, query: { q: 'secret' } })),
@@ -2664,6 +2808,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.themeQuotes.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
   'specs.themeQuotes.create': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { itemId: f.itemId, text: 'A secret', start: 0, end: 8 } })),
   'specs.themeQuotes.delete': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), quoteId: f.quoteId } })),
+  // SCP-8: the business cases of A's themes, by B's members: 404, nothing started, decided or removed
+  'specs.themeCases.list': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.themeCases.save': feedbackFixture((f, ctx) => ({
+    params: { orgId: A(ctx), themeId: f.themeId },
+    body: { state: 'working', problem: 'Written by B', audience: null, value: null, measure: null, risks: null, doNothing: null, people: null, valueAmount: null, cost: null, updatedAt: null },
+  })),
+  'specs.themeCases.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId } })),
+  'specs.themeCases.decide': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { decision: 'yes', reason: 'Decided by B', updatedAt: '2026-12-01T00:00:00.000Z' } })),
+  'specs.themeCases.result': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), themeId: f.themeId }, body: { result: 'yes' } })),
   // SAG-05 M2: attaching a file to A's item, completing and reading A's file, by B's members: 404
   'specs.feedback.addAttachment': feedbackFixture((f, ctx) => ({
     params: { orgId: A(ctx), itemId: f.itemId },

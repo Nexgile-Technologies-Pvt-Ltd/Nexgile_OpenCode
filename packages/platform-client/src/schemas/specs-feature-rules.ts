@@ -1,0 +1,220 @@
+/**
+ * The rules of feature documents and what specs do to them (IMP-3): each line of a feature's **Requirements** and
+ * **Behaviour and rules** is a rule (`@nexgile/spec-model/feature-rules`), with where it stands: live, changing with an
+ * open spec, or retired. A criterion of a spec can say which rule of a feature it changes, replaces or removes.
+ *
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/rules            specs.featureRules.list   specs.document.read
+ * GET    /api/v1/orgs/:orgId/specs/:specId/rule-changes             specs.ruleChanges.list    specs.document.read
+ * POST   /api/v1/orgs/:orgId/specs/:specId/rule-changes             specs.ruleChanges.create  specs.document.edit
+ * PATCH  /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId   specs.ruleChanges.update  specs.document.edit
+ * DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId   specs.ruleChanges.delete  specs.document.edit
+ *
+ * Nobody types a state: `planned`, `in_work`, `finished` and `canceled` are worked out from the spec's workflow and
+ * work items when they are read, and a rule's new words count as live once the finished spec's suggestion was accepted
+ * (its words are in the document). `rules` on a document that is not a feature answers 409 `conflict`
+ * (`details.reason: 'not_feature'`); someone with only a share of the feature gets 404. A link names a criterion the
+ * spec's requirements or bugfix document has (400 otherwise) and a rule in the text of a feature the spec changes (404
+ * otherwise); the same criterion and rule again answers the link there is. The agent's links are `proposed` until a
+ * person accepts them (PATCH `status: 'active'`) and count for nothing before. While the kill switch
+ * `specs.rule_states` is off, every route here answers 403 `feature_disabled`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+
+/** The two sections whose lines are rules, what a criterion does to one, and where a spec stands (`@nexgile/spec-model/feature-rules`; a test keeps them equal). */
+export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const
+export const RULE_CHANGE_ACTIONS = ['change', 'replace', 'remove'] as const
+export const SPEC_RULE_STATES = ['planned', 'in_work', 'finished', 'canceled'] as const
+
+export const FEATURE_RULE_LIMITS = {
+  /** Rules read of one feature document (`MAX_FEATURE_RULES`). */
+  perFeature: 2_000,
+  /** The longest text of a rule (`FEATURE_RULE_MAX_CHARS`). */
+  ruleChars: 4_000,
+  /** Retired rules listed, newest first. */
+  retiredListed: 500,
+  /** Links from the criteria of one spec to rules (422 `limit_reached`, `rule_changes_per_spec`). */
+  changesPerSpec: 200,
+  reasonChars: 1_000,
+} as const
+
+export const FeatureRuleSectionSchema = z.enum(FEATURE_RULE_SECTIONS)
+export const RuleChangeActionSchema = z.enum(RULE_CHANGE_ACTIONS)
+export const SpecRuleStateSchema = z.enum(SPEC_RULE_STATES)
+
+/** A spec as a rule names it. */
+export const RuleSpec = z.strictObject({ id: Id, slug: z.string().max(64), title: z.string().max(200) })
+
+const RuleText = z.string().max(FEATURE_RULE_LIMITS.ruleChars)
+const CriterionId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/)
+
+/** An open (or finished, not yet taken over) change of one rule by one criterion. */
+export const FeatureRuleChange = z.strictObject({
+  id: Id,
+  spec: RuleSpec,
+  /** `finished`: the spec is, and its words are not in this text yet (its suggestion waits, or was rejected). */
+  state: z.enum(['planned', 'in_work', 'finished']),
+  action: RuleChangeActionSchema,
+  criterionId: CriterionId,
+  /** The criterion's words now; null when the spec no longer has it. */
+  wording: z.string().max(4_000).nullable(),
+  reason: z.string().max(FEATURE_RULE_LIMITS.reasonChars).nullable(),
+})
+
+export const FEATURE_RULE_STATES = ['live', 'changing', 'retired'] as const
+
+export const FeatureRuleView = z.strictObject({
+  id: Id,
+  /** Its stable id when its line has one (`REQ-BIL-014`). */
+  ref: z.string().max(80).nullable(),
+  text: RuleText,
+  section: FeatureRuleSectionSchema,
+  heading: z.string().max(200).nullable(),
+  state: z.enum(FEATURE_RULE_STATES),
+  /** Whether its line is in the document's text now. */
+  inText: z.boolean(),
+  /** When the finished spec that gave it these words was finished; null for a rule no spec changed. */
+  liveSince: Timestamp.nullable(),
+  /** That spec; null as well once it was deleted. */
+  liveSpec: RuleSpec.nullable(),
+  /** What open specs do to it, oldest link first. */
+  changes: z.array(FeatureRuleChange).max(FEATURE_RULE_LIMITS.changesPerSpec),
+  /** For `retired`: when its line left the text with a finished spec, why, and what stands in its place. */
+  retired: z
+    .strictObject({
+      at: Timestamp,
+      reason: z.string().max(FEATURE_RULE_LIMITS.reasonChars).nullable(),
+      spec: RuleSpec.nullable(),
+      replacedBy: z.strictObject({ id: Id, ref: z.string().max(80).nullable(), text: RuleText }).nullable(),
+    })
+    .nullable(),
+})
+
+export const FeatureRuleList = z.strictObject({
+  documentId: Id,
+  /** The rules in the text, in its order, then those that left it: changing ones, then retired ones, newest first. */
+  items: z.array(FeatureRuleView).max(FEATURE_RULE_LIMITS.perFeature + FEATURE_RULE_LIMITS.retiredListed * 2),
+  counts: z.strictObject({ live: z.number().int().min(0), changing: z.number().int().min(0), retired: z.number().int().min(0) }),
+})
+
+export const RULE_CHANGE_STATUSES = ['proposed', 'active'] as const
+
+/** What one criterion of a spec does to one rule. */
+export const SpecRuleChange = z.strictObject({
+  id: Id,
+  /** The criterion as the document numbers it now; the link follows its sentence when the document is renumbered. */
+  criterionId: CriterionId,
+  /** The criterion's words now (for a proposal, those of the draft); null when the spec no longer has it. */
+  wording: z.string().max(4_000).nullable(),
+  action: RuleChangeActionSchema,
+  reason: z.string().max(FEATURE_RULE_LIMITS.reasonChars).nullable(),
+  /** `proposed`: the agent's, waiting for a person. */
+  status: z.enum(RULE_CHANGE_STATUSES),
+  rule: z.strictObject({ id: Id, ref: z.string().max(80).nullable(), text: RuleText, section: FeatureRuleSectionSchema, inText: z.boolean() }),
+  feature: z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) }),
+  /** When the finished spec's change was in the feature's text; null until then. */
+  landedAt: Timestamp.nullable(),
+  source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+
+export const SpecRuleChangeList = z.strictObject({
+  specId: Id,
+  /** Where every rule of this spec stands. */
+  state: SpecRuleStateSchema,
+  finishedAt: Timestamp.nullable(),
+  /** The spec's criteria, in the order of its document. */
+  criteria: z.array(z.strictObject({ id: CriterionId, text: z.string().max(4_000) })).max(2_000),
+  items: z.array(SpecRuleChange).max(FEATURE_RULE_LIMITS.changesPerSpec * 2),
+})
+
+const Reason = z
+  .string()
+  .trim()
+  .max(FEATURE_RULE_LIMITS.reasonChars)
+  .transform((s) => s || null)
+
+export const CreateRuleChangeBody = z
+  .strictObject({
+    criterionId: CriterionId,
+    ruleId: Id,
+    action: RuleChangeActionSchema,
+    /** Why; needed for `remove`, whose rule leaves the text and is listed with it. */
+    reason: Reason.nullable().optional(),
+  })
+  .refine((b) => b.action !== 'remove' || Boolean(b.reason), { path: ['reason'], message: 'is needed when a rule is removed' })
+
+export const UpdateRuleChangeBody = z
+  .strictObject({
+    action: RuleChangeActionSchema.optional(),
+    reason: Reason.nullable().optional(),
+    /** Accept the agent's proposal. */
+    status: z.literal('active').optional(),
+  })
+  .refine((b) => b.action !== undefined || b.reason !== undefined || b.status !== undefined, { message: 'give at least one of action, reason and status' })
+
+export type RuleSpec = z.infer<typeof RuleSpec>
+export type FeatureRuleChange = z.infer<typeof FeatureRuleChange>
+export type FeatureRuleView = z.infer<typeof FeatureRuleView>
+export type FeatureRuleList = z.infer<typeof FeatureRuleList>
+export type SpecRuleChange = z.infer<typeof SpecRuleChange>
+export type SpecRuleChangeList = z.infer<typeof SpecRuleChangeList>
+export type CreateRuleChangeBody = z.infer<typeof CreateRuleChangeBody>
+export type UpdateRuleChangeBody = z.infer<typeof UpdateRuleChangeBody>
+
+const SpecParams = z.strictObject({ orgId: Id, specId: Id })
+const ChangeParams = z.strictObject({ orgId: Id, specId: Id, changeId: Id })
+const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+
+export const SPECS_FEATURE_RULE_ROUTES = {
+  'specs.featureRules.list': defineRoute({
+    id: 'specs.featureRules.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/rules',
+    params: DocumentParams,
+    response: FeatureRuleList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.ruleChanges.list': defineRoute({
+    id: 'specs.ruleChanges.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/rule-changes',
+    params: SpecParams,
+    response: SpecRuleChangeList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.ruleChanges.create': defineRoute({
+    id: 'specs.ruleChanges.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/rule-changes',
+    params: SpecParams,
+    body: CreateRuleChangeBody,
+    response: SpecRuleChange,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.ruleChanges.update': defineRoute({
+    id: 'specs.ruleChanges.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId',
+    params: ChangeParams,
+    body: UpdateRuleChangeBody,
+    response: SpecRuleChange,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.ruleChanges.delete': defineRoute({
+    id: 'specs.ruleChanges.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId',
+    params: ChangeParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

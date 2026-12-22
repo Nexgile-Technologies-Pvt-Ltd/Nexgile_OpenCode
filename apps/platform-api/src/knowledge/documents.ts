@@ -29,6 +29,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_NOTE_TITLE_MAX_CHARS, type KnowledgeNoteDocument, type SpecsAction } from '@nexgile/platform-client'
 import { KNOWLEDGE_DOCUMENT_MAX_BYTES } from '@nexgile/spec-editor'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { findPersonalData } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -42,6 +43,8 @@ import { chunkMarkdown } from './chunker.ts'
 import { ExtractError } from './extractor.ts'
 import { fileJson, findFile } from './files.ts'
 import { readAll, replaceChunks, SWITCH_OFF_WAIT_MS } from './ingest.ts'
+import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { PERSONAL_DATA_RULE, setPersonalData } from './personal-data/store.ts'
 import { DOCUMENT_INDEX_JOB, enqueueDocumentIndex } from './queue.ts'
 
 /** A knowledge document's name (SPC-01's `name` of a document without a spec): unique in its project. */
@@ -123,7 +126,7 @@ async function openPlan(tx: OrgTx, fileId: string, lock: boolean): Promise<OpenP
   const rows = await tx.named('knowledge.documents.plan')<OpenPlan>`
     select f.kind, f.project_id as "projectId", f.name, f.current_version as "currentVersion",
       (select d.id from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null) as "documentId",
-      v.object_id as "objectId", v.size_bytes::float8 as "sizeBytes", o.state as "objectState"
+      v.object_id as "objectId", v.size_bytes::float8 as "sizeBytes", case when v.personal_data in ('held', 'hide', 'refused') then null else o.state end as "objectState"
     from knowledge_files f
     join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -225,6 +228,13 @@ export async function noteOfDocument(tx: OrgTx, actor: { userId: string }, docum
   }
 }
 
+/** The text of a note's document as it is stored now. */
+export async function noteMarkdown(tx: OrgTx, documentId: string): Promise<string> {
+  const rows = await tx.named('knowledge.documents.markdown')<{ markdown: string }>`
+    select markdown from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null`
+  return rows[0]?.markdown ?? ''
+}
+
 // ── indexing ────────────────────────────────────────────────────────────────
 
 export type DocumentIndexOutcome = 'ready' | 'refused' | 'skipped' | 'waiting'
@@ -247,6 +257,8 @@ interface IndexRow {
   currentVersion: number
   refusedReason: string | null
   markdown: string
+  personalData: string | null
+  decision: unknown
 }
 
 /** `knowledge.document_index` `{ fileId }`: the note's chunks from its document's Markdown as it is now. */
@@ -267,8 +279,10 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
       orgId,
       async (tx): Promise<{ status: DocumentIndexOutcome; chunks: number; rule?: string; line?: number }> => {
         const rows = await tx.named('knowledge.documents.index_load')<IndexRow>`
-          select f.project_id as "projectId", f.status, f.current_version as "currentVersion", f.refused_reason as "refusedReason", d.markdown
+          select f.project_id as "projectId", f.status, f.current_version as "currentVersion", f.refused_reason as "refusedReason", d.markdown,
+            v.personal_data as "personalData", v.personal_data_decision as decision
           from knowledge_files f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null
+          join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
           where f.id = ${fileId} and f.org_id = ${orgId} and f.status <> 'deleted'
           for update of f`
         const row = rows[0]
@@ -290,8 +304,30 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           }
           return { status: 'refused', chunks: 0, rule: first.rule, line }
         }
+        // DSI-6: a kind the policy refuses refuses the note, as a secret does; the others are listed for a decision
+        const at = { fileId, version: row.currentVersion }
+        const policy = personalDataOn(orgId) ? await personalDataPolicy(tx) : null
+        if (policy) {
+          const found = lookedFor(policy, findPersonalData(markdown))
+          const verdict = judgePersonalData(policy, found, { person: true, decision: parseDecision(row.decision) })
+          const state = verdict.do === 'refuse' ? 'refused' : verdict.do !== 'store' ? 'listed' : found.length > 0 ? 'kept' : 'clear'
+          const news = state !== row.personalData && (state === 'refused' || state === 'listed')
+          if (state !== row.personalData || found.length > 0) await setPersonalData(tx, at, { state, found })
+          if (news) {
+            await d.auditSink?.record(
+              { action: 'specs.knowledge.personal_data_found', orgId, actor: { type: 'system', id: DOCUMENT_INDEX_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version: row.currentVersion, state: state as 'refused' | 'listed', found: countsOf(found) } },
+              tx,
+            )
+          }
+          if (state === 'refused') {
+            await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+            await tx.named('knowledge.documents.refused')`
+              update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+            return { status: 'refused', chunks: 0, rule: PERSONAL_DATA_RULE, line: 0 }
+          }
+        }
         const chunks = chunkMarkdown(markdown)
-        await replaceChunks(tx, { fileId, version: row.currentVersion, projectId: row.projectId, chunks })
+        await replaceChunks(tx, { ...at, projectId: row.projectId, chunks })
         await tx.named('knowledge.documents.ready')`
           update knowledge_files set status = 'ready', refused_reason = null, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
         return { status: 'ready', chunks: chunks.length }

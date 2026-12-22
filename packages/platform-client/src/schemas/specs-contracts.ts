@@ -33,6 +33,8 @@ export const CONTRACT_LIMITS = {
   /** The breaking changes, and the notes, one comparison lists (`omitted` counts the rest). */
   changes: 500,
   routesPerChange: 20,
+  /** The newest frozen releases a contract names. */
+  releases: 50,
 } as const
 
 export const CONTRACT_FORMATS = ['openapi', 'asyncapi'] as const
@@ -75,6 +77,8 @@ export const SpecContract = z.strictObject({
   repository: ContractRepositoryFile.nullable(),
   /** Its last approved version (with the Design phase), or null. */
   approved: z.strictObject({ versionId: Id, revision: z.number().int().min(0).nullable(), at: Timestamp }).nullable(),
+  /** The frozen releases that hold it, the newest first: each can be the base of a comparison (`release:<id>`). */
+  releases: z.array(z.strictObject({ id: Id, name: z.string().max(100), at: Timestamp })).max(CONTRACT_LIMITS.releases),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -146,8 +150,8 @@ export const ReplaceContractResult = z.strictObject({
 })
 export type ReplaceContractResult = z.infer<typeof ReplaceContractResult>
 
-/** What the contract is compared with: its last approved version, its file in the repository, or one of its versions. */
-export const ContractBase = z.union([z.literal('approved'), z.literal('repository'), Id])
+/** What the contract is compared with: its last approved version, its file in the repository, a frozen release that holds it (`release:<id>`), or one of its versions. */
+export const ContractBase = z.union([z.literal('approved'), z.literal('repository'), Id, z.string().regex(/^release:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)])
 export const CompareContractQuery = z.strictObject({ base: ContractBase })
 export type CompareContractQuery = z.input<typeof CompareContractQuery>
 
@@ -179,13 +183,15 @@ export const ContractComparisonResult = z.strictObject({
   /** What it was compared with; null when there is no such text (see `state`). */
   base: z
     .strictObject({
-      kind: z.enum(['approved', 'version', 'repository']),
+      kind: z.enum(['approved', 'version', 'repository', 'release']),
       versionId: Id.nullable(),
       versionKind: z.enum(DOCUMENT_VERSION_KINDS).nullable(),
       versionName: z.string().max(100).nullable(),
       revision: z.number().int().min(0).nullable(),
       at: Timestamp.nullable(),
       repository: z.strictObject({ repositoryId: Id, fullName: z.string().max(512), path: z.string().max(CONTRACT_LIMITS.pathChars), branch: z.string().max(255), commitSha: z.string().max(64) }).nullable(),
+      /** The release, for the base `release:<id>`; `at` is then when it was frozen. */
+      release: z.strictObject({ id: Id, name: z.string().max(100) }).nullable(),
     })
     .nullable(),
   /**

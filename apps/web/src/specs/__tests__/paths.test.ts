@@ -20,6 +20,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/drift-checks', { page: 'settings', key: 'NEX', tab: 'drift-checks' }],
     ['NEX/settings/feedback-form', { page: 'settings', key: 'NEX', tab: 'feedback-form' }],
     ['NEX/settings/templates', { page: 'settings', key: 'NEX', tab: 'templates' }],
+    ['NEX/settings/terms', { page: 'settings', key: 'NEX', tab: 'terms' }],
     ['NEX/s/dark-mode-toggle', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: null }],
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],

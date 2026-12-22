@@ -24,6 +24,7 @@ import type { Db } from './db.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
+import { readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
 import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
 
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
@@ -171,6 +172,8 @@ export interface MigrationEvent {
     | 'migration_superseded'
     | 'migrations_up_to_date'
     | 'database_created'
+    | 'vector_created'
+    | 'vector_missing'
     | 'migrate_error'
   msg: string
   migration?: string
@@ -276,6 +279,8 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       const migration = `${pad(u.id)}_${u.name}.sql`
       report({ level: 'info', event: 'migration_unknown', msg: `note: migration ${pad(u.id)}_${u.name} is applied but not in this release (a newer release ran it)`, migration })
     }
+    // before the files, so that a database made here has the extension from its first migration on
+    if (relaxed) await createVectorExtension(conn, report)
     if (plan.pending.length === 0) report({ level: 'info', event: 'migrations_up_to_date', msg: 'nothing to apply' })
     for (const f of plan.pending) {
       const started = performance.now()
@@ -306,6 +311,8 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       }
     }
     if (relaxed) await setDevAppPassword(conn)
+    const advice = vectorAdvice(await readVectorSupport(conn))
+    if (advice) report({ level: 'warn', event: 'vector_missing', msg: `note: ${advice}` })
     return { code: 0, applied }
   } catch (err) {
     fail(describe(err))
@@ -370,6 +377,24 @@ async function setDevAppPassword(conn: SQL): Promise<void> {
   await conn.unsafe(`alter role ${BACKUP_ROLE} login password '${DEV_APP_PASSWORD}'`)
   // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${BACKUP_ROLE} set default_transaction_read_only = on`)
+}
+
+/**
+ * Development and test, where the migrating user is a superuser: creates pgvector when the server has it (LNG-1.1).
+ * Staging and production create it when they are set up (infra/db/bootstrap-roles.sql). A failure is no reason to stop:
+ * the run ends with the note of what is missing.
+ */
+async function createVectorExtension(conn: SQL, report: (e: MigrationEvent) => void): Promise<void> {
+  const support: VectorSupport = await readVectorSupport(conn)
+  if (support.state !== 'not_created') return
+  const [me] = await conn`select rolsuper from pg_roles where rolname = current_user`
+  if (!me?.rolsuper) return
+  try {
+    await conn`create extension if not exists vector`
+    report({ level: 'info', event: 'vector_created', msg: `created the extension vector ${support.offered}` })
+  } catch {
+    // reported at the end by vectorAdvice
+  }
 }
 
 export interface StatusResult {

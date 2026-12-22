@@ -586,10 +586,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to
   the wrong people.
-- **What people see**: **Approval settings** cannot save steps or a rule for a single phase ("This feature is turned off
-  for now."), and nobody is reminded of an open step. **Keeps working**: specs that have steps keep counting by step
-  (turning this off never lets a phase through with fewer approvals), approving, sending back, and policies of one list
-  and one number. An Owner or Admin of the project can take a spec's steps away by hand.
+- **What people see**: **Approval settings** and approval templates cannot save steps or a rule for a single phase
+  ("This feature is turned off for now."), and nobody is reminded of an open step. **Keeps working**: specs that have
+  steps keep counting by step (turning this off never lets a phase through with fewer approvals), new specs keep the
+  steps of the template their project chose, approving, sending back, and policies and templates of one list and one
+  number. An Owner or Admin of the project can take a spec's steps away by hand.
 - **Command and back on**: `kill specs.approval_steps` (or `set specs.approval_steps --deny-org <slug>` for one
   organisation), then `set specs.approval_steps --enabled true`. Docs: [approvals.md](../specs/approvals.md#steps).
 
@@ -693,6 +694,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.agent_job_guesses`, then `set specs.agent_job_guesses --enabled true`; the
   next job dispatched asks again. Runbook: [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.rule_states
+
+- **When**: the states of a feature's rules (IMP-3) misbehave: a wrong state on many rules, reading the rules after
+  each revision or a finish loads the database, or the drafts' proposals are wrong or too many.
+- **What people see**: the **Rules** tab of a feature and the **Rule changes** tab of a spec say that they are turned
+  off, and no line of a feature carries a mark; the routes (`GET .../documents/:id/rules`, `.../specs/:id/rule-changes`)
+  answer 403 `feature_disabled`. A draft proposes no rule changes, a feature update may change any rule of the feature,
+  and coding agents are not told which rules are planned. **Keeps working**: feature documents, their **Changes** and
+  their updates; Draft and Refine; every link people made is kept.
+- **Command and back on**: `kill specs.rule_states`, then `set specs.rule_states --enabled true`; the rules are read
+  from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
+  or finish of its feature, not at once. Per organisation with a rule.
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview
@@ -741,6 +755,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_sources`, then `set specs.knowledge_sources --enabled true`. A script
   that runs every night catches up with its next run.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
+
+### specs.personal_data
+
+- **When**: the check for personal data (DSI-6) misbehaves: it marks what is none and keeps files waiting that people
+  need, hiding values damages files, or reading files for it slows the ingest down.
+- **What people see**: files, notes, comments and questions are stored as they are, without a question. The settings
+  section **Personal data** says that the check is turned off, and rules can still be changed. A file that waits already
+  still waits: it can be decided about, and is deleted after 7 days. **Keeps working**: everything else about knowledge
+  files, with the check for secrets.
+- **Command and back on**: `kill specs.personal_data` (or `set specs.personal_data --deny-org <slug>` for one
+  organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
+  `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
 
 ### specs.knowledge_documents
 
@@ -809,6 +836,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (`forbidden`, the tool is not the automation's any more) and cannot be approved again, so tell teams to leave such
   calls until the switch is back on, or reject them. Runbook: [specs-feedback.md](specs-feedback.md).
 
+### specs.theme_cases
+
+- **When**: the business cases of feedback themes (SCP-8) misbehave: a decision is stored or shown wrongly, the hourly job
+  `specs.theme_cases.due` asks people again and again, or the agent's drafts do harm.
+- **What people see**: a case and its decisions can be read and nothing in them changed (the writes answer 403
+  `feature_disabled`); a theme without a case shows no Business case section; the agent's `update_feedback_theme` refuses
+  `case`, and Apply on a drafted case answers 403. The job skips the organisation: a **Later** whose date came is shown as
+  **To decide**, but nobody is told until the switch is back on. **Keeps working**: themes, triage, Create spec (without the
+  case), and the Compare page.
+- **Command and back on**: `kill specs.theme_cases` (or `set specs.theme_cases --deny-org <slug>` for one organisation),
+  then `set specs.theme_cases --enabled true`. Nothing is deleted, and the job tells the people of the dates that came
+  meanwhile within an hour. Guide: [../specs/feedback.md](../specs/feedback.md#business-cases).
+
 ### specs.skills_library
 
 - **When**: a library skill does harm in many organisations' agents at once, publishing is abused, or the library's
@@ -823,6 +863,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   pages, versions and scan reports, review, deprecation, For everyone, uninstalling, and Keep mine.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
+
+### specs.releases
+
+- **When**: releases (SCP-4) misbehave: a freeze locks a project's documents too long or writes wrong versions, a
+  release shows what it should not, or the routes endanger the service or the database.
+- **What people see**: the project's **Releases** page is hidden and every release route
+  (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
+  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
+  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
+  switch.
+- **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
+  `set specs.releases --enabled true`; every release comes back as it was. Guide:
+  [../specs/releases.md](../specs/releases.md).
 
 ### specs.tests
 
@@ -869,6 +923,31 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.security_findings`, then `set specs.security_findings --enabled true`; the next
   answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
   short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
+
+### specs.integration_sheets
+
+- **When**: the sheets of outside systems (DSI-3) misbehave: the Design page or a component's page does not load because
+  of them, their list is slow or loads the database, or a sheet shows text it should not.
+- **What people see**: the Design page has no **Integrations** list, and the page of a sheet says that no document defines
+  the name. **Keeps working**: the `integration` blocks and their cards in the documents, components and data models with
+  their list and pages, links to a sheet that documents hold, exports and imports. No sheet is deleted: the service keeps
+  storing them, so the list is complete once it is back. The skills still speak of sheets: a sheet the agent proposes is an
+  ordinary design document.
+- **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
+  shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
+
+### specs.terms
+
+- **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the
+  service or the database, a term's text shows up where it should not, or the agent writes with words it should not.
+- **What people see**: **Project settings > Terms** still shows the list and says that terms are turned off; adding,
+  changing and deleting a term answer 403 `feature_disabled`. Documents have no hint for a term, the reading view no
+  underlined terms, agent jobs and chats get no terms, the MCP tools `list_terms` and `propose_terms` are not listed and
+  answer `feature_disabled`, and an export writes no `glossary.md` (one it wrote before stays in the repository).
+  **Keeps working**: every other check, suggestions already made, and documents' own Terminology sections. No term is
+  deleted.
+- **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
+  again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
 
 ### specs.hosted_model
 

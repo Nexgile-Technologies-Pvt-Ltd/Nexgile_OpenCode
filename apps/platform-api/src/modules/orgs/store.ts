@@ -18,9 +18,10 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole } from '@nexgile/platform-client'
+import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
@@ -414,6 +415,26 @@ export class OrgStore {
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.specs_web_search_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
+  }
+
+  /** DSI-6: what happens with each kind of personal data that is found (`settings.specs.personalData`; absent: ask). */
+  async personalData(tx: OrgTx): Promise<PersonalDataPolicy> {
+    return personalDataPolicy(tx)
+  }
+
+  /** DSI-6: change that policy; `org.personal_data_policy_changed` names the kinds that changed. */
+  async setPersonalData(tx: OrgTx, actor: Actor, policy: PersonalDataPolicy): Promise<PersonalDataPolicy> {
+    const rows = await tx.named('orgs.personal_data_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    const before = await personalDataPolicy(tx)
+    const changed = PERSONAL_DATA_KINDS.filter((kind) => before[kind] !== policy[kind])
+    if (changed.length === 0) return policy
+    await tx.named('orgs.personal_data_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('personalData', ${policy}::jsonb), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.personal_data_policy_changed', { type: 'organization', id: tx.orgId }, { changes: changed.map((kind) => ({ kind, from: before[kind], to: policy[kind] })) })
+    return policy
   }
 
   /**

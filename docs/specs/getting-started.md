@@ -53,6 +53,7 @@ Then tick what to copy; everything is ticked at first:
 | Feature documents | What each feature of the product does today, without the specs that change it |
 | Skills | The agent's skills, with any changes your team made to the writing rules |
 | Templates | The templates new documents start from |
+| Terms | The words this project agreed on, and the ones it does not use |
 | Labels | The work item labels and their colours |
 | Phases | The phases, with their dates moved so the first one starts today and the gaps between them kept |
 | Settings | The pull request and drift check settings, and the work item statuses |

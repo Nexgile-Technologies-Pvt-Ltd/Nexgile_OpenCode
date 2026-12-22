@@ -63,6 +63,13 @@ describe('a CSV file', () => {
     expect(columns(`Order,Address\n${rows(5, i => `${i},0x400${i}`)}`)).toEqual([]);
   });
 
+  it('does not take one in ten order numbers for a card number', () => {
+    // every sixteen-digit number from 4006734692523200 on: each tenth passes the check digit
+    const orders = `Order,Note\n${rows(60, i => `${4006734692523200 + i},${i === 7 ? 'paid with 4006 7346 9252 3202' : 'sent'}`)}`;
+    expect(csv(orders)).toEqual([{ kind: 'card', count: 1, columns: [], lines: [9] }]);
+    expect(columns(`Order,Card\n${rows(20, i => `${i},4006734692523202`)}`)).toEqual(['B card 20/20']);
+  });
+
   it('finds a value in a cell of another column and names its line', () => {
     const text = `Order,Note\n${rows(9, i => `${i},${i === 4 ? '"call Maja, +49 30 1234 5678"' : 'sent'}`)}`;
     expect(csv(text)).toEqual([{ kind: 'phone', count: 1, columns: [], lines: [6] }]);

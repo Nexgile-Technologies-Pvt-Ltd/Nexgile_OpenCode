@@ -13,7 +13,7 @@ the same.
 
 ```bash
 docker run --name nexgile-pg -e POSTGRES_USER=nexgile -e POSTGRES_PASSWORD=nexgile-dev -e POSTGRES_DB=nexgile \
-  -p 127.0.0.1:5442:5432 -d postgres:16
+  -p 127.0.0.1:5442:5432 -d pgvector/pgvector:1.0.0-pg16-trixie
 docker exec nexgile-pg pg_isready -U nexgile          # accepting connections
 DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile bun run db:migrate
 docker exec nexgile-pg psql -U nexgile -d nexgile -c '\dt'
@@ -21,6 +21,9 @@ docker exec nexgile-pg psql -U nexgile -d nexgile -c '\dt'
 
 `bun run cloud:dev` (OPS-01, [local-stack.md](local-stack.md)) starts the same server from `infra/compose.yaml` on the
 same port and runs `bun run db:migrate` for you. Port 5442 keeps clear of a PostgreSQL you may already run on 5432.
+
+The image is the official `postgres:16-trixie` with the extension pgvector. A PostgreSQL 16 without it works too, only
+without [search by meaning](#search-by-meaning).
 
 In `development` and `test`, `db:migrate` creates the database when it is missing and lets `nexgile_app` log in
 with the local password `nexgile-dev`. With a superuser `DATABASE_URL` (the container's `nexgile` user), the service
@@ -709,6 +712,48 @@ The base tables:
   rewritten. The job `search.languages` fills the columns afterwards. Expand only.
 - `0161_search_languages_indexes.sql` (LNG-2, no transaction) builds four partial indexes concurrently: a GIN index on
   `search_words` of each of the two tables, and one on the passages not read yet, empty once the job is done.
+- `0162_spec_terms.sql` (DSI-4) adds `spec_terms` on the tenant convention: the terms of a spec project (`project_id`
+  set) and of its organisation (`project_id` null, the base of every project's), one row per word and language in each
+  list (`term_key`, the word as two are compared), with its meaning, the words to use and not to use, the exceptions,
+  the name in the code, whom to ask, the state (`proposed` or `agreed`) and a revision that counts the changes. Everything
+  goes with its project and organisation; the people are set to null once they are deleted. Expand only.
+- `0163_specs_releases.sql` (SCP-4.1) adds five tables on the tenant convention for frozen versions of a whole project
+  ([docs/specs/releases.md](../specs/releases.md)): `spec_releases` (planned or frozen; the name unique in the project,
+  whatever its case, among those not deleted), `spec_release_repositories`, `spec_release_documents` (the version of each
+  document a frozen release holds), `spec_release_approvals` and `spec_release_records` (the states beside the text, at
+  most 1,000 entries a row). `spec_release_documents.version_id` has a foreign key **without** `on delete`, checked at the
+  commit: a transaction that deletes a held version fails, so a job that removes versions or documents must leave held ones
+  out itself (`versions/prune.ts`, `releases/hold.ts`). It also adds `spec_projects.release_policy`,
+  `spec_document_versions.upto_update_id` (the last editing update a version covers) and the version kind `baseline`.
+- `0164_sgn1_approval_templates.sql` (SGN-1) adds `approval_policy_templates` on the tenant convention: the approval
+  policies an organisation keeps under a name (unique per organisation, letter case aside), in the two parts a spec
+  stores its policy in, and who last saved each (null once that person is deleted). The template a project's new specs
+  start with is a key of `spec_projects.settings`. Rows go with their organisation. Expand only.
+- `feature_rules` and `spec_rule_changes` (IMP-3, migration `0165_feature_rules.sql`,
+  [features.md](../specs/features.md#live-planned-or-retired)) follow the tenant convention. `feature_rules` has a row
+  for each line of a feature's **Requirements** and **Behaviour and rules**, so that a rule stays the same row while its
+  words change: its id in the text, its words and place, since when and through which spec they are live, and for a
+  retired one when, why and through which spec it left. `spec_rule_changes` says which criterion of a spec changes,
+  replaces or removes which rule; a link follows its criterion when the spec's text is stored
+  (`src/specs/rule-change-rows.ts`). Where a spec stands (planned, in work, finished, canceled) is in no column: it is
+  worked out when it is read. `spec_documents.rules_revision` is the revision a feature's rules were read at. Rows go
+  with their document and spec. Expand only.
+- `0166_spec_integration_blocks.sql` (DSI-3) lets `spec_design_components.kind` be `integration`, the sheet of an outside
+  system, beside `component` and `model`: the check is added `not valid` and then validated, and no row is changed. Expand
+  only.
+- `0167_theme_cases.sql` (SCP-8, [../specs/feedback.md](../specs/feedback.md#business-cases)) adds `feedback_theme_cases`
+  (at most one per feedback theme: its state, six texts, the numbers with their basis in `figures`, when the theme shipped
+  and what came of the promised value) and `feedback_theme_decisions` (every decision with who, when and why, and
+  `returned` when the date of a `later` came), on the tenant convention. Rows go with their theme and project; the people
+  are set to null once they are deleted. Three partial or project indexes serve the Compare page and the hourly job
+  `specs.theme_cases.due`. Expand only.
+- `0168_knowledge_personal_data.sql` (DSI-6) adds to `knowledge_versions` what the check for personal data found and what
+  became of it (`personal_data`, `personal_data_found` as kinds, counts and columns, `personal_data_decision`,
+  `personal_data_by`, `personal_data_at`, `personal_data_ask`), never a value, and `sent_sha256`, the hash of the bytes a
+  script sent when values were hidden in the stored file; the status `held` of `knowledge_files`; a null `object_id` for a
+  version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
+  `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
+  partial indexes its jobs read.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -815,6 +860,76 @@ Policy:
   renumber after: the checksum guard refuses a change to an applied file.
 - In staging and production OPS-03's migration task runs `migrate.ts up` from the platform-api image with
   `DATABASE_URL` set to `DATABASE_MIGRATOR_URL`. Request handlers and workers never get that URL.
+
+## Search by meaning
+
+Knowledge is searched by words, and beside that by meaning: a passage that says "reimbursement ceiling" answers a
+question about "refund limit" (LNG-1, [ADR 0021](../adr/0021-search-by-meaning.md)). This needs the PostgreSQL extension
+**pgvector, 0.8.0 or later**. Everything else in this product works without it.
+
+**Without the extension**, or with an older one, nothing stops: every migration runs, the service starts, and Knowledge
+is searched by words alone. The missing step is named in three places:
+
+- the migration task's last line, `note: search by meaning stays off and Knowledge is searched by words: …` (with
+  `--json` the event `vector_missing`),
+- the service's log at startup: `vector_missing` as a warning, or `vector_ready` with the version,
+- `bun run local:dev --local-db`, below "migrations applied".
+
+Only a superuser may create the extension; a managed service lets its admin user do it. The service's four roles cannot,
+and no migration tries to. `infra/db/bootstrap-roles.sql` creates it where the server offers a version that is new
+enough, says `search_by_meaning` in its last line, and never fails because of it. So a new environment needs nothing
+more than that file; for a database that is already in use, run it again or run the one statement below.
+
+### An own server
+
+1. Install pgvector for the server's PostgreSQL version: the package `postgresql-16-pgvector` of the PostgreSQL project's
+   own repository (https://wiki.postgresql.org/wiki/Apt), or the image `pgvector/pgvector`, which is the official
+   `postgres` image with the extension. Ubuntu 24.04's own package is 0.6.0, which is too old. From the source:
+
+   ```sh
+   git clone --branch v1.0.0 https://github.com/pgvector/pgvector.git && cd pgvector
+   make && sudo make install          # needs postgresql-server-dev-16 and a C compiler
+   ```
+
+2. As a superuser, in the platform's own database (not in `postgres`):
+
+   ```sql
+   create extension if not exists vector;
+   select extversion from pg_extension where extname = 'vector';   -- 0.8.0 or later
+   ```
+
+3. Run the migration task again (`bun run db:migrate`, or a deploy) and restart the service. Its log says `vector_ready`.
+
+An older version is replaced with `alter extension vector update;`, once the server's files are newer.
+
+### A managed PostgreSQL
+
+What each provider's own pages said on 22 December 2026:
+
+| Service | pgvector for PostgreSQL 16 | Before `create extension vector` | Who may run it |
+|---|---|---|---|
+| Amazon RDS | 0.8.0 from 16.5 on, newer with later minor versions ([AWS](https://aws.amazon.com/about-aws/whats-new/2024/11/amazon-rds-for-postgresql-pgvector-080)) | Nothing | The admin user (`rds_superuser`) |
+| Google Cloud SQL | 0.8.5 ([Google](https://docs.cloud.google.com/sql/docs/postgres/extensions)) | Nothing | `postgres`, or another member of `cloudsqlsuperuser` |
+| Azure Database, flexible server | 0.8.7 ([Microsoft](https://learn.microsoft.com/en-us/azure/postgresql/extensions/concepts-extensions-by-engine)) | Allow it: `VECTOR` in the server parameter `azure.extensions`. The module in `infra/tofu/modules/postgres/azure` does | The admin user |
+| Oracle Cloud | 0.8.0 ([Oracle](https://docs.oracle.com/iaas/Content/postgresql/extensions.htm)) | Enable it in the database system's configuration (`oci.admin_enabled_extensions`), and apply that configuration | The admin user |
+
+None of them was tried by us: there is no account to try them with. Steps 2 and 3 above are the same for each.
+
+On RDS a server that runs an older minor version of PostgreSQL first needs the newer one. On Oracle Cloud our module does
+not enable the extension, because Oracle's page does not say under which name; look for `vector` in the list the console
+shows.
+
+### Backups and restores
+
+`pg_dump` writes `create extension vector` into the dump, not the extension's files. A server that a dump is restored to
+therefore needs pgvector installed, once the source has it; without it `pg_restore` stops at that statement.
+`infra/dr/verify-db.ts` has the check `extensions`, which says so. The backup job's own image needs no pgvector.
+
+### On a developer's machine
+
+`bun run cloud:dev` has it. For a PostgreSQL of your own, install it as above; the migration runner then creates it,
+because its user is a superuser in development and test. The tests that need it are left out with a message where the
+server has none, and fail in CI if they would be.
 
 ## Jobs
 
@@ -943,7 +1058,7 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   `up()`).
 - `drop-all.integration.ts` runs `--drop-all` for real, so run one `test:platform` at a time against one PostgreSQL
   server (a second run's databases would be dropped).
-- CI runs `bun run test:platform` with a `postgres:16` service (OPS-03).
+- CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
 
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test
 database copied from the template in about 50 ms, `withOrg` overhead about 0.4 ms per transaction at p95.

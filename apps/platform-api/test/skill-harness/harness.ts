@@ -58,7 +58,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -107,6 +107,7 @@ import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
@@ -115,6 +116,7 @@ import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.t
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../../src/specs/store.ts'
 import { changesHunks } from '../../src/specs/versions/changes.ts'
 import { compareMarkdown } from '../../src/specs/versions/compare.ts'
+import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '@nexgile/spec-model/theme-case'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
@@ -144,6 +146,8 @@ export interface SkillChatSwitches {
   wireframes?: boolean
   /** DSI-1: `specs.contracts`, `propose_contract`. */
   contracts?: boolean
+  /** DSI-4: `specs.terms`, `list_terms`, `propose_terms` and the terms in the prompt. */
+  terms?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -156,7 +160,7 @@ export interface SkillChatSwitches {
   security?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -277,6 +281,8 @@ export interface SkillChatOptions {
    * proposes: accepted when their document's text holds their embed.
    */
   wireframes?: readonly SkillDocumentWireframe[]
+  /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
+  terms?: readonly Term[]
 }
 
 /** UX-3: a wireframe or HTML prototype of a document (`read_wireframe`): its attachment, label and page. */
@@ -411,6 +417,8 @@ export interface SkillTurn {
   wireframes: SkillWireframe[]
   /** IMP-10: the reports it made with `report_security_finding`, in order (a repeated one too). */
   findings: SkillSecurityFinding[]
+  /** DSI-4: the terms it proposed for the project's list (`propose_terms`), those a list already has left out. */
+  terms: Record<string, unknown>[]
   /** The skills it held as read: carried whole in the prompt, then read with `read_skill` (names, in order). */
   reads: string[]
   /** `answer`: a step without calls; `questions`: the card ended it; `steps`: the step limit; `stopped`: the person stopped it (BRN-2.2). */
@@ -672,6 +680,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     for (const i of allItems()) if (i.status !== 'canceled' && i.documentIds.includes(documentId) && !out.has(titleKey(i.title))) out.set(titleKey(i.title), i.key)
     return out
   }
+  const projectTerms = options.terms ?? []
   const specOf = (ref: string) => docs().find((d) => d.spec && (d.spec.slug === ref || d.spec.id === ref))?.spec ?? null
   const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
@@ -705,6 +714,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
     const prompted = promptDocuments(docs(), contextDocument?.id ?? null)
     const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: prompted.context!, headingId: null, selection: null } : null
+    // DSI-4: the agreed terms that occur in the document and the question (turns.ts)
+    const termLines = switches.terms === false ? [] : termsPromptLines(termsUsedIn([person.text, contextDocument?.markdown ?? '', ...person.attachments.map((a) => a.text ?? '')], projectTerms))
     const prompts = agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -731,9 +742,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       itemChanges: switches.tools && switches.writes && switches.itemChanges,
       wireframes: switches.tools && switches.writes && switches.wireframes !== false,
       contracts: switches.tools && switches.writes && switches.contracts !== false,
+      terms: switches.tools && switches.terms !== false,
       messages: conversation(),
-      skill: (withTools) => agentChatTurnSkillLines(skillInput, withTools).lines,
-      followUpSkill: agentChatTurnSkillLines(skillInput, true).lines,
+      skill: (withTools) => [...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
+      followUpSkill: [...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
@@ -757,6 +769,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       itemComments: [],
       wireframes: [],
       findings: [],
+      terms: [],
       reads: contextRules.filter((k) => included.has(k.id)).map((k) => k.name),
       endedBy: 'steps',
     }
@@ -949,6 +962,43 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // the whole of it read: the answer holds it as read (SSK-2.2)
         if (next === null && !turn.reads.includes(skill.name)) turn.reads.push(skill.name)
         return { id: skill.id, name: skill.name, title: skill.title, description: skill.description, category: skill.category, instructions: page, total: instructions.length, next }
+      }
+      case 'list_terms': {
+        // DSI-4 (mcp/tools/list-terms.ts): the agreed terms, then those this chat proposed
+        project(str('project'))
+        const proposed = turns.flatMap((t) => t.terms)
+        const words = input.meanings
+          ? (() => {
+              const found = new Map<string, { word: string; meanings: Map<string, { meaning: string; documents: unknown[] }> }>()
+              for (const d of docs()) {
+                for (const e of terminologyEntries(d.markdown)) {
+                  const word = found.get(termKey(e.term)) ?? { word: e.term, meanings: new Map() }
+                  found.set(termKey(e.term), word)
+                  const meaning = word.meanings.get(meaningKey(e.meaning)) ?? { meaning: e.meaning, documents: [] }
+                  word.meanings.set(meaningKey(e.meaning), meaning)
+                  meaning.documents.push({ documentId: d.id, kind: d.kind, title: d.title, specId: d.spec?.id ?? null, specTitle: d.spec?.title ?? null, line: e.line })
+                }
+              }
+              const items = [...found.entries()].map(([key, w]) => ({ word: w.word, termId: projectTerms.find((t) => termKey(t.term) === key)?.id ?? null, differs: w.meanings.size > 1, meanings: [...w.meanings.values()].map((m) => ({ ...m, moreDocuments: 0 })) }))
+              return { items: items.sort((a, b) => Number(b.differs) - Number(a.differs) || compareWords(a.word, b.word)), omitted: 0, documents: docs().filter((d) => terminologyEntries(d.markdown).length > 0).length, moreDocuments: false }
+            })()
+          : null
+        const terms = [...projectTerms.map((t) => ({ ...t, state: 'agreed' })), ...proposed.map((t) => ({ ...t, state: 'proposed' }))].map((t) => ({ ...t, scope: 'project' }))
+        return { project: { id: fixture.projectId, key: fixture.key, name: fixture.name }, terms, omitted: 0, ...(words ? { words } : {}) }
+      }
+      case 'propose_terms': {
+        // DSI-4 (mcp/tools/propose-terms.ts): rows of the list that wait for a person; a word a list has is left alone
+        if (!may('document.edit')) throw new Refusal('forbidden', 'Only people who may edit the documents of this project add terms to its list: put the words and their meanings in your answer instead.')
+        const listed = new Set([...projectTerms.map((t) => termKey(t.term)), ...turns.flatMap((t) => t.terms.map((p) => termKey(String(p.term))))])
+        const done = (input.terms as Record<string, unknown>[]).map((t) => {
+          const word = String(t.term)
+          if (listed.has(termKey(word))) return { term: word, result: 'exists', termId: null }
+          listed.add(termKey(word))
+          const id = fixtureId(fixture.folder, 'term', String(turn.index), String(turn.terms.length))
+          turn.terms.push({ id, term: word, meaning: t.meaning, allowed: t.allowed ?? [], avoid: t.avoid ?? [], exceptions: t.exceptions ?? [], codeName: t.codeName ?? null, language: t.language ?? 'en' })
+          return { term: word, result: 'added', termId: id }
+        })
+        return { terms: done, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/settings/terms` }
       }
       case 'list_knowledge_folders': {
         // KB-2: a fixture's notes are at the top or (BRN-7) in a folder of one level; without project, the organisation's
@@ -1610,6 +1660,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             quotes: newestQuotes(items, SPECS_MCP_LIMITS.themeQuotesRead),
             items: [...items].reverse().map((i) => ({ key: i.key, title: i.title, status: i.status })),
             workItems: [],
+            case: null,
             url: `${feedbackBase()}/themes/${theme.key}`,
           },
         }
@@ -1661,6 +1712,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (input.type !== undefined && input.type !== theme.type) fields.push('type')
         if (input.priority !== undefined && input.priority !== theme.priority) fields.push('priority')
         if (input.status !== undefined && input.status !== theme.status) fields.push('status')
+        if (input.case !== undefined) {
+          // SCP-8: the same check as the tool's (mcp/tools/feedback-writes.ts), on the fixture's items; no theme of a fixture has a case
+          const problem = checkCaseDraft(caseDraftOf(input.case as Record<string, unknown>), caseSourcesOf(theme))
+          if (problem) throw new Refusal('invalid_input', `case.${problem.message}`)
+          fields.push('case')
+        }
         if (fields.length === 0) throw new Refusal('invalid_input', `${theme.key} has these values already: nothing to change.`)
         return feedbackProposal(turn, 'update_feedback_theme', input, { theme: { key: theme.key, url: `${feedbackBase()}/themes/${theme.key}` }, fields })
       }
@@ -1734,6 +1791,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** A theme's items, oldest first. */
   function themeItems(theme: FixtureTheme): FixtureFeedbackItem[] {
     return fixture.feedback.filter((f) => f.theme === theme.key)
+  }
+
+  /** SCP-8: a drafted case as `checkCaseDraft` takes it. */
+  function caseDraftOf(raw: Record<string, unknown>): CaseDraftInput {
+    const amount = (f: 'people' | 'valueAmount' | 'cost') => {
+      const n = raw[f] as CaseDraftNumber | { size: string } | undefined
+      return n && 'amount' in n ? [[f, n] as const] : []
+    }
+    return { texts: THEME_CASE_TEXT_FIELDS.flatMap((f) => (typeof raw[f] === 'string' ? [[f, raw[f] as string] as const] : [])), numbers: [...amount('people'), ...amount('valueAmount'), ...amount('cost')] }
+  }
+
+  /** The texts a drafted case's numbers may name: the theme's own and its items'. */
+  function caseSourcesOf(theme: FixtureTheme): Map<string, string> {
+    const items = themeItems(theme)
+    return new Map([[theme.key, caseThemeSource({ ...theme, items: items.length })], ...items.map((i) => [i.key, `${i.title}\n${i.body}`] as const)])
   }
 
   function countsOf(items: readonly FixtureFeedbackItem[]) {
@@ -2130,6 +2202,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.contracts !== false || t !== 'propose_contract') &&
+      (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding'),

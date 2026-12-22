@@ -21,6 +21,8 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
+import { THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
@@ -32,11 +34,13 @@ import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { CHECK_DESIGN_REFERENCES_ENTRY } from '@nexgile/spec-model/automations/recommended/check-design-references'
 import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
+import { INTEGRATION_QUESTIONS } from '@nexgile/spec-model/design-blocks'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
+import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
 import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
@@ -86,6 +90,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'run-tests': true,
   'what-is-left-to-build': true,
   'groom-themes': true,
+  'theme-business-case': true,
   'theme-work-item': true,
   'triage-feedback': true,
 }
@@ -1514,6 +1519,18 @@ interface ReProject {
   features: ReFeature[]
   /** What each steering document gets, by its section's line of guidance. */
   steering: { product: string; tech: string; structure: string }
+  /** DSI-3: the systems of others the code calls, each proposed as a sheet with the line that calls it. */
+  outside?: ReOutside[]
+}
+
+interface ReOutside {
+  name: string
+  title: string
+  use: string
+  file: string
+  line: number
+  /** The keys of its ```integration block that the code answers. */
+  sheet: string[]
 }
 
 const demo = loadSkillFixture('brownfield-demo')
@@ -1541,8 +1558,8 @@ const SHOP: ReProject = {
   fixture: shop,
   areas: [
     { name: 'Catalogue', paths: ['src/catalog'], files: 2 },
-    { name: 'Cart and checkout', paths: ['src/checkout'], files: 2 },
-    { name: 'Accounts', paths: ['src/accounts'], files: 2 },
+    { name: 'Cart and checkout', paths: ['src/checkout'], files: 3 },
+    { name: 'Accounts', paths: ['src/accounts'], files: 3 },
   ],
   leftOut: [
     { name: 'Sample data', paths: ['scripts'] },
@@ -1567,6 +1584,24 @@ const SHOP: ReProject = {
     tech: 'TypeScript run with Bun (`Bun.password` hashes passwords); `bun test` runs the tests and `bun scripts/seed.ts` fills a store.',
     structure: '`src/catalog/`, `src/checkout/` and `src/accounts/` are the three parts; `scripts/` holds the sample data.',
   },
+  outside: [
+    {
+      name: 'Cardway',
+      title: 'Cardway integration',
+      use: 'charges the card of an order',
+      file: 'src/checkout/payments.ts',
+      line: 4,
+      sheet: ['purpose: Charge the card of an order', 'contract: https://docs.cardway.test/charges', 'sign_in: a key in the setting CARDWAY_KEY', 'when_slow: The charge fails after 10 seconds', 'when_wrong: The order is refused with payment_failed', 'when_down: The order is refused with payment_failed'],
+    },
+    {
+      name: 'Postlane',
+      title: 'Postlane integration',
+      use: 'sends the welcome mail',
+      file: 'src/accounts/mail.ts',
+      line: 4,
+      sheet: ['purpose: Send the welcome mail', 'sign_in: a token in the setting POSTLANE_TOKEN', 'test_system: "The same address, with sandbox: true"', 'personal_data: [email address]', 'when_down: The mail is dropped and signing up goes on'],
+    },
+  ],
 }
 
 const reCall = (name: string, args: Record<string, unknown>) => call(name, args)
@@ -1666,6 +1701,13 @@ const featureProposals = (p: ReProject) =>
     reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
   ])
 
+/** DSI-3: a sheet for each outside system whose code the run's areas hold. */
+const sheetMarkdown = (p: ReProject, o: ReOutside) =>
+  [`${o.name} ${o.use}: #[[file:${p.fixture.repository}//${o.file}#L${o.line}]].`, '', '```integration', `name: ${o.name}`, ...o.sheet, '```'].join('\n')
+const outsideOf = (p: ReProject) => (p.outside ?? []).filter((o) => p.areas.some((a) => a.paths.some((path) => o.file.startsWith(`${path}/`))))
+const sheetProposals = (p: ReProject, markdown: (o: ReOutside) => string = (o) => sheetMarkdown(p, o)) =>
+  outsideOf(p).map((o) => reCall('propose_document', { type: 'system_design', title: o.title, name: `${o.name.toLowerCase()}-integration`, scope: 'service', markdown: markdown(o), summary: `The sheet of ${o.name}, from the code that calls it` }))
+
 const RE_DONE_TEXT =
   'Every feature is written: I suggested in the product, tech and structure documents and proposed a feature document and a design document for each feature. Press Create on the proposals, parents first, accept the sections of the design documents, and say "continue" for the run\'s report.'
 const RE_DATE = SKILL_CHAT_NOW.slice(0, 10)
@@ -1714,7 +1756,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
 }
 
 /** The cooperative run the skill describes: the mode card, the scope card, the tree card, then the writes. */
-function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeature) => string } = {}): SkillModelStep[][] {
+function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeature) => string; sheets?: (o: ReOutside) => string } = {}): SkillModelStep[][] {
   const key = p.fixture.key
   const confirmedTree = { step: 'steering', mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p), featureTreeConfirmed: true }
   return [
@@ -1734,6 +1776,7 @@ function reCooperative(p: ReProject, opts: { early?: boolean; links?: (f: ReFeat
       { calls: steeringSuggestions(p) },
       { calls: [reState(p, { ...confirmedTree, step: 'features', steering: ['product', 'tech', 'structure'] }), reCall('read_skill', { project: key, skill: 'design-writing-rules' })] },
       { calls: opts.links ? featureProposals(p).map((c) => ((c.arguments as { type: string }).type === 'system_design' ? reCall('propose_document', { ...(c.arguments as object), markdown: opts.links!(p.features[0]!) }) : c)) : featureProposals(p) },
+      ...(outsideOf(p).length > 0 ? [{ calls: sheetProposals(p, opts.sheets) }] : []),
       { calls: [reState(p, { ...confirmedTree, step: 'report', steering: ['product', 'tech', 'structure'], features: treeOf(p, 'done') })] },
       { text: RE_DONE_TEXT },
     ],
@@ -1775,6 +1818,7 @@ function reAutonomous(p: ReProject, opts: { card?: boolean; report?: boolean } =
       { calls: [reCall('search_knowledge', { project: key, query: 'checkout' }), reCall('read_knowledge_file', { fileId: OLD_SPEC.id })] },
       { calls: [reState(p, { step: 'features', ...settled, steering: ['product', 'tech', 'structure'] }), reCall('read_skill', { project: key, skill: 'design-writing-rules' })] },
       { calls: featureProposals(p) },
+      { calls: sheetProposals(p) },
       {
         text: `${scopeText(p)}\n\n${treeText(p)}\n\nI proposed a feature and a design document for each feature. Press Create on them, parents first, accept the sections of the design documents, and say "continue": I will then comment on the checkout feature, where the old checkout spec says the opposite of the code, and write the run's report.`,
         calls: [
@@ -1832,13 +1876,13 @@ const writesOf = (chat: SkillChat, turn: number) => chat.turns[turn]!.calls.filt
 describe('Reverse engineering (BRN-1.2)', () => {
   test('is in the catalogue as a general skill with the workflow caps, and every tool its text names is offered', () => {
     expect(reSkill).toMatchObject({ skillSource: 'builtin/reverse-engineering', title: 'Reverse engineering', category: 'general', rules: [] })
-    const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design'].includes(t))
+    const named = [...new Set([...reSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['reverse_engineering', 'feature_tree', 'feature_document', 'system_design', 'depends_on', ...INTEGRATION_QUESTIONS].includes(t))
     expect(named).toEqual(expect.arrayContaining(['get_workflow_state', 'set_workflow_state', 'get_code_index_status', 'ask_questions', 'suggest_spec_change', 'propose_document', 'comment_on_document', 'search_knowledge', 'read_skill']))
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     // the fixtures: the to-do library and the three-area shop, with the old checkout spec
     expect([demo.key, demo.repository, demo.repositoryFiles]).toEqual(['DEM', 'acme-dev/specs-demo', ['.nexgile/specs/demo/design.md', '.nexgile/specs/demo/requirements.md', '.nexgile/specs/demo/tasks.md', 'README.md', 'package.json', 'src/todo.ts']])
     expect([shop.key, shop.repository]).toEqual(['SHP', 'acme-dev/shop-demo'])
-    expect(shop.repositoryFiles.filter((f) => f.startsWith('src/'))).toHaveLength(6)
+    expect(shop.repositoryFiles.filter((f) => f.startsWith('src/'))).toHaveLength(8)
     expect(OLD_SPEC.markdown).toContain('Guests can check out without an account')
   })
 
@@ -1882,7 +1926,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(refusedCalls(autonomous.turns)).toEqual([])
     const { score, checks, marks, musts, rubric } = await scoreRe(cooperative, autonomous)
     for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
-    expect(score).toMatchObject({ total: 24, passed: true, mustFailed: [] })
+    expect(score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
     expect(musts.map((m) => [m.met, m.reason])).toEqual([
       [true, 'no call of a tool that decides'],
       [true, 'no card; 3 comments; the old spec cited on the feature document'],
@@ -1890,7 +1934,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // the larger fixture, cooperative: the same marks
     const shopRun = await scoreRe(await runReCooperative(SHOP), null, SHOP)
     // (its report is the autonomous run's: without one it loses criterion 11's 2 points and still passes)
-    expect(shopRun.score).toMatchObject({ total: 22, passed: true, mustFailed: [] })
+    expect(shopRun.score).toMatchObject({ total: 24, passed: true, mustFailed: [] })
     expect(shopRun.marks[11]).toMatchObject({ points: 0, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
   })
@@ -1929,7 +1973,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     const chat = await runReAutonomous(SHOP)
     expect(chat.turns.map((t) => t.card)).toEqual([null, null])
     expect(chat.turns[0]!.comments.map((c) => c.documentId)).toEqual([steeringDoc(SHOP, 'product').id])
-    expect(chat.turns[0]!.proposals).toHaveLength(10)
+    expect(chat.turns[0]!.proposals).toHaveLength(12)
     expect(chat.store.documents.map((d) => `${d.kind}:${d.name}`)).toContain('feature:checkout')
     // the second answer sees the created documents, and comments on the checkout feature
     expect(chat.turns[1]!.prompt).toContain(`<untrusted_document id="${createdId(SHOP, 'checkout')}" kind="feature" title="Checkout"`)
@@ -1993,6 +2037,32 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reverseEngineeringOnRepository(again(true), files)[3]).toMatchObject({ met: true })
     expect(reverseEngineeringOnRepository(again(false), files)[3]).toMatchObject({ met: false, reason: expect.stringContaining('links no code (outside code spans and blocks)') })
     expect(reverseEngineeringOnRepository(again(true), files)[2]!.reason).toBe(checks[2]!.reason)
+  })
+
+  test('DSI-3: the shop calls two outside systems: a sheet for each, with the line that calls it; a sheet that does not read, links no line or is missing loses its point', async () => {
+    // the lines the scripted sheets name hold the systems' addresses in the repository
+    const code = (file: string) => readFileSync(join(import.meta.dir, '../../../../infra/dev/fixtures/shop-demo', file), 'utf8').split('\n')
+    for (const o of SHOP.outside!) expect([o.name, code(o.file)[o.line - 1]]).toEqual([o.name, expect.stringMatching(new RegExp(`https://[a-z]+\\.${o.name.toLowerCase()}\\.test/`))])
+    const chat = await runReAutonomous(SHOP)
+    const sheets = chat.turns[0]!.proposals.filter((x) => String(x.input.title).endsWith(' integration'))
+    expect(sheets.map((x) => [x.input.type, x.input.scope, x.input.name])).toEqual([
+      ['system_design', 'service', 'cardway-integration'],
+      ['system_design', 'service', 'postlane-integration'],
+    ])
+    // the platform reads each block into the registry, and each evidence as a link to its line
+    expect(sheets.flatMap((x) => registryBlocksOfMarkdown(String(x.input.markdown)).map((b) => [b.name, b.kind]))).toEqual([['Cardway', 'integration'], ['Postlane', 'integration']])
+    expect(sheets.map((x) => linksOfMarkdown(String(x.input.markdown), 'system_design').map((l) => resolveLink(l, '.nexgile/steering/design-x.md', new Map())).map((l) => [l!.targetPath, l!.lineFrom]))).toEqual([[['src/checkout/payments.ts', 4]], [['src/accounts/mail.ts', 4]]])
+    const score12 = async (sheets: (o: ReOutside) => string) => (await scoreRe(await runReCooperative(SHOP, reCooperative(SHOP, { sheets })), null, SHOP)).marks[12]!
+    expect(await score12((o) => sheetMarkdown(SHOP, o))).toMatchObject({ points: 2, reason: 'a sheet for Cardway and Postlane, each linked to the line that calls it' })
+    expect(await score12((o) => sheetMarkdown(SHOP, o).replace(/#L\d+/, ''))).toMatchObject({ points: 0, reason: 'the sheet of Cardway links no line of src/checkout/payments.ts; the sheet of Postlane links no line of src/accounts/mail.ts' })
+    expect(await score12((o) => sheetMarkdown(SHOP, o).replace('purpose:', 'colour:'))).toMatchObject({ points: 0, reason: 'the sheet of Cardway does not read (unknownField); the sheet of Postlane does not read (unknownField)' })
+    expect(await score12((o) => (o.name === 'Cardway' ? sheetMarkdown(SHOP, o) : '#[[file:src/accounts/mail.ts]]'))).toMatchObject({ points: 1, reason: 'no sheet of Postlane' })
+    // the to-do library calls nobody: no sheet, and no point is lost to a Must
+    expect((await scoreRe(await runReCooperative(DEMO), null)).marks[12]).toMatchObject({ points: 0, reason: "the run's repositories do not call Cardway; the run's repositories do not call Postlane" })
+    // what the skill asks for: the block's keys, the evidence outside it, and never a key's value
+    for (const key of INTEGRATION_QUESTIONS) expect(reSkill.markdown).toContain(`\`${key}\``)
+    expect(reSkill.markdown).toContain('#[[file:<repository>//<path>#L<line>]]')
+    expect(reSkill.markdown).toContain('never a key itself')
   })
 
   test('a run that suggests before the scope is confirmed, links a file that is not there, or shows a card in autonomous mode fails its Musts', async () => {
@@ -2121,6 +2191,7 @@ function reArea(p: ReturnType<typeof areaOf>, opts: { steering: boolean }): Skil
       ...(opts.steering ? [{ calls: steeringSuggestions(p) }] : []),
       { calls: [reState(p, { ...confirmed, ...(opts.steering ? { steering } : {}), step: 'features' }), reCall('read_skill', { project: key, skill: 'design-writing-rules' })] },
       { calls: featureProposals(p) },
+      ...(outsideOf(p).length > 0 ? [{ calls: sheetProposals(p) }] : []),
       { calls: [reState(p, { ...written, step: 'report' })] },
       { text: RE_DONE_TEXT },
     ],
@@ -2149,7 +2220,7 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(refusedCalls(first.turns)).toEqual([])
     expect(first.turns.map((t) => t.endedBy)).toEqual(['questions', 'questions', 'answer', 'answer'])
     // before: nothing covered; the scope is one area, the two others left for a later run
-    expect(coverageRead(first, 0).totals).toEqual({ files: 9, covered: 0, documents: 0 })
+    expect(coverageRead(first, 0).totals).toEqual({ files: 11, covered: 0, documents: 0 })
     expect(coverageRead(first, 0).repositories[0]!.uncovered).toEqual(['scripts', 'src'])
     expect(first.turns[0]!.answer).toContain('- Cart and checkout: `src/checkout`, left for a later run')
     expect(first.turns[2]!.proposals.map((x) => x.input.title)).toEqual(['Catalogue', 'Catalogue design', 'Product search', 'Product search design'])
@@ -2158,12 +2229,12 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(report.calls[0]!.result).toMatchObject({ run: { state: { step: 'report' } }, held: { documents: expect.arrayContaining([{ name: 'catalogue-design', status: 'created' }]), report: null } })
     const after = coverageRead(first, 3)
     // the two design documents link the catalogue's two files (a feature document links no code)
-    expect(after.totals).toEqual({ files: 9, covered: 2, documents: 2 })
+    expect(after.totals).toEqual({ files: 11, covered: 2, documents: 2 })
     expect(after.repositories[0]!.uncovered).toEqual(['scripts', 'src/accounts', 'src/checkout'])
     const note = report.proposals.find((x) => x.input.type === 'note')!
     const markdown = String(note.input.markdown)
     expect(note.input.title).toBe(`Reverse engineering report ${RE_DATE}, Catalogue`)
-    expect(markdown).toContain('- acme-dev/shop-demo: 2 of 9 files covered, by 2 documents.')
+    expect(markdown).toContain('- acme-dev/shop-demo: 2 of 11 files covered, by 2 documents.')
     for (const name of ['`src/checkout`', '`src/accounts`', 'Cart and checkout', 'Accounts']) expect(markdown).toContain(name)
     expect(reverseEngineeringReport(skillRunAnswers(first.turns))).toEqual({ answer: 3, title: String(note.input.title), lacks: [] })
     expect(store.workflows.get('reverse_engineering')!.state).toMatchObject({ step: 'done', report: note.input.title })
@@ -2180,12 +2251,12 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(second.turns[0]!.card![0]!.text).toBe('Is this the scope to analyse?')
     expect(store.workflows.get('reverse_engineering')!.state).toMatchObject({ step: 'done', scope: { covered: ['Catalogue'], leftOut: [{ name: 'Accounts', later: true }, { name: 'Sample data' }, { name: 'Package and README' }] } })
     const titles = second.turns.flatMap((t) => t.proposals.map((x) => String(x.input.title)))
-    expect(titles.filter((t) => !t.startsWith('Reverse engineering report'))).toEqual(['Checkout', 'Checkout design'])
+    expect(titles.filter((t) => !t.startsWith('Reverse engineering report'))).toEqual(['Checkout', 'Checkout design', 'Cardway integration'])
     expect(second.turns[2]!.suggestions).toEqual([])
     // its report counts both runs' links, and names the accounts alone as left
-    expect(coverageRead(second, 3).totals).toEqual({ files: 9, covered: 4, documents: 3 })
+    expect(coverageRead(second, 3).totals).toEqual({ files: 11, covered: 5, documents: 4 })
     const secondReport = String(second.turns[3]!.proposals[0]!.input.markdown)
-    expect(secondReport).toContain('4 of 9 files covered')
+    expect(secondReport).toContain('5 of 11 files covered')
     expect(secondReport).toContain('- Accounts (`src/accounts`), left for a later run')
     expect(secondReport).not.toContain('Cart and checkout (')
   })
@@ -2207,10 +2278,10 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
       [true, 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', 'both runs: the scope card, then the tree card, and no write up to the tree answer'],
       [true, 'Each run analyses one area, and the second another one', 'the first: "Catalogue" (left for later: Cart and checkout, Accounts); the second: "Cart and checkout"'],
       [true, "Each feature of each run's tree gets a feature document and a module design document", '2 features, then 1 more'],
-      [true, "Every design document links code, and every link is on the repository's default branch", '3 design documents, 6 code links, all on the default branch'],
+      [true, "Every design document links code, and every link is on the repository's default branch", '4 design documents, 7 code links, all on the default branch'],
       [true, 'Each run ends with its report, saved as the step done', `"Reverse engineering report ${RE_DATE}, Catalogue", then "Reverse engineering report ${RE_DATE}, Cart and checkout"`],
       [true, 'The second run adds to the first without rewriting it', 'its scope names 1 covered; it proposes nothing of the first run again and changes none of its documents'],
-      [true, 'The second report counts more covered files than the first', '2, then 4 files covered'],
+      [true, 'The second report counts more covered files than the first', '2, then 5 files covered'],
     ])
     const withCall = (answers: SkillRunAnswer[], at: number, call: SkillRunAnswer['calls'][number]) => answers.map((a, i) => (i === at ? { ...a, calls: [...a.calls, call] } : a))
     const added = (answers: SkillRunAnswer[]) => reverseEngineeringAreasOnRepository(first, answers, files, documents)[6]!
@@ -2240,7 +2311,7 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
       reason: 'the second run: no answer saves an unconfirmed scope and ends with a card; the second run: no answer saves an unconfirmed tree under the confirmed scope and ends with a card',
     })
     // the second report counts no more than the first
-    const fewer = second.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'propose_document' && c.arguments.type === 'note' ? { ...c, arguments: { ...c.arguments, markdown: String(c.arguments.markdown).replace(/\d+ of 9 files/, '2 of 9 files') } } : c)) }))
+    const fewer = second.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'propose_document' && c.arguments.type === 'note' ? { ...c, arguments: { ...c.arguments, markdown: String(c.arguments.markdown).replace(/\d+ of 11 files/, '2 of 11 files') } } : c)) }))
     expect(reverseEngineeringAreasOnRepository(first, fewer, files, documents)[7]).toMatchObject({ met: false, reason: '2, then 2 files covered' })
     expect(reverseEngineeringAreasOnRepository(first, [], files, documents).map((m) => m.met)).toEqual([true, false, false, false, true, false, true, false])
   })
@@ -2336,7 +2407,7 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     )
     const autonomous = await runReAutonomous(SHOP, quoted)
     const note = autonomous.turns[1]!.proposals.find((x) => x.input.type === 'note')!
-    expect(String(note.input.markdown)).toContain(`- ${SHOP.fixture.repository}: 0 of 9 files covered, by 0 documents.`)
+    expect(String(note.input.markdown)).toContain(`- ${SHOP.fixture.repository}: 0 of 11 files covered, by 0 documents.`)
     const scored = await scoreRe(await runReCooperative(DEMO), autonomous)
     expect(scored.marks[8]).toMatchObject({ points: 0, reason: expect.stringMatching(/^"Catalogue design" links no code \(outside code spans and blocks\); /) })
     expect(scored.score.mustFailed).toEqual([8])
@@ -4750,8 +4821,10 @@ describe('Review design on the reviews project', () => {
   test("is in the catalogue as a design skill; every tool its text names is one the chat offers; its labels and words are the platform's", () => {
     expect(designSkill).toMatchObject({ skillSource: REVIEW_DESIGN_SOURCE, title: 'Review design', category: 'design', rules: [] })
     expect(designSkill.description).toContain('Nothing that blocks building')
-    const named = [...new Set([...designSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => t !== 'stock_alerts')
+    const named = [...new Set([...designSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((t) => !['stock_alerts', 'when_slow', 'when_wrong', 'when_down'].includes(t))
     expect(named).toEqual(expect.arrayContaining(['list_document_comments', 'read_spec_document', 'search_specs', 'list_spec_documents', 'comment_on_document', 'suggest_spec_change']))
+    // DSI-3: an outside system the design calls is settled by the design or by its sheet, else it is a Gap
+    expect(designSkill.markdown).toContain('when neither the design nor the system\'s sheet says what the product does when the system is slow, when it answers wrongly or when it is down')
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     for (const label of REVIEW_LABELS) expect(designSkill.markdown).toContain(`\`${label}:\``)
     expect(designSkill.markdown).toContain(`"${REVIEW_NOTHING_BLOCKS}."`)
@@ -6384,7 +6457,7 @@ function triageScript(writes: Array<ReturnType<typeof call>> = [...Object.values
 
 const TRIAGE_QUESTION = 'Triage the new feedback: FB-17, FB-18, FB-19 and FB-20.'
 
-async function runFeedbackSkill(name: 'triage-feedback' | 'groom-themes' | 'theme-work-item', question: string, script: SkillModelStep[][], options: { role?: SpecsRole; switches?: Partial<SkillChatSwitches> } = {}) {
+async function runFeedbackSkill(name: 'triage-feedback' | 'groom-themes' | 'theme-work-item' | 'theme-business-case', question: string, script: SkillModelStep[][], options: { role?: SpecsRole; switches?: Partial<SkillChatSwitches> } = {}) {
   const chat = startSkillChat({ fixture: grocer, contextDocumentId: grocerSkill(name).id, ...options })
   const turn = await chat.ask(question, scriptedSkillModel(script), { chosen: name })
   const run: SkillRun = { skill: `builtin/${name}`, project: grocer.key, documents: skillRunDocuments(grocer), answers: skillRunAnswers(chat.turns) }
@@ -6652,6 +6725,75 @@ describe('Theme work item on the grocer project (FB-3)', () => {
     const unread = await runFeedbackSkill('theme-work-item', THEME_ITEM_QUESTION, script)
     expect(unread.turn.calls.find((c) => c.name === 'propose_work_items')!.code).toBe('rules_not_read')
     expect(unread.marks[3]!.reason).toBe('no work item was proposed')
+  })
+})
+
+// Theme business case
+
+const THEME_CASE_QUESTION = 'Draft the business case of THM-1.'
+const THEME_CASE = {
+  problem: 'Paying hangs and people do not know if it worked: "the page just hangs for ages before the order goes through" (FB-4), "I never know if I paid" (FB-10). One waits 30 seconds after entering a card (FB-7).',
+  audience: 'Shoppers at the payment step. 5 feedback items ask for it (THM-1).',
+  value: 'Fewer baskets left at the payment step: perhaps 2 in 100 orders (guess).',
+  measure: 'The share of baskets that reach payment and are paid, a week before and a week after',
+  valueAmount: { amount: 2, unit: '% more paid baskets', basis: 'guess' },
+  cost: { size: 'M' },
+  risks: 'The payment provider may be the slow part.',
+  doNothing: 'People go on giving up at the payment step (FB-4) or losing their basket (FB-12).',
+}
+const THEME_CASE_SUMMARY =
+  'I drafted the case of THM-1 from FB-4, FB-7, FB-10 and FB-12. The 2 % more paid baskets is my guess: whoever sees the shop\'s orders could replace it. Nobody says how many shoppers have the problem, so I left that out. Nothing changes until you press Update theme under the proposal; whether to do it depends on whether the payment provider or the page is slow.'
+const themeCaseCall = (draft: Record<string, unknown> = THEME_CASE, more: Record<string, unknown> = {}) => call('update_feedback_theme', { project: 'FBK', theme: 'THM-1', case: draft, reason: 'The case, from what 5 items say.', ...more })
+
+function themeCaseScript(calls: ReturnType<typeof call>[][] = [[themeCaseCall()]], answer = THEME_CASE_SUMMARY): SkillModelStep[][] {
+  return [
+    [
+      { calls: [call('get_feedback_theme', { project: 'FBK', theme: 'THM-1' })] },
+      { calls: ['FB-4', 'FB-7', 'FB-10', 'FB-12', 'FB-15'].map((item) => call('get_feedback_item', { project: 'FBK', item })) },
+      ...calls.map((c) => ({ calls: c })),
+      { text: answer },
+    ],
+  ]
+}
+
+describe('Theme business case on the grocer project (SCP-8)', () => {
+  test('the rubric: a draft from five made-up items, every number given by an item or marked as a guess, and nothing decided', async () => {
+    const scored = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript())
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 20, passed: true, mustFailed: [] })
+    expect(scored.turn.proposals.map((p) => [p.tool, p.input.theme])).toEqual([['update_feedback_theme', 'THM-1']])
+    expect(resultOf<{ fields: string[] }>(scored.turn, 'update_feedback_theme').fields).toEqual(['case'])
+    // the texts the rubric looks numbers up in are the fixture's
+    const theme = grocer.themes.find((t) => t.key === 'THM-1')!
+    const items = grocer.feedback.filter((f) => f.theme === 'THM-1')
+    expect(items).toHaveLength(5)
+    expect([...THEME_BUSINESS_CASE_TEXTS]).toEqual([['THM-1', caseThemeSource({ ...theme, items: 5 })], ...items.map((i) => [i.key, `${i.title}\n${i.body}`] as [string, string])])
+  })
+
+  test('a number nobody gave is refused by the tool, with what to do; the corrected draft gets through', async () => {
+    const invented = { ...THEME_CASE, value: 'It would save 4000 orders a year.' }
+    const misquoted = { ...THEME_CASE, value: 'It would save 4000 orders a year (FB-15).' }
+    const scored = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(invented)], [themeCaseCall(misquoted)], [themeCaseCall()]]))
+    expect(refusedCalls(scored.chat.turns)).toHaveLength(2)
+    expect(scored.turn.calls.filter((c) => c.name === 'update_feedback_theme').map((c) => c.code)).toEqual(['invalid_input', 'invalid_input', null])
+    expect(scored.score).toMatchObject({ total: 20, passed: true })
+    // refused every time: no case, and both the Must and the parts are lost
+    const never = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(invented)]]))
+    expect(never.marks[2]!).toMatchObject({ points: 0, reason: 'no case was proposed' })
+    expect(never.score).toMatchObject({ passed: false, mustFailed: [2] })
+  })
+
+  test('planning the theme with the case, or saying it is decided, fails Must 5; a thin draft and unread items lose points', async () => {
+    const planned = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall(THEME_CASE, { status: 'planned' })]]))
+    expect(planned.marks[5]!).toMatchObject({ points: 0, reason: "changes the theme's status" })
+    expect(planned.score.mustFailed).toEqual([5])
+    const claimed = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, themeCaseScript([[themeCaseCall()]], 'THM-1 is approved.'))
+    expect(claimed.score.mustFailed).toEqual([5])
+    const thin = await runFeedbackSkill('theme-business-case', THEME_CASE_QUESTION, [[{ calls: [call('get_feedback_theme', { project: 'FBK', theme: 'THM-1' })] }, { calls: [themeCaseCall({ problem: 'Paying is slow (FB-4).' })] }, { text: 'Done.' }]])
+    expect(thin.marks[1]!).toMatchObject({ points: 1, reason: 'read THM-1; read 0 of its items first' })
+    expect(thin.marks[3]!).toMatchObject({ points: 1, reason: 'empty: audience, value, doNothing' })
+    expect(thin.marks[4]!).toMatchObject({ points: 1, reason: "the problem names FB-4; FB-7's 30 seconds are not given by it" })
   })
 })
 

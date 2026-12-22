@@ -12,9 +12,11 @@
  * Like a feature spec it then has `design.md` (the fix design) and `tasks.md`
  * (reproduce with a failing test, fix, guard the unchanged behaviour). This
  * module holds the templates, a parser and a completeness check for bugfix.md.
+ * LNG-3: the headings are read in German and French too (`ears-languages.ts`).
  * Pure: no filesystem access.
  */
 import { parseEarsStatement } from './ears.ts';
+import { criterionLanguage, documentLanguage, EARS_LANGUAGES, isTranslatedHeading, type SpecLanguage } from './ears-languages.ts';
 
 export type BugfixSectionId = 'current' | 'expected' | 'unchanged' | 'rootCause';
 
@@ -45,6 +47,11 @@ export const BUGFIX_SECTIONS: ReadonlyArray<{ id: BugfixSectionId; heading: stri
   },
 ];
 
+/** The section a `##` heading opens, in any language, or undefined. */
+export function bugfixSectionOfHeading(text: string): BugfixSectionId | undefined {
+  return BUGFIX_SECTIONS.find((s) => s.aliases.test(text) || isTranslatedHeading(s.id, text))?.id;
+}
+
 export interface BugfixDocument {
   title?: string;
   /** Text of each section (trimmed), keyed by section id; missing sections are absent. */
@@ -67,8 +74,7 @@ export function parseBugfixMd(markdown: string): BugfixDocument {
     }
     const h = /^#{2}\s+(.+?)\s*$/.exec(line);
     if (h) {
-      const sec = BUGFIX_SECTIONS.find((s) => s.aliases.test(h[1]!.trim()));
-      current = sec?.id;
+      current = bugfixSectionOfHeading(h[1]!.trim());
       if (current) buf[current] ??= [];
       continue;
     }
@@ -83,7 +89,7 @@ export function parseBugfixMd(markdown: string): BugfixDocument {
   }
   for (const line of (buf.expected ?? [])) {
     const text = line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/, '').trim();
-    if (text && parseEarsStatement(text)) doc.expectedCriteria.push(text);
+    if (text && parseEarsStatement(text, criterionLanguage(text) ?? 'en')) doc.expectedCriteria.push(text);
   }
   return doc;
 }
@@ -105,21 +111,26 @@ function hasPlaceholders(text: string): boolean {
   return /<[a-z][^<>\n`]*>/i.test(text.replace(/`[^`]*`/g, ''));
 }
 
-/** What is missing before bugfix.md can be approved. */
-export function validateBugfixMd(markdown: string | BugfixDocument): BugfixIssue[] {
+/**
+ * What is missing before bugfix.md can be approved. LNG-3: `language` is the one its messages name headings and the
+ * form of a criterion in; absent: the document's own.
+ */
+export function validateBugfixMd(markdown: string | BugfixDocument, language?: SpecLanguage): BugfixIssue[] {
   const doc = typeof markdown === 'string' ? parseBugfixMd(markdown) : markdown;
+  const own = language ?? (typeof markdown === 'string' ? documentLanguage(markdown, [...doc.expectedCriteria, ...Object.values(doc.sections)]).language : 'en');
+  const { headings, patterns } = EARS_LANGUAGES[own];
   const issues: BugfixIssue[] = [];
   for (const s of BUGFIX_SECTIONS) {
     const text = doc.sections[s.id];
-    if (text === undefined) issues.push({ section: s.id, severity: 'error', message: `Missing "## ${s.heading}" section.` });
-    else if (isPlaceholder(text)) issues.push({ section: s.id, severity: 'error', message: `"${s.heading}" is still empty.` });
-    else if (hasPlaceholders(text)) issues.push({ section: s.id, severity: 'error', message: `"${s.heading}" still has template placeholders (<…>).` });
+    if (text === undefined) issues.push({ section: s.id, severity: 'error', message: `Missing "## ${headings[s.id].text}" section.` });
+    else if (isPlaceholder(text)) issues.push({ section: s.id, severity: 'error', message: `"${headings[s.id].text}" is still empty.` });
+    else if (hasPlaceholders(text)) issues.push({ section: s.id, severity: 'error', message: `"${headings[s.id].text}" still has template placeholders (<…>).` });
   }
   if (doc.sections.current && !isPlaceholder(doc.sections.current) && doc.reproductionSteps.length === 0) {
-    issues.push({ section: 'current', severity: 'warning', message: 'Current Behaviour has no numbered steps to reproduce.' });
+    issues.push({ section: 'current', severity: 'warning', message: `${headings.current.text} has no numbered steps to reproduce.` });
   }
   if (doc.sections.expected && !isPlaceholder(doc.sections.expected) && doc.expectedCriteria.length === 0) {
-    issues.push({ section: 'expected', severity: 'warning', message: 'Expected Behaviour has no EARS criterion ("WHEN … THEN THE system SHALL …").' });
+    issues.push({ section: 'expected', severity: 'warning', message: `${headings.expected.text} has no EARS criterion ("${own === 'en' ? 'WHEN … THEN THE system SHALL …' : patterns.event.template.replace(/<[^>]*>/g, '…')}").` });
   }
   return issues;
 }

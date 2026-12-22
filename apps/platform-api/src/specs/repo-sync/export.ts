@@ -57,6 +57,7 @@ import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import type { TermsEnv } from '../terms.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { assetPath } from '../attachment-names.ts'
 import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
@@ -64,6 +65,7 @@ import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef }
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, isGitLabUnavailable } from './gitlab-host-client.ts'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
+import { isExportedGlossary } from '@nexgile/spec-model/terms'
 import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import {
@@ -119,6 +121,8 @@ export interface ExportEnv {
   sleep?: (ms: number) => Promise<void>
   /** PLT-17's objects, for the bytes of the documents' images (SPC-17); without it, image links are written as they are. */
   objects?: Pick<ObjectsService, 'read'>
+  /** DSI-4: whether the project's terms go along as `glossary.md` (`specs.terms`); without it they do not. */
+  terms?: TermsEnv
 }
 
 const STEP_ORDER: readonly SpecExportStep[] = ['queued', 'versions', 'checked', 'committed', 'branch', 'pull_request']
@@ -142,9 +146,9 @@ const tooManyFiles = () => new ApiError('limit_reached', `An export holds at mos
  * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
  * With `images`, each spec document's links to a known image point at its `assets/` file.
  */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
-    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs)
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
     if (!images || images.known.size === 0) return files
     return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
@@ -248,7 +252,7 @@ export async function changedInRepository(
   host: GitHostClient,
   ref: RepoRef,
   treeSha: string,
-  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId'>[],
+  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId' | 'glossary'>[],
   states: ReadonlyMap<string, { baseBlobSha: string }>,
   ours: ReadonlySet<string> = new Set(),
   roots?: readonly string[],
@@ -266,6 +270,11 @@ export async function changedInRepository(
     const base = f.documentId ? states.get(f.documentId)?.baseBlobSha : undefined
     if (base && base === there.sha) continue
     if (ours.has(`${f.path}\n${there.sha}`)) continue // an earlier export's file, merged or on its way
+    // DSI-4: a glossary.md with the export's own line is the export's, whoever changed it; the team's own is not
+    if (f.glossary) {
+      if (!isExportedGlossary(new TextDecoder().decode(await host.readBlob(ref, there.sha)))) changed.push(f.path)
+      continue
+    }
     if (!f.documentId) continue // workflow.json: the export owns it (the import reads approvals from it separately)
     changed.push(f.path)
   }
@@ -309,8 +318,8 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Export goes to GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
-      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id })
-      if (sel.specs.length === 0 && sel.projectDocs.length === 0) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
+      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}) })
+      if (sel.specs.length === 0 && sel.projectDocs.length === 0 && sel.glossary === null) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
       const hour = await exportsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.exportsPerHour) {
         const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))
@@ -444,7 +453,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       orgId,
       async (tx) => {
         const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
-        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId })
+        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId, ...(env.terms ? { terms: env.terms } : {}) })
         const images = env.objects ? await exportImages(tx, started.projectId, sel) : undefined
         const files = exportFiles(repo, sel, images)
         const assets = images ? assetFiles(repo, sel.specs, files, images) : []

@@ -60,6 +60,7 @@ import type { SpecsAgentConfig } from '../../config.ts'
 import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
+import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -189,6 +190,7 @@ export interface AgentChatEnv {
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
       | 'specs.feedback_agent'
+      | 'specs.theme_cases'
       | 'specs.agent_plan_first'
       | 'specs.contracts'
       | 'specs.requirement_sources',
@@ -430,10 +432,10 @@ type StoredSend =
  * streams, a message with `delivery` waits for it or goes into it instead (queue.ts).
  */
 export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatActor, chatId: string, text: string, opts: SendOptions = {}): Promise<SentMessage> {
-  const typed = text.replace(/\r\n?/g, '\n')
+  const written = text.replace(/\r\n?/g, '\n')
   if (!opts.answers) {
-    if (!typed.trim()) throw invalid('body.text', 'must not be empty')
-    if ([...typed].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
+    if (!written.trim()) throw invalid('body.text', 'must not be empty')
+    if ([...written].length > AGENT_CHAT_LIMITS.messageChars) throw invalid('body.text', `must be at most ${AGENT_CHAT_LIMITS.messageChars} characters`)
   }
   const stored = await env.db.withOrg(
     orgId,
@@ -441,6 +443,8 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       if (featureOff(env, orgId, actor.userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat' } })
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
+      // DSI-6: what the organisation's policy refuses is refused, what it masks is hidden
+      const typed = await enforceText(tx, written, AGENT_CHAT_LIMITS.messageChars)
       // AGT-1: the question's context, checked as the person (404 for one they cannot read); the chat's own when none
       // is given and they may still read it
       const reader = readerOf(env, orgId, actor.userId, chat.projectId)
@@ -1237,6 +1241,10 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             throw new ApiError('feature_disabled', "The agent's changes to feedback are turned off for now: make the change on the Feedback page.", { details: { flag: 'specs.feedback_agent' } })
           }
           if (!(await mayOnFeedback(tx, person.userId, chat.projectId, 'feedback.triage'))) throw new ApiError('forbidden', 'Your role does not allow triaging feedback in this project.')
+          // SCP-8: a drafted business case is behind its own switch too
+          if (proposal.change.tool === 'update_feedback_theme' && proposal.change.case && !env.flagEnabled('specs.theme_cases', { orgId: tx.orgId, userId: person.userId })) {
+            throw new ApiError('feature_disabled', 'Business cases are turned off for now.', { details: { flag: 'specs.theme_cases' } })
+          }
           const feedbackEnv = { audit: env.audit, now: env.now, requestId: input.actor.meta?.requestId ?? null, log: env.logger }
           const done = await applyFeedbackChange(tx, feedbackEnv, { userId: person.userId, userAgent: input.actor.meta?.userAgent ?? null }, chat.projectId, proposal.change, { stale: true })
           const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }

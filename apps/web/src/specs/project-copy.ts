@@ -19,6 +19,7 @@ export const COPY_PART_KEYS: Readonly<Record<ProjectCopyPart, { label: string; h
   features: { label: 'specs.project.copy.parts.features', hint: 'specs.project.copy.parts.featuresHint' },
   skills: { label: 'specs.project.copy.parts.skills', hint: 'specs.project.copy.parts.skillsHint' },
   templates: { label: 'specs.project.copy.parts.templates', hint: 'specs.project.copy.parts.templatesHint' },
+  terms: { label: 'specs.project.copy.parts.terms', hint: 'specs.project.copy.parts.termsHint' },
   labels: { label: 'specs.project.copy.parts.labels', hint: 'specs.project.copy.parts.labelsHint' },
   phases: { label: 'specs.project.copy.parts.phases', hint: 'specs.project.copy.parts.phasesHint' },
   settings: { label: 'specs.project.copy.parts.settings', hint: 'specs.project.copy.parts.settingsHint' },

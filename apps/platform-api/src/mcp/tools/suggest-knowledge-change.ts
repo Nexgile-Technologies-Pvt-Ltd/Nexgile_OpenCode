@@ -23,7 +23,7 @@ import { getDocument } from '../../specs/reads.ts'
 import { createSuggestion, suggestionJson } from '../../specs/suggestions.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireCodingAgentWrites } from './coding-agent-writes.ts'
-import { refuseSecrets, requireKnowledgeDocuments } from './create-knowledge-note.ts'
+import { personalDataPolicyFor, refusePersonalData, refuseSecrets, requireKnowledgeDocuments } from './create-knowledge-note.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, findOne, inOrg, knowledgeNoteUrl, organisationsOf } from './lookup.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
@@ -44,7 +44,10 @@ export const suggestKnowledgeChangeTool = defineSpecsTool('suggest_knowledge_cha
   if (file.kind !== 'note') {
     throw new McpToolFailure('invalid_input', `${file.name} is an uploaded file, not a note: only a note takes suggestions. A person replaces the file in the web app.`, { reason: 'not_a_note' })
   }
-  if (input.text !== undefined) refuseSecrets(input.text)
+  if (input.text !== undefined) {
+    refuseSecrets(input.text)
+    refusePersonalData(await personalDataPolicyFor(deps, ctx, found.org, 'suggest_knowledge_change'), input.text)
+  }
   let documentId = file.documentId
   if (!documentId) {
     // a note written before KB-3 (or while the editor was off) gets its document, as opening it in the web app does

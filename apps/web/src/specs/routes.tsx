@@ -22,6 +22,7 @@ import ConnectAgentPage from './connect-agent/ConnectAgentPage'
 import FeedbackInboxPage from './feedback/FeedbackInboxPage'
 import FeedbackItemPage from './feedback/FeedbackItemPage'
 import ThemePage from './feedback/ThemePage'
+import CompareCasesPage from './feedback/CompareCasesPage'
 import ThemesPage from './feedback/ThemesPage'
 import KnowledgePage from './knowledge/KnowledgePage'
 import LibrarySkillPage from './skills-library/LibrarySkillPage'
@@ -160,6 +161,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
+    case 'compareCases':
+      return <CompareCasesPage key={`${route.key}/themes/compare`} projectKey={route.key} />
     case 'theme':
       return <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
     case 'notFound':

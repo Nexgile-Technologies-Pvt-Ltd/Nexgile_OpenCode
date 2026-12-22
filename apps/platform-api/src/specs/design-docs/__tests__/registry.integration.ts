@@ -4,7 +4,9 @@
  * malformed one is not, and its text stays as typed); a name defined twice is listed twice, both marked; `#Name` links
  * to the component's page, which lists its definitions and the documents that mention it, in any case. Categories:
  * a project's admins add, change and delete them; a document of a category starts with its starting text. Decisions
- * are listed in date order. Rights: a Viewer reads them all; another organisation gets 404.
+ * are listed in date order. DSI-3: a ```integration block, the sheet of an outside system, is in the registry with the
+ * questions it leaves open and the components that depend on it; one that holds what looks like a key is not; with
+ * `specs.integration_sheets` off the sheets stay stored and none is answered. Rights: a Viewer reads them all; another organisation gets 404.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  *
  * The permission matrix of these routes is in api.integration.ts (its MATRIX), the isolation in test/isolation.
@@ -19,11 +21,13 @@ import {
   DesignComponentList,
   DesignDocumentList,
   DocumentMentionList,
+  INTEGRATION_QUESTIONS,
   MentionTargetList,
   type DesignDocumentSummary,
 } from '@nexgile/platform-client'
-import { DESIGN_BLOCK_NAME_PATTERN as MODEL_NAME_PATTERN } from '@nexgile/spec-model/design-blocks'
+import { DESIGN_BLOCK_NAME_PATTERN as MODEL_NAME_PATTERN, INTEGRATION_QUESTIONS as MODEL_QUESTIONS } from '@nexgile/spec-model/design-blocks'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../../flags/store.ts'
 import { createLogger } from '../../../observability/logger.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -205,6 +209,122 @@ describe('the registry', () => {
     expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${m.projectId}/design-components/BillingService`)).status).toBe(404)
     expect((await w.call(null, 'GET', `${org()}/spec-projects/${m.projectId}/design-components`)).status).toBe(401)
     expect(await components(m, P.viewer)).toEqual([])
+  })
+})
+
+const CARDWAY = [
+  '```integration',
+  'name: Cardway',
+  'purpose: Card payments',
+  'owner: Payments team',
+  'contact: Partner support',
+  'contract: https://docs.cardway.test/v2',
+  'sign_in: OAuth client credentials',
+  'limits: [100 calls a minute]',
+  'personal_data: [name on the card]',
+  'when_down: The order waits and is charged later',
+  'found:',
+  '  - {date: 2026-12-01, note: A refund shows after two minutes}',
+  '```',
+].join('\n')
+
+describe('the sheets of outside systems (DSI-3)', () => {
+  const list = async (m: Made, who: Person = P.viewer) => {
+    const out = await w.call(who, 'GET', `${org()}/spec-projects/${m.projectId}/design-components`)
+    expect(out.status).toBe(200)
+    return DesignComponentList.parse(out.body)
+  }
+
+  test('a sheet is in the registry with what it says, what it leaves open, and the components that depend on it', async () => {
+    const m = await aProject()
+    const d = await designDoc(m, 'payments')
+    await write(d.id, `# Payments\n\n${CARDWAY}\n`)
+    // two components depend on it, in another case and in another document; one names itself; one is a model's field
+    const other = await designDoc(m, 'checkout')
+    await write(other.id, '# Checkout\n\n```component\nname: Refunds\ndepends_on: [cardWAY, Cardway, Ledger]\n```\n\n```component\nname: Checkout\ndepends_on: [Cardway, Checkout]\n```\n')
+    const { items, integrations } = await list(m)
+    expect(integrations).toBe(true)
+    expect(items.map((e) => [e.name, e.kind, e.usedBy, e.missing])).toEqual([
+      ['Cardway', 'integration', ['Checkout', 'Refunds'], ['test_system', 'test_data', 'when_slow', 'when_wrong', 'costs', 'contract_end']],
+      ['Checkout', 'component', [], []],
+      ['Refunds', 'component', [], []],
+    ])
+    const definition = (await component(m, 'CARDWAY')).definitions[0]!
+    expect(definition).toMatchObject({ documentId: d.id, line: 3, usedBy: ['Checkout', 'Refunds'] })
+    expect(definition.details).toEqual({
+      kind: 'integration',
+      purpose: 'Card payments',
+      owner: 'Payments team',
+      contact: 'Partner support',
+      contract: 'https://docs.cardway.test/v2',
+      signIn: 'OAuth client credentials',
+      testSystem: null,
+      testData: null,
+      limits: ['100 calls a minute'],
+      personalData: ['name on the card'],
+      whenSlow: null,
+      whenWrong: null,
+      whenDown: 'The order waits and is charged later',
+      costs: null,
+      contractEnd: null,
+      found: [{ date: '2026-12-01', note: 'A refund shows after two minutes' }],
+    })
+    // the component links to it too: its page's definition names what it depends on
+    expect((await component(m, 'Checkout')).definitions[0]!.details).toMatchObject({ dependsOn: ['Cardway', 'Checkout'] })
+    // the document that used it is deleted: nobody uses it any more
+    expect((await w.call(P.admin, 'DELETE', `${org()}/documents/${other.id}`)).status).toBe(204)
+    expect((await list(m)).items.map((e) => [e.name, e.usedBy])).toEqual([['Cardway', []]])
+  })
+
+  test('a sheet with what looks like a key, or an unknown key, is not in the registry; its text is stored as typed', async () => {
+    const m = await aProject()
+    const d = await designDoc(m, 'keys')
+    // made up, and put together here so that no scan of this file takes it for a key
+    const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
+    const md = `# Keys\n\n\`\`\`integration\nname: Postlane\nsign_in: ${key}\n\`\`\`\n\n\`\`\`integration\nname: Maply\ncolour: red\n\`\`\`\n\n${CARDWAY}\n`
+    await write(d.id, md)
+    expect(await markdownOf(d.id)).toBe(md)
+    expect((await list(m)).items.map((e) => [e.name, e.position])).toEqual([['Cardway', 2]])
+    const stored = (await w.t.admin`select details::text as details from spec_design_components where document_id = ${d.id}`) as Array<{ details: string }>
+    expect(stored.map((r) => r.details.includes(key))).toEqual([false])
+  })
+
+  test('a mention of a sheet: the picker offers it, the chip says its kind', async () => {
+    const m = await aProject()
+    const d = await designDoc(m, 'payments', { title: 'Payments' })
+    await write(d.id, `# Payments\n\n${CARDWAY}\n`)
+    await write(m.requirementsId, `# Requirements\n\nCards go through [#Cardway](${componentHref(m, 'Cardway')}).\n`)
+    const chips = (await w.call(P.viewer, 'GET', `${org()}/documents/${m.requirementsId}/mentions`)).body as DocumentMentionList
+    expect(chips.items.map((x) => [x.ref, x.title, x.status, x.found])).toEqual([['cardway', 'Payments', 'integration', true]])
+  })
+
+  test('the kill switch off: the sheets stay stored and are not answered; on again, they are back', async () => {
+    const m = await aProject()
+    const d = await designDoc(m, 'payments')
+    await write(d.id, `# Payments\n\n${BILLING}\n\n${CARDWAY}\n`)
+    const setFlag = async (on: boolean) => {
+      await changeFlag(w.t.db, 'specs.integration_sheets', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DSI-3 test' })
+      await w.deps.flags.refresh()
+    }
+    await setFlag(false)
+    try {
+      expect(await list(m)).toMatchObject({ integrations: false, items: [{ name: 'BillingService' }] })
+      expect((await list(m)).items).toHaveLength(1)
+      expect((await component(m, 'Cardway')).definitions).toEqual([])
+      expect(await markdownOf(d.id)).toContain('name: Cardway')
+    } finally {
+      await setFlag(true)
+    }
+    expect((await list(m)).items.map((e) => e.name)).toEqual(['BillingService', 'Cardway'])
+  })
+
+  test('the questions of the client and the model are the same; another organisation reads no sheet', async () => {
+    expect([...INTEGRATION_QUESTIONS]).toEqual([...MODEL_QUESTIONS])
+    const m = await aProject()
+    const d = await designDoc(m, 'payments')
+    await write(d.id, `# Payments\n\n${CARDWAY}\n`)
+    expect((await w.call(P.outsider, 'GET', `${org()}/spec-projects/${m.projectId}/design-components/Cardway`)).status).toBe(404)
+    expect((await w.call(null, 'GET', `${org()}/spec-projects/${m.projectId}/design-components/Cardway`)).status).toBe(401)
   })
 })
 

@@ -223,7 +223,8 @@ the question box, with × to remove it, and goes with the next question only:
   "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The box
   refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the
   platform refuses the same. A file whose text looks like it holds a secret (a key, a password) is refused and
-  deleted. Files belong to the chat open (one is started when none is, listed as "Untitled chat" until you ask in it),
+  deleted. A file with personal data is used with a note that says so, gets the values hidden, or is refused, by the
+  organisation's rules ([personal-data.md](personal-data.md)). Files belong to the chat open (one is started when none is, listed as "Untitled chat" until you ask in it),
   and the ones you have not sent yet are still in the box when you open the chat again, after a reload too, for 7
   days.
 

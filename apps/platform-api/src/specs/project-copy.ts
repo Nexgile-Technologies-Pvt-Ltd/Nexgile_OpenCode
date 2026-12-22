@@ -19,6 +19,7 @@
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
  * - **Templates**: the new project's templates become the old project's.
+ * - **Terms** (DSI-4): the project's own words, agreed or proposed; the organisation's count in every project anyway.
  * - **Labels** and **phases**: names and colours; phases keep their order and move their dates so the first one
  *   starts today (the gaps between them kept).
  * - **Settings**: the pull request and drift check settings, and the work item statuses.
@@ -361,6 +362,21 @@ async function copyTemplates(c: Copying): Promise<void> {
   })
 }
 
+async function copyTerms(c: Copying): Promise<void> {
+  await inPart(c, 'terms', async (tx) => {
+    const at = new Date(c.env.specs.now())
+    const [row] = await tx.named('specs.project_copy.terms')<{ n: number }>`
+      with copied as (
+        insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, owner_user_id, created_by, updated_by, created_at, updated_at)
+        select gen_random_uuid(), t.org_id, ${c.projectId}, t.term, t.term_key, t.language, t.meaning, t.allowed, t.avoid, t.exceptions, t.code_name, t.state, t.source, t.owner_user_id,
+               ${c.actor.userId}, ${c.actor.userId}, ${at}, ${at}
+        from spec_terms t where t.org_id = ${tx.orgId} and t.project_id = ${c.sourceId}
+        returning 1)
+      select count(*)::int as n from copied`
+    return { copied: row?.n ?? 0, skipped: 0 }
+  })
+}
+
 async function copyLabels(c: Copying): Promise<void> {
   await inPart(c, 'labels', async (tx) => {
     const at = new Date(c.env.specs.now())
@@ -463,6 +479,7 @@ const COPIERS: Record<ProjectCopyPart, (c: Copying) => Promise<void>> = {
   features: documentsCopier('features'),
   skills: copySkills,
   templates: copyTemplates,
+  terms: copyTerms,
   labels: copyLabels,
   phases: copyPhases,
   settings: copySettings,

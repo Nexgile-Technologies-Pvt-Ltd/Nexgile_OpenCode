@@ -30,22 +30,6 @@ export function isKnowledgeContentType(value: string): value is KnowledgeContent
   return (KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(value)
 }
 
-/** The file extension the converter needs for each type (markitdown-js picks its converter by extension). */
-export const EXTENSION_OF: Readonly<Record<KnowledgeContentType, string>> = {
-  'application/pdf': '.pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-  'text/csv': '.csv',
-  'text/markdown': '.md',
-  'text/plain': '.txt',
-  'text/html': '.html',
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-}
-
 export const NAME_MAX_CHARS = KNOWLEDGE_NAME_MAX_CHARS
 /** Notes are at most 200 KB of Markdown (UTF-8). */
 export const NOTE_MAX_BYTES = KNOWLEDGE_NOTE_MAX_BYTES

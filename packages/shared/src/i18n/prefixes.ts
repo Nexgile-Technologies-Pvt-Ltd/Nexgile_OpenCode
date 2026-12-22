@@ -260,13 +260,22 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
   migration: 'specs',
+  // Specs product: SCP epic (the business case of a feedback theme, SCP-8).
+  cases: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10).
   security: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
+  // Specs product: DSI-4 (a project's terms).
+  terms: 'specs',
+  // Specs product: DSI epic (personal data in what is stored, DSI-6).
+  personalData: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
+  // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
+  rules: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
+  releases: 'specs',
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',

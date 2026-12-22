@@ -42,7 +42,7 @@ and the startup line shows `runner_provider_pending: "fly-machines"`.
 ## The database
 
 - **The server.** The Docker official `postgres` image, pinned by tag and digest in `infra/fly/staging/db/Dockerfile`,
-  with this folder's `postgresql.conf` and `pg_hba.conf`. The settings that change what a query returns
+  with the extension pgvector copied from the image `pgvector/pgvector` ([below](#search-by-meaning)) and this folder's `postgresql.conf` and `pg_hba.conf`. The settings that change what a query returns
   (`default_text_search_config`, `TimeZone`, `DateStyle`, the `lc_*` settings, `default_toast_compression`) are the
   values RDS had. The database `nexgile` is UTF8 with collation `en_US.UTF-8`, as on RDS, and the cluster has data
   checksums.
@@ -83,6 +83,23 @@ fly ssh sftp get /data/import/nexgile.dump ./nexgile.dump -a nexgile-staging-db
 
 A restore into an empty server: run `infra/db/bootstrap-roles.sql`, drop the empty database it makes, then
 `gosu postgres pg_restore --create --dbname=postgres --exit-on-error <file>`, and set the roles' passwords again.
+
+### Search by meaning
+
+[Search by meaning](database.md#search-by-meaning) needs pgvector in the server's image and in the database. The image
+has it since LNG-1. The database gets it once, after the first deploy of that image:
+
+1. Take a dump ([above](#a-dump-and-a-restore)), then deploy the database with the command at the top of
+   `infra/fly/staging/db/Dockerfile`. The Machine restarts, and the service reconnects by itself.
+2. Create the extension as the superuser, inside the Machine:
+
+   ```sh
+   fly ssh console -a nexgile-staging-db -C "gosu postgres psql -d nexgile -c 'create extension if not exists vector'"
+   ```
+
+3. Deploy the service (its migration task makes the index) and look for `vector_ready` in its log.
+
+Until then the service logs `vector_missing` at each start, and Knowledge is searched by words.
 
 ### The database's public address
 

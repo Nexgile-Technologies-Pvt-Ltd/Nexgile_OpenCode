@@ -34,8 +34,9 @@ export function createPurgeHandler(deps: PurgeDeps | (() => PurgeDeps)) {
         const file = await tx.named('knowledge.purge.lock')<{ status: string }>`select status from knowledge_files where id = ${fileId} and org_id = ${orgId} for update`
         // Gone already (a second run), or not deleted (never queued for a live file): nothing to do.
         if (file[0]?.status !== 'deleted') return null
+        // a version refused for its personal data has no object any more
         const versions = await tx.named('knowledge.purge.versions')<{ objectId: string }>`
-          select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId}`
+          select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and object_id is not null`
         for (const v of versions) await d.objects.delete(tx, orgId, v.objectId)
         await tx.named('knowledge.purge.rows')`delete from knowledge_files where id = ${fileId} and org_id = ${orgId}`
         return versions.map((v) => v.objectId)

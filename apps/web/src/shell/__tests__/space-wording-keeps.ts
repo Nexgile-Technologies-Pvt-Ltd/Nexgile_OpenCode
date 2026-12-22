@@ -66,6 +66,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.workspace.reason.owner_left': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
+  'specs.approvals.templates.defaultReadOnly': 'team',
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
   'specs.members.addTitle': 'team',
@@ -204,11 +205,15 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // new organisations
   'specs.agent.chat.proposal.testCasesNotAllowed': 'team',
   'specs.connectAgent.skill.library': 'organisations',
+  'specs.personalData.policy.readOnly': 'team',
   'specs.project.templates.readOnly': 'team',
   'specs.project.templates.readOnlyOrg': 'team',
   'specs.project.writingStandard.readOnly': 'team',
   'specs.shares.dialog.description': 'team',
   'specs.shares.dialog.orgViewer': 'team',
+  // DSI-4: a personal space has one person, who is its owner and may change every list
+  'specs.terms.errors.owner': 'team',
+  'specs.terms.readOnlyOrganisation': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',
   'specs.workItems.statuses.readOnly': 'team',
   'web.settings.ai.webSearch.offReadOnly': 'team',

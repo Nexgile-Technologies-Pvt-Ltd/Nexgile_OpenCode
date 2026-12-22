@@ -16,6 +16,7 @@ import { zipSync, type Zippable } from 'fflate'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import type { TermsEnv } from '../terms.ts'
 import { assertNoSecrets, assetBytes, assetFiles, exportFiles, exportImages } from './export.ts'
 import type { LayoutFile } from './layout.ts'
 import { loadSelection } from './store.ts'
@@ -33,7 +34,7 @@ export function zipFiles(files: readonly { path: LayoutFile['path']; content: st
 }
 
 /** The project's first connected repository and its roots, or the defaults (an archive holds what an export to it would). */
-async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
+export async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
   const rows = await tx.named('specs.repo_sync.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
     select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
     where org_id = ${tx.orgId} and project_id = ${projectId} order by created_at, id limit 1`
@@ -45,6 +46,8 @@ export interface ArchiveEnv {
   events: SpecsEventContext
   /** PLT-17's objects, for the documents' images (SPC-17); without it, image links are written as they are. */
   objects?: Pick<ObjectsService, 'read'>
+  /** DSI-4: whether the project's terms go along as `glossary.md` (`specs.terms`). */
+  terms?: TermsEnv
 }
 
 export interface Archive {
@@ -68,7 +71,7 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         specIds = [of.specId]
       } else projectId = of.projectId
       const roots = await rootsOf(tx, projectId)
-      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id })
+      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id, ...(env.terms ? { terms: env.terms } : {}) })
       const images = env.objects ? await exportImages(tx, projectId, sel) : undefined
       const files = exportFiles(roots, sel, images)
       const assets = images ? assetFiles(roots, sel.specs, files, images) : []

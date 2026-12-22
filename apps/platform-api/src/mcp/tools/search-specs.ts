@@ -8,11 +8,16 @@
  * BRN-1.3: the text names the document of each document and comment hit (its id, and a project document's name), so
  * an agent can read it or comment on it: a real model looking for the feature documents a person had just created
  * searched a hundred times for ids the text did not give.
+ *
+ * IMP-3: a hit in a document of a spec that changes rules and is not finished says so (`specState`): what it says is
+ * not in the code yet.
  */
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
+import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
+import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
 import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
 import { defineSpecsTool } from './define.ts'
@@ -35,13 +40,13 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     noteScope(ctx, orgs[0]!)
   }
   const limit = input.limit ?? SPECS_MCP_LIMITS.searchResultsDefault
-  const results: Array<SpecsSearchResult & { organisation: string }> = []
+  const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState }> = []
   for (const org of orgs) {
     if (results.length >= limit) break
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
-      const answer = await inOrg(deps, ctx, org, 'search_specs', (tx) =>
-        searchSpecs(
+      const { items, open } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
+        const answer = await searchSpecs(
           tx,
           { userId: ctx.principal.userId, orgRole: org.role },
           {
@@ -53,9 +58,15 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
             ...(deps.app.flags.isEnabled('specs.tests', { orgId: org.id, userId: ctx.principal.userId }) ? {} : { without: ['test_case' as const] }),
           },
           { languages: deps.app.flags.isEnabled('specs.search_languages', { orgId: org.id }) },
-        ),
-      )
-      for (const r of answer.items) results.push({ ...r, organisation: org.slug })
+        )
+        const ofSpecs = answer.items.flatMap((r) => (r.objectType !== 'work_item' && r.specSlug ? [{ projectId: r.projectId, slug: r.specSlug }] : []))
+        const told = deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: org.id, userId: ctx.principal.userId })
+        return { items: answer.items, open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
+      })
+      for (const r of items) {
+        const state = r.objectType !== 'work_item' && r.specSlug ? open.get(`${r.projectId}/${r.specSlug}`) : undefined
+        results.push({ ...r, organisation: org.slug, ...(state ? { specState: state } : {}) })
+      }
     } catch (err) {
       if (err instanceof SpecsSearchNotFound) throw new McpToolFailure('not_found', 'The project was not found, or you cannot open it.')
       if (isSearchTimeout(err)) {
@@ -72,7 +83,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
       ? `work item ${r.anchor.key}`
       : r.objectType === 'test_case'
         ? `test case ${r.anchor.key} in ${r.projectKey}`
-        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+        : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

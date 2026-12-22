@@ -111,6 +111,8 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
 
 export function designDocHandlers(deps: AppDeps): Handlers<R> {
   const paused = (orgId: string) => !deps.flags.isEnabled('specs.repo_sync', { orgId })
+  /** DSI-3: whether the registry answers the sheets of outside systems. */
+  const integrationSheets = (orgId: string) => deps.flags.isEnabled('specs.integration_sheets', { orgId })
   return {
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
@@ -244,7 +246,8 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { items: await listComponents(orgScope(ctx).tx, params.projectId) }
+        const integrations = integrationSheets(params.orgId)
+        return { items: await listComponents(orgScope(ctx).tx, params.projectId, { integrations }), integrations }
       },
     },
 
@@ -254,7 +257,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         const name = params.name.normalize('NFC')
-        return { name, definitions: await componentDefinitions(orgScope(ctx).tx, params.projectId, name) }
+        return { name, definitions: await componentDefinitions(orgScope(ctx).tx, params.projectId, name, { integrations: integrationSheets(params.orgId) }) }
       },
     },
 

@@ -21,11 +21,13 @@ import {
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
   APPROVAL_LIMITS,
+  APPROVAL_TEMPLATE_LIMITS,
   ATTACHMENT_LIMITS,
   AUTOMATION_LIMITS,
   COMMENT_LIMITS,
   DESIGN_REGISTRY_LIMITS,
   EGRESS_MAX_HOSTS,
+  FEATURE_RULE_LIMITS,
   FEEDBACK_ATTACHMENT_LIMITS,
   FEEDBACK_LIMITS,
   IDLE_STOP_MINUTES_DEFAULT,
@@ -52,8 +54,10 @@ import {
   WORK_ITEM_EXPORT_LIMITS,
   WORK_ITEM_QUERY_LIMITS,
   REHEARSAL_LIMITS,
+  RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
+  SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
   SECURITY_FINDING_LIMITS,
   TEST_ACCOUNT_LIMITS,
@@ -62,6 +66,7 @@ import {
   TEST_BUG_LIMITS,
   TEST_LIMITS,
   TEST_RUN_LIMITS,
+  THEME_CASE_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -72,6 +77,7 @@ import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
+import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
@@ -151,6 +157,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.specsWebSearch.*', 'AGT-8'],
+  ['orgs.personalData.*', 'DSI-6'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -220,6 +227,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
+  ['specs.knowledge.personalData.*', 'DSI-6'],
   ['specs.knowledge.org.sources.*', 'SRC-1'],
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
@@ -244,13 +252,18 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.themeCases.*', 'SCP-8'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
+  ['specs.terms.*', 'DSI-4'],
+  ['specs.orgTerms.*', 'DSI-4'],
   ['specs.features.*', 'DOC-1'],
   ['specs.rehearsals.*', 'RPL-2'],
   ['specs.features.tree', 'DOC-2'],
   ['specs.features.connected', 'DOC-6'],
   ['specs.features.move', 'DOC-2'],
+  ['specs.featureRules.*', 'IMP-3'],
+  ['specs.ruleChanges.*', 'IMP-3'],
   ['specs.orgTemplates.*', 'DOC-5'],
   ['specs.testCases.*', 'TST-1'],
   ['specs.testCases.executions', 'TST-3'],
@@ -739,10 +752,17 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
+      { what: 'Terms', key: 'project', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_project'), owner: 'DSI-4' },
+      { what: 'Terms of the organisation, used in every project', key: 'organisation', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_org'), owner: 'DSI-4' },
+      { what: 'Other words, words not to use, and phrases that are fine, each', key: 'term', limit: num(SPEC_TERM_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'DSI-4' },
+      { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
+      { what: 'Criteria of one spec linked to rules of its features', key: 'spec', limit: num(FEATURE_RULE_LIMITS.changesPerSpec), window: '—', over: reached('rule_changes_per_spec'), owner: 'IMP-3' },
+      { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
-      { what: 'Component and model blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
-      { what: 'The text inside one component or model block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
+      { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
+      { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
       { what: 'Blocks the registry lists', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.entries), window: '—', over: 'the rest are not listed (by name)', owner: 'DOC-3' },
+      { what: 'Components named as using a block', key: 'block', limit: num(DESIGN_REGISTRY_LIMITS.usedBy), window: '—', over: 'the rest are not named', owner: 'DSI-3' },
       {
         what: 'The Markdown of one product, steering or system design document',
         key: 'document',
@@ -767,6 +787,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...knowledgeRows(c),
       ...feedbackRows(c),
       ...automationRows(c),
+      ...releaseRows(),
       ...testCaseRows(),
       ...testRunRows(),
       ...testAgentRows(c),
@@ -813,6 +834,8 @@ function specsArea(c: PlatformConfig): LimitArea {
         owner: 'SGN-1',
       },
       { what: 'Days between two reminders of an open approval step', key: 'spec', limit: `1 to ${num(APPROVAL_LIMITS.reminderDaysMax)}`, window: '—', over: '400 `validation_failed`', owner: 'SGN-1' },
+      { what: 'Approval templates', key: 'organisation', limit: num(APPROVAL_TEMPLATE_LIMITS.perOrg), window: '—', over: reached('approval_templates'), owner: 'SGN-1' },
+      { what: 'Name of an approval template', key: 'template', limit: `${num(APPROVAL_TEMPLATE_LIMITS.nameChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SGN-1' },
       { what: 'Approval note', key: 'approval', limit: `${num(APPROVAL_LIMITS.noteChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Reopen reason', key: 'reopen', limit: `${num(APPROVAL_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SPC-07' },
       { what: 'Work items', key: 'spec project', limit: num(WORK_ITEM_LIMITS.itemsPerProject), window: '—', over: reached('work_items_per_project'), owner: 'SPC-10' },
@@ -1011,9 +1034,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
   ]
 }
 
-/** SAG-05's feedback: the fields of an item, the public form's day, and how long an outsider's name and email stay. */
+/** SAG-05's feedback: the fields of an item, the public form's day, how long an outsider's name and email stay, and a theme's business case (SCP-8). */
 function feedbackRows(c: PlatformConfig): Limit[] {
   const f = FEEDBACK_LIMITS
+  const cases = THEME_CASE_LIMITS
   const invalid = '422 `invalid_feedback` naming the field; nothing is stored'
   return [
     { what: "A feedback item's title and text", key: 'item', limit: `${num(f.titleChars)} and ${num(f.bodyChars)} characters`, window: '—', over: invalid, owner: 'SAG-05' },
@@ -1060,6 +1084,18 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       owner: 'SAG-05',
       variables: ['FEEDBACK_SUBMITTER_RETENTION_DAYS'],
     },
+    {
+      what: "A theme's business case: problem, value, risks and if we do nothing; who has it and how it is measured; a unit; where a number comes from",
+      key: 'theme',
+      limit: `${num(cases.textChars)}; ${num(cases.shortTextChars)}; ${num(cases.unitChars)}; ${num(cases.fromChars)} characters`,
+      window: '—',
+      over: '400 `validation_failed`',
+      owner: 'SCP-8',
+    },
+    { what: 'The reason of a decision, and the note on what came of it', key: 'decision', limit: `${num(cases.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
+    { what: 'Decisions about one business case', key: 'theme', limit: num(cases.decisions - 1), window: '—', over: '422 `limit_reached` (`details.limit: decisions_per_theme_case`)', owner: 'SCP-8' },
+    { what: 'How far ahead a decision Later may lie', key: 'decision', limit: `${num(cases.laterDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'SCP-8' },
+    { what: 'Business cases side by side on the Compare page', key: 'page', limit: num(cases.compare), window: '—', over: 'no other can be ticked', owner: 'SCP-8' },
   ]
 }
 
@@ -1090,6 +1126,18 @@ function testCaseRows(): Limit[] {
     { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
     { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
     { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
+  ]
+}
+
+/** SCP-4's releases: how many a project keeps, their fields, and what one names. */
+function releaseRows(): Limit[] {
+  const r = RELEASE_LIMITS
+  const invalid = '400 `validation_failed`'
+  return [
+    { what: 'Frozen releases (not deleted)', key: 'spec project', limit: num(r.frozenPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `frozen_releases_per_project`)', owner: 'SCP-4' },
+    { what: 'Planned releases', key: 'spec project', limit: num(r.plannedPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `planned_releases_per_project`)', owner: 'SCP-4' },
+    { what: "A release's name, note and the reason it is deleted for", key: 'release', limit: `${num(r.nameChars)}, ${num(r.noteChars)} and ${num(r.reasonChars)} characters`, window: '—', over: invalid, owner: 'SCP-4' },
+    { what: 'Specs or features the scope of a release names, and its repositories', key: 'release', limit: `${num(r.scopeIds)} and ${num(r.repositories)}`, window: '—', over: invalid, owner: 'SCP-4' },
   ]
 }
 

@@ -32,6 +32,9 @@ interface World {
   visibility: 'private' | 'organisation'
   /** For onReady/onRejected: the version the object holds, and the file's state. */
   version?: { version: number; status: string; currentVersion: number } | null
+  /** DSI-6: what is known of the version's personal data (default: looked at, none found). */
+  personalData?: string | null
+  fileStatus?: string
 }
 
 /** A transaction that answers each named query from `world` and records the statements it was given. */
@@ -49,6 +52,8 @@ function fakeTx(world: World, orgId = ORG) {
         return world.orgRole ? [{ orgRole: world.orgRole, projectRole: world.projectRole }] : []
       case 'knowledge.object_version':
         return world.version ? [world.version] : []
+      case 'knowledge.object_open':
+        return [{ state: world.personalData === undefined ? 'clear' : world.personalData, version: 2, currentVersion: 2, fileStatus: world.fileStatus ?? 'ready', contentType: 'text/csv' }]
       case 'jobs.enqueue':
         return Object.assign([], { count: 1 })
       default:
@@ -138,6 +143,14 @@ describe('canRead for each role', () => {
     expect(await canReadKnowledgeObject(ctxIn(fakeTx(member).tx, { kind: 'anonymous' } as Principal), object())).toBe(false)
   })
 
+  test('DSI-6: nobody reads a version that waits for a decision, is being hidden, was refused, or was not looked at yet', async () => {
+    const owner: World = { fileProject: null, orgRole: 'owner', projectRole: null, visibility: 'private' }
+    const reads = (world: Partial<World>) => canReadKnowledgeObject(ctxIn(fakeTx({ ...owner, ...world }).tx), object())
+    for (const personalData of ['held', 'hide', 'refused']) expect([personalData, await reads({ personalData })]).toEqual([personalData, false])
+    for (const personalData of ['clear', 'hidden', 'kept', 'listed', 'unread']) expect([personalData, await reads({ personalData })]).toEqual([personalData, true])
+    for (const [fileStatus, open] of [['uploading', false], ['processing', false], ['ready', true], ['failed', true]] as const) expect([fileStatus, await reads({ personalData: null, fileStatus })]).toEqual([fileStatus, open])
+  })
+
   test('a token reads only with a scope that covers knowledge.read', async () => {
     const member: World = { fileProject: null, orgRole: 'editor', projectRole: null, visibility: 'private' }
     const token = (scopes: string[]) => ({ kind: 'api_token', tokenId: 't', orgId: ORG, tokenKind: 'personal', userId: ME, scopes, serviceRole: null }) as Principal
@@ -157,7 +170,7 @@ describe('the ready and rejected hooks', () => {
     expect(update.values).toEqual([FILE, ORG, 2])
     const job = calls.find((c) => c.name === 'jobs.enqueue')!
     expect(job.values).toContain('knowledge.ingest')
-    expect(job.values).toContain(`knowledge-ingest:${FILE}:2`)
+    expect(job.values).toContain(`knowledge-ingest:${FILE}:2:${OBJECT}`)
     expect(job.values).toContainEqual({ fileId: FILE, version: 2 })
     expect(job.values).toContain(3)
     expect(calls.filter((c) => c.name === 'jobs.enqueue')).toHaveLength(1)

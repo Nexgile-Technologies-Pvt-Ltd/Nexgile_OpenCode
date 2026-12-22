@@ -281,6 +281,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
+| `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
@@ -367,6 +368,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents`, `template` |  | A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
 | `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
+| `specs.rule_change.created` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | A person said what a criterion of a spec does to a rule of a feature document (IMP-3): change, replace or remove it. Never the rule's words or the reason. |
+| `specs.rule_change.proposed` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | The drafting agent proposed what a criterion does to a rule of a feature document (IMP-3); it counts once a person accepts it. |
+| `specs.rule_change.updated` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `fields` |  | What a criterion does to a rule was changed, or the agent's proposal accepted (`status`, IMP-3): the fields, never their values. |
+| `specs.rule_change.deleted` | `spec_rule_change` | `project_id`, `spec_id`, `document_id`, `action` |  | A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3). |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
@@ -403,6 +408,12 @@ audit rows until retention or OPS-07 removes them.
 | `specs.writing_standard.updated` | `spec_project` | `project_id`, `changed`, `requirement_ids`, `terminology`, `behaviour_rules` |  | A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents. |
 | `specs.org_template.updated` | `organization` | `template_type`, `size_bytes` |  | An organisation template of a document type was saved: projects created afterwards copy it (its type and size). |
 | `specs.org_template.reset` | `organization` | `template_type` |  | An organisation template was reset to the built-in text; projects that copied it keep their copy. |
+| `specs.term.created` | `spec_term` | `project_id`, `language`, `state` |  | A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word). |
+| `specs.term.updated` | `spec_term` | `project_id`, `language`, `state`, `fields` |  | A project's term was changed or agreed (the field names only). |
+| `specs.term.deleted` | `spec_term` | `project_id`, `language`, `state` |  | A term of a project was deleted (or a proposed one was not taken). |
+| `specs.org_term.created` | `spec_term` | `language`, `state` |  | A term was added to the organisation's list, the base of every project's. |
+| `specs.org_term.updated` | `spec_term` | `language`, `state`, `fields` |  | A term of the organisation's list was changed (the field names only). |
+| `specs.org_term.deleted` | `spec_term` | `language`, `state` |  | A term of the organisation's list was deleted. |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |
@@ -422,6 +433,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.rehearsal.added` | `spec` | `project_id`, `rehearsal_id`, `checks`, `failed`, `held` |  | A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value. |
 | `specs.rehearsal.deleted` | `spec` | `project_id`, `rehearsal_id`, `left` |  | A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left. |
 | `specs.approval_policy.changed` | `approval` | `specId`, `fields`, `approverRoles`, `approvers`, `required`, `withdrawn`, `steps` |  | A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any. |
+| `specs.approval_default.changed` | `spec_project` | `project_id`, `template_id` |  | A project chose the approval template its new specs start with (`template_id`; null: Standard). Specs that exist keep their policy. |
+| `specs.approval_template.created` | `organization` | `template_id`, `steps` |  | An organisation made a template of an approval policy (the most steps a phase has in it). |
+| `specs.approval_template.updated` | `organization` | `template_id`, `steps` |  | An approval template was renamed or changed; specs that started with it keep their policy. |
+| `specs.approval_template.deleted` | `organization` | `template_id`, `projects` |  | An approval template was deleted; `projects` that chose it start new specs with Standard again. |
 | `specs.work_item.created` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title. |
 | `specs.work_item.updated` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | A work item's fields changed (`fields`); a status change also names the status before and after. |
 | `specs.work_item.canceled` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | A work item was canceled (its task line leaves `tasks.md`, so the Conductor does not run it). |
@@ -437,6 +452,11 @@ audit rows until retention or OPS-07 removes them.
 | `specs.test_case.deleted` | `test_case` | `projectId`, `caseId`, `case`, `fields`, `statusFrom`, `statusTo` |  | A project admin deleted a test case (it leaves the list, search and the criteria counts; its history stays). |
 | `specs.test_case.commented` | `test_case` | `projectId`, `caseId`, `case`, `commentId`, `source`, `body_chars`, `mentions` |  | Someone wrote in a test case's discussion (the comment's id, source, length and how many people it mentions; never its text). |
 | `specs.test_cases.bulk_updated` | `spec_project` | `projectId`, `count`, `changed`, `fields` |  | Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row. |
+| `specs.release.created` | `release` | `projectId`, `releaseId`, `kind`, `scope`, `repositories` |  | A project owner or admin made a release or a baseline of a project: its kind, what it is to hold and how many repositories it names. |
+| `specs.release.updated` | `release` | `projectId`, `releaseId`, `fields` |  | A project owner or admin changed a planned release (`fields`). |
+| `specs.release.frozen` | `release` | `projectId`, `releaseId`, `documents`, `specs`, `features`, `approvals`, `workItems`, `testCases`, `pendingSuggestions`, `openPoints`, `unapprovedPhases`, `versions_written` |  | A project owner or admin froze a release: how many documents, specs, feature documents, approvals, work items and test cases it holds, what it warned about (pending suggestions, open points, phases without approval), and how many document versions were written for it. |
+| `specs.release.deleted` | `release` | `projectId`, `releaseId`, `state`, `documents`, `reason_chars` |  | A project owner deleted a release: whether it was frozen, how many documents it held and how long the reason is (the reason itself stays with the release). |
+| `specs.release_policy.changed` | `spec_project` | `projectId`, `pendingSuggestions`, `openPoints`, `unapprovedPhases` |  | A project owner or admin changed what stops a freeze of the project and what only warns. |
 | `specs.test_run.created` | `test_run` | `projectId`, `runId`, `cases`, `skipped` |  | Someone made a test run of a project: how many cases it runs and how many inactive ones were left out. |
 | `specs.test_run.updated` | `test_run` | `projectId`, `runId`, `fields`, `added` |  | A test run's details changed (`fields`), or cases were added to it (`added`). |
 | `specs.test_run.started` | `test_run` | `projectId`, `runId`, `by` |  | A test run started: with Start run, or when its first result was recorded. |
@@ -504,6 +524,11 @@ audit rows until retention or OPS-07 removes them.
 | `feedback.item_updated` | `feedback_item` | `project_id`, `number`, `fields`, `status` |  | A feedback item was triaged: the names of the fields that changed and the item's status after the change. |
 | `feedback.theme_created` | `feedback_theme` | `project_id`, `number` |  | A feedback theme was created (`THM-<number>`). |
 | `feedback.theme_updated` | `feedback_theme` | `project_id`, `number`, `fields`, `status` |  | A feedback theme changed: the names of the fields that changed (FB-2 adds type, priority, feature, assignee, labels and brief), never their text, and the theme's status after the change. |
+| `feedback.case_saved` | `feedback_theme` | `project_id`, `number`, `fields`, `state` |  | A feedback theme's business case was started or changed (SCP-8): the names of the fields that changed and how far the case is, never a text or an amount. |
+| `feedback.case_removed` | `feedback_theme` | `project_id`, `number` |  | A feedback theme's business case was removed (SCP-8; only one that nobody decided about). |
+| `feedback.case_decided` | `feedback_theme` | `project_id`, `number`, `decision`, `from` |  | A decision about a feedback theme's business case (SCP-8): yes, no, later or reopened, and the state before it. Never the reason, which stays in the case's history. |
+| `feedback.case_returned` | `feedback_theme` | `project_id`, `number` |  | The date of a decision Later came, so the feedback theme's business case waits for a decision again (SCP-8; by the system). |
+| `feedback.case_result` | `feedback_theme` | `project_id`, `number`, `result` |  | Someone said whether the promised value of a business case came true, after its theme shipped (SCP-8): yes, partly or no, never the note. |
 | `feedback.theme_merged` | `feedback_theme` | `project_id`, `number`, `into_id`, `into_number`, `items`, `quotes` |  | A feedback theme was merged into another (FB-3, the project agent's Groom themes, applied or approved by a person): how many of its feedback items and quotes moved to `into`. The theme itself is archived (its own `feedback.theme_updated` row). |
 | `feedback.proposals_accepted` | `spec_agent_job` | `project_id`, `jobId`, `count` |  | Someone accepted theme proposals of a Suggest themes agent job (`group_feedback`): once for one Accept and once per Accept all, count is how many items got their theme. The themes it made and the items it triaged have their own rows. |
 | `feedback.proposal_rejected` | `feedback_theme_proposal` | `project_id`, `jobId`, `item_id` |  | Someone rejected a theme proposal of a Suggest themes agent job; its item did not change. |
@@ -538,6 +563,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.ingest_retried` | `knowledge_file` | `version` |  | A person asked to convert a failed knowledge file again. |
 | `specs.knowledge.file_downloaded` | `knowledge_file` | `version`, `size_bytes` |  | A download link of one version of a knowledge file was handed out (5 minutes, as an attachment). |
 | `specs.knowledge.file_refused` | `knowledge_file` | `version`, `rule`, `line` |  | The ingest job refused a version because the secret check found a rule at a line (the rule and line only, never the value); it is not searchable. |
+| `specs.knowledge.personal_data_found` | `knowledge_file` | `version`, `state`, `found` |  | Personal data was found in a version, by kind and count: the file waits for a decision and nobody reads it (`held`), it was stored before and is listed for a decision (`listed`), or the policy refused it and its bytes are deleted (`refused`). |
+| `specs.knowledge.personal_data_decided` | `knowledge_file` | `version`, `found`, `decision`, `hidden`, `kept`, `columns_left_out`, `reason` |  | A person decided about the personal data in a version: it is not stored (`discard`), values are hidden or left out (`hide`), or all of it stays (`keep`). `reason` is why the `kept` kinds stay, in the words of the person; one that holds personal data itself is refused. |
+| `specs.knowledge.personal_data_expired` | `knowledge_file` | `version`, `days` |  | A version that waited for a decision about its personal data was deleted, because nobody decided in time. |
 | `specs.knowledge.file_failed` | `knowledge_file` | `version`, `reason` |  | The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable. |
 | `specs.knowledge.note_document_created` | `knowledge_file` | `project_id`, `document_id`, `migrated`, `size_bytes` |  | KB-3: a note's text became a document of the Specs editor (`document_id`), at New note, or (`migrated`) the first time a note written before KB-3 was opened, its text unchanged. Never its name or text. |
 | `specs.knowledge.folder_created` | `knowledge_folder` | `project_id`, `parent_id` |  | KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top. Its name is not recorded. |

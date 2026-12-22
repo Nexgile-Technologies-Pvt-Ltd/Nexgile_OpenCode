@@ -10,6 +10,8 @@
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
+ * SGN-1: for a phase with steps the dialog says for which step the approval counts, and asks someone who belongs to more
+ * than one open step; someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +22,8 @@ import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
-import { approvalProblem, approveRevision, REHEARSAL_MISSING_KEYS, type ApprovalProblem, type StepView } from './model'
+import { ChangesSinceApproval } from './ChangesSinceApproval'
+import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, stepsToApprove, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -29,14 +32,16 @@ export interface ApprovalCallTarget {
 }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, rehearsal = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null; rehearsal?: RehearsalState | null }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null }) {
   const { t } = useTranslation()
+  const group = step.steps.find((s) => s.id === stepId)
   const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
       <p data-approve-revision={revision ?? ''}>
         {revision === null ? t('specs.approvals.approve.noRevision', { file: step.file }) : t('specs.approvals.approve.revision', { file: step.file, revision })}
       </p>
+      {group && <p data-approve-step={group.id}>{t('specs.approvals.approve.inStep', { step: group.name, done: group.count, required: group.required })}</p>}
       {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
       <ul className="flex flex-col gap-1">
         <li data-approve-suggestions={step.pendingSuggestions}>
@@ -54,7 +59,7 @@ export function ApproveSummary({ step, policy, revision, rehearsal = null }: { s
           </li>
         )}
       </ul>
-      {!blocked && <p className="text-foreground/70">{t(step.count + 1 >= policy.required ? 'specs.approvals.approve.locks' : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
+      {!blocked && <p className="text-foreground/70">{t(completesPhase({ ...step, required: policy.required }, stepId) ? 'specs.approvals.approve.locks' : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
     </div>
   )
 }
@@ -95,6 +100,10 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
   const comparisons = useContractComparisons(target.client, target.orgId, step.contracts, round)
   const comparing = step.contracts.some((c) => (comparisons[c.documentId]?.status ?? 'loading') === 'loading')
   const reasonsMissing = policy.requireBreakingChangeReasons === true && step.contracts.some((c) => missingReasons(reasonAsks(comparisons[c.documentId] ?? { status: 'loading' }), reasons[c.documentId]).length > 0)
+  // the steps the person may approve in: the first unless they choose another
+  const choices = stepsToApprove(step)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const stepId = choices.find((s) => s.id === chosen)?.id ?? choices[0]?.id
 
   async function approve() {
     if (running.current || revision === null || tooLong || comparing) return
@@ -105,7 +114,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
     setProblem(null)
     try {
       const trimmed = note.trim()
-      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}), ...(step.contracts.length > 0 ? { contracts: approveContracts(step.contracts, comparisons, reasons, policy.requireBreakingChangeReasons === true) } : {}) } })
+      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}), ...(choices.length > 1 && stepId ? { stepId } : {}), ...(step.contracts.length > 0 ? { contracts: approveContracts(step.contracts, comparisons, reasons, policy.requireBreakingChangeReasons === true) } : {}) } })
       if (open.current) onDone(result)
     } catch (error) {
       if (!open.current) return
@@ -126,10 +135,10 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
   return (
     <SettingsDialog
       name="approve-phase"
-      title={t('specs.approvals.approve.title', { file: step.file })}
+      title={t(step.myOutdated ? 'specs.approvals.approve.againTitle' : 'specs.approvals.approve.title', { file: step.file })}
       busy={busy}
-      wide={step.contracts.length > 0}
-      scrollBody={step.contracts.length > 0 || undefined}
+      wide={step.myOutdated ? 'lg' : step.contracts.length > 0}
+      scrollBody={step.myOutdated !== null || step.contracts.length > 0 || undefined}
       onClose={onClose}
       onSubmit={() => void approve()}
       actions={
@@ -141,8 +150,22 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
         </>
       }
     >
-      <ApproveSummary step={step} policy={policy} revision={revision} rehearsal={rehearsal} />
+      {choices.length > 1 && (
+        <fieldset className="flex flex-col gap-1.5" data-approve-steps={choices.length}>
+          <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.approve.chooseStep')}</legend>
+          {choices.map((s) => (
+            <label key={s.id} className="flex items-start gap-2 text-label-sm">
+              <input type="radio" name={`${id}-step`} className="mt-0.5 shrink-0" checked={s.id === stepId} disabled={busy} onChange={() => setChosen(s.id)} data-approve-choice={s.id} />
+              <span className="min-w-0 break-words">{s.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
+      {step.myOutdated && step.documentId && (
+        <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
+      )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>
         <textarea

@@ -33,6 +33,8 @@
  * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
  * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
  * DSI-1 added the turn's `propose_contract` (chat-only, and not listed while `specs.contracts` is off).
+ * DSI-4 added the read tool `list_terms` (the project's word for each thing), for every client, and the turn's
+ * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -62,11 +64,13 @@ import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
+import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
+import { proposeTermsTool } from './propose-terms.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
@@ -116,6 +120,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readWireframeTool,
   readChatAttachmentTool,
   listSkillsTool,
+  listTermsTool,
   readSkillTool,
   readSharedChatsTool,
   searchWebTool,
@@ -145,6 +150,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeWorkItemChangesTool,
   proposeWireframeTool,
   proposeContractTool,
+  proposeTermsTool,
   proposeTestCasesTool,
   askQuestionsTool,
   reportSecurityFindingTool,
@@ -198,7 +204,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const feedbackOff = (name: string) => isFeedbackWriteTool(name) && !feedbackAgentOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-10: the report of a security finding only while its kill switch is on
   const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name)
+  // DSI-4: the project's list of terms only while its kill switch is on
+  const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -223,6 +231,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                       ? FEEDBACK_AGENT_OFF
                       : findingsOff(name)
                         ? SECURITY_FINDINGS_OFF
+                        : termsOff(name)
+                          ? TERMS_OFF
                       : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

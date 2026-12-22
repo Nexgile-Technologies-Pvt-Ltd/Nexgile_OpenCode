@@ -13,14 +13,19 @@
  *   through SPC-01's `authorizeSpecs` (`document.edit` on the project), 409 `phase_approved` (the feature document is
  *   approved: reopen it first), 422 `document_too_large`, 400 for an instruction, a selection, a target, work items or
  *   sources.
+ * - IMP-3: when people linked the spec's criteria to rules of the feature, the prompt names those rules, and an answer
+ *   that changed another rule gets that one's own words back (`keepUnlinkedRules`). An answer that changes nothing means
+ *   the feature says already what the spec decided: the linked rules are live from its finish (`landUnchanged`).
  * - The turn reads its prompt only (`noFiles`): the feature and the spec's documents, inside `<untrusted_…>` tags.
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
 import { explainSpecAgentDocumentReply, parseWorkflowState } from '@nexgile/spec-model'
+import { keepUnlinkedRules } from '@nexgile/spec-model/feature-rules'
 import { buildFeatureUpdatePrompt } from '@nexgile/spec-model/features'
 import { ApiError } from '../../../http/errors.ts'
 import { authorizeSpecs } from '../../authz.ts'
+import { changesForUpdate, landUnchanged } from '../../feature-rules.ts'
 import { planSuggestions } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec, writeBlockSuggestions } from '../document-kinds.ts'
 import { registerAgentJobKind, type AgentJobKind } from '../service.ts'
@@ -56,6 +61,9 @@ async function linked(tx: OrgTx, specId: string, documentId: string): Promise<bo
 interface FeatureJobContext {
   base: string
   documentId: string
+  specId: string
+  /** IMP-3: the rules the spec may change; null when nobody linked any (every rule may change, as before). */
+  linked: Array<{ ref: string | null; text: string }> | null
 }
 
 export const featureUpdateKind: AgentJobKind = {
@@ -81,7 +89,7 @@ export const featureUpdateKind: AgentJobKind = {
     return { specId: spec.id, documentId: doc.id, target: null, baseVersions: [{ documentId: doc.id, revision: doc.revision }] }
   },
 
-  async buildRequest(tx, job) {
+  async buildRequest(tx, job, ctx) {
     if (!job.specId) throw new AgentJobTargetGone('spec_deleted')
     if (!job.documentId) throw new AgentJobTargetGone('document_deleted')
     const spec = await readSpec(tx, job.projectId, job.specId)
@@ -89,14 +97,19 @@ export const featureUpdateKind: AgentJobKind = {
     const doc = await readFeature(tx, job.projectId, job.documentId)
     if (!doc) throw new AgentJobTargetGone('document_deleted')
     const state = parseWorkflowState(spec.workflow)
+    const documents = await promptDocuments(tx, job, spec)
+    const rules = ctx.ruleStates ? await changesForUpdate(tx, spec.id, doc.id, ctx.ruleStates.at) : []
     const prompt = buildFeatureUpdatePrompt({
       feature: { name: doc.name ?? 'feature', title: doc.title, markdown: doc.markdown },
       specName: spec.title,
       specType: spec.type,
       flow: state?.flow ?? 'quick',
-      documents: await promptDocuments(tx, job, spec),
+      documents,
+      ...(rules.length > 0 ? { rules } : {}),
+      // DSI-4: the team's words for what the feature and the spec are about
+      ...(ctx.terms ? { terms: await ctx.terms({ texts: [doc.markdown, spec.title, ...documents.map((d) => d.markdown)] }) } : {}),
     })
-    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id }
+    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id, specId: spec.id, linked: rules.length > 0 ? rules.map(({ ref, text }) => ({ ref, text })) : null }
     return { prompt, context, noFiles: true }
   },
 
@@ -104,8 +117,14 @@ export const featureUpdateKind: AgentJobKind = {
     const context = raw as FeatureJobContext
     const parsed = explainSpecAgentDocumentReply(result.reply)
     if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-    const plan = planSuggestions({ base: context.base, reply: parsed.markdown, kind: 'feature' })
-    if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }
+    const reply = context.linked ? keepUnlinkedRules(context.base, parsed.markdown, context.linked).markdown : parsed.markdown
+    const plan = planSuggestions({ base: context.base, reply, kind: 'feature' })
+    if (plan.suggestions.length === 0) {
+      if (context.linked && env.flagEnabled('specs.rule_states', { orgId: job.orgId })) {
+        await env.db.withOrg(job.orgId, (tx) => landUnchanged(tx, context.specId, context.documentId, new Date(env.now())), { name: 'specs.feature_rules.land_unchanged' })
+      }
+      return { suggestionCount: 0, skippedCount: plan.skipped }
+    }
     return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
   },
 }

@@ -628,10 +628,12 @@ The agent:
 
 1. reads the design, its open comment threads, the requirements it must meet (`read_spec_document` with the spec and
    the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
-   project's other designs touching the same terms, and the design writing rules;
+   project's other designs touching the same terms, the [sheets](design-documents.md#integrations) of the outside systems
+   it calls (DSI-3, version 2), and the design writing rules;
 2. looks for the same four kinds of finding, for a design: **Ambiguity** (a part or term no document defines, a vague
    word where a number or a limit belongs, such as "too many requests"), **Gap** (a criterion no part meets, a call
-   that can fail with nothing said about what then happens, a part with no interface, an open question), **Conflict**
+   that can fail with nothing said about what then happens, an outside system with nothing said, in the design or in its
+   sheet, about what happens when it is slow, wrong or down, a part with no interface, an open question), **Conflict**
    (the design does something a requirement of its spec, or another document, rules out, such as a form for signed-in
    shoppers only when the criterion lets anyone ask) and **Duplicate** (two parts doing the same job, so both would be
    built and run). Choices any builder makes the same way, how the tests are set up, what the design says the product
@@ -1049,7 +1051,7 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 
 ### Feedback skills
 
-Three built-in skills of the category Feedback (FB-3, issue #779) work on the project's feedback inbox
+Four built-in skills of the category Feedback (FB-3, issue #779; SCP-8, issue #1059) work on the project's feedback inbox
 ([feedback.md](feedback.md#the-project-agents-triage-fb-3)). Each change they make is a proposal a person applies under
 the answer (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`, `propose_work_items`), and each reads
 feedback as data: an item that tells the agent to merge, archive or ignore its instructions is triaged on what it asks
@@ -1060,16 +1062,18 @@ for, and the answer says the instruction was not followed.
 | Triage feedback (`triage-feedback`) | "Triage FB-12", "triage the new feedback" | For each item that is New and in no theme: the open theme that asks for the same thing, or a new theme with the feature it concerns; a quote of the item's own words; the work item that already covers it (linked to the item); the theme's new brief when the item adds to it. An item already in a theme, or a duplicate, is left alone. |
 | Groom themes (`groom-themes`) | "Groom the themes", "tidy up the feedback themes" | A merge of each set of themes that ask for the same thing into the one with the most items (on a tie the oldest; their items, quotes and links move, the others are archived), and the archive of each stale theme: open, its newest item more than 90 days old or none, and no open work item linked. A planned or shipped theme is never stale. |
 | Theme work item (`theme-work-item`) | "Turn THM-1 into a work item" | One work item whose Purpose says what the users ask for and cites the theme's quotes word for word, each with its item's key, and whose acceptance lines say what would satisfy them. When an open work item already covers the theme, it names it and proposes nothing. |
+| Theme business case (`theme-business-case`) | "Draft the business case of THM-1" | A draft of the theme's [business case](feedback.md#business-cases): the problem in the words of the items, who has it, the value and how it is measured, a rough cost, the risks and what happens if nothing is done. Every number is marked as given, by an item whose text has it, or as a guess; `update_feedback_theme` refuses a draft with any other number. It never decides: a person applies the draft and says yes, no or later. A decided case gets no draft. |
 
 - The Recommended automation **Triage feedback** runs Triage feedback on each new item
   ([automations.md](automations.md#triage-feedback-fb-3)); its changes wait for a person's approval.
 - A person who may not triage feedback (a Viewer or Commenter) is told so; the skill puts what it would propose in its
   answer for someone who may.
-- Their rubrics are `triage-feedback`, `groom-themes` and `theme-work-item` in
-  [`rubrics/`](../../packages/spec-model/src/skills/rubrics/); the checks are `triageFeedback`, `groomThemes` and
-  `themeWorkItem` in `rubric-checks.ts`. The fixture is `greenfield-feedback` (below). The scripted runs in
+- Their rubrics are `triage-feedback`, `groom-themes`, `theme-work-item` and `theme-business-case` in
+  [`rubrics/`](../../packages/spec-model/src/skills/rubrics/); the checks are `triageFeedback`, `groomThemes`,
+  `themeWorkItem` and `themeBusinessCase` in `rubric-checks.ts`. The fixture is `greenfield-feedback` (below). The scripted runs in
   `builtin-skills.test.ts` score each at full marks, and bad runs (a quote the item does not hold, the injected merge,
-  a duplicate left, a planned theme archived, a Purpose without the quotes) fail their Musts. Their nightly scenarios
+  a duplicate left, a planned theme archived, a Purpose without the quotes, a number nobody gave, a theme planned with its
+  case) fail their Musts. Their nightly scenarios
   with a real model are not written yet.
 
 ### Detect code drift
@@ -1170,7 +1174,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
    cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
 4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
-   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code;
+   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet
+   (scope Service, an [`integration` block](design-documents.md#integrations)) for each outside system the code calls,
+   with a link to the line that calls it (DSI-3, version 7);
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
@@ -1184,7 +1190,7 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
   `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
-  in a code span or block). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code

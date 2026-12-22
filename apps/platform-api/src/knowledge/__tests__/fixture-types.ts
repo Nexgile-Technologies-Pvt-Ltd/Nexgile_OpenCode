@@ -57,6 +57,16 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     expect: ['Terms of 2026\n\n| Row | Plan | Seats |', '| 4 | Team | 50 |\n\n| Row | Port | Opens | Note |'],
   },
   {
+    file: 'excel-formulas.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    expect: [
+      '| 4 | A-3 | 3000 | (not calculated) | Open |',
+      '### Formulas on this sheet\n\n- C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value), Rates!B3 (Smallest fee / Value)',
+      '- D2:D4 (Status): one of Open, Paid',
+      '## Named ranges\n\n- FeeRate = `Rates!$B$2`, now 0.02',
+    ],
+  },
+  {
     file: 'excel-hidden.xlsx',
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     expect: ['## Rates\n\n| Row | Country | Limit | Internal (hidden) |', '| 3 (hidden) | Spain | 300 | 250 |\n\n## Hidden sheet: Rates 2025\n\nThis sheet is hidden in Excel and may be out of date.', '## Hidden sheet: Lists'],
@@ -76,7 +86,43 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
   },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
-  { file: 'regions.csv', type: 'text/csv', expect: ['region,capital,launch', 'south,Lisbon,2028'] },
+  {
+    file: 'slides-notes.pptx',
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    expect: [
+      'Slide footer: Internal, spring 2026\n\nBehind the slides: DRAFT\n\n## Slide 1: Returns',
+      '## Slide 2: Terms by country\n\n| Country | Limit | Days |\n| --- | --- | --- |\n| France | 100 | 14 |\n| Spain |  | 10 |\n\n[Comment 1: Is Spain right?] [Reply to comment 1: Yes, the shop there is new]',
+      '## Slide 3: Terms of last year (hidden slide)',
+      '## Slide 4: Refunds\n\n*   Refunds within 5 days\n\nSpeaker notes: Decided on 3 March: 5 days, Legal agreed.\n\nThe shop in Lyon asks for 7 days.',
+    ],
+    not: ['Click to edit', 'A footer of the notes'],
+    notes: [{ code: 'hidden_slides', count: 1, places: ['slide 3'] }, ['comments', 1]],
+  },
+  {
+    file: 'slides-moved.pptx',
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    expect: ['## Slide 1: Ask for a return\n\n*   In the app or by phone\n\n## Slide 2: Pack the parcel\n\n*   Label on top\n\n## Slide 3: Send the money\n\n*   Within 5 days\n\nSpeaker notes: The bank needs one day.'],
+  },
+  { file: 'regions.csv', type: 'text/csv', expect: ['| Row | region | capital | launch |\n| --- | --- | --- | --- |\n| 2 | north | Oslo | 2027 |\n| 3 | south | Lisbon | 2028 |'] },
+  {
+    file: 'rates-semicolon.csv',
+    type: 'text/csv',
+    expect: ['| Row | Zone | Straße | Gebühr |', '| 2 | Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |\n| 3 | West |  | 8,00 |\n| 4 | Nord | Am Markt 1 / Hinterhaus | 9,90 |'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }],
+  },
+  {
+    file: 'returns-windows-1252.txt',
+    type: 'text/plain',
+    expect: ['Rückgabe und Umtausch', 'Ab einem Wert von 40 € trägt das Geschäft die Kosten, außer bei Maßanfertigungen.', 'Die „Übergabe“'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Windows-1252'] }],
+  },
+  {
+    file: 'returns-shift-jis.txt',
+    type: 'text/plain',
+    expect: ['返品と交換', '30日以内であれば返品できます。', 'オーダーメイドの品は返品できません。'],
+    notes: [{ code: 'encoding_guessed', count: 1, places: ['Shift_JIS'] }],
+  },
+  { file: 'excel-unicode-text.txt', type: 'text/plain', expect: ['Land\tHauptstadt\tBetrag', 'Österreich\tWien\t1.234,50 €', 'Polska\tŁódź\t99,00 zł', '日本\t東京\t¥500'] },
   { file: 'glossary.html', type: 'text/html', expect: ['# Glossary', '## Workspace', 'cloud computer that runs agents'], not: ['window.evil', '<script'] },
   {
     file: 'struck.html',

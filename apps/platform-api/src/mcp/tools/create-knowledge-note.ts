@@ -10,13 +10,16 @@
  * `not_found` for a project the person cannot see. A name a live file or note of the project has answers
  * `invalid_input` (`details.reason` `name_taken`, and `details.fileId` of the note, which `suggest_knowledge_change`
  * changes). Text that looks like it holds a credential answers `secret_found` and nothing is made (SAG-02 refuses such
- * a note when it is indexed). SAG-02's limits answer `limit_reached` (files of a project, bytes of the organisation),
+ * a note when it is indexed), and text with personal data the organisation looks for `personal_data_found` (DSI-6). SAG-02's limits answer `limit_reached` (files of a project, bytes of the organisation),
  * SPC-04's limits stop the suggestions (`skipped` counts the sections left out). `feature_disabled` while
  * `specs.coding_agent_writes`, `specs.knowledge` or `specs.knowledge_documents` is off.
  */
+import type { PersonalDataPolicy } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { findPersonalData } from '@nexgile/shared/personal-data'
 import { ApiError } from '../../http/errors.ts'
 import { createNote, type KnowledgeContext } from '../../knowledge/files.ts'
+import { countsOf, lookedFor, personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { mayManageKnowledge, suggestSections } from '../../specs/agent-chat/proposals.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -38,6 +41,22 @@ export function requireKnowledgeDocuments(deps: McpToolDeps, ctx: McpToolContext
 export function refuseSecrets(text: string): void {
   const first = findSecretsInContent(text)[0]
   if (first) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was saved: write where the credential is kept instead.', { rule: first.rule })
+}
+
+/**
+ * DSI-6: `personal_data_found` for a text with personal data the organisation's policy asks about, masks or refuses
+ * (kinds and counts, never a value): no person is there to decide, so the agent leaves the values out.
+ */
+export function refusePersonalData(policy: PersonalDataPolicy | null, text: string): void {
+  if (!policy) return
+  const found = countsOf(lookedFor(policy, findPersonalData(text)))
+  if (found.length === 0) return
+  throw new McpToolFailure('personal_data_found', `The text holds personal data (${found.map((f) => `${f.kind}: ${f.count}`).join(', ')}), so nothing was saved: leave the values out or put a placeholder such as [name] in their place.`, { found })
+}
+
+/** The organisation's policy, or null while the check is off. */
+export async function personalDataPolicyFor(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, tool: 'create_knowledge_note' | 'suggest_knowledge_change'): Promise<PersonalDataPolicy | null> {
+  return personalDataOn(org.id) ? inOrg(deps, ctx, org, tool, (tx) => personalDataPolicy(tx)) : null
 }
 
 /** SAG-02's context of a note made through MCP: the app's audit sink and limits, with the call's log. */
@@ -75,6 +94,7 @@ export const createKnowledgeNoteTool = defineSpecsTool('create_knowledge_note', 
     })
   if (taken) throw nameTaken(taken)
   refuseSecrets(input.markdown)
+  refusePersonalData(await personalDataPolicyFor(deps, ctx, found.org, 'create_knowledge_note'), input.markdown)
   const app = deps.app
   let file
   try {

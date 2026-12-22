@@ -3,6 +3,7 @@
  * blob is read, the limits, which document each file goes to, and what the plan says for each.
  */
 import { describe, expect, test } from 'bun:test'
+import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
 import { approvalsToImport, buildPlan, designNameOf, listRepository, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
 import type { ImportTargetDocument, ImportTargetSpec } from '../store.ts'
@@ -172,6 +173,15 @@ describe('buildPlan', () => {
       ['problem.md', 'new', 'product', null],
       ['tech.md', 'unchanged', 'steering', 'p-tech'],
     ])
+  })
+
+  test("DSI-4: the glossary.md an export made is left alone; one the team wrote is a steering document, and the project's own document of that name is planned as any", () => {
+    const made = glossaryMarkdown([{ id: 't', term: 'customer', meaning: 'Who buys from us.', allowed: [], avoid: ['client'], exceptions: [], codeName: null, language: 'en' }])!
+    const path = '.nexgile/steering/glossary.md'
+    expect(plan({ [path]: made.replace(/\n/g, '\r\n') }, {})).toEqual([])
+    expect(plan({ [path]: '# Glossary\n\nOurs.\n' }, {}).map((f) => [f.path, f.status, f.kind])).toEqual([[path, 'new', 'steering']])
+    const own = doc('p-glossary', 'steering', '# Ours\n', { specId: null, name: 'glossary' })
+    expect(plan({ [path]: '# Ours\n' }, { projectDocs: [own] }).map((f) => [f.path, f.status, f.documentId])).toEqual([[path, 'unchanged', 'p-glossary']])
   })
 
   test('SSK-1: skills by folder name: the skill of its sync state, else of its name, else a new skill; a stale name line is not a change of ours; over 256 KB refused; a name a deleted skill holds refused', () => {

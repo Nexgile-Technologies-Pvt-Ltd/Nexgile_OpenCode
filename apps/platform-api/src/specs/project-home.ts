@@ -52,7 +52,8 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
-import { policyOf, roleMayApprovePhase } from './approvals.ts'
+import { policyOf } from './approval-policy.ts'
+import { roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { actorOf, projectResource, READS } from './http.ts'
@@ -308,7 +309,7 @@ async function hasUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgT
     order by s.updated_at desc, s.id
     limit ${PROJECT_HOME_LIMITS.traceSpecs}`
   for (const spec of specs) {
-    const trace = await specTraceability(ctx, deps, tx, spec)
+    const trace = await specTraceability(ctx, deps, tx, { ...spec, projectId })
     if (trace && trace.tasks > 0 && trace.criteria.some((c) => c.tasks.length === 0)) return true
   }
   return false

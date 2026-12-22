@@ -99,7 +99,7 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { checkedNamedSources, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE } from './named-sources.ts'
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
-/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write. */
+/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write (`propose_terms` too). */
 export interface TurnPlace {
   turn: AgentTurnRef
   org: McpOrganisation

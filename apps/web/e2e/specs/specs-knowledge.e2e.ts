@@ -25,12 +25,17 @@
  *   texts of a change, marked, and a page header.
  * - DRD-3: a workbook names its hidden sheets, rows and columns; search shows a row under its headings, and a hidden
  *   sheet's name.
+ * - DRD-6: search finds a workbook by the name of a named range and shows the formula, once for its column, with the
+ *   headings of what it works with.
  * - SRC-1: a script pushes three documents with an API token and their addresses; the page shows each with its source,
  *   the date of its last change there and Open the original, which opens by keyboard in a new tab without a referrer;
  *   one that is gone after a full run says so and is still read and found; an upload under its name is refused with the
  *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
  * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
  *   never the hidden text.
+ * - DRD-7: a presentation names its hidden slide; search finds a decision in the speaker notes and names the slide.
+ * - DRD-10: an old text file names the encoding it was read in; search shows its accents, and a row of a CSV file under
+ *   its headings.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -485,6 +490,24 @@ test('DRD-3: a workbook names its hidden sheets; search shows a row under its he
   await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
 })
 
+test('DRD-6: search finds the formula behind a fee, with the headings of what it works with, and what may be entered', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Formulas demo', key: 'FX' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'excel-formulas.xlsx'))
+  await readyWithin(page, 'excel-formulas.xlsx')
+  await expect(row(page, 'excel-formulas.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+
+  await search(page, 'FeeRate')
+  const hits = page.locator('[data-knowledge-hit]').filter({ hasText: 'excel-formulas.xlsx' })
+  const formulas = hits.filter({ hasText: 'Formulas on this sheet' })
+  await expect(formulas).toContainText('C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value)')
+  await expect(hits.filter({ hasText: 'Named ranges' })).toContainText('now 0.02')
+  await search(page, 'paid')
+  await expect(hits.filter({ hasText: 'What can be entered on this sheet' })).toContainText('one of Open, Paid')
+})
+
 test('SRC-1: documents a script pushed show their source and open their original; one that is gone says so and stays; a Viewer sees it too', async ({ page, browser, specsTeam, consoleGuard, requestGuard }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
@@ -586,7 +609,7 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   const exported = row(page, 'confluence-export.html')
   await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
   await exported.locator('[data-knowledge-reading-toggle]').click()
-  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This web page has hidden text (1). It was left out.')
+  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This file has hidden text (1). It was left out.')
   await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
   await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
@@ -597,4 +620,57 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   await expect(hit).toContainText('13,400 ISK | 21 |')
   await search(page, 'Assistant trips approved')
   await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
+})
+
+test('DRD-7: a presentation names its hidden slide, and search finds a decision in the speaker notes with its slide', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Slides demo', key: 'SLID' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['slides-notes.pptx', 'slides-moved.pptx', 'roadmap.pptx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const deck = row(page, 'slides-notes.pptx')
+  await expect(deck.locator('[data-knowledge-reading-note]')).toContainText('This presentation has hidden slides (1). And 1 more note.')
+  await deck.locator('[data-knowledge-reading-toggle]').click()
+  await expect(deck.locator('[data-knowledge-reading-item="hidden_slides"]')).toContainText('Where: slide 3.')
+  await expect(row(page, 'roadmap.pptx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await search(page, 'Legal agreed')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' })
+  await expect(hit).toContainText('Slide 4: Refunds')
+  await expect(hit).toContainText('Decided on 3 March: 5 days, Legal agreed.')
+  await search(page, 'bank one day')
+  await expect(page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-moved.pptx' })).toContainText('Slide 3: Send the money')
+})
+
+test('DRD-10: an old text file names its encoding, and search shows its accents and the rows of a CSV file', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Old files demo', key: 'OLDT' })
+  // the price list has a column of streets, which waits for a decision unless the organisation does not look for addresses (DSI-6)
+  const { policy } = await clientOf(team).call('orgs.personalData.get', { params: { orgId: team.orgId } })
+  await clientOf(team).call('orgs.personalData.set', { params: { orgId: team.orgId }, body: { policy: { ...policy, address: 'allow' } } })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['returns-windows-1252.txt', 'rates-semicolon.csv', 'excel-unicode-text.txt']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const old = row(page, 'returns-windows-1252.txt')
+  await expect(old.locator('[data-knowledge-reading-note]')).toContainText('This file does not say how its letters are stored.')
+  await old.locator('[data-knowledge-reading-toggle]').click()
+  await expect(old.locator('[data-knowledge-reading-item="encoding_guessed"]')).toContainText('Where: Windows-1252.')
+  await expect(row(page, 'excel-unicode-text.txt').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
+  await search(page, 'Rückgabe')
+  await expect(hit('returns-windows-1252.txt')).toContainText('erhält den Kaufpreis innerhalb von 30 Tagen zurück')
+  await search(page, 'Käthe')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Row | Zone | Straße | Gebühr |')
+  await expect(hit('rates-semicolon.csv')).toContainText('| Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
+  await search(page, 'Österreich')
+  await expect(hit('excel-unicode-text.txt')).toContainText('Wien')
 })

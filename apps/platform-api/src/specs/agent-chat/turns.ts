@@ -55,6 +55,7 @@ import {
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -68,6 +69,7 @@ import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.t
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
+import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
 import { promptReferencesOf, referenceLabelsOf } from './references.ts'
@@ -77,6 +79,7 @@ import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { promptTerms, textsIn } from '../terms.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
@@ -106,7 +109,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -218,6 +221,7 @@ interface DocumentRow {
   id: string
   kind: string
   title: string
+  specId: string | null
   specName: string | null
   chars: number
   /** GRN-5.1: a feature document's name, parent (`parent_id`) and order key among its siblings (`position`). */
@@ -234,9 +238,9 @@ interface DocumentRow {
  * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  */
-async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
+async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null, ruleStates: boolean): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
   const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
-    select d.id, d.kind, d.title, s.title as "specName", char_length(d.markdown) as chars,
+    select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", char_length(d.markdown) as chars,
            d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
@@ -261,12 +265,15 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
       select id, left(markdown, ${AGENT_CHAT_PROMPT_DOCUMENT_CHARS}) as markdown from spec_documents where org_id = ${tx.orgId} and id = any(${`{${withText.join(',')}}`}::uuid[])`
     for (const f of found) texts.set(f.id, f.markdown)
   }
+  // IMP-3: the specs that change rules and are not finished: what their documents say is not in the code yet
+  const open = ruleStates ? await openRuleSpecs(tx, rows.flatMap((r) => (r.specId ? [r.specId] : []))) : new Map<string, OpenSpecState>()
   const docOf = (r: DocumentRow & { treeParentId: string | null }): AgentChatPromptDocument => ({
     id: r.id,
     kind: r.kind,
     title: r.title,
     specName: r.specName,
     ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
+    ...(open.has(r.specId ?? '') ? { specState: open.get(r.specId!)! } : {}),
     markdown: texts.get(r.id) ?? null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
@@ -333,6 +340,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
   // DSI-1: API contracts while theirs is
   const contractsOn = writesOn && deps.toolFlag('specs.contracts', { orgId: turn.orgId, userId: turn.userId })
+  // DSI-4: the project's list of terms while its kill switch is on (the tools are not listed otherwise)
+  const termsOn = tools && deps.toolFlag('specs.terms', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
@@ -379,7 +388,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
-      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null) : { context: null, others: [] }
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [] }
       const context = promptContext(loaded, docs.context)
       // a session that holds the chat gets what the person looks at now when it changed since their last question, or
       // when they may no longer read it
@@ -502,6 +511,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
+      // DSI-4: the agreed terms that occur in what the turn is about (a session that holds the chat: in what is new)
+      const termLines = async (texts: string[], documentId: string | null) =>
+        termsPromptLines(await promptTerms(tx, { flagEnabled: (key, who) => deps.toolFlag(key, who) }, { projectId: project.id, userId: turn.userId, documentId, texts }))
+      const documentId = loaded?.kind === 'document' ? loaded.documentId : null
+      const mayRead = allowed.includes('document.read')
+      const allTerms = mayRead ? await termLines([question.text, ...textsIn(context), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? ''), ...messages.slice(-10).map((m) => m.text)], documentId) : []
+      const newTerms = mayRead && before ? await termLines([question.text, ...(contextNow ?? []), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? '')], contextNow ? documentId : null) : allTerms
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings },
@@ -512,9 +528,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         itemChanges,
         wireframes,
         contracts,
+        terms: termsOn,
         messages,
-        skill: (withTools) => [...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

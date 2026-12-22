@@ -20,7 +20,7 @@ import { Id } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'frontMatter', 'secret', 'contract'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret', 'contract'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({
@@ -40,6 +40,8 @@ export const SpecCheckFinding = z.strictObject({
   column: z.number().int().min(1).optional(),
   length: z.number().int().min(0).optional(),
   suggestion: z.string().max(4000).optional(),
+  /** What the text at `column` can be replaced by (`SPEC_TERM`, DSI-4). */
+  replacement: z.string().max(4000).optional(),
 })
 
 /**
@@ -56,6 +58,8 @@ export const SpecChecksResult = z.strictObject({
   earsIssues: z.array(z.unknown()),
   analysis: z.unknown(),
   bugfix: z.array(z.unknown()).nullable(),
+  /** LNG-3: the language each document with criteria was read in, and the checks that language has no words for yet. */
+  languages: z.array(z.strictObject({ file: z.enum(['requirements', 'bugfix']), language: z.string().max(8), unavailable: z.array(z.string().max(32)).max(20) })).max(2),
 })
 
 /** The most criteria the traceability route lists (`omitted` counts the rest). */

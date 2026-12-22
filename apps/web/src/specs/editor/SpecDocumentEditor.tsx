@@ -57,6 +57,9 @@ import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
 import { useCriterionTests } from '../tests/useCriterionTests'
+import { TermsToggle } from '../terms/TermsToggle'
+import { useTermMeanings } from '../terms/useTermMeanings'
+import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
@@ -255,9 +258,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
-  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
   useCriterionTests(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
+  // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)
+  useRuleMarks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
+
+  // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
+  const termMeanings = useTermMeanings(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
 
   const source = kindIsSource(documentInfo.kind)
   const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }
@@ -282,6 +290,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         <div className="flex flex-wrap items-center justify-between gap-3" data-editor-controls="">
           <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
             <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
+            {termMeanings.offered && <TermsToggle on={termMeanings.on} onChange={termMeanings.setOn} />}
             <DocumentToolbar ctx={ctx} />
           </div>
           <Presence provider={collab.provider} generation={collab.generation} user={user} />

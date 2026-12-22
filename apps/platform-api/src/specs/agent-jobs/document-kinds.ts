@@ -18,6 +18,11 @@
  * each place of the document rests on. Every quote is looked for in its file as the person who asked
  * (`plannedSources`); those found go with the suggestion that holds their place and count once it is accepted, and the
  * others are left out and counted in the log, so an invented quote never becomes a link.
+ *
+ * IMP-3: while `specs.rule_states` is on, a requirements or bugfix document's prompt lists the rules of the features the
+ * spec changes, and what the answer says its criteria do to them (`specAgentRuleChanges`) becomes proposals that a
+ * person accepts or dismisses (`proposeRuleChanges`).
+ *
  * SSK-2.2: the prompt carries the team's writing rules for the target: the text of every skill of the project tied to
  * its kind of writing (`specAgentRuleActionOf`: requirements and a bug report `requirements.write`, a design
  * `design.write`, a task list `work_items.write`; a steering document none), as the person who asked may read it.
@@ -32,6 +37,7 @@ import {
   parseSpecAgentNamedSources,
   resolveSourceAnchor,
   sourceAnchorsOf,
+  specAgentRuleChanges,
   type SpecAgentGuess,
   type SpecAgentNamedSource,
   canWritePhase,
@@ -50,11 +56,14 @@ import {
   type SpecType,
 } from '@nexgile/spec-model'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
+import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
 import { checkNamedSources, sourcesByPart, type RefusedSource } from '../requirement-sources.ts'
+import { proposeRuleChanges, rulesForDrafting } from '../feature-rules.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
 import { codeQueryOf } from './code-query.ts'
@@ -164,6 +173,8 @@ interface DocumentJobContext {
   guesses?: boolean
   /** TRC-1: the prompt asked for the sources of the text. */
   namedSources?: boolean
+  /** IMP-3: the rules the prompt listed, in its order (their rows' ids). */
+  ruleIds?: string[]
 }
 
 function documentKind(kind: SpecAgentJobKind): AgentJobKind {
@@ -252,7 +263,12 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.namedSources ? { namedSources: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
         ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
+        // DSI-4: the team's words for what the documents are about
+        ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
+      // IMP-3: the rules of today of the features the spec changes; the agent says which of them its criteria change
+      const rules = ctx.ruleStates && spec && !job.selection && (job.target === 'requirements' || job.target === 'bugfix') ? await rulesForDrafting(tx, spec.id, ctx.ruleStates.at, RULE_CHANGES_PROMPT_RULES) : []
+      if (rules.length > 0) input.featureRules = rules
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []
       const context: DocumentJobContext = {
@@ -263,6 +279,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(sourceTitles.length > 0 ? { sourceTitles } : {}),
         ...(ctx.guesses ? { guesses: true } : {}),
         ...(ctx.namedSources ? { namedSources: true } : {}),
+        ...(rules.length > 0 ? { ruleIds: rules.map((r) => r.id) } : {}),
       }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
         buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
@@ -284,6 +301,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const planned = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
       // GRN-6.2: a guess is about text the agent wrote, so only an answer that changed something has any
       const guesses = context.guesses ? parseSpecAgentGuesses(result.reply) : []
+      await proposeDraftedRuleChanges(env, job, result.reply, parsed.markdown, context)
       if (planned.suggestions.length === 0) return { suggestionCount: 0, skippedCount: planned.skipped }
       // GRN-6.1: a suggestion that cites the person's sources says which in its note
       const titles = context.sourceTitles ?? []
@@ -337,6 +355,28 @@ async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markd
     plan: { ...plan, suggestions: plan.suggestions.map((p, i) => ({ ...p, ...(of(i) ? { sources: of(i)! } : {}) })) },
     refused,
     unplaced: left,
+  }
+}
+
+/**
+ * IMP-3: what the answer says its criteria do to the rules of today, as proposals on the spec. A criterion the answer's
+ * document does not have is left out. The proposals never fail the job: the draft itself is what was asked for.
+ */
+async function proposeDraftedRuleChanges(env: AgentJobsEnv, job: AgentJobRow, reply: string, markdown: string, context: DocumentJobContext): Promise<void> {
+  const ruleIds = context.ruleIds ?? []
+  if (ruleIds.length === 0 || !job.specId || !job.requestedBy || !env.flagEnabled('specs.rule_states', { orgId: job.orgId, userId: job.requestedBy })) return
+  const drafted = specAgentRuleChanges(reply, ruleIds.length)
+  if (drafted.length === 0) return
+  const specId = job.specId
+  try {
+    const file = context.editorKind === 'bugfix' ? parseBugfix(markdown) : parseRequirements(markdown)
+    const written = new Map((file.criteria ?? []).map((c) => [c.id, c.text]))
+    const proposals = drafted.filter((d) => written.has(d.criterion)).map((d) => ({ criterionId: d.criterion, criterionText: written.get(d.criterion)!, ruleId: ruleIds[d.rule - 1]!, action: d.action, reason: d.reason }))
+    const actor = job.automationId ? { source: 'automation' as const, sourceRef: `automation:${job.automationId}` } : { source: 'agent' as const, sourceRef: `agent-job:${job.id}` }
+    const made = await env.db.withOrg(job.orgId, (tx) => proposeRuleChanges(tx, env.events, { userId: job.requestedBy!, ...actor }, specId, proposals, new Date(env.now())), { name: 'specs.rule_changes.propose' })
+    env.logger.info('A draft proposed which rules its criteria change', { event: 'specs.rule_changes.proposed', job_id: job.id, org_id: job.orgId, spec_id: specId, proposed: made, left_out: drafted.length - made })
+  } catch (err) {
+    env.logger.warn('The rule changes of a draft could not be kept', { event: 'specs.rule_changes.propose_failed', job_id: job.id, org_id: job.orgId, error_name: err instanceof Error ? err.name : typeof err })
   }
 }
 

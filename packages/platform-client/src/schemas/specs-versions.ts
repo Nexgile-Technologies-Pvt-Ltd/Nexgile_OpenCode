@@ -9,7 +9,8 @@
  * GET   /api/v1/orgs/:orgId/spec-projects/:projectId/versions       specs.versions.timeline  specs.document.read on the project
  *
  * Every kind of version is listed: `auto` (an open document after a pause in its changes), `named` (a person named the
- * current state), `approval` (SPC-07), `import` and `export` (SPC-13), `restore` (the state a restore produced). A
+ * current state), `approval` (SPC-07), `import` and `export` (SPC-13), `restore` (the state a restore produced),
+ * `baseline` (SCP-4: a release of the project was frozen while the text was newer than its last version). A
  * version holds the document's Markdown at one revision, who changed the document since the previous version
  * (`authors`) and the kinds of server changes among those changes (`sources`: `agent`, `import`, `restore`, …), and
  * the reader's own agent chats whose suggestions it took in (`agentChats`, AGT-2.4).
@@ -20,7 +21,7 @@ import { Id, Timestamp } from './common.ts'
 import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
 
 // `import` in backticks: the browser-safety guard reads a quoted import word followed by a quote as an import statement
-export const DOCUMENT_VERSION_KINDS = ['auto', 'named', 'approval', `import`, 'export', 'restore'] as const
+export const DOCUMENT_VERSION_KINDS = ['auto', 'named', 'approval', `import`, 'export', 'restore', 'baseline'] as const
 export type DocumentVersionKind = (typeof DOCUMENT_VERSION_KINDS)[number]
 
 /** Limits of SPC-06 step 7 and the history pages. */

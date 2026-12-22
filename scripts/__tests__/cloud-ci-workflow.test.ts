@@ -224,7 +224,8 @@ describe('cloud-ci.yml', () => {
     expect(workflow.env.TRIVY_IMAGE).toBe(runner.env.TRIVY_IMAGE!)
     const compose = yaml.load(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8')) as { services: Record<string, { image: string }> }
     expect(workflow.jobs.migrations!.services!.postgres!.image).toBe(compose.services.postgres!.image)
-    expect(compose.services.postgres!.image).toMatch(/^postgres:16@sha256:[0-9a-f]{64}$/)
+    // PostgreSQL 16 with pgvector 0.8 or later (LNG-1.1, ADR 0021)
+    expect(compose.services.postgres!.image).toMatch(/^pgvector\/pgvector:(0\.(8|9|\d{2,})|[1-9]\d*\.\d+)\.\d+-pg16-trixie@sha256:[0-9a-f]{64}$/)
   })
 
   test('migrations: all files, then base plus new files, then migrate:check with the production releases (deployments: read only)', () => {

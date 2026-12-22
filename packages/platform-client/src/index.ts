@@ -27,12 +27,14 @@
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
  * - feedback and themes: a project's inbox, its public form, themes, links and Suggest themes' proposals (`SPECS_FEEDBACK_ROUTES`, SAG-05);
+ * - releases: a project frozen as one version (`SPECS_RELEASES_ROUTES`, `RELEASE_LIMITS`, SCP-4);
  * - tests: a project's test cases with their history and discussion (`SPECS_TESTS_ROUTES`, `TEST_LIMITS`, `TEST_CASE_KEY_PATTERN`, TST-1);
  * - automations: a project's automations, their runs and the organisation's pause (`SPECS_AUTOMATIONS_ROUTES`, SAG-04);
  * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
+ * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
@@ -76,6 +78,7 @@ export * from './schemas/oauth.ts'
 export * from './schemas/openapi.ts'
 export * from './schemas/objects.ts'
 export * from './schemas/orgs.ts'
+export * from './schemas/personal-data.ts'
 export * from './schemas/privacy.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
@@ -89,19 +92,23 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-design-docs.ts'
 export * from './schemas/specs-templates.ts'
+export * from './schemas/specs-terms.ts'
 export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
 export * from './schemas/specs-contracts.ts'
+export * from './schemas/specs-feature-rules.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-agent-chat.ts'
 export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-feedback.ts'
 export * from './schemas/specs-tests.ts'
+export * from './schemas/specs-releases.ts'
 export * from './automations.ts'
 export * from './schemas/specs-automations.ts'
 export * from './schemas/specs-checks.ts'
 export * from './schemas/specs-comments.ts'
+export * from './schemas/specs-approval-templates.ts'
 export * from './schemas/specs-approvals.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
@@ -115,6 +122,7 @@ export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
 export * from './schemas/specs-migration.ts'
+export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

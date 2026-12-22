@@ -9,6 +9,7 @@ import { createWorkflowState } from '@nexgile/spec-model'
 import { ApiError } from '../../../http/errors.ts'
 import { GitHubAuthError, GitHubRateLimitError, GitHubRequestError, type GitHubClient, type GitHubRequest } from '../../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError } from '../../../modules/git/github/tokens.ts'
+import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { assertNoSecrets, changedInRepository, exportBranchName, exportFiles, lintFindings, pullRequestBody, refusalOf } from '../export.ts'
 import { gitBlobSha, GitHubHostClient, INLINE_TREE_BYTES, type RepoRef } from '../git-host.ts'
 import type { LayoutFile, LayoutSpec } from '../layout.ts'
@@ -127,6 +128,19 @@ describe('files changed in the repository since the last sync', () => {
     const files = [file(path, 'ours\n', 'd-req'), file('.nexgile/specs/login/tasks.md', 'ours\n', 'd-tasks')]
     const states = new Map([['d-req', { baseBlobSha: gitBlobSha('at the last sync\n') }]])
     expect(await changedInRepository(host, REF, head.treeSha, files, states)).toEqual([path, '.nexgile/specs/login/tasks.md'])
+  })
+
+  test("DSI-4: a glossary.md with the export's own line is written over, whoever edited it; the team's own is changed", async () => {
+    const glossary = '.nexgile/steering/glossary.md'
+    const text = glossaryMarkdown([{ id: 't', term: 'customer', meaning: 'Who buys from us.', allowed: [], avoid: ['client'], exceptions: [], codeName: null, language: 'en' }])!
+    const files: LayoutFile[] = [{ path: glossary, content: text, documentId: null, specId: null, revision: null, glossary: true }]
+    const changed = async (there: string) => {
+      const host = new InMemoryGitHostClient('main', { [glossary]: there })
+      return changedInRepository(host, REF, (await host.getBranchHead(REF, 'main'))!.treeSha, files, new Map())
+    }
+    expect(await changed(text)).toEqual([])
+    expect(await changed(`${text.replace('Who buys from us.', 'Edited in the repository.')}`.replace(/\n/g, '\r\n'))).toEqual([])
+    expect(await changed('# Glossary\n\nWritten by the team.\n')).toEqual([glossary])
   })
 
   test('with no sync state yet, any different file counts', async () => {

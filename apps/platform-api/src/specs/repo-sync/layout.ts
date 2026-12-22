@@ -11,6 +11,7 @@
  * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
  * | skills (SSK-1) | `.nexgile/skills/<name>/SKILL.md` (the folder the desktop app reads, whatever the roots), the text with its front matter's `name` set to the skill's name (`skillExportText`) |
  * | features (DOC-1.3) | `.nexgile/features/<name>.md` (whatever the roots), the text as stored |
+ * | the project's agreed terms (DSI-4) | `<steeringRoot>/glossary.md`, a table made for the export (`glossaryMarkdown`), unless a document of the project goes there |
  *
  * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
  * export, the archives and the import (to match files back to documents) share this module, so a download holds the
@@ -23,6 +24,7 @@ import { parseWorkflowState } from '@nexgile/spec-model'
 import { featureFilePath } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { skillExportText, skillFilePath } from '@nexgile/spec-model/skills'
+import { GLOSSARY_DOC_NAME } from '@nexgile/spec-model/terms'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 
 export type SpecType = 'feature' | 'bugfix'
@@ -63,14 +65,16 @@ export interface LayoutSpec {
 export interface LayoutFile {
   path: string
   content: string
-  /** The document it comes from; null for `workflow.json`. */
+  /** The document it comes from; null for `workflow.json` and `glossary.md`. */
   documentId: string | null
-  /** The spec it belongs to; null for a product, steering or system design document. */
+  /** The spec it belongs to; null for a product, steering or system design document, and for `glossary.md`. */
   specId: string | null
   /** An API contract (DSI-1): its text is never changed on the way, not even a link in it. */
   contract?: true
-  /** The document's revision; null for `workflow.json`. */
+  /** The document's revision; null for `workflow.json` and `glossary.md`. */
   revision: number | null
+  /** DSI-4: `glossary.md`, made from the project's terms: only a file that an export wrote is written over. */
+  glossary?: true
 }
 
 /**
@@ -138,10 +142,14 @@ export function projectFiles(roots: ExportRoots, docs: readonly LayoutDocument[]
 /**
  * Every file of an export or archive, sorted by path, each path checked (422 `path_not_allowed`). Two documents that
  * would write the same path are a 409 `conflict` naming it (a steering document named `design-x` and system design
- * document `x`, which SPC-08 refuses to create, but older rows may hold).
+ * document `x`, which SPC-08 refuses to create, but older rows may hold). `glossary` is the text of `glossary.md` (DSI-4),
+ * which gives way to a document of the project at its path: a glossary the team writes itself.
  */
-export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[]): LayoutFile[] {
-  const files = [...specs.flatMap((s) => specFiles(roots, s)), ...projectFiles(roots, projectDocs)].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[], glossary: string | null = null): LayoutFile[] {
+  const own = projectFiles(roots, projectDocs)
+  const glossaryPath = `${roots.steeringRoot}/${GLOSSARY_DOC_NAME}.md`
+  const made: LayoutFile[] = glossary !== null && !own.some((f) => f.path === glossaryPath) ? [{ path: glossaryPath, content: glossary, documentId: null, specId: null, revision: null, glossary: true }] : []
+  const files = [...specs.flatMap((s) => specFiles(roots, s)), ...own, ...made].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const designPaths = new Set(projectDocs.filter((d) => d.kind === 'system_design').map((d) => projectDocumentPath(roots, d)).filter((p): p is string => p !== null))
   for (let i = 0; i < files.length; i++) {
     assertExportPath(files[i]!.path, { ...roots, designPaths })

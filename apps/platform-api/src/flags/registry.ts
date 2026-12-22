@@ -450,6 +450,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/ingest.ts (a queued ingest waits 10 minutes and looks again), knowledge/agent-context.ts (no agent snippets), the MCP tools search_knowledge and read_knowledge_file (nothing found) and specs/work-items/context.ts (WI-3: adding a knowledge file to a work item\'s Context answers 403; the other kinds keep working)',
   },
   {
+    key: 'specs.personal_data',
+    description:
+      "Personal data in knowledge files, notes, comments and chats (DSI-6): while off, nothing is looked at and everything is stored as it is, as before DSI-6; files that already wait for a decision keep waiting and can still be decided. Turning it on again checks what was stored meanwhile.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/personal-data/policy.ts (personalDataOn: the ingest and index jobs, notes, comments, chats, the MCP tools and the job over older files ask it, per organisation)',
+  },
+  {
     key: 'specs.knowledge_images',
     description:
       "Knowledge images for the agent (KB-1): while off, view_knowledge_image answers an image's name, size and description without the image (notShown: disabled). Uploading images, their previews and their search keep working (specs.knowledge governs those).",
@@ -525,6 +535,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
   },
   {
+    key: 'specs.theme_cases',
+    description:
+      "Business cases of feedback themes (SCP-8): while off, a case cannot be started, written, decided or removed and nobody can say whether its value came true (403 feature_disabled), the Case section shows only on themes that have one, the agent drafts none, a spec made from a theme starts without the case, and no case comes back or is asked about by itself. The cases stored can still be read, also on the Compare page.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.themeCases.save', 'specs.themeCases.remove', 'specs.themeCases.decide', 'specs.themeCases.result'] },
+    enforcedIn: 'the route gates above, feedback/routes.ts (a spec made from a theme), mcp/tools/feedback-writes.ts (a drafted case), specs/agent-chat/service.ts (applying one) and feedback/case-reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",
@@ -553,6 +574,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'specs/feature-updates.ts (the specs.feature_update job, before it makes the agent job, per organisation)',
+  },
+  {
+    key: 'specs.rule_states',
+    description:
+      'Rule states (IMP-3): whether each rule of a feature document is live, changing with an open spec, or retired, and which criterion of a spec changes which rule. While off, the routes of rules and rule changes answer 403 feature_disabled, the pages show no marks, agents read no states, drafts propose no rule changes, and a feature update may change any rule, as before IMP-3. Nothing is deleted; the rules are read again when it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.featureRules.list', 'specs.ruleChanges.list', 'specs.ruleChanges.create', 'specs.ruleChanges.update', 'specs.ruleChanges.delete'] },
+    enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
     key: 'specs.agent_job_guesses',
@@ -646,6 +678,37 @@ export const FLAGS = [
     enforcedIn: 'specs/contracts/routes.ts (the list says that nothing can be changed), specs/agent-jobs and mcp/tools (propose_contract)',
   },
   {
+    key: 'specs.terms',
+    description:
+      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.terms.create',
+        'specs.terms.update',
+        'specs.terms.delete',
+        'specs.terms.meanings',
+        'specs.orgTerms.create',
+        'specs.orgTerms.update',
+        'specs.orgTerms.delete',
+      ],
+    },
+    enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
+  },
+  {
+    key: 'specs.integration_sheets',
+    description:
+      "The sheets of outside systems (DSI-3, a design document's ```integration block): while off, the project's registry answers none, so the Design page has no Outside systems list, a sheet has no page and a component does not show one it depends on. The blocks stay in their documents, and in the registry for when it is on again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/design-docs/registry.ts (listComponents and componentDefinitions)',
+  },
+  {
     key: 'specs.architecture_standards',
     description:
       'The Recommended automation Architecture standards (SYNC-5): while off, the entry is not listed, added (404) or updated, and the runs of automations added from it are skipped feature_disabled. Review design in a chat, and an automation of its own that names a knowledge file, are not affected.',
@@ -708,6 +771,27 @@ export const FLAGS = [
       ],
     },
     enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
+  },
+  {
+    key: 'specs.releases',
+    description:
+      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, and every release route (list, read, plan, change, check, freeze, policy, delete) answers 403 feature_disabled. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.releases.list',
+        'specs.releases.create',
+        'specs.releases.check',
+        'specs.releases.setPolicy',
+        'specs.releases.get',
+        'specs.releases.update',
+        'specs.releases.freeze',
+        'specs.releases.delete',
+      ],
+    },
   },
   {
     key: 'specs.search_languages',

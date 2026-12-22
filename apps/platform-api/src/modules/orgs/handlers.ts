@@ -9,6 +9,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
  * GET    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.get   org.read (AGT-8)
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
+ * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
+ * PUT    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.set     org.update (DSI-6)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
  * POST   /api/v1/orgs/:orgId/transfer                       orgs.transfer             org.transfer, recent sign-in
  * GET    /api/v1/orgs/:orgId/members                        orgs.members.list         member.list
@@ -35,6 +37,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { personalDataOn } from '../../knowledge/personal-data/policy.ts'
 import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
@@ -118,6 +121,8 @@ export function orgHandlers(
   'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
   'orgs.specsWebSearch.get': HandlerDef<Routes['orgs.specsWebSearch.get']>
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
+  'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
+  'orgs.personalData.set': HandlerDef<Routes['orgs.personalData.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
   'orgs.transfer': HandlerDef<Routes['orgs.transfer']>
   'orgs.members.list': HandlerDef<Routes['orgs.members.list']>
@@ -258,6 +263,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setSpecsWebSearch(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // DSI-6: what happens with each kind of personal data (every member reads it: the browser hints by it before a comment is sent)
+    'orgs.personalData.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { policy: await store.personalData(orgScope(ctx).tx), checking: personalDataOn(params.orgId) }
+      },
+    },
+
+    'orgs.personalData.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        return { policy: await store.setPersonalData(orgScope(ctx).tx, actorOf(ctx), body.policy), checking: personalDataOn(params.orgId) }
       },
     },
 

@@ -7,6 +7,7 @@ import type {
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
+  SPECS_APPROVAL_TEMPLATE_ROUTES,
   SPECS_ATTACHMENT_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
@@ -16,6 +17,7 @@ import type {
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
+  SPECS_FEATURE_RULE_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
   SPECS_PROJECT_DOCS_ROUTES,
@@ -29,6 +31,7 @@ import type {
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_TERM_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_VIEW_ROUTES,
@@ -37,6 +40,7 @@ import { driftHandlers } from '../drift/routes.ts'
 import type { HandlerDef, Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { activityHandlers } from './activity.ts'
+import { approvalTemplateHandlers } from './approval-templates.ts'
 import { approvalHandlers } from './approvals.ts'
 import { attachmentHandlers } from './attachments.ts'
 import { agentChatHandlers } from './agent-chat/handlers.ts'
@@ -50,6 +54,7 @@ import { designDocHandlers } from './design-docs/routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { featureRuleHandlers } from './feature-rules.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
 import { memberHandlers } from './members.ts'
@@ -66,6 +71,7 @@ import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { termHandlers } from './terms.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -85,11 +91,13 @@ export function specsHandlers(
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
+    typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
+    typeof SPECS_APPROVAL_TEMPLATE_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
     typeof SPECS_VERSIONS_ROUTES &
     typeof SPECS_REPO_ROUTES &
@@ -98,6 +106,7 @@ export function specsHandlers(
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_TERM_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES
@@ -120,11 +129,13 @@ export function specsHandlers(
     ...skillHandlers(deps),
     ...featureHandlers(deps),
     ...contractHandlers(deps),
+    ...featureRuleHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
     ...checksHandlers(deps),
     ...approvalHandlers(deps),
+    ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
     ...versionHandlers(deps),
     ...repoSyncHandlers(deps),
@@ -133,6 +144,7 @@ export function specsHandlers(
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...templateHandlers(deps),
+    ...termHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

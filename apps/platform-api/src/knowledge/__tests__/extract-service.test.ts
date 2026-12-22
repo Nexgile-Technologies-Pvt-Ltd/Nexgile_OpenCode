@@ -20,7 +20,7 @@ const TOKEN = 'k'.repeat(24) + 'ExtractToken42'
 
 const local = processExtractor({ timeoutMs: 30_000, maxChars: 2_000_000, maxRssMb: 1024 })
 let converted = 0
-const counting: KnowledgeExtractor = { mode: 'process', extract: (b, t, o) => (converted++, local.extract(b, t, o)) }
+const counting: KnowledgeExtractor = { ...local, extract: (b, t, o) => (converted++, local.extract(b, t, o)) }
 
 let server: ReturnType<typeof Bun.serve>
 let url = ''

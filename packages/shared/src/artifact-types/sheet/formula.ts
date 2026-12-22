@@ -10,7 +10,7 @@
  * `read_artifact` of a sheet can report computed values with the same code.
  */
 
-import { cellKey, columnIndex, parseCellKey, type CellAddress } from './refs.ts'
+import { cellKey, columnLetter, formulaPieces, parseCellKey, referenceText, type CellAddress, type ReferenceCorner } from './refs.ts'
 
 // ── Values ───────────────────────────────────────────────────────────────────
 
@@ -680,52 +680,13 @@ export function serialToDate(serial: number): Date {
  */
 export function shiftFormula(formula: string, dRow: number, dCol: number): string {
   if (dRow === 0 && dCol === 0) return formula
-  let out = ''
-  let i = 0
-  while (i < formula.length) {
-    const ch = formula[i]!
-    if (ch === '"') {
-      const end = formula.indexOf('"', i + 1)
-      const stop = end < 0 ? formula.length : end + 1
-      out += formula.slice(i, stop)
-      i = stop
-      continue
-    }
-    if (ch === "'") {
-      const end = formula.indexOf("'!", i + 1)
-      const stop = end < 0 ? formula.length : end + 2
-      out += formula.slice(i, stop)
-      i = stop
-      continue
-    }
-    const prev = i > 0 ? formula[i - 1]! : ''
-    const m = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,6})(?![A-Za-z0-9_(])/.exec(formula.slice(i))
-    if (m && !/[A-Za-z0-9_.]/.test(prev)) {
-      const [whole, colAbs, letters, rowAbs, digits] = m
-      const col = columnIndex(letters!)
-      const row = Number(digits) - 1
-      if (col >= 0 && !(letters!.toUpperCase() === 'TRUE' || letters!.toUpperCase() === 'FALSE')) {
-        const newCol = colAbs ? col : col + dCol
-        const newRow = rowAbs ? row : row + dRow
-        if (newCol < 0 || newRow < 0) out += '#REF!'
-        else {
-          const ref = cellKey(newRow, newCol)
-          const colPart = ref.replace(/\d+$/, '')
-          out += `${colAbs}${colPart}${rowAbs}${newRow + 1}`
-        }
-        i += whole!.length
-        continue
-      }
-    }
-    // Copy identifiers whole so "LOG10" is not read as a reference.
-    const word = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(formula.slice(i))
-    if (word) {
-      out += word[0]
-      i += word[0].length
-      continue
-    }
-    out += ch
-    i++
+  const moved = ({ row, col, rowFixed, colFixed }: ReferenceCorner): string => {
+    const newRow = row === null || rowFixed ? row : row + dRow
+    const newCol = col === null || colFixed ? col : col + dCol
+    if ((newRow ?? 0) < 0 || (newCol ?? 0) < 0) return '#REF!'
+    return `${colFixed ? '$' : ''}${newCol === null ? '' : columnLetter(newCol)}${rowFixed ? '$' : ''}${newRow === null ? '' : newRow + 1}`
   }
-  return out
+  return formulaPieces(formula)
+    .map((piece) => (typeof piece === 'string' ? piece : referenceText(piece, moved)))
+    .join('')
 }

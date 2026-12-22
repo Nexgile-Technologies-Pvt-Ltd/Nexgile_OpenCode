@@ -7,6 +7,7 @@
  */
 import { COMMENT_LIMITS, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
+import { personalDataErrorKey } from '../personal-data/model'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -161,6 +162,8 @@ export function commentErrorKey(error: unknown): string {
   const code = codeOf(error)
   if (code && Object.hasOwn(COMMENT_ERROR_KEYS, code)) return COMMENT_ERROR_KEYS[code]!
   if (statusOf(error) === 429) return COMMENT_ERROR_KEYS.rate_limited!
+  const personalData = personalDataErrorKey(error)
+  if (personalData) return personalData
   return 'specs.comments.errors.notSent'
 }
 

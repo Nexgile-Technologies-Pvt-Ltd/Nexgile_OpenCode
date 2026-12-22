@@ -11,8 +11,10 @@ name: nexgile-dev
 
 services:
   postgres:
-    # PostgreSQL 16.16 (newest 16.x on 2026-11-28).
-    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    # PostgreSQL 16.16 with the extension pgvector 1.0.0 (search by meaning, ADR 0021): pgvector's own image, which is
+    # the official postgres:16-trixie plus the extension. Creating the extension is the migration runner's work
+    # (packages/db/src/vector.ts), so a volume from before has it too.
+    image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     # OPS-06: point-in-time recovery as the cloud databases have it. Every WAL segment is archived, gzipped, to the
     # pgbackup volume (wal/), at the latest 5 minutes after it was written (archive_timeout, the 5-minute RPO);
     # `bun infra/dr/backup-db.ts --env local` takes the base backups (base/) and prunes both to 14 days, and

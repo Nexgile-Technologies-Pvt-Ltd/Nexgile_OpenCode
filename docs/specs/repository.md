@@ -19,6 +19,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | A bugfix spec's bugfix, design and tasks | `<specs folder>/<slug>/bugfix.md`, `design.md`, `tasks.md` |
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
+| The project's agreed terms ([terms](terms.md)) | `<steering folder>/glossary.md`, unless a project document has that path |
 | System design documents | the document's export path: `<steering folder>/design-<name>.md` unless set otherwise when it was made ([design documents](design-documents.md)) |
 | Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |

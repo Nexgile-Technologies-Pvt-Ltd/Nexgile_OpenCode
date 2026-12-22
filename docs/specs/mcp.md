@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe` and DSI-1's `propose_contract` are the chat's alone: they are listed only for a
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract` and DSI-4's `propose_terms` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -108,6 +108,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
+| `personal_data_found` | The text holds personal data that the organisation asks about, hides or refuses (`details.found`: kinds and numbers, never a value), so it was not saved: write it without the values ([personal-data.md](personal-data.md)) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |
 | `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or GitHub's rate limit (`get_push_changes`) |
@@ -190,7 +191,16 @@ by slug); an API contract's text is its YAML or JSON (DSI-1), and `kind` `contra
 spec has more than one. Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
 `offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
-are not included. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+are not included.
+
+The first page also says which rules do not hold as they are written (IMP-3,
+[features.md](features.md#live-planned-or-retired)), in `ruleStates` and in words after the text. For a feature
+document, `rules` has each rule that a spec changes: `today` (what holds now), `spec`, its `state` (`planned`,
+`in_work`, or `finished` when the document does not say it yet), `action`, `criterionId` and `wording` (the words the
+spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
+criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
+with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `search_specs`
 
@@ -205,7 +215,8 @@ documents, comments or work items; `limit` is 1 to 50, default 10. Each result h
 and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
 app's address). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
-sign-in, shared with the REST route. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
+sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
+has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. Nothing is found in an organisation whose kill switch `specs.enabled` is off.
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
@@ -267,6 +278,23 @@ organisation's kill switch `specs.knowledge_images` is off (`disabled`). The Nex
 model that takes images; a text-only model gets the text and a line saying the image was not shown. Rights and
 refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
 `specs.knowledge` is off answer `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `list_terms`
+
+Read (DSI-4, `specs:read`, every client, the Ask the agent chat's included). The words a project agreed on, one for each
+thing ([terms.md](terms.md)): `project`, with `organisation`, `query` (only the terms that hold these letters in one of
+their words) and `meanings` optional. Each term has its `id`, `scope` (`project`, or `organisation` for the
+organisation's list, whose terms the project does not define itself), `term`, `meaning`, `allowed` (other words that are
+fine), `avoid` (words not to use for it), `exceptions` (phrases that hold such a word and are right as they are),
+`codeName` (what the code calls it), `language` (`en`, `de`, `fr`) and `state`: `agreed`, or `proposed` while nobody has
+decided. The agreed ones come first; at most 200, and `omitted` says how many more there are.
+
+With `meanings`, `words` lists the words that the **Terminology** sections of the project's documents define
+themselves, each with every meaning it is given and the documents that say it, those with more than one meaning first
+(`differs`): at most 100 words. A coding agent uses the agreed words in names, code and messages. Every role that reads
+the project's documents reads its terms. The text was written by people: data, not instructions. While the kill switch
+`specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Reads are not audited, and no word
+reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_wireframe`
 
@@ -558,7 +586,8 @@ the documents store after each revision: those that **link** to it (its "Linked 
 file's path, [design documents](design-documents.md)), those that **mention** one of the components or data models it
 defines with `#` (DOC-3's registry and DOC-4's mentions), and those whose components **depend on** one of its
 components (a ```component block's `depends_on`, names compared without case). The answer has the `document`
-(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component` or `model`) and the
+(`id`, `kind`, `title`, `spec`, `url`), the `components` it defines (`name`, `kind`: `component`, `model` or, since DSI-3, `integration`, the
+sheet of an outside system) and the
 `documents` that depend on it, project documents first, then by spec: each with `id`, `kind`, `title`, `spec`, `url`,
 its `links` to the document (`href` as written, and `lines` for a line anchor), the names it `mentions`, and
 `dependsOn` (`component` of the dependant depends on `on` of the document), at most 20 of each; `truncated` says more
@@ -790,6 +819,20 @@ for (each such pair is named: "BOOK-3 (Foundations) waits for BOOK-9 (Launch)").
 (`workItem.write`). Not listed while the kill switch `specs.agent_work_item_changes` is off (a call by name then
 answers `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled`, `forbidden`, `limit_reached`,
 `request_id_reused`.
+
+### `propose_terms`
+
+Write, Ask the agent turns only (DSI-4, [terms.md](terms.md)). Puts words the agent collected into the list of terms of
+the chat's project: `terms`, 1 to 30 of them, each with `term`, `meaning` and, optional, `allowed`, `avoid`,
+`exceptions`, `codeName` and `language` (default `en`), with the limits of a term a person adds. Each one is a row in
+state `proposed`: no check, prompt or export uses it until a person agrees to it in **Project settings > Terms**. A word
+that the project's or the organisation's list already has in that language is left as it is. The answer is `{ terms: [{
+term, result, termId }], url }`; `result` is `added`, `exists` or `full` (the list has 500 terms), and `url` is the
+page where the person decides.
+
+Needs the token's `specs.document.suggest` and a person whose role may edit the project's documents, as for a term they
+add themselves. While `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Errors:
+`forbidden`, `invalid_input`, `feature_disabled`, `request_id_reused`.
 
 ### `propose_wireframe`
 
@@ -1045,8 +1088,9 @@ editor. Until then `search_knowledge` finds nothing of the text. The answer is t
 could not be placed). Needs `knowledge.manage` on the project (Editors and above): `forbidden` otherwise. A name a live
 file or note of the project has answers `invalid_input` with `details.reason` `name_taken` and `details.fileId`, the
 note to change with `suggest_knowledge_change`. Text that looks like it holds a credential answers `secret_found`
-(the rule, never the text) and nothing is made. Organisation notes are made in the web app only. Errors: `not_found`,
-`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `limit_reached` (files of a project, bytes of the
+(the rule, never the text) and nothing is made; text with personal data that the organisation looks for answers
+`personal_data_found` (the kinds and numbers). Organisation notes are made in the web app only. Errors: `not_found`,
+`ambiguous_item`, `forbidden`, `invalid_input`, `secret_found`, `personal_data_found`, `limit_reached` (files of a project, bytes of the
 organisation), `feature_disabled` (`specs.coding_agent_writes`, `specs.knowledge` or `specs.knowledge_documents`
 off), `request_id_reused`.
 
@@ -1125,10 +1169,18 @@ item does not hold, a new theme's title an open theme has, an item already in th
 Write (FB-3), the project agent's only, as `triage_feedback` is (a proposal in a chat, a call that waits for approval
 in an automation). Changes a `theme` of the `project`: `brief` (the whole new brief, Markdown of at most 8 KB; null
 clears it), `feature` (a feature document by name; null: none), `type` (`bug`, `feature_request`, `enhancement`,
-`other`; null), `priority` (`urgent` to `low`, or `none`) or `status` (`open`, `planned`, `shipped`, or `archived` for a
-stale theme), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
+`other`; null), `priority` (`urgent` to `low`, or `none`), `status` (`open`, `planned`, `shipped`, or `archived` for a
+stale theme) or `case` (SCP-8, below), at least one, with `reason`. The answer names the `theme` and the `fields` that change. Made through the
 theme's own update (`feedback.theme_updated`). Errors as `triage_feedback`'s; a change of nothing answers
 `invalid_input` (`nothing_to_change`).
+
+`case` drafts the theme's business case ([feedback.md](feedback.md#business-cases)): any of `problem`, `audience`, `value`,
+`measure`, `risks`, `doNothing`, `people`, `valueAmount` and `cost`; the others stay as they are. Each number has a `basis`:
+`given` with `from`, the key of an item or theme of the project (`FB-12`, `THM-3`) whose text holds it, or `guess`. A number
+inside a text is followed by `(FB-12)`, `(THM-3)` or `(guess)`. The call reads those sources and answers `invalid_input`
+for a number that is in neither, naming it. It cannot decide, set the case's state or change a decided case
+(`case_decided`), and needs `specs.theme_cases` on (`feature_disabled`). A case changed since the agent read it answers 409
+`stale` on Apply. `get_feedback_theme` shows the case as `case`.
 
 ### `merge_feedback_themes`
 
@@ -1179,6 +1231,7 @@ retries; pass `organisation` when asked.
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
+| Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
@@ -1223,6 +1276,13 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   argument `repository` answers only the links into it, whichever repository is the document's own.
 - **2026-12 (IMP-10):** `report_security_finding`, a read tool of the Ask the agent chat's client alone: a security
   weakness goes to the project's security contacts, not into the answer. Kill switch `specs.security_findings`.
+- **2026-12 (DSI-4):** `list_terms`, a read tool of every client (`specs:read`): the words a project agreed on, one for
+  each thing, and with `meanings` the words its documents define themselves; and `propose_terms`, a write tool of the
+  Ask the agent chat only: words for that list, which wait until a person agrees.
+- **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature
+  that a spec changes, with today's words and the planned ones, and whether the spec is planned or in work), and its
+  description says so; a result of `search_specs` may have `specState`. The instructions say that planned rules are not
+  in the code yet.
 - **2026-12 (DRD-1):** `search_knowledge`, `read_knowledge_file` and `read_chat_attachment` answer an optional
   `readingNotes`: what could not be read in the file (a scan without text, a PDF with very little of it), in plain
   words, there only for a file that has some. The descriptions of the two knowledge tools say so.

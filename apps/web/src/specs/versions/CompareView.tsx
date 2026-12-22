@@ -134,7 +134,7 @@ function Gutter({ change, side }: { change: 'same' | 'added' | 'removed' | 'chan
   )
 }
 
-function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
+export function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
   return (
     <div className="flex flex-col gap-1">
       {markedBlocks(hunk).map((block, i) => {

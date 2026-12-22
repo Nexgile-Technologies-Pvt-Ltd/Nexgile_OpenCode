@@ -126,6 +126,17 @@ describe('the layout', () => {
     ])
   })
 
+  test("DSI-4: the project's terms go to <steeringRoot>/glossary.md, without a document; a document of the project at that path is written instead", () => {
+    const made = layoutOf(ROOTS, [], [doc('p', 'product', '# Product\n', 'product')], '# Glossary\n')
+    expect(made).toEqual([
+      { path: '.nexgile/steering/glossary.md', content: '# Glossary\n', documentId: null, specId: null, revision: null, glossary: true },
+      { path: '.nexgile/steering/product.md', content: '# Product\n', documentId: 'p', specId: null, revision: 3 },
+    ])
+    const own = layoutOf(ROOTS, [], [doc('g', 'steering', '# Our words\n', 'glossary')], '# Glossary\n')
+    expect(own.map((f) => [f.path, f.content, f.documentId])).toEqual([['.nexgile/steering/glossary.md', '# Our words\n', 'g']])
+    expect(layoutOf(ROOTS, [], [], null)).toEqual([])
+  })
+
   test('two documents on one path are a clash naming it', () => {
     const docs = [doc('s', 'steering', '# a\n', 'design-x'), doc('d', 'system_design', '# b\n', 'x')]
     const err = (() => {

@@ -7,6 +7,8 @@
  * FB-2: each row also shows the theme's type, priority, feature, assignee and labels; the list filters by each (the
  * label filter offers the labels the project's themes have) and sorts by each. The filters and the sort are part of
  * the address (no history entry), so a copied link, Back and a reload show the same list.
+ *
+ * SCP-8: a theme with a business case shows how far it is, and the list then leads to Compare; without one, nothing.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -36,7 +38,7 @@ import { PRIORITY_KEYS } from '../items/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { themePath } from '../paths'
+import { compareCasesPath, themePath } from '../paths'
 import {
   feedbackProblem,
   fieldProblem,
@@ -54,6 +56,7 @@ import {
   type ThemeFilters,
 } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, TEXTAREA, ThemeStatusBadge } from './parts'
+import { CaseStateBadge } from './theme-case'
 import { featureOptionLabel, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -103,12 +106,15 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
     <div className="flex flex-col gap-4" data-feedback-themes="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
-        {canTriage && (
-          <PrimaryButton className="min-h-10 gap-2" onClick={onNewTheme} data-new-theme-open="">
-            <Plus aria-hidden="true" className="size-4 shrink-0" />
-            {t('specs.feedback.themes.new')}
-          </PrimaryButton>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {themes?.some((theme) => theme.caseState) && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-themes-compare="">{t('specs.cases.compareLink')}</ShellLink>}
+          {canTriage && (
+            <PrimaryButton className="min-h-10 gap-2" onClick={onNewTheme} data-new-theme-open="">
+              <Plus aria-hidden="true" className="size-4 shrink-0" />
+              {t('specs.feedback.themes.new')}
+            </PrimaryButton>
+          )}
+        </div>
       </div>
       {created && <Notice tone="info">{t('specs.feedback.themes.created', { key: created.key })}</Notice>}
       {newTheme}
@@ -189,6 +195,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
                 <span className="font-mono text-label-sm">{theme.key}</span>
                 <ShellLink href={themePath(orgSlug, projectKey, theme.key)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">{theme.title}</ShellLink>
                 <ThemeStatusBadge status={theme.status} />
+                {theme.caseState && <CaseStateBadge state={theme.caseState} />}
               </div>
               <ThemeFieldsLine theme={theme} orgSlug={orgSlug} projectKey={projectKey} />
               <p className="text-label-sm text-foreground/70">

@@ -14,6 +14,10 @@
  * row and then its lock in the same order, so the two never deadlock.
  *
  * TRC-1: every new row lists the sources of the document's requirements that counted then (`requirement_sources`).
+ * SCP-4: a `baseline` version is the one a freeze of the project (releases/freeze.ts) writes for a document whose text is
+ * newer than its last version; like an unnamed `auto` version it is not written when the newest version holds the text
+ * already. Every version keeps `upto_update_id`, the last stored editing update its text covers (moved on when later
+ * updates left the text as it was), so a freeze sees which documents have no newer edit without loading them.
  */
 import type { OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
@@ -25,7 +29,7 @@ import { materializeInTx, type DocumentMaterialized } from './materialize.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { docOf, loadDocumentInTx } from './persistence.ts'
 
-export type DocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore'
+export type DocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore' | 'baseline'
 
 export interface DocumentVersionInput {
   kind: DocumentVersionKind
@@ -39,6 +43,8 @@ export interface WrittenVersion {
   revision: number
   /** The new revision the version's materialization made (run its handlers after the commit), or null. */
   materialized: DocumentMaterialized | null
+  /** False when the newest version held the text already (`auto` and `baseline`): `versionId` is that version. */
+  written: boolean
 }
 
 export interface VersionContext extends SpecsEventContext {
@@ -47,6 +53,10 @@ export interface VersionContext extends SpecsEventContext {
   /** Called after a new row is inserted (`specs_versions_written_total{kind}`). */
   onVersionWritten?: (kind: DocumentVersionKind) => void
 }
+
+/** A time after every version of the document `d` so far, for a freeze's own version (some are written by the application's clock). */
+export const afterEveryVersion = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`
+  greatest(clock_timestamp(), (select max(x.created_at) + interval '1 microsecond' from spec_document_versions x where x.org_id = d.org_id and x.document_id = d.id))`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
@@ -69,25 +79,31 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     // the people of every stored update the state above holds (the row lock keeps group commits out)
     await collectAuthorsInTx(tx, documentId)
     const sha = sha256Hex(markdown)
-    // an unnamed `auto` version of the text the newest version holds is that version (a named one, "Before restore", is written)
-    if (v.kind === 'auto' && v.name === undefined) {
+    const upto = (loaded.updates[loaded.updates.length - 1]?.id ?? loaded.snapshot.uptoUpdateId).toString()
+    // an unnamed `auto` version (or a `baseline`) of the text the newest version holds is that version (a named one, "Before restore", is written)
+    if ((v.kind === 'auto' || v.kind === 'baseline') && v.name === undefined) {
       const [last] = await tx.named('specs.collab.version.last')<{ id: string; sha: string }>`
         select id, markdown_sha256 as sha from spec_document_versions where org_id = ${tx.orgId} and document_id = ${documentId} order by created_at desc, id desc limit 1`
-      if (last?.sha === sha) return { versionId: last.id, revision: out.revision, materialized }
+      if (last?.sha === sha) {
+        await tx.named('specs.collab.version.covers')`
+          update spec_document_versions set upto_update_id = ${upto}::bigint where id = ${last.id} and org_id = ${tx.orgId} and coalesce(upto_update_id, -1) < ${upto}::bigint`
+        return { versionId: last.id, revision: out.revision, materialized, written: false }
+      }
     }
     const versionId = Bun.randomUUIDv7()
     const named = v.name !== undefined
     await tx.named('specs.collab.version.insert')`
       insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, state, markdown, markdown_sha256, created_by, revision, size_bytes,
-                                          authors, sources, agent_chats, requirement_sources, named_by, named_at, restored_from_version_id)
+                                          authors, sources, agent_chats, requirement_sources, named_by, named_at, restored_from_version_id, upto_update_id, created_at)
       select ${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha},
              ${v.createdBy ?? null}::uuid, ${out.revision}, ${Buffer.byteLength(markdown)}, d.authors_since_version, d.sources_since_version, d.agent_chats_since_version,
              ${activeSourcesOf(tx, documentId)},
-             ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid
+             ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid, ${upto}::bigint,
+             ${/* a freeze takes a document's newest version, and may have waited for the document: this one comes after every other */ v.kind === 'baseline' ? afterEveryVersion(tx) : tx.fragment`now()`}
       from spec_documents d where d.id = ${documentId} and d.org_id = ${tx.orgId}`
     await resetAuthorsInTx(tx, documentId)
     ctx.onVersionWritten?.(v.kind)
-    return { versionId, revision: out.revision, materialized }
+    return { versionId, revision: out.revision, materialized, written: true }
   } finally {
     doc.destroy()
   }

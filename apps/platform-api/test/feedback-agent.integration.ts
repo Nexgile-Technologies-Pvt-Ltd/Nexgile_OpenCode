@@ -19,6 +19,9 @@
  *   a feature or work item the project does not have, a change of nothing, a merge into one of its own themes.
  * - The kill switch `specs.feedback_agent`: the writes are not listed and answer `feature_disabled`, Apply answers 403,
  *   reading goes on; back on, the proposal made before applies.
+ * - SCP-8: `update_feedback_theme` drafts a theme's business case. Every number is marked in its sentence, as given by an
+ *   item that has it or as a guess; the draft is refused otherwise. It holds no decision, cannot be made for a decided
+ *   case, and is stale once a person changed the case. `get_feedback_theme` shows the case.
  * - A new item's activity row carries its number, which an automation's run names as `feedback` FB-n.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -212,11 +215,11 @@ const quotesIn = async (themeId: string): Promise<string[]> =>
 const themeRow = async (id: string) =>
   ((await w.t.admin`select status, brief, feature_id as "featureId", title, number from feedback_themes where id = ${id}`) as Array<{ status: string; brief: string | null; featureId: string | null; title: string; number: number }>)[0]!
 
-/** `specs.feedback_agent` off or on again for organisation A (the rules of others kept), then read by the app. */
-async function setFeedbackAgent(on: boolean): Promise<void> {
+/** `specs.feedback_agent` (or another switch) off or on again for organisation A (the rules of others kept), then read by the app. */
+async function setFeedbackAgent(on: boolean, key: 'specs.feedback_agent' | 'specs.theme_cases' = 'specs.feedback_agent'): Promise<void> {
   await changeFlag(
     w.t.db,
-    'specs.feedback_agent',
+    key,
     (before) => {
       const { denyOrgs, ...rest } = before ?? { enabled: true }
       const deny = (denyOrgs ?? []).filter((id) => id !== A)
@@ -563,6 +566,152 @@ describe('the kill switch specs.feedback_agent', () => {
     }
     ok(await apply(P.editor, before, 'p1'))
     expect(await itemState(it.id)).toEqual({ status: 'triaged', themeId: slow.id })
+  })
+})
+
+describe('a draft of a business case (SCP-8)', () => {
+  const caseOf = async (themeId: string) => {
+    const res = await call(P.editor, 'GET', `${org()}/themes/${themeId}`)
+    ok(res)
+    return res.body.theme.case
+  }
+  /** A theme with two items that hold numbers, one without, and an item of another theme. */
+  async function setup() {
+    const p = await project()
+    const slow = await theme(p, 'Checkout is slow')
+    ok(await call(P.editor, 'PATCH', `${org()}/themes/${slow.id}`, { description: 'About 300 people a day pay on a phone.' }))
+    const calls = await item(p, 'Support calls', 'We take 40 calls a month about double payments. Each takes 1,5 hours.')
+    const words = await item(p, 'Slow', SLOW)
+    const elsewhere = await item(p, 'Other', 'It is 77 degrees here.')
+    for (const it of [calls, words]) await triaged(it, slow.id)
+    return { p, slow, calls, words, elsewhere }
+  }
+
+  test('a draft with every number marked is a proposal: nothing changes until a person applies it, and it is never decided', async () => {
+    const { p, slow, calls } = await setup()
+    const turn = await turnOf(P.editor, p)
+    const draft = {
+      problem: `Paying on a phone takes over a minute. Support takes 40 calls a month (${calls.key}).`,
+      audience: `People who pay on a phone, 300 a day (${slow.key}). 2 feedback items ask for it (${slow.key}).`,
+      people: { amount: 300, basis: 'given', from: slow.key.toLowerCase() },
+      value: `Fewer calls: maybe 20 fewer a month (guess).`,
+      measure: 'Support calls about double payments',
+      valueAmount: { amount: 1.5, unit: 'hours a call', basis: 'given', from: calls.key },
+      cost: { size: 'M' },
+      doNothing: 'The calls go on.',
+    }
+    await using(turn.token, async (cl) => {
+      const none = await tool(cl, 'get_feedback_theme', { project: p.key, theme: slow.key })
+      expect(none.structuredContent.theme.case).toBeNull()
+      expect(none.content[0]!.text).toContain('No business case yet.')
+      const made = await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: draft, reason: 'You asked for the case' })
+      fine(made)
+      expect(made.structuredContent).toMatchObject({ proposal: { id: 'p1' }, fields: ['case'] })
+      expect(await caseOf(slow.id)).toBeNull()
+      // a state or a decision is not in the tool's words
+      for (const more of [{ state: 'yes' }, { decision: 'yes' }, { reason: 'x' }]) expect(codeOf(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { ...draft, ...more } }))).toBe('invalid_input')
+    })
+    const stored = (await proposalsOf(turn))[0]!
+    expect(stored.change).toMatchObject({ tool: 'update_feedback_theme', caseSeen: null, case: { ...draft, people: { amount: 300, basis: 'given', from: slow.key } } })
+    await finished(turn)
+    ok(await apply(P.editor, turn, 'p1'))
+    expect(await caseOf(slow.id)).toMatchObject({ ...draft, people: { amount: 300, basis: 'given', from: slow.key }, risks: null, state: 'working', valueMeasurable: true, decision: null, decisions: [] })
+    expect((await auditRows(w.t.admin, A, 'feedback.case_saved')).filter((r) => r.target_id === slow.id).map((r) => [r.actor_id, r.details.state])).toEqual([[P.editor.userId, 'working']])
+    // and the agent reads it, with where each number comes from
+    const next = await turnOf(P.editor, p)
+    await using(next.token, async (cl) => {
+      const got = await tool(cl, 'get_feedback_theme', { project: p.key, theme: slow.key })
+      expect(got.structuredContent.theme.case).toMatchObject({ state: 'working', laterOn: null, reason: null, cost: { size: 'M' } })
+      const text = got.content[0]!.text!
+      for (const line of ['Business case (being worked out):', `- How many: 300 (given by ${slow.key})`, `- Value in numbers: 1.5 hours a call (given by ${calls.key})`, '- Rough cost: M']) expect(text).toContain(line)
+      // the same draft again changes nothing
+      expect(codeOf(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { cost: { size: 'M' } } }))).toBe('invalid_input')
+    })
+  })
+
+  test('a number without a mark, one its source does not say, and a source that is not in the theme are refused, with what to do', async () => {
+    const { p, slow, calls, words, elsewhere } = await setup()
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      const refused = async (draft: Record<string, unknown>) => {
+        const r = await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: draft })
+        return [codeOf(r), messageOf(r)] as const
+      }
+      const cases: Array<[Record<string, unknown>, string]> = [
+        [{ problem: 'It costs 25 hours a month.' }, 'case.problem: the number 25 has no mark'],
+        [{ problem: `40 calls a month (${calls.key}). It costs 25 hours.` }, 'case.problem: the number 25 has no mark'],
+        [{ value: `Saves 41 calls (${calls.key}).` }, `case.value: the text of ${calls.key} does not have the number 41`],
+        [{ risks: `A 5% loss (${words.key}).` }, `case.risks: the text of ${words.key} does not have the number 5`],
+        [{ doNothing: `77 more calls (${elsewhere.key}).` }, `case.doNothing: ${elsewhere.key} is not an item of this theme`],
+        [{ people: { amount: 12, basis: 'given', from: calls.key } }, `case.people: the text of ${calls.key} does not have the number 12`],
+        [{ people: { amount: 40, basis: 'given' } }, 'case.people.from: an empty `from` is not an item of this theme'],
+        [{ valueAmount: { amount: 77, unit: 'calls', basis: 'given', from: elsewhere.key } }, `case.valueAmount.from: ${elsewhere.key} is not an item of this theme`],
+        [{ cost: { amount: 9, unit: 'days for 2 people', basis: 'guess' } }, 'case.cost.unit: must be words only, without the number 2'],
+        [{ people: { amount: 3, basis: 'given', from: slow.key } }, `case.people: the text of ${slow.key} does not have the number 3`],
+        [{ cost: { amount: 9, unit: 'days', basis: 'given', from: 'FB-99999' } }, 'case.cost.from: FB-99999 is not an item of this theme'],
+      ]
+      for (const [draft, start] of cases) {
+        const [code, message] = await refused(draft)
+        expect([start, code, message.startsWith(start)]).toEqual([start, 'invalid_input', true])
+      }
+      expect((await refused({}))[0]).toBe('invalid_input')
+      expect(await proposalsOf(turn)).toEqual([])
+      // the same amount, called what it is
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { people: { amount: 12, basis: 'guess', from: calls.key }, problem: 'It costs 25 hours a month (guess).' } }))
+    })
+    expect((await proposalsOf(turn))[0]!.change.case.people).toEqual({ amount: 12, basis: 'guess', from: null })
+  })
+
+  test('a case a person changed since, and a decided one, are not overwritten; a draft of one field leaves the others', async () => {
+    const { p, slow } = await setup()
+    const write = async (who: Person, body: Record<string, unknown>, updatedAt: string | null) => {
+      const empty = { problem: null, audience: null, value: null, measure: null, risks: null, doNothing: null, people: null, valueAmount: null, cost: null }
+      const res = await call(who, 'PUT', `${org()}/themes/${slow.id}/case`, { ...empty, ...body, updatedAt })
+      ok(res)
+      return res.body.case.updatedAt as string
+    }
+    const first = await write(P.editor, { problem: 'Mine', risks: 'None', state: 'to_decide' }, null)
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { risks: 'The provider.' } }))
+      fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { cost: { size: 'L' } } }))
+    })
+    await finished(turn)
+    ok(await apply(P.editor, turn, 'p1'))
+    expect(await caseOf(slow.id)).toMatchObject({ problem: 'Mine', risks: 'The provider.', state: 'to_decide' })
+    const stale = await apply(P.editor, turn, 'p2')
+    expect([stale.status, stale.body.error.code, stale.body.error.message]).toEqual([409, 'stale', `The case of ${slow.key} was changed since this was proposed: open it to see what changed.`])
+    expect((await caseOf(slow.id)).cost).toBeNull()
+    expect(first).not.toBe((await caseOf(slow.id)).updatedAt)
+
+    ok(await call(P.editor, 'POST', `${org()}/themes/${slow.id}/case/decisions`, { decision: 'no', reason: 'Too dear', updatedAt: (await caseOf(slow.id)).updatedAt }), 201)
+    const after = await turnOf(P.editor, p)
+    await using(after.token, async (cl) => {
+      const r = await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { cost: { size: 'S' } } })
+      expect([codeOf(r), messageOf(r).startsWith(`${slow.key}'s case is decided (no): a person opens it again`)]).toEqual(['invalid_input', true])
+      expect((await tool(cl, 'get_feedback_theme', { project: p.key, theme: slow.key })).content[0]!.text).toContain('Business case (decided: no, because: Too dear):')
+    })
+  })
+
+  test("specs.theme_cases off: a draft is refused and an earlier one is not applied; the agent's other changes go on", async () => {
+    const { p, slow } = await setup()
+    const before = await turnOf(P.editor, p)
+    await using(before.token, async (cl) => fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { risks: 'The provider.' } })))
+    await finished(before)
+    await setFeedbackAgent(false, 'specs.theme_cases')
+    try {
+      const turn = await turnOf(P.editor, p)
+      await using(turn.token, async (cl) => {
+        expect(codeOf(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, case: { risks: 'x' } }))).toBe('feature_disabled')
+        fine(await tool(cl, 'update_feedback_theme', { project: p.key, theme: slow.key, priority: 'high' }))
+      })
+      const refused = await apply(P.editor, before, 'p1')
+      expect([refused.status, refused.body.error.code]).toEqual([403, 'feature_disabled'])
+    } finally {
+      await setFeedbackAgent(true, 'specs.theme_cases')
+    }
+    ok(await apply(P.editor, before, 'p1'))
+    expect((await caseOf(slow.id)).risks).toBe('The provider.')
   })
 })
 

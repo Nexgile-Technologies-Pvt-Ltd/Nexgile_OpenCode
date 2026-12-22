@@ -316,6 +316,7 @@ const FILE_STATUS_KEYS: Readonly<Record<Exclude<DraftFile['status'], 'refused' |
 const FILE_REASON_KEYS: Readonly<Record<string, string>> = {
   upload_rejected: 'specs.agent.chat.files.reason.upload_rejected',
   secret_in_attachment: 'specs.agent.chat.files.reason.secret_in_attachment',
+  personal_data_in_attachment: 'specs.personalData.chat.refused',
   timeout: 'specs.agent.chat.files.reason.timeout',
   too_large: 'specs.agent.chat.files.reason.too_large',
   convert_error: 'specs.agent.chat.files.reason.convert_error',

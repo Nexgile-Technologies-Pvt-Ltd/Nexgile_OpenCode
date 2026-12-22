@@ -34,6 +34,7 @@ import {
   stagingSettings,
   throughTunnel,
   tunnelCommand,
+  vectorNote,
 } from '../local-dev.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -92,6 +93,15 @@ describe('--local-db: the database of this machine', () => {
     expect(postgresMajor('pg_ctl (PostgreSQL) 18.3 (Debian 18.3-1)')).toBe(18)
     expect(postgresMajor('psql 16')).toBeNull()
     expect(findPostgresBin([join(ROOT, 'no-such-folder')])).toEqual({ problem: expect.stringContaining('PostgreSQL is not installed') })
+  })
+})
+
+describe('--local-db: pgvector', () => {
+  test('passes on the migration runner\'s note that this PostgreSQL lacks it, and says nothing when it has it', () => {
+    const note = 'note: search by meaning stays off and Knowledge is searched by words: the server has no pgvector; install it'
+    expect(vectorNote(`applied 0001_base.sql in 12 ms\nnothing to apply\n${note}\n`)).toBe(note)
+    expect(vectorNote('applied 0001_base.sql in 12 ms\nnote: migration 0999_x is applied but not in this release (a newer release ran it)\n')).toBeNull()
+    expect(vectorNote('')).toBeNull()
   })
 })
 

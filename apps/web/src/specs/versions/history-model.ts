@@ -18,6 +18,7 @@ export const KIND_KEYS: Readonly<Record<DocumentVersionKind, string>> = {
   import: 'specs.versions.kind.import',
   export: 'specs.versions.kind.export',
   restore: 'specs.versions.kind.restore',
+  baseline: 'specs.versions.kind.baseline',
 }
 
 /** The source badges of a version: SPC-04's words for the programs, and the server changes only versions have. */

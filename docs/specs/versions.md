@@ -16,6 +16,7 @@ Versions are made on their own; nobody has to save:
 | Approval (`approval`) | a phase of the spec is approved (SPC-07) |
 | Import, Export (`import`, `export`) | the document is imported from or exported to a repository (SPC-13) |
 | Restore (`restore`) | a person restores an older version: the text it produced |
+| Baseline (`baseline`) | the project is frozen as a [release](releases.md) and the text is newer than the document's last version (SCP-4) |
 
 Each version shows the people whose changes are in it (not in the previous version) and a badge for each kind of
 program that changed it (the spec agent, an automation, an MCP client, an API token, an import, a restore, an accepted
@@ -93,8 +94,11 @@ One person can restore 10 times a minute.
   one of each day.
 - A version with a name, a named, approval, import, export or restore version, a version that was restored, and the
   newest version of a document are always kept.
+- A version a frozen [release](releases.md) holds is always kept, also after its document is deleted and purged. Once the
+  release is deleted it is ordinary history again: the versions the freeze made become automatic ones.
 - A document keeps at most 5,000 versions: past that, the oldest automatic versions without a name go first.
 - The editor's internal state of an automatic version without a name is dropped after 30 days; its text stays, and it
   can still be compared and restored.
 
-Versions are deleted with their document, and when the project is purged. Give a version a name to keep it.
+Versions are deleted with their document (30 days after it was deleted), and when the project is purged. Give a version a
+name to keep it.

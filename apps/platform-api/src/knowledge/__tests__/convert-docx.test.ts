@@ -267,6 +267,66 @@ describe('page headers and footers', () => {
   })
 })
 
+describe('what mammoth leaves out', () => {
+  const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+  const formula = (inside: string) => `<m:oMath ${M}>${inside}</m:oMath>`
+  const t = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`
+  const e = (text: string, name = 'e') => `<m:${name}>${text.startsWith('<') ? text : t(text)}</m:${name}>`
+
+  test('a simple field, a custom XML element, turned text, tabs and breaks of other kinds', async () => {
+    const field = `<w:fldSimple w:instr=" REF clause ">${run('clause 7')}</w:fldSimple>`
+    expect(await markdownOf(p(run('See ') + field + run('.')))).toBe('See clause 7.')
+    expect(await markdownOf(p(run('Call ') + `<w:bdo w:val="ltr">${run('555-0100')}</w:bdo><w:dir w:val="rtl">${run(' now', STRIKE)}</w:dir>`))).toBe('Call 555-0100 ~~now~~ (removed)')
+    expect(await markdownOf(`<w:customXml w:element="clause"><w:customXmlPr/>${p('One.')}${table([['A', 'B'], ['1', '2']])}</w:customXml>`)).toBe('One.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |')
+    expect(await markdownOf(p('<w:r><w:t>One</w:t><w:cr/><w:t>Two</w:t><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/><w:t>Three</w:t></w:r>'))).toBe('One  \nTwo Three')
+  })
+
+  test('the words under ruby signs, without the signs', async () => {
+    const ruby = (base: string, sign: string) => `<w:r><w:ruby><w:rubyPr/><w:rt>${run(sign)}</w:rt><w:rubyBase>${run(base)}</w:rubyBase></w:ruby></w:r>`
+    expect(await markdownOf(p(ruby('東京', 'とうきょう') + run('都の') + ruby('規則', 'きそく')))).toBe('東京都の規則')
+  })
+
+  test('text in a shape of any form, also when only the newer way to write it is there', async () => {
+    const box = (text: string) => `<w:txbxContent>${p(text)}</w:txbxContent>`
+    const newer = (text: string) => `<w:drawing><wp:inline xmlns:wp="urn:wp"><wps:wsp xmlns:wps="urn:wps"><wps:txbx>${box(text)}</wps:txbx></wps:wsp></wp:inline></w:drawing>`
+    const twice = (choice: string, older: string) => p(`<w:r><mc:AlternateContent><mc:Choice Requires="wps">${choice}</mc:Choice>${older}</mc:AlternateContent></w:r>`)
+    const body = [
+      p(`<w:r><w:pict><v:group><v:oval><v:textbox>${box('Received')}</v:textbox></v:oval><v:polyline><v:textbox>${box('Checked')}</v:textbox></v:polyline></v:group></w:pict></w:r>`),
+      twice(newer('Paid'), `<mc:Fallback><w:pict><v:oval><v:textbox>${box('Paid')}</v:textbox></v:oval></w:pict></mc:Fallback>`),
+      twice(newer('Refused'), ''),
+      twice(newer('Closed'), '<mc:Fallback><w:pict><v:shape/></w:pict></mc:Fallback>'),
+      p(`<w:r>${newer('Reopened')}</w:r>`),
+    ]
+    expect(await markdownOf(body.join(''))).toBe('Received\n\nChecked\n\nPaid\n\nRefused\n\nClosed\n\nReopened')
+  })
+
+  test('a formula is read as a line of text, in its sentence, struck through, and in a block of several', async () => {
+    const power = `<m:sSup>${e('x')}${e('2', 'sup')}</m:sSup>`
+    expect(await markdownOf(p(run('Fee: ') + formula(t('F=') + `<m:f><m:fPr/>${e(t('a') + t('+b'), 'num')}${e('100', 'den')}</m:f>`) + run(' per day.')))).toBe('Fee: F=(a+b)/100 per day.')
+    expect(await markdownOf(p(`<m:oMathPara ${M}>${formula(t('y=') + power)}${formula(t('z=1'))}</m:oMathPara>`))).toBe('y=x^2  \nz=1')
+    const { formulaText } = await import('../convert/office-math.ts')
+    const { parseXml } = await import('../convert/xml.ts')
+    const read = (inside: string) => formulaText(parseXml(formula(inside)).documentElement)
+    const chr = (settings: string, name: string, value: string) => `<m:${settings}><m:${name} m:val="${value}"/></m:${settings}>`
+    expect(
+      [
+        `<m:sSubSup>${e('R')}${e('max', 'sub')}${e('n-1', 'sup')}</m:sSubSup>`,
+        `<m:rad>${e('', 'deg').replace(t(''), '')}${e('2x')}</m:rad>`,
+        `<m:rad>${e('3', 'deg')}${e('x+1')}</m:rad>`,
+        `<m:nary>${chr('naryPr', 'chr', '∑')}${e('i=1', 'sub')}${e('n', 'sup')}${e('i')}</m:nary>`,
+        `<m:d>${e('a')}${e('b')}</m:d>`,
+        `<m:d><m:dPr><m:begChr m:val="{"/><m:endChr m:val=""/></m:dPr>${e(`<m:eqArr>${e('0, &amp;x&lt;1')}${e('1, &amp;x≥1')}</m:eqArr>`)}</m:d>`,
+        `<m:func>${e('sin', 'fName')}${e(`<m:d>${e('x')}</m:d>`)}</m:func>`,
+        `<m:m><m:mr>${e('a')}${e('b')}</m:mr><m:mr>${e('c')}${e('d')}</m:mr></m:m>`,
+        `<m:func>${e(`<m:limLow>${e('min')}${e('x', 'lim')}</m:limLow>`, 'fName')}${e('f')}</m:func>`,
+        `<m:f>${chr('fPr', 'type', 'noBar')}${e('n', 'num')}${e('k', 'den')}</m:f>`,
+        `<m:acc>${e('x')}</m:acc>`,
+        `<w:del xmlns:w="urn:w">${t('old')}</w:del>${t('new')}`,
+      ].map(read),
+    ).toEqual(['R_max^(n-1)', '√2x', '√[3](x+1)', '∑_(i=1)^n i', '(a|b)', '{0, x<1; 1, x≥1', 'sin (x)', '[a, b; c, d]', 'min_x f', 'n over k', 'x\u0302', 'new'])
+  })
+})
+
 test('changes, comments, struck-through text and a header in one file; right-to-left text', async () => {
   const { markdown, notes } = await convert({
     body: p(run('العودة خلال ') + change('del', 'يومين') + change('ins', 'خمسة أيام') + commentHere(0), '<w:bidi/>') + p(run('Refunds within 14 days', STRIKE)) + section('<w:headerReference w:type="default" r:id="header1"/>'),

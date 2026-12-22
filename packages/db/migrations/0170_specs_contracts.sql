@@ -76,3 +76,15 @@ alter table spec_sync_states validate constraint spec_sync_states_base_markdown_
 -- approval policy asks for one. Null for other phases and for specs without a contract.
 alter table spec_phase_approvals
   add column contracts jsonb check (contracts is null or (jsonb_typeof(contracts) = 'object' and pg_column_size(contracts) <= 1048576));
+
+-- A release (0163) holds a spec's contracts too: the first documents with both a spec and a name, and a longer name.
+alter table spec_release_documents drop constraint if exists spec_release_documents_name_check;
+alter table spec_release_documents
+  add constraint spec_release_documents_name_check
+  check (char_length(name) between 1 and case when kind = 'contract' then 100 else 64 end) not valid;
+alter table spec_release_documents drop constraint if exists spec_release_documents_check;
+alter table spec_release_documents
+  add constraint spec_release_documents_check
+  check (case when kind = 'contract' then spec_id is not null and name is not null else (spec_id is null) = (name is not null) end) not valid;
+alter table spec_release_documents validate constraint spec_release_documents_name_check;
+alter table spec_release_documents validate constraint spec_release_documents_check;

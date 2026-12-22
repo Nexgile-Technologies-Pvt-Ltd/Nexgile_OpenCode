@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import {
   ARTIFACT_SECRET_RULES,
   ArtifactSecretError,
+  assertNoNewSecretAfterEdits,
   assertNoSecretInContent,
   assertNoSecretInData,
   assertNoSecretInEdits,
@@ -146,5 +147,15 @@ describe('checkArtifactVersionSecrets (before an export)', () => {
 
     const current = await checkArtifactVersionSecrets(root, written.config.id);
     expect(current).toMatchObject({ version: 2, findings: [], message: null });
+  });
+});
+
+describe('a key that edits put together', () => {
+  it('is refused when the version they make holds a key its base did not, though no edit holds one', () => {
+    const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('');
+    expect(() => assertNoNewSecretAfterEdits(`a: ${key.slice(0, 8)}`, `a: ${key}`, 'art-1')).toThrow(ArtifactSecretError);
+    expect(() => assertNoNewSecretAfterEdits('db://app:@h', 'db://app:h4rdT0guess@h', 'art-1')).toThrow(ArtifactSecretError);
+    // a key the base already held is not the edits' doing
+    expect(() => assertNoNewSecretAfterEdits(`a: ${key}`, `b: ${key}`, 'art-1')).not.toThrow();
   });
 });

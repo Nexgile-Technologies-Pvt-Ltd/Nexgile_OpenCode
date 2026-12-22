@@ -152,6 +152,8 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
       }
       revealRange(editor, range)
     },
+    // no finding of a contract has a term to use instead (DSI-4), so nothing calls this
+    replace: () => Promise.reject(new Error('an API contract is not checked against the glossary')),
   })
 
   editor.on('update', schedule)

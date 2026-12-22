@@ -30,8 +30,9 @@ export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
 export const BLOCK_KIND_KEYS: Record<DesignBlockKind, string> = {
   component: 'specs.designDocs.blocks.kind.component',
   model: 'specs.designDocs.blocks.kind.model',
+  integration: 'specs.designDocs.blocks.kind.integration',
 }
-/** DOC-3: the sentence of each error a component or model block can have (`blockErrorText`). */
+/** DOC-3: the sentence of each error a design block can have (`blockErrorText`). */
 export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   yaml: 'specs.designDocs.blocks.error.yaml',
   empty: 'specs.designDocs.blocks.error.empty',
@@ -48,6 +49,11 @@ export const BLOCK_ERROR_KEYS: Record<DesignBlockErrorCode, string> = {
   fieldTwice: 'specs.designDocs.blocks.error.fieldTwice',
   alias: 'specs.designDocs.blocks.error.alias',
   tooLarge: 'specs.designDocs.blocks.error.tooLarge',
+  findingNotMapping: 'specs.designDocs.blocks.error.findingNotMapping',
+  findingIncomplete: 'specs.designDocs.blocks.error.findingIncomplete',
+  findingDate: 'specs.designDocs.blocks.error.findingDate',
+  contactPrivate: 'specs.designDocs.blocks.error.contactPrivate',
+  secret: 'specs.designDocs.blocks.error.secret',
 }
 /** What the Links tab says for a link that is not to code (a code link shows its status). */
 export const LINK_KIND_KEYS: Record<Exclude<DocumentLinkKind, 'code'>, string> = {

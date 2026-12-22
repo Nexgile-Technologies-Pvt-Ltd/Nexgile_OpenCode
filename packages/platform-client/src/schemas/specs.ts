@@ -158,12 +158,12 @@ export const CreateSpecProjectBody = z.strictObject({
 
 /**
  * SPJ-1: the parts **Copy project** can copy, in the order it copies them: the product, steering and design documents
- * (the design categories with them), the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates, the work item labels, the phases (their
+ * (the design categories with them), the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates and terms (DSI-4), the work item labels, the phases (their
  * dates moved to start today), the settings (pull request and drift check settings, the work item statuses), and
  * the automations (turned off, run as the person copying). Specs, work items, feedback, members, repositories,
  * comments and versions are never copied.
  */
-export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'features', 'skills', 'templates', 'labels', 'phases', 'settings', 'automations'] as const
+export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'] as const
 export const ProjectCopyPartSchema = z.enum(PROJECT_COPY_PARTS)
 export type ProjectCopyPart = z.infer<typeof ProjectCopyPartSchema>
 

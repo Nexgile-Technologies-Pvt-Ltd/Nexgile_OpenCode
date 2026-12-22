@@ -3,7 +3,7 @@
  * checks worker and platform-api's checks route both call, on the same Markdown the export writes, so people and
  * agents see the same findings.
  *
- * - `lintSpec` (the grammar: `EARS001` to `EARS006`, `SPEC101` to `SPEC113`, `PBT1xx`) over the spec's documents
+ * - `lintSpec` (the grammar: `EARS001` to `EARS007`, `SPEC101` to `SPEC113`, `PBT1xx`) over the spec's documents
  *   together, so a criterion no task covers (`SPEC104`) is found, and `traceSpec` on the same parse (each criterion
  *   with the tasks that name it: the Checks tab's traceability and the traceability route);
  * - `lintEarsRequirements` and `analyzeRequirements` on the requirements document. Where the two EARS linters
@@ -16,9 +16,14 @@
  *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
  * - RPL-2: the tables of a spec that moves data (`data-migration.ts`): the mapping of its design document and the
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
+ * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
+ *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
+ * LNG-3: a requirements document and a bug report are read in their own language (`documentLanguage`: front matter,
+ * else what they are written in, else `language`, the project's). `EARS007` names the criteria in another language once
+ * for each requirement, and `languages` says what each document was read in and which checks that language lacks.
  * An API contract (DSI-1) is not Markdown and is checked by `contracts/check.ts`; its problems join these findings
  * through `contracts/findings.ts`, with source `contract` and the contract's file name. `runSpecChecks` leaves out a file
  * of that kind.
@@ -27,8 +32,9 @@
  * lines are moved by one here.
  */
 import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFinding } from './analyze.ts';
-import { BUGFIX_SECTIONS, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
+import { bugfixSectionOfHeading, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
 import { checkMapping, checkMigrationChecks } from './data-migration.ts';
+import { DEFAULT_SPEC_LANGUAGE, EARS_LANGUAGES, SPEC_LANGUAGES, specLanguageOf, unavailableChecks, writtenLanguage, type LanguageCheck, type SpecLanguage } from './ears-languages.ts';
 import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue } from './ears.ts';
 import { traceSpec, type SpecTraceability } from './traceability.ts';
 import { lintSpec } from './grammar/spec/lint.ts';
@@ -37,6 +43,7 @@ import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './gramma
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
 import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
+import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
@@ -52,9 +59,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'frontMatter' | 'secret' | 'contract';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'terms' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'frontMatter', 'secret', 'contract'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -77,6 +84,8 @@ export interface SpecCheckFinding {
   column?: number;
   length?: number;
   suggestion?: string;
+  /** What the text of `column` and `length` can be replaced by, as it stands (`SPEC_TERM`: the agreed word). */
+  replacement?: string;
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -93,6 +102,10 @@ export interface SpecChecksOptions {
   workflow?: SpecWorkflow;
   /** ART-23's credential check, given by the caller. */
   secrets?: (markdown: string) => readonly SpecCheckSecretHit[];
+  /** The terms agreed for the project (`effectiveTerms`, DSI-4). */
+  terms?: readonly Term[];
+  /** LNG-3: the project's language, for a document that does not show its own. */
+  language?: SpecLanguage;
 }
 
 export interface SpecFrontMatterCheck {
@@ -104,6 +117,14 @@ export interface SpecFrontMatterCheck {
   /** Characters of the body a chat would get, and whether it is cut there. */
   promptChars: number;
   cut: boolean;
+}
+
+/** LNG-3: the language a document was read in. */
+export interface SpecCheckLanguage {
+  file: 'requirements' | 'bugfix';
+  language: SpecLanguage;
+  /** The checks this language has no words for yet, left out of the run. */
+  unavailable: LanguageCheck[];
 }
 
 export interface SpecChecksResult {
@@ -119,6 +140,8 @@ export interface SpecChecksResult {
   frontMatter: SpecFrontMatterCheck[];
   /** `traceSpec` of the spec: each criterion with the tasks that name it; null without requirements.md or bugfix.md. */
   traceability: SpecTraceability | null;
+  /** LNG-3: the language each of the spec's documents with criteria was read in. */
+  languages: SpecCheckLanguage[];
   /** Everything above in one shape, by document, line and severity; at most {@link MAX_SPEC_CHECK_FINDINGS}. */
   findings: SpecCheckFinding[];
   /** Findings left out past {@link MAX_SPEC_CHECK_FINDINGS}. */
@@ -155,11 +178,10 @@ const SEVERITY_ORDER: Record<SpecCheckSeverity, number> = { error: 0, warning: 1
 
 /** The 1-based line of a bugfix section's `## ` heading, or 1 when the section is missing. */
 function bugfixSectionLine(markdown: string, section: BugfixSectionId): number {
-  const aliases = BUGFIX_SECTIONS.find((s) => s.id === section)!.aliases;
   const lines = markdown.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const heading = /^#{2}\s+(.+?)\s*$/.exec(lines[i]!);
-    if (heading && aliases.test(heading[1]!.trim())) return i + 1;
+    if (heading && bugfixSectionOfHeading(heading[1]!.trim()) === section) return i + 1;
   }
   return 1;
 }
@@ -270,12 +292,31 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   }
   let diagnostics: SpecDiagnostic[] = [];
   let traceability: SpecTraceability | null = null;
+  const languages: SpecCheckLanguage[] = [];
   if (Object.keys(specFiles).length > 0) {
     const type = options.type ?? (specFiles.bugfix !== undefined ? 'bugfix' : 'feature');
     // parseSpec reads `workflow` only when it is set
-    const doc = parseSpec(options.name ?? 'spec', specFiles, { type, workflow: options.workflow } as Parameters<typeof parseSpec>[2]);
+    const doc = parseSpec(options.name ?? 'spec', specFiles, { type, workflow: options.workflow } as Parameters<typeof parseSpec>[2], { language: options.language });
     diagnostics = lintSpec(doc, options.workflow ? { workflow: options.workflow } : undefined);
     traceability = traceSpec(doc);
+    for (const file of ['requirements', 'bugfix'] as const) {
+      if (!doc[file]) continue;
+      const language = doc[file].language ?? DEFAULT_SPEC_LANGUAGE;
+      languages.push({ file, language, unavailable: unavailableChecks(language) });
+      const written = writtenLanguage(specFiles[file]!);
+      if (!written || specLanguageOf(written.value)) continue;
+      const names = SPEC_LANGUAGES.map((code) => `${code} (${EARS_LANGUAGES[code].name})`).join(', ');
+      findings.push({
+        code: 'SPEC_LANGUAGE_UNKNOWN',
+        source: 'frontMatter',
+        severity: 'warning',
+        file,
+        line: written.line,
+        message: `The language "${written.value.slice(0, 100)}" is none of ${names}; the document is checked as ${EARS_LANGUAGES[language].englishName}.`,
+        messageKey: 'specs.productDocs.checks.languageUnknown',
+        values: { value: written.value.slice(0, 100), languages: names, language: EARS_LANGUAGES[language].name },
+      });
+    }
     for (const d of diagnostics) {
       findings.push({ code: d.code, source: 'grammar', severity: d.severity, file: d.file ?? 'requirements', line: Math.max(1, d.line), message: d.message });
     }
@@ -286,10 +327,12 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   let analysis: RequirementsAnalysis | null = null;
   const requirements = byKind.get('requirements');
   if (requirements !== undefined) {
-    const parsed = parseRequirementsMd(requirements);
+    const parsed = parseRequirementsMd(requirements, { language: options.language });
     const issues = lintEarsRequirements(parsed);
     earsIssues = issues.map((issue) => ({ ...issue, line: issue.line + 1 }));
     for (const issue of earsIssues) {
+      // the grammar names these lines too (EARS007)
+      if (issue.language) continue;
       findings.push({
         code: issue.severity === 'error' ? 'EARS_FORM' : 'EARS_CASE',
         source: 'ears',
@@ -321,7 +364,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   let bugfix: BugfixIssue[] | null = null;
   const bugfixMd = byKind.get('bugfix');
   if (bugfixMd !== undefined) {
-    bugfix = validateBugfixMd(bugfixMd);
+    bugfix = validateBugfixMd(bugfixMd, languages.find((l) => l.file === 'bugfix')?.language);
     for (const issue of bugfix) {
       findings.push({
         code: bugfixCode(issue),
@@ -361,6 +404,38 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         column: p.column,
         length: p.placeholder.length,
       });
+    }
+
+    if (options.terms && options.terms.length > 0 && kind !== 'skill') {
+      for (const use of findTermUses(markdown, options.terms)) {
+        findings.push({
+          code: 'SPEC_TERM',
+          source: 'terms',
+          severity: 'info',
+          file: kind,
+          line: use.line,
+          message: `${use.found}: this project says ${use.term}.`,
+          messageKey: 'specs.terms.checks.avoid',
+          values: { found: use.found, term: use.term },
+          column: use.column,
+          length: use.length,
+          replacement: use.replacement,
+        });
+      }
+      for (const entry of termMeaningDifferences(markdown, options.terms)) {
+        findings.push({
+          code: 'SPEC_TERM_MEANING',
+          source: 'terms',
+          severity: 'info',
+          file: kind,
+          line: entry.line,
+          message: `The project's terms give ${entry.term} another meaning: ${entry.listMeaning}`,
+          messageKey: 'specs.terms.checks.meaning',
+          values: { term: entry.term, meaning: entry.listMeaning },
+          column: entry.column,
+          length: entry.length,
+        });
+      }
     }
 
     if (kind === 'steering' || kind === 'product') {
@@ -431,5 +506,5 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       a.code.localeCompare(b.code),
   );
   const omitted = Math.max(0, findings.length - MAX_SPEC_CHECK_FINDINGS);
-  return { diagnostics, earsIssues, analysis, bugfix, placeholders, frontMatter, traceability, findings: omitted ? findings.slice(0, MAX_SPEC_CHECK_FINDINGS) : findings, omitted };
+  return { diagnostics, earsIssues, analysis, bugfix, placeholders, frontMatter, traceability, languages, findings: omitted ? findings.slice(0, MAX_SPEC_CHECK_FINDINGS) : findings, omitted };
 }

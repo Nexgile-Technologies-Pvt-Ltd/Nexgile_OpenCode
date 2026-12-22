@@ -32,6 +32,8 @@ import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-run
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
+import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
+import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
@@ -116,6 +118,8 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
+  /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
+  knowledgeExtractor?: KnowledgeExtractor
   /**
    * Feature flags and kill switches (OPS-16): `isEnabled(key, { orgId, userId })` from rules read every 10 s
    * (`start()` in main.ts). Without a database the definitions' defaults apply.
@@ -205,6 +209,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       killSwitchChanges: metrics.flagKillSwitchChanges,
       now,
     })
+  // DSI-6: every way in asks this one switch whether to look for personal data
+  usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })

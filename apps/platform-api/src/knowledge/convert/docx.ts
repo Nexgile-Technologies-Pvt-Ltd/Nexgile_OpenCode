@@ -9,6 +9,7 @@
  * - **Open tracked changes** keep both texts, marked (`docx-changes.ts`), counted in `open_changes`.
  * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
  * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
+ * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
  * (`includeEmbeddedStyleMap: false`): a file does not decide how it is read. Pictures are not unpacked; a picture's
@@ -20,11 +21,12 @@ import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/pl
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
+import { renameSkipped, showSkipped } from './docx-skipped.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
 import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
-import { attribute, child, children, descendants, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
+import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
 const struckHere = (properties: XmlElement | null): boolean | null => {
   const [one, two] = [onOff(child(properties, 'strike')), onOff(child(properties, 'dstrike'))]
@@ -102,11 +104,6 @@ function dropDeadLinks(document: XmlDocument, related: readonly Relationship[]):
   }
 }
 
-/** Word writes a drawing twice, for newer and older readers; mammoth reads the older one (`mc:Fallback`), so the other goes. */
-function dropNewerCopies(document: XmlDocument): void {
-  for (const el of descendants(document)) if (el.localName === 'AlternateContent' && child(el, 'Fallback')) for (const choice of children(el)) if (choice.localName === 'Choice') remove(choice)
-}
-
 class WordFile {
   readonly #related: Relationship[]
   readonly main: string
@@ -137,7 +134,7 @@ export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string
   const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
   const prepare = (path: string): XmlDocument => {
     const document = file.read(path)
-    dropNewerCopies(document)
+    showSkipped(document)
     const { changes, gone } = markChanges(document)
     found.open_changes += changes
     found.struck_text += markStruck(document, styles, gone)
@@ -159,6 +156,7 @@ export async function convertDocx(bytes: Uint8Array): Promise<{ markdown: string
   for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
     const document = prepare(path)
     dropDeadLinks(document, file.related(path))
+    renameSkipped(document)
     fillSkippedColumns(document)
     comments.mark(document)
     file.parts[path] = strToU8(writeXml(document))
