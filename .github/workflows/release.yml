@@ -87,7 +87,9 @@ jobs:
       contents: read
       # The release gate reads the Validate and Tests runs of the commit
       actions: read
+      packages: read
     outputs:
+      nxgraph: ${{ steps.nxgraph.outputs.version }}
       version: ${{ steps.version.outputs.version }}
       matrix: ${{ steps.matrix.outputs.matrix }}
       required: ${{ steps.matrix.outputs.required }}
@@ -141,6 +143,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # Asked once, so every platform ships the same version, also when a job runs again
+      # (docs/cloud/code-graph.md, "Updating the engine")
+      - name: Newest nxgraph
+        id: nxgraph
+        shell: bash
+        run: |
+          args=(--print)
+          if [ "$RELEASE" = "true" ]; then args+=(--required); fi
+          version="$(bun scripts/build/newest-code-graph.ts "${args[@]}")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "nxgraph: $version" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NXGRAPH_VERSION: ${{ vars.NXGRAPH_VERSION }}
+
       # The build matrix and the manifest keys publish requires, filtered by the input only
       - name: Build matrix
         id: matrix
@@ -164,6 +181,9 @@ jobs:
     # checklist step 5) it can still run on main (DSK-04).
     environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: true
       # The native runners of scripts/release/matrix.ts (one per platform and architecture),
@@ -206,6 +226,9 @@ jobs:
           if [ "$EDITION" = "taa" ]; then args+=(--taa); fi
           bun run scripts/build.ts "${args[@]}"
         env:
+          # The nxgraph version prepare found, from GitHub Packages (scripts/build/newest-code-graph.ts)
+          NXGRAPH_VERSION: ${{ needs.prepare.outputs.nxgraph }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Baked into the app at build time
           NEXGILE_SENTRY_DSN: ${{ secrets.NEXGILE_SENTRY_DSN }}
           # DSK-08: source maps to Sentry (scripts/build/sentry-sourcemaps.ts). The token may only upload

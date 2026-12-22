@@ -76,9 +76,11 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     }
   }
   const callers = () => llm.requests.flatMap(request => toolResultTexts(request.body)).filter(text => text.includes('applyDiscount')).at(-1)
-  const ask = async () => {
+  /** A chat in the connected repository, or in `folder`. */
+  const ask = async (folder?: string) => {
     const projects = await owner.invoke<Array<{ config: { id: string } }>>('projects:get', wsId)
-    const session = await owner.invoke<{ id: string }>('sessions:create', wsId, { projectId: projects[0]!.config.id, permissionMode: 'ask', llmConnection: 'fake-llm' })
+    const place = folder ? { workingDirectory: folder } : { projectId: projects[0]!.config.id }
+    const session = await owner.invoke<{ id: string }>('sessions:create', wsId, { ...place, permissionMode: 'ask', llmConnection: 'fake-llm' })
     const from = owner.events.length
     await owner.invoke('sessions:sendMessage', session.id, 'WHO_CALLS please')
     await until('the end of the turn', () => owner.events.slice(from).some(e => {
@@ -168,6 +170,14 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     expect(callers()).toContain('src/checkout.ts')
     // A line of the log names the repository, never a file or the question
     expect(JSON.stringify(runnerEvents(runner.output(), 'code_graph.build'))).not.toMatch(/checkout\.ts|applyDiscount/)
+  }, 180_000)
+
+  storyIt('answers a chat that works above the repositories, as Specs questions do', async () => {
+    const before = llm.requests.length
+    await ask(dirs.workspace)
+    const answer = llm.requests.slice(before).flatMap(request => toolResultTexts(request.body)).at(-1)
+    expect(answer).toContain('checkoutTotal')
+    expect(answer).toContain(`Paths are relative to ${join(dirs.workspace, REPO)}`)
   }, 180_000)
 
   storyIt('follows a push to the default branch', async () => {

@@ -22,8 +22,9 @@
  * that thread for seconds.)
  *
  * **serve** keeps the graphs it was asked about open (read-only, at most `MAX_OPEN`), and answers with the engine's own
- * tools. The reader's folder (`view`) may be another checkout of the same repository than the one indexed: source is
- * read from there, and the engine marks each file that differs from the one it indexed. It ends when stdin closes.
+ * tools, to which it adds the links that are no calls (`dataLinks`). The reader's folder (`view`) may be another checkout
+ * of the same repository than the one indexed: source is read from there, and the engine marks each file that differs
+ * from the one it indexed. It ends when stdin closes.
  */
 'use strict'
 
@@ -102,7 +103,7 @@ function engineRoot() {
 function engine() {
   const root = engineRoot()
   const lib = require(root)
-  return { root, NxGraph: lib.default, DatabaseConnection: lib.DatabaseConnection, unsafeRoot: require(path.join(root, 'dist', 'directory.js')).unsafeIndexRootReason }
+  return { root, NxGraph: lib.default, DatabaseConnection: lib.DatabaseConnection, impactLinks: lib.DEFAULT_IMPACT_EDGE_KINDS, unsafeRoot: require(path.join(root, 'dist', 'directory.js')).unsafeIndexRootReason }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -303,9 +304,135 @@ function removeOldGenerations(store, keep) {
 // ---------------------------------------------------------------------------------------------------------------
 // serve
 
+/**
+ * The links that are no calls: from code to the table or file it reads or writes, and from a job's step to the program it
+ * runs. The engine keeps them out of its lists of callers and callees and out of an impact that does not name them, so a
+ * table with ten readers would be answered with "No callers found". `dataLinks` adds them to the engine's answers.
+ */
+const DATA_LINKS = ['reads', 'writes', 'executes']
+const NOTHING_FOUND = /^(?:No (?:callers|callees|relevant code) found|Symbol "[^\n]*" not found)/
+/** Names of an exploration that are looked up, and parts of a program or class that are looked through. */
+const MAX_NAMES = 12
+const MAX_PARTS = 2000
+
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
+const lastPart = name => name.split(/[./]|::/).pop() ?? name
+
+/** `findAllSymbols` is the lookup of the engine's own tools. */
+function dataLinks(findAllSymbols) {
+  const placeholders = values => values.map(() => '?').join(',')
+
+  /** Reads and writes of a table, and runs of a program, that this repository uses but does not declare. */
+  const undeclared = (db, name) => {
+    const tail = lastPart(name)
+    const tails = [...new Set([tail, tail.toLowerCase(), tail.toUpperCase()])]
+    return db.prepare(`SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line FROM unresolved_refs
+      WHERE status = 'failed' AND name_tail IN (${placeholders(tails)}) AND reference_kind IN (${placeholders(DATA_LINKS)}) ORDER BY file_path, line`)
+      .all(...tails, ...DATA_LINKS).filter(ref => sameName(ref.name, name) || (tail === name && sameName(lastPart(ref.name), name)))
+  }
+
+  /**
+   * What `symbol` names, and how the code writes it: SQL, PL/SQL and COBOL do not tell upper from lower case, the
+   * engine's lookup does. With several spellings nothing is chosen: the engine then suggests them.
+   */
+  const lookUp = ({ graph, db }, symbol) => {
+    const nodes = findAllSymbols(graph, symbol).nodes
+    if (nodes.length > 0) return { name: symbol, nodes, refs: [] }
+    const spelled = new Set()
+    for (const text of new Set([symbol, lastPart(symbol)])) {
+      if (!text) continue
+      for (const { node } of graph.searchNodes(text, { limit: 50 })) {
+        const qualified = node.qualifiedName.slice(-symbol.length)
+        if (sameName(node.name, symbol)) spelled.add(node.name)
+        else if (text !== symbol && sameName(node.name, text) && sameName(qualified.replaceAll('::', '.'), symbol.replaceAll('::', '.'))) spelled.add(qualified)
+      }
+    }
+    if (spelled.size === 1) {
+      const [name] = spelled
+      const found = findAllSymbols(graph, name).nodes
+      if (found.length > 0) return { name, nodes: found, refs: [] }
+    }
+    const refs = spelled.size === 0 ? undeclared(db, symbol) : []
+    const written = new Set(refs.map(ref => ref.name))
+    return { name: written.size === 1 ? refs[0].name : symbol, nodes: [], refs }
+  }
+
+  /** One row for each piece of code and what it uses: `node` or, when it is not declared here, `name`. */
+  const linksOf = ({ graph, db }, { nodes, refs }, direction) => {
+    const own = new Set(nodes.map(node => node.id))
+    const rows = new Map()
+    const add = (key, row, kind) => {
+      const held = rows.get(key) ?? { ...row, kinds: new Set() }
+      held.kinds.add(kind)
+      rows.set(key, held)
+    }
+    if (direction === 'incoming') {
+      const links = [...graph.getIncomingEdgesTo([...own], DATA_LINKS), ...refs]
+      for (const { source, kind, line } of links) {
+        const node = graph.getNode(source)
+        // Shown where it reads, not where it starts
+        if (node) add(node.id, { node, line: line || node.startLine }, kind)
+      }
+      return [...rows.values()]
+    }
+    // Also from inside: a program's paragraphs, a package's procedures
+    const ids = new Set(own)
+    for (let level = [...ids]; level.length > 0 && ids.size < MAX_PARTS;) {
+      level = graph.getOutgoingEdgesFrom(level, ['contains']).map(edge => edge.target).filter(id => !ids.has(id))
+      for (const id of level) ids.add(id)
+    }
+    const inside = source => (own.has(source) ? null : graph.getNode(source))
+    for (const { source, target, kind } of graph.getOutgoingEdgesFrom([...ids], DATA_LINKS)) {
+      const node = graph.getNode(target)
+      if (node) add(`${source}\0${target}`, { node, line: node.startLine, from: inside(source) }, kind)
+    }
+    for (const source of ids) {
+      const uses = db.prepare(`SELECT reference_kind AS kind, reference_name AS name, line, file_path AS file FROM unresolved_refs
+        WHERE status = 'failed' AND from_node_id = ? AND reference_kind IN (${placeholders(DATA_LINKS)}) ORDER BY line`).all(source, ...DATA_LINKS)
+      for (const { kind, name, line, file } of uses) add(`${source}\0${name}`, { name, file, line, from: inside(source) }, kind)
+    }
+    return [...rows.values()]
+  }
+
+  /** The list in the shape of the engine's own (`- name (kind) - file:line — via link`), or ''. */
+  const list = (entry, found, direction, { limit = 20, offset = 0 } = {}) => {
+    const rows = linksOf(entry, found, direction)
+    if (rows.length === 0) return ''
+    const title = direction === 'incoming' ? `What reads, writes or runs ${found.name}` : `What ${found.name} reads, writes or runs`
+    const shown = rows.slice(offset, offset + limit).map(({ node, name, file, line, from, kinds }) => {
+      const what = node ? `${node.name} (${node.kind}) - ${node.filePath}` : `${name} (not declared in this repository) - ${file}`
+      return `- ${what}${line ? `:${line}` : ''} — via ${[...kinds].join(', ')}${from ? `, in ${from.name}` : ''}`
+    })
+    const cut = shown.length < rows.length ? `\n\n> Showing ${shown.length} of ${rows.length}${offset ? `, after the first ${offset}` : ''}; pass \`limit\` (up to 100) or \`offset\` for the others.` : ''
+    return `**${title} (${rows.length} found)**\n\n${shown.join('\n')}${cut}`
+  }
+
+  const join = (answer, added) => (added.length === 0 ? answer : (NOTHING_FOUND.test(answer) ? added : [answer.trimEnd(), ...added]).join('\n\n'))
+
+  return {
+    lookUp,
+    /** The engine's answer about one symbol, with these links. */
+    aboutSymbol(entry, tool, found, args, answer) {
+      // An impact follows them by itself, but not to what is not declared here
+      if (tool === 'nxgraph_impact' && !NOTHING_FOUND.test(answer)) return answer
+      const inFile = typeof args.file === 'string' ? found.nodes.filter(node => node.filePath === args.file || node.filePath.endsWith(`/${args.file}`)) : []
+      const wanted = inFile.length > 0 ? { ...found, nodes: inFile } : found
+      return join(answer, [list(entry, wanted, tool === 'nxgraph_callees' ? 'outgoing' : 'incoming', args)].filter(Boolean))
+    },
+    /** The engine's answer to an exploration, with what reads, writes or runs the tables, files and programs it names. */
+    aboutNames(entry, query, answer) {
+      const names = [...new Set(String(query).split(/[\s,;?"'`()]+/).filter(name => name.length > 2))].slice(0, MAX_NAMES)
+      const lists = names.map(name => list(entry, lookUp(entry, name), 'incoming', { limit: 10 }))
+      return join(answer, [...new Set(lists)].filter(Boolean))
+    },
+  }
+}
+
 function serve() {
-  const { root, NxGraph, DatabaseConnection } = engine()
+  const { root, NxGraph, DatabaseConnection, impactLinks } = engine()
   const { ToolHandler } = require(path.join(root, 'dist', 'mcp', 'tools.js'))
+  const { lookUp, aboutSymbol, aboutNames } = dataLinks(require(path.join(root, 'dist', 'graph', 'named-symbol-flow.js')).findAllSymbols)
+  const followed = [...impactLinks, ...DATA_LINKS]
   /** `<database>\0<view>` → its open graph, oldest use first */
   const open = new Map()
   let queue = Promise.resolve()
@@ -325,8 +452,9 @@ function serve() {
       // A newer generation replaced the file: the old one is not asked about again
       const store = path.dirname(database)
       for (const [other, held] of open) if (path.dirname(held.database) === store && held.database !== database) close(other)
-      const graph = NxGraph.fromReadOnly(DatabaseConnection.open(database, { readOnly: true }), view, { mode: 'shared', readOnly: true })
-      entry = { graph, handler: new ToolHandler(graph), database }
+      const connection = DatabaseConnection.open(database, { readOnly: true })
+      const graph = NxGraph.fromReadOnly(connection, view, { mode: 'shared', readOnly: true })
+      entry = { graph, db: connection.getDb(), handler: new ToolHandler(graph), database }
     }
     open.set(key, entry)
     while (open.size > MAX_OPEN) close(open.keys().next().value)
@@ -341,8 +469,15 @@ function serve() {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(entry.graph.getFiles().map(file => file.path)) })
         return
       }
-      const result = await entry.handler.execute(tool, args ?? {})
-      const text = (result.content ?? []).filter(part => part.type === 'text').map(part => part.text).join('\n')
+      const symbol = typeof args?.symbol === 'string' ? args.symbol : null
+      const found = symbol === null ? null : lookUp(entry, symbol)
+      const asked = { ...args, ...(found ? { symbol: found.name } : {}), ...(tool === 'nxgraph_impact' ? { edgeKinds: followed } : {}) }
+      const result = await entry.handler.execute(tool, asked)
+      let text = (result.content ?? []).filter(part => part.type === 'text').map(part => part.text).join('\n')
+      if (result.isError !== true) {
+        text = found ? aboutSymbol(entry, tool, found, asked, text) : aboutNames(entry, asked.query, text)
+        if (found && found.name !== symbol) text = `${symbol} is spelled ${found.name} in the code.\n\n${text}`
+      }
       send({ type: 'answer', id, ok: result.isError !== true, text })
     } catch (error) {
       process.stderr.write(`${error && error.stack ? error.stack : error}\n`)
