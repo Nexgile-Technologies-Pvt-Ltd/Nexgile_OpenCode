@@ -80,6 +80,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
+import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 
@@ -148,15 +149,37 @@ export const DocumentLink = z.strictObject({
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 
-/** Why the last check of a document's links failed (its links keep their last status). */
-export const LINK_CHECK_ERRORS = ['github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed', 'no_repository'] as const
+/** RPO-2.1: the host a repository is on, for the words that name it; absent for a GitHub repository. */
+const RepositoryHost = z.enum(GIT_PROVIDERS).optional()
+
+/**
+ * Why the last check of a document's links failed (its links keep their last status). RPO-2.1: for a GitLab repository,
+ * `host_unavailable` (GitLab did not answer), `access_refused` (it refuses the connection's token), `missing_scope` (the
+ * token lacks `read_api`) and `reading_files` (its list of files is being read; the links are checked after that);
+ * `not_supported` for a repository whose host is not read.
+ */
+export const LINK_CHECK_ERRORS = [
+  'github_unavailable',
+  'host_unavailable',
+  'rate_limited',
+  'installation_suspended',
+  'installation_removed',
+  'repository_removed',
+  'access_refused',
+  'missing_scope',
+  'reading_files',
+  'not_supported',
+  'no_repository',
+] as const
 export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
+export type LinkCheckError = z.infer<typeof LinkCheckErrorSchema>
 
 /** RPO-1: the last check of a document's links into one repository they name. */
 export const RepositoryLinkCheck = z.strictObject({
   /** The project's connection, and the repository's full name on its host now. */
   repositoryId: Id,
   fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
+  provider: RepositoryHost,
   checkedAt: Timestamp.nullable(),
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   attemptedAt: Timestamp.nullable(),
@@ -167,6 +190,7 @@ export type RepositoryLinkCheck = z.infer<typeof RepositoryLinkCheck>
 /** The last check of a document's links against its repository's default branch. */
 export const LinkCheckState = z.strictObject({
   repositoryId: Id.nullable(),
+  provider: RepositoryHost,
   /** When the last check succeeded, and the commit it read (null when no link points into the document's own repository). */
   checkedAt: Timestamp.nullable(),
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
@@ -326,10 +350,22 @@ export const CoverageLeftOutReasonSchema = z.enum(COVERAGE_LEFT_OUT_REASONS)
 export type CoverageLeftOutReason = z.infer<typeof CoverageLeftOutReasonSchema>
 
 /**
- * Why a repository has no counts: `paused` (`specs.repo_sync` is off), `not_supported` (not a GitHub repository), or why
- * GitHub could not be read, as for a link check.
+ * Why a repository has no counts: `paused` (`specs.repo_sync`, or `specs.gitlab_code` for a GitLab repository, is off),
+ * `not_supported` (neither a GitHub nor a GitLab repository), or why its host could not be read, as for a link check.
  */
-export const CODE_COVERAGE_ERRORS = ['paused', 'not_supported', 'github_unavailable', 'rate_limited', 'installation_suspended', 'installation_removed', 'repository_removed'] as const
+export const CODE_COVERAGE_ERRORS = [
+  'paused',
+  'not_supported',
+  'github_unavailable',
+  'host_unavailable',
+  'rate_limited',
+  'installation_suspended',
+  'installation_removed',
+  'repository_removed',
+  'access_refused',
+  'missing_scope',
+  'reading_files',
+] as const
 export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
 export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
 
@@ -360,9 +396,10 @@ export type CoverageFolder = z.infer<typeof CoverageFolder>
 export const RepositoryCoverage = z.strictObject({
   /** The project's connection (`spec_project_repositories`), as in the links route. */
   repositoryId: Id,
-  fullName: z.string().min(1).max(256),
+  fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
+  provider: RepositoryHost,
   defaultBranch: z.string().max(255).nullable(),
-  /** The default branch commit counted; null with an error. */
+  /** The default branch commit counted (for GitLab the last one whose files were read); null with an error. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   /** The repository's code files, and how many are covered; null with an error. */
   files: FileCount.nullable(),
@@ -387,7 +424,7 @@ export const RepositoryCoverage = z.strictObject({
   /** The uncovered folders by name (see the file comment). */
   uncovered: z.array(z.string().min(1).max(4096)).max(CODE_COVERAGE_LIMITS.uncovered),
   uncoveredTruncated: z.boolean(),
-  /** GitHub listed only part of the repository's files (over 100,000): the counts are of those it listed. */
+  /** Only part of the repository's files was listed (over 100,000): the counts are of those. */
   truncated: z.boolean(),
   error: CodeCoverageErrorSchema.nullable(),
 })
@@ -446,7 +483,7 @@ export const LinksElsewhere = z.strictObject({
   /** Links were found for more documents than one request writes to: ask again. */
   more: z.boolean(),
   /** The connected repositories that could not be read. */
-  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), error: CodeCoverageErrorSchema })).max(CODE_COVERAGE_LIMITS.repositories),
+  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), provider: RepositoryHost, error: CodeCoverageErrorSchema })).max(CODE_COVERAGE_LIMITS.repositories),
 })
 export type LinksElsewhere = z.infer<typeof LinksElsewhere>
 
@@ -497,13 +534,14 @@ export type CodeRuleFolder = z.infer<typeof CodeRuleFolder>
 
 export const CodeRules = z.strictObject({
   repositoryId: Id,
+  provider: RepositoryHost,
   /** False while `specs.code_rules` is off for the organisation: nothing here holds. */
   enabled: z.boolean(),
   /** The default branch commit the folders were read at; null with an error. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   folders: z.array(CodeRuleFolder).max(CODE_RULE_LIMITS.folders),
   foldersTruncated: z.boolean(),
-  /** GitHub listed only part of the repository's files. */
+  /** Only part of the repository's files was listed. */
   truncated: z.boolean(),
   /** Why the folders could not be read; the ones with a choice are listed all the same, without counts. */
   error: CodeCoverageErrorSchema.nullable(),

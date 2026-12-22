@@ -23,13 +23,16 @@
  *
  * Folders are summarised to two levels with their counts, and the uncovered ones are named: each top-level folder with
  * no covered file, and each second-level folder with none inside a top-level folder that has some. While
- * `specs.repo_sync` is off nothing is read from GitHub and each repository answers `paused`; a repository GitHub cannot
- * read answers why (`failureOf`, as a link check) and the others are still counted.
+ * `specs.repo_sync` is off nothing is read from the Git hosts and each repository answers `paused`; one that cannot be
+ * read answers why (`failureOf`, as a link check) and the others are still counted. RPO-2.1: GitLab repositories are read
+ * too, while `specs.gitlab_code` is on. The first list of a large one takes some minutes (`reading_files`, tree-store.ts);
+ * after that the last commit whose files are known is counted while a newer one is read. GitLab does not tell how large a
+ * file is, so one over 512 KB counts until a workspace has indexed the repository and reported it.
  *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
  * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
  * RPL-4: `projectLastChanges` says when folders were last changed (`get_code_coverage` with `lastChanged`: one read of
- * GitHub's commits for each, never a commit's message or author).
+ * the host's commits for each, never a commit's message or author).
  * Logs: `specs.coverage.repository_failed` and `specs.coverage.last_changes_failed` (the connection, the error and GitHub's status); never paths.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -47,7 +50,7 @@ import { classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type Left
 import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import type { ConnectedRepository } from '../repo-sync/store.ts'
+import { ownerAndName, type ConnectedRepository } from '../repo-sync/store.ts'
 import { noLongerCounted, repositoryCode, type CodeRulesEnv, type ProjectRepository, type RepositoryCode } from './code-rules.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
 import { linkRepositorySql } from './link-repository.ts'
@@ -247,16 +250,36 @@ export function coverageOf(
 
 export interface CoverageEnv extends CodeRulesEnv {
   db: Db
-  /** The Git host of a connected repository (GitHub with `spec_link_check` tokens; memory in unit tests). */
+  /** The Git host of a connected repository (GitHub with `spec_link_check` tokens, GitLab; memory in unit tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
   trees: TreeCache
   now: () => number
   logger: Logger
-  /** False while `specs.repo_sync` is off for the organisation: nothing is read from GitHub. */
+  /** False while `specs.repo_sync` is off for the organisation: nothing is read from a Git host. */
   enabled: (orgId: string) => boolean
   /** False when the GitHub App is not configured. */
   githubConfigured: boolean
+  /** False while `specs.gitlab_code` is off for the organisation: GitLab repositories are not read. On when not given. */
+  gitlabCode?: (orgId: string) => boolean
   metrics?: Pick<LinkCheckMetrics, 'treeCache'>
+}
+
+/** Why nothing is read of a repository, before its host is asked; null when it can be. */
+export function unreadable(env: Pick<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: Pick<ConnectedRepository, 'provider' | 'removed'>): CodeCoverageError | null {
+  if (!env.enabled(orgId)) return 'paused'
+  if (repo.provider === 'gitlab' && env.gitlabCode && !env.gitlabCode(orgId)) return 'paused'
+  if (repo.provider !== 'github' && repo.provider !== 'gitlab') return 'not_supported'
+  if (repo.removed) return 'repository_removed'
+  return repo.provider === 'gitlab' || env.githubConfigured ? null : 'github_unavailable'
+}
+
+/** The host of a repository for an answer: absent for GitHub, as the schemas have it. */
+export const hostIn = (repo: Pick<ConnectedRepository, 'provider'>): { provider?: ConnectedRepository['provider'] } => (repo.provider === 'github' ? {} : { provider: repo.provider })
+
+/** The code of a failure for an answer about a whole repository. */
+export function coverageErrorOf(err: unknown, now: number): { error: CodeCoverageError; githubStatus: number | null } {
+  const f = failureOf(err, now)
+  return { error: f.error === 'no_repository' ? 'repository_removed' : f.error, githubStatus: f.githubStatus }
 }
 
 export interface ProjectLinks {
@@ -275,10 +298,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by c.created_at, c.id
     limit ${CODE_COVERAGE_LIMITS.repositories}`
-  return rows.map((r) => {
-    const [owner, name] = r.fullName.split('/')
-    return { ...r, owner: owner ?? '', name: name ?? '' }
-  })
+  return rows.map((r) => ({ ...r, ...ownerAndName(r.fullName) }))
 }
 
 /**
@@ -314,18 +334,20 @@ export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: P
 
 /**
  * The tree of a connected repository's default branch head, as the link checks read it, and which of its files are the
- * repository's own code.
+ * repository's own code. With `stale` it may be an earlier head's (link-check.ts): a figure of a moment ago is better than
+ * none.
  */
-export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'logger' | 'now'>, orgId: string, repo: ProjectRepository): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
+export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'gitlabCode'>, orgId: string, repo: ProjectRepository, opts: { stale: boolean }): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
-  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true })
+  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true, stale: opts.stale })
   return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
 }
 
 const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageError | null): RepositoryCoverage => ({
   repositoryId: repo.id,
   fullName: repo.fullName,
+  ...hostIn(repo),
   defaultBranch: repo.defaultBranch,
   commitSha: null,
   files: null,
@@ -355,29 +377,28 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   const repositories = await Promise.all(
     project.repositories.filter((repo) => !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
-      if (!enabled) return unread(repo, links.length, 'paused')
-      if (repo.provider !== 'github') return unread(repo, links.length, 'not_supported')
-      if (repo.removed) return unread(repo, links.length, 'repository_removed')
-      if (!env.githubConfigured) return unread(repo, links.length, 'github_unavailable')
+      const why = unreadable(env, orgId, repo)
+      if (why) return unread(repo, links.length, why)
       let tree: RepositoryTree
       let code: RepositoryCode
       try {
-        ;({ tree, code } = await headCode(env, orgId, repo))
+        ;({ tree, code } = await headCode(env, orgId, repo, { stale: true }))
       } catch (err) {
-        const f = failureOf(err, env.now())
+        const f = coverageErrorOf(err, env.now())
         env.logger.warn('The code coverage of a repository could not be read', {
           event: 'specs.coverage.repository_failed',
           repository_id: repo.id,
           error: f.error,
           github_status: f.githubStatus,
         })
-        return unread(repo, links.length, f.error === 'no_repository' ? 'repository_removed' : f.error)
+        return unread(repo, links.length, f.error)
       }
       const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), code: code.of })
       for (const d of n.documents) covering.add(d)
       return {
         repositoryId: repo.id,
         fullName: repo.fullName,
+        ...hostIn(repo),
         defaultBranch: repo.defaultBranch,
         commitSha: tree.commitSha,
         files: n.files,
@@ -406,7 +427,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
 
 /**
  * The files of one row of a connected repository's `leftOut` (the panel's Show files): null when the project has no such
- * connection, or its repository is gone or not on GitHub. GitHub's own failures are thrown (the route answers them).
+ * connection, or its repository cannot be read (`unreadable`). The host's own failures are thrown (the route answers them).
  */
 export async function projectLeftOut(
   env: CoverageEnv,
@@ -416,8 +437,8 @@ export async function projectLeftOut(
 ): Promise<CoverageLeftOutFiles | null> {
   const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.left_out' })
   const repo = project.repositories.find((r) => r.id === row.repositoryId.toLowerCase())
-  if (!repo || repo.removed || repo.provider !== 'github') return null
-  const { tree, code } = await headCode(env, orgId, repo)
+  if (!repo || unreadable(env, orgId, repo)) return null
+  const { tree, code } = await headCode(env, orgId, repo, { stale: true })
   return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), code: code.of }), commitSha: tree.commitSha }
 }
 
@@ -428,19 +449,19 @@ export interface LastChange {
   changedAt: string | null
 }
 
-/** Reads of GitHub at once for the last changes. */
+/** Reads of the hosts at once for the last changes. */
 const LAST_CHANGES_AT_ONCE = 5
 
 /**
  * RPL-4: when each of `paths` was last changed at its repository's default branch head. A path is from a repository's
  * root (the first connected repository that has it), or `owner/name//path`. One that no repository has, one of a
- * repository that is not read (see `projectCoverage`) and one GitHub does not answer for say null: the date is a help
+ * repository that is not read (see `projectCoverage`) and one its host does not answer for say null: the date is a help
  * for a person who decides, and its absence stops nothing.
  */
 export async function projectLastChanges(env: CoverageEnv, orgId: string, projectId: string, paths: readonly string[], opts: { skip?: ReadonlySet<string> } = {}): Promise<LastChange[]> {
-  if (!env.enabled(orgId) || !env.githubConfigured) return paths.map((path) => ({ path, repository: null, changedAt: null }))
+  if (!env.enabled(orgId)) return paths.map((path) => ({ path, repository: null, changedAt: null }))
   const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.last_changes' })
-  const readable = project.repositories.filter((r) => r.provider === 'github' && !r.removed && !opts.skip?.has(r.gitRepositoryId.toLowerCase()))
+  const readable = project.repositories.filter((r) => unreadable(env, orgId, r) === null && !opts.skip?.has(r.gitRepositoryId.toLowerCase()))
   const failed = (repo: ConnectedRepository, err: unknown) => {
     const f = failureOf(err, env.now())
     env.logger.warn('The last changes of a repository could not be read', { event: 'specs.coverage.last_changes_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })

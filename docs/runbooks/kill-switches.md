@@ -523,6 +523,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
   time.
 
+### specs.gitlab_code
+
+- **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
+  lists of files fill the job queue or the database, or a GitLab is loaded by the calls. GitHub repositories are not
+  concerned.
+- **What people see**: the links into GitLab repositories keep their last status, and the document says that links into
+  the repository are not checked; the code coverage says that it is paused for these repositories, and the path search
+  has no files of them. **Keeps working**: everything about GitHub repositories, and of GitLab ones the export, drift
+  checks on merge requests, and workspaces.
+- **Command and back on**: `kill specs.gitlab_code`, then `set specs.gitlab_code --enabled true`; the next change to a
+  document, or "Check again", checks its links again. The lists of files that were read stay and are used again.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes

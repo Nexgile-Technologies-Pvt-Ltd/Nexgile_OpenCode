@@ -42,13 +42,12 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { GitHubNotFoundError } from '../../modules/git/github/client.ts'
 import { githubNotConfigured } from '../../modules/git/index.ts'
-import { githubUnavailable } from '../../modules/git/handlers.ts'
 import { specsCheckOf } from '../authz.ts'
 import { commentsEnv } from '../comments.ts'
 import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
-import { githubHost } from '../repo-sync/routes.ts'
+import { hostUnavailable } from '../repo-sync/host-refusals.ts'
+import { repoSyncHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { codeRuleHandlers } from './code-rules-routes.ts'
@@ -59,8 +58,10 @@ import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from '
 import { createCategory, deleteCategory, listCategories, updateCategory } from './categories.ts'
 import { documentMentions, mentionedIn, mentionTargets } from './mentions.ts'
 import { followMissingLinks, type MovedLinksEnv } from './moved-links.ts'
+import { queueChecksOfTree } from './push-rechecks.ts'
 import { componentDefinitions, listComponents } from './registry.ts'
-import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, listDesignDocs } from './store.ts'
+import { backlinksOf, documentFileOf, documentLinks, documentRepositoryOf, linkCheckOf, linksIntoGitLab, listDesignDocs } from './store.ts'
+import type { TreeReadJobDeps } from './tree-store.ts'
 
 type R = typeof SPECS_DESIGN_DOCS_ROUTES
 
@@ -82,17 +83,21 @@ const COVERAGE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: CODE_COV
 /** Links looked up in the other repositories: 6 a minute per person (each may read every connected repository and suggest). */
 const ELSEWHERE_CHECKS: readonly RateLimitRule[] = [{ key: 'user', limit: ELSEWHERE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
 
-/** BRN-2's code coverage: the link checks' GitHub access and trees, read only while `specs.repo_sync` is on. */
+/** RPO-2.1: whether the files of GitLab repositories are read for the organisation. */
+const gitlabCode = (deps: AppDeps) => (orgId: string) => deps.flags.isEnabled('specs.gitlab_code', { orgId })
+
+/** BRN-2's code coverage: the link checks' access to the Git hosts and trees, read only while `specs.repo_sync` is on. */
 export function coverageEnv(deps: AppDeps): CoverageEnv {
   return {
     db: deps.db,
-    host: githubHost(deps, 'spec_link_check'),
+    host: repoSyncHost(deps, 'spec_link_check'),
     trees: sharedTrees,
     now: deps.now,
     logger: deps.logger,
     enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
     codeRules: (orgId) => deps.flags.isEnabled('specs.code_rules', { orgId }),
     githubConfigured: deps.git.app !== null,
+    gitlabCode: gitlabCode(deps),
     metrics: { treeCache: deps.metrics.specsLinkTreeCache },
   }
 }
@@ -103,20 +108,33 @@ export function movedLinksEnv(deps: AppDeps): MovedLinksEnv {
 }
 
 /**
- * The link checks' environment: GitHub through PLT-05's `spec_link_check` tokens, the instance's trees, the metrics,
- * and BRN-3's follow-up of links a push made `missing`.
+ * The link checks' environment: GitHub through PLT-05's `spec_link_check` tokens, GitLab through its connection's token
+ * (RPO-2.1), the instance's trees, the metrics, and BRN-3's follow-up of links a push made `missing`.
  */
 export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
   const m = deps.metrics
   let moved: MovedLinksEnv | undefined
+  const gitlab = gitlabCode(deps)
   return {
     db: deps.db,
-    host: githubHost(deps, 'spec_link_check'),
+    host: repoSyncHost(deps, 'spec_link_check'),
     trees: sharedTrees,
     now: deps.now,
     logger: deps.logger,
-    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
+    supported: (orgId, repo) => repo.provider === 'github' || (repo.provider === 'gitlab' && gitlab(orgId)),
+    metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
+  }
+}
+
+/** RPO-2.1: the job that reads the file lists of repositories whose host gives them in pages (tree-store.ts). */
+export function treeReadDeps(deps: AppDeps): TreeReadJobDeps {
+  const gitlab = gitlabCode(deps)
+  return {
+    env: () => ({ db: deps.db, now: deps.now, logger: deps.logger }),
+    host: repoSyncHost(deps, 'spec_link_check'),
+    enabled: (orgId, repo) => deps.flags.isEnabled('specs.repo_sync', { orgId }) && repo.provider === 'gitlab' && gitlab(orgId),
+    queueChecks: (tx, o) => queueChecksOfTree(deps.db, tx, o),
   }
 }
 
@@ -135,7 +153,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
         const tx = orgScope(ctx).tx
         const items = await listDesignDocs(tx, params.projectId, query.scope)
         // while the switch is off nothing can be looked up, so there is nothing to offer
-        const missing = deps.git.app && !paused(params.orgId) ? await missingHere(tx, params.projectId) : null
+        const missing = paused(params.orgId) ? null : await missingHere(tx, params.projectId, { github: deps.git.app !== null, gitlab: gitlabCode(deps)(params.orgId) })
         return { items, ...(missing ? { missingHere: missing } : {}) }
       },
     },
@@ -171,35 +189,36 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: CHECKS_ON_REQUEST,
       audit: { none: "a link check changes no document: it reads the repository and records the links' statuses" },
       async handle(ctx, { params }) {
-        if (!deps.git.app) throw githubNotConfigured()
         const tx = orgScope(ctx).tx
+        if (!deps.git.app && !(await linksIntoGitLab(tx, params.documentId))) throw githubNotConfigured()
         await enqueueLinkCheck(deps.db, tx, params.documentId, deps.now(), 'request')
         return { check: { ...(await linkCheckOf(tx, params.documentId)), paused: false } }
       },
     },
 
     'specs.designDocs.paths': {
-      // the tree is read from GitHub: the decision has its own transaction, and the repository row its own
+      // the tree is read from the Git host: the decision has its own transaction, and the repository row its own
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: PATH_SEARCHES,
       audit: null,
       async handle(ctx, { params, query }) {
-        if (!deps.git.app) throw githubNotConfigured()
         const repo = await deps.db.withOrg(params.orgId, (tx) => connectedRepository(tx, params.projectId, params.repositoryId), { name: 'specs.design_docs.paths.repository' })
         if (repo.removed) throw new ApiError('not_found', 'The repository is not connected to this project.')
         const env = linkCheckEnv(deps)
+        if (repo.provider === 'github' && !deps.git.app) throw githubNotConfigured()
+        if (!env.supported!(params.orgId, repo)) throw new ApiError('conflict', 'The files of this repository are not read here.', { details: { reason: 'provider_not_supported' } })
         try {
-          const tree = await defaultBranchTree(env, env.host(params.orgId, repo), { orgId: params.orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true })
+          const ref = { orgId: params.orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
+          const tree = await defaultBranchTree(env, env.host(params.orgId, repo), ref, repo, { cachedHead: true, stale: true })
           return searchPaths(env.trees, tree, query.q)
         } catch (err) {
-          if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
-          githubUnavailable(err, deps.now())
+          hostUnavailable(err, deps.now())
         }
       },
     },
 
     'specs.designDocs.coverage': {
-      // GitHub is read: the decision has its own transaction, and the project's rows their own
+      // the Git hosts are read: the decision has its own transaction, and the project's rows their own
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: COVERAGE_READS,
       audit: null,
@@ -213,27 +232,23 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: COVERAGE_READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        if (!deps.git.app) throw githubNotConfigured()
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         try {
           const found = await projectLeftOut(coverageEnv(deps), params.orgId, params.projectId, query)
           if (!found) throw new ApiError('not_found', 'The repository is not connected to this project.')
           return found
         } catch (err) {
-          if (err instanceof ApiError) throw err
-          if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
-          githubUnavailable(err, deps.now())
+          hostUnavailable(err, deps.now())
         }
       },
     },
 
     'specs.designDocs.elsewhere': {
-      // GitHub is read and suggestions are written, each in its own transaction
+      // the Git hosts are read and suggestions are written, each in its own transaction
       authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: ELSEWHERE_CHECKS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        if (!deps.git.app) throw githubNotConfigured()
         const env = { ...coverageEnv(deps), suggestions: suggestionsEnv(deps), check: specsCheckOf(deps) }
         return checkElsewhere(env, { orgId: params.orgId, projectId: params.projectId, userId: actorOf(ctx).userId! })
       },
