@@ -10,6 +10,8 @@
  *   of characters; a page that cannot be read, a file that cannot be opened, a service that does not answer.
  * - What happens meanwhile: a new version, a delete, a rename, a move, a conversion with a better converter, a description of
  *   a picture (DRD-8).
+ * - A person's correction (DRD-5.3): search, two people at once, a conversion after it, a new version, pages without text,
+ *   who may, secrets and personal data.
  * - The kill switch: off, only the warning; on again, the job of every 10 minutes queues what waited.
  * - Secrets and personal data on a page, every rule of the policy, and a version that is older than a day.
  * - No text, file name or value in a log line, an audit row or a job.
@@ -26,10 +28,11 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, type KnowledgeExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { createPageTextsHandler } from '../page-corrections.ts'
 import { createReviewHandler } from '../personal-data/jobs.ts'
 import { createPicturesHandler } from '../pictures/apply.ts'
 import { createPurgeHandler } from '../purge.ts'
-import { INGEST_JOB, PICTURES_JOB, PURGE_JOB, RECOGNISE_JOB, RECONVERT_JOB } from '../queue.ts'
+import { INGEST_JOB, PAGE_TEXTS_JOB, PICTURES_JOB, PURGE_JOB, RECOGNISE_JOB, RECONVERT_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { createRecogniseHandler, queueWaiting, registerRecogniseJobs, type RecogniseDeps } from '../recognise-job.ts'
 import type { PageResult } from '../recognise/pages.ts'
@@ -228,7 +231,7 @@ describe('a scan becomes searchable', () => {
     const u = await add('contract.pdf', fixture('scans/contract-en.pdf'), PDF, false)
     expect(u.outcome).toEqual(['ready'])
     expect((await detail(u.fileId)).file).toMatchObject({ status: 'ready', currentVersion: 1 })
-    expect(await notes(u.fileId)).toEqual([['no_text', 1, '']])
+    expect(await notes(u.fileId)).toEqual([['waiting_pages', 5, 'page 1,page 2,page 3,page 4,page 5'], ['no_text', 1, '']])
     expect(await hitIn(u.fileId, 'second data centre')).toBeUndefined()
     const [job] = await queued(RECOGNISE_JOB, u.fileId)
     expect(job!.payload).toEqual({ fileId: u.fileId, version: 1 })
@@ -261,7 +264,7 @@ describe('a scan becomes searchable', () => {
 
   test('nine pages of text and one scan: every page in its place', async () => {
     const u = await add('manual.pdf', fixture('scans/mixed-10-pages.pdf'), PDF, false)
-    expect(await notes(u.fileId)).toEqual([['unread_pages', 1, 'page 6']])
+    expect(await notes(u.fileId)).toEqual([['waiting_pages', 1, 'page 6']])
     expect(await readPages(u.fileId)).toBe('read')
     expect(asked).toEqual([6])
     const text = await textOf(u.fileId)
@@ -347,7 +350,7 @@ describe('runs', () => {
       order.push(`${job.payload.fileId === one.fileId ? 'one' : 'two'} ${await short(job.payload, ctx())}`)
       if (order.length === 1) {
         expect(await textOf(one.fileId)).toBe('# Page 1 (read from a scan)\n\nScripted words of leaf 1')
-        expect(await notes(one.fileId)).toEqual([['unread_pages', 2, 'page 2,page 3'], ['recognised_pages', 1, 'page 1']])
+        expect(await notes(one.fileId)).toEqual([['waiting_pages', 2, 'page 2,page 3'], ['recognised_pages', 1, 'page 1']])
       }
     }
     expect(order).toEqual(['one continues', 'two continues', 'one continues', 'two read', 'one read'])
@@ -572,6 +575,195 @@ describe('pictures that a person described (DRD-8)', () => {
     expect(await textOf(u.fileId)).toContain(WAY)
     expect(await textOf(u.fileId)).not.toContain('Contact')
     expect(await readPages(u.fileId)).toBe('held')
+  })
+})
+
+describe('a person corrects a page (DRD-5.3)', () => {
+  const page = (fileId: string, n: number, orgId = A) => `${file(fileId, orgId)}/pages/${n}`
+  const correct = (who: Person, fileId: string, n: number, text: string | null, revision = 0, version = 1) => w.call(who, 'PUT', page(fileId, n), { version, revision, text })
+  const code = (res: { status: number; body: any }) => [res.status, res.body.error?.code, res.body.error?.details?.reason]
+  const pageTexts = createPageTextsHandler(jobDeps)
+  const store = (fileId: string) => next(PAGE_TEXTS_JOB, fileId, pageTexts)
+
+  test('search finds the new word and not the wrong one; the file says who wrote the text; taken back, what was read counts again', async () => {
+    script = (n) => (n === 2 ? { text: 'The Quorfel fee is 40 euros', confidence: 41 } : 'Scripted words')
+    const u = await add('fees.pdf', pdf('Fees of the shop', 'scan', 'scan'))
+    expect(await hitIn(u.fileId, 'Quorfel')).toBeDefined()
+    expect((await w.call(P.viewer, 'GET', `${file(u.fileId)}/pages`)).body).toEqual({
+      version: 1,
+      pages: [{ page: 2, state: 'read', hardToRead: true, corrected: false }, { page: 3, state: 'read', hardToRead: false, corrected: false }],
+    })
+    const read = { version: 1, page: { page: 2, state: 'read', hardToRead: true, corrected: false }, text: 'The Quorfel fee is 40 euros', readText: 'The Quorfel fee is 40 euros', revision: 0, correctedBy: null, correctedAt: null }
+    expect((await w.call(P.viewer, 'GET', page(u.fileId, 2))).body).toEqual(read)
+
+    const saved = await correct(P.editor, u.fileId, 2, '  The Quarrel fee\r\nis 10 euros\u0000 ')
+    expect(saved.status).toBe(200)
+    expect(saved.body).toEqual({ ...read, page: { ...read.page, hardToRead: false, corrected: true }, text: 'The Quarrel fee\nis 10 euros', revision: 1, correctedBy: P.editor.userId, correctedAt: new Date(w.clock.now).toISOString() })
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await hitIn(u.fileId, 'Quorfel')).toBeUndefined()
+    expect(await hitIn(u.fileId, 'Quarrel fee')).toMatchObject({ headingPath: ['Page 2 (read from a scan, corrected by a person)'] })
+    expect(await notes(u.fileId)).toEqual([['recognised_pages', 1, 'page 3'], ['corrected_pages', 1, 'page 2']])
+    expect((await detail(u.fileId)).versions).toHaveLength(1)
+
+    // nothing is written twice, and the text as it was read is no correction
+    expect((await correct(P.editor, u.fileId, 2, 'The Quarrel fee\nis 10 euros', 1)).body.revision).toBe(1)
+    expect((await correct(P.editor, u.fileId, 3, 'Scripted words')).body).toMatchObject({ revision: 0, page: { corrected: false } })
+    expect(await queued(PAGE_TEXTS_JOB, u.fileId)).toEqual([])
+
+    expect((await correct(P.owner, u.fileId, 2, null, 1)).body).toEqual({ ...read, revision: 2 })
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await hitIn(u.fileId, 'Quorfel')).toBeDefined()
+    expect(await notes(u.fileId)).toEqual([['unsure_pages', 1, 'page 2'], ['recognised_pages', 2, 'page 2,page 3']])
+    expect(await audit(u.fileId, 'specs.knowledge.page_corrected')).toEqual([
+      { actorId: P.editor.userId, details: { project_id: project, version: 1, page: 2, taken_back: false } },
+      { actorId: P.owner.userId, details: { project_id: project, version: 1, page: 2, taken_back: true } },
+    ])
+  })
+
+  test('two people at once: the second is told and reads what the first one wrote', async () => {
+    script = () => 'Scripted words'
+    const u = await add('both.pdf', scans(1))
+    const [one, two] = await Promise.all([correct(P.editor, u.fileId, 1, 'By one'), correct(P.owner, u.fileId, 1, 'By the other')])
+    const [won, lost] = one.status === 200 ? [one, two] : [two, one]
+    expect(won.status).toBe(200)
+    expect(code(lost)).toEqual([409, 'conflict', 'page_corrected'])
+    const now = (await w.call(P.owner, 'GET', page(u.fileId, 1))).body
+    expect(now).toEqual(won.body)
+    expect((await correct(P.owner, u.fileId, 1, 'By both', now.revision)).body).toMatchObject({ text: 'By both', revision: 2 })
+  })
+
+  test('kept when the file is converted again, also by a converter that takes the page for no scan; a new version is read anew and says so', async () => {
+    script = (n) => `Scripted words ${n}`
+    const u = await add('kept.pdf', pdf('scan', 'scan', 'Text of its own'))
+    expect((await correct(P.editor, u.fileId, 1, 'Corrected by hand')).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    const text = await textOf(u.fileId)
+    const again = async (scanned: number[]) => {
+      await w.t.admin`update knowledge_versions set converter_version = ${KNOWLEDGE_CONVERTER_VERSION - 1} where file_id = ${u.fileId}`
+      const changed: KnowledgeExtractor = { ...extractor, extract: async (...args) => ({ ...(await extractor.extract(...args)), filePages: { ...(await extractor.extract(...args)).filePages!, scanned } }) }
+      expect(await createReconvertHandler(() => ({ ...jobDeps(), extractor: changed }), conversionPlaces(() => 2))({}, ctx())).toMatchObject({ status: 'finished', converted: 1 })
+    }
+    asked = []
+    await again([1, 2])
+    expect(await textOf(u.fileId)).toBe(text)
+    await again([])
+    expect(await textOf(u.fileId)).toContain('# Page 1 (read from a scan, corrected by a person)\n\nCorrected by hand')
+    expect(await notes(u.fileId)).toEqual([['corrected_pages', 1, 'page 1']])
+    expect(asked).toEqual([])
+    expect((await w.call(P.viewer, 'GET', page(u.fileId, 1))).body).toMatchObject({ text: 'Corrected by hand', readText: 'Scripted words 1', revision: 1 })
+
+    await upload('kept.pdf', pdf('scan', 'scan'))
+    expect(await convert(u.fileId)).toBe('ready')
+    expect((await notes(u.fileId)).map((n) => n[0])).toEqual(['waiting_pages', 'no_text', 'corrections_dropped'])
+    expect(await readPages(u.fileId)).toBe('read')
+    expect(await isIndexed(u.fileId, 'Corrected by hand')).toBe(false)
+    expect(await notes(u.fileId)).toEqual([['corrections_dropped', 1, 'page 1'], ['recognised_pages', 2, 'page 1,page 2']])
+    // somebody still has version 1 open; then the page is corrected in version 2
+    expect(code(await correct(P.editor, u.fileId, 1, 'Late', 1, 1))).toEqual([409, 'conflict', 'file_changed'])
+    expect((await correct(P.editor, u.fileId, 1, 'Corrected once more', 0, 2)).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await notes(u.fileId)).toEqual([['recognised_pages', 1, 'page 2'], ['corrected_pages', 1, 'page 1']])
+  })
+
+  test('pages without text can be typed: one that could not be read, one past the limit, one that still waits', async () => {
+    maxPages = 3
+    script = (n) => (n === 1 ? 'failed' : `Scripted words ${n}`)
+    const u = await add('typed.pdf', scans(4), PDF, false)
+    expect((await correct(P.editor, u.fileId, 3, 'Typed three')).body).toMatchObject({ page: { state: 'waiting', corrected: true }, readText: null })
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await isIndexed(u.fileId, 'Typed three')).toBe(true)
+    // text recognition goes on and leaves the typed text alone
+    expect(await readPages(u.fileId)).toBe('read')
+    for (const n of [1, 4]) expect((await correct(P.editor, u.fileId, n, `Typed ${n}`)).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await textOf(u.fileId)).toBe(['Typed 1', null, 'Typed three', 'Typed 4'].map((text, i) => (text ? `# Page ${i + 1} (read from a scan, corrected by a person)\n\n${text}` : `# Page 2 (read from a scan)\n\nScripted words 2`)).join('\n\n'))
+    expect(await notes(u.fileId)).toEqual([['recognised_pages', 1, 'page 2'], ['corrected_pages', 3, 'page 1,page 3,page 4']])
+    // emptied: nothing of the page is left
+    expect((await correct(P.editor, u.fileId, 2, '')).body).toMatchObject({ text: '', readText: 'Scripted words 2' })
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await textOf(u.fileId)).not.toContain('Page 2')
+  })
+
+  test('an image with text', async () => {
+    script = () => 'please keep this d00r closed'
+    const u = await add('door.png', fixture('checkout-screen.png'), 'image/png')
+    expect((await w.call(P.viewer, 'GET', `${file(u.fileId)}/pages`)).body.pages).toEqual([{ page: 1, state: 'read', hardToRead: false, corrected: false }])
+    expect((await correct(P.editor, u.fileId, 1, 'Please keep this door closed')).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    expect(await textOf(u.fileId)).toMatch(/door\.png[^]*# Text in this image \(read by text recognition, corrected by a person\)\n\nPlease keep this door closed/)
+    expect(await notes(u.fileId)).toEqual([['corrected_pages', 1, '']])
+  })
+
+  test('who may: a Viewer reads and gets 403, another organisation 404; a page that is no scan, a note and a wrong body are refused', async () => {
+    script = () => 'Scripted words'
+    const u = await add('rights.pdf', pdf('Text', 'scan'))
+    expect((await w.call(P.viewer, 'GET', page(u.fileId, 2))).status).toBe(200)
+    expect(code(await correct(P.viewer, u.fileId, 2, 'By a viewer'))).toEqual([403, 'forbidden', undefined])
+    expect((await w.call(P.outsider, 'GET', `${file(u.fileId)}/pages`)).status).toBe(404)
+    expect((await correct(P.outsider, u.fileId, 2, 'By a stranger')).status).toBe(404)
+    for (const [method, body] of [['GET'], ['PUT', { version: 1, revision: 0, text: 'x' }]] as const) for (const orgId of [A, c.orgB.id]) expect((await w.call(P.outsider, method, page(u.fileId, 2, orgId), body)).status).toBe(404)
+    for (const n of [1, 3]) {
+      expect((await w.call(P.editor, 'GET', page(u.fileId, n))).status).toBe(404)
+      expect((await correct(P.editor, u.fileId, n, 'x')).status).toBe(404)
+    }
+    expect((await correct(P.editor, u.fileId, 2, 'x'.repeat(100_001))).status).toBe(400)
+    const plain = await add('plain.md', new TextEncoder().encode('# A note'), 'text/markdown', false)
+    expect((await w.call(P.viewer, 'GET', `${file(plain.fileId)}/pages`)).body).toEqual({ version: 1, pages: [] })
+    expect((await pagesOf(u.fileId))[1]).toMatchObject({ readText: 'Scripted words' })
+    expect(await audit(u.fileId, 'specs.knowledge.page_corrected')).toEqual([])
+  })
+
+  test('a text past what a file may have is refused, and so is one with a key', async () => {
+    script = () => 'Scripted words'
+    const u = await add('limits.pdf', scans(2))
+    expect(code(await correct(P.editor, u.fileId, 1, `aws_access_key_id = ${AWS_KEY}`))).toEqual([422, 'secret_in_page', undefined])
+    w.deps.config.knowledge.extractMaxChars = 100
+    try {
+      expect((await correct(P.editor, u.fileId, 1, 'x'.repeat(87))).status).toBe(413)
+      expect((await correct(P.editor, u.fileId, 1, 'x'.repeat(86))).status).toBe(200)
+    } finally {
+      w.deps.config.knowledge.extractMaxChars = 2_000_000
+    }
+  })
+
+  test('personal data: refused and hidden as the policy says; what it asks about is listed on the file, and not any more once it is gone', async () => {
+    script = () => 'Scripted words'
+    const u = await add('people.pdf', scans(1))
+    await setPolicy({ iban: 'refuse', email: 'mask' }, 'allow')
+    expect(code(await correct(P.editor, u.fileId, 1, `Account ${IBAN}`))).toEqual([422, 'personal_data_refused', undefined])
+    const masked = (await correct(P.editor, u.fileId, 1, `Contact: ${EMAIL}`)).body
+    expect(masked.text).toMatch(/^Contact: \[.+\]$/)
+    await setPolicy({}, 'ask')
+    expect((await correct(P.editor, u.fileId, 1, `Contact: ${EMAIL}`, 1)).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    expect((await detail(u.fileId)).file).toMatchObject({ status: 'ready', personalData: { state: 'listed', found: [{ kind: 'email', count: 1 }] } })
+    expect((await correct(P.editor, u.fileId, 1, 'Contact: the office', 2)).status).toBe(200)
+    expect(await store(u.fileId)).toBe('stored')
+    expect((await detail(u.fileId)).file.personalData).toBeNull()
+    expect(await audit(u.fileId, 'specs.knowledge.personal_data_found')).toMatchObject([{ actorId: PAGE_TEXTS_JOB, details: { state: 'listed' } }])
+  })
+
+  test('while personal data waits for its question, a correction adds nothing to the text before it', async () => {
+    script = (n) => (n === 1 ? `Contact: ${EMAIL}` : `Scripted words ${n}`)
+    const u = await add('asks.pdf', scans(3), PDF, false)
+    expect(await readPages(u.fileId, createRecogniseHandler(recogniseDeps, { runMs: 0 }))).toBe('continues')
+    expect((await correct(P.editor, u.fileId, 2, 'Typed two')).status).toBe(200)
+    expect(await store(u.fileId)).toBe('skipped')
+    expect(await textOf(u.fileId)).not.toContain('Contact')
+    expect(await readPages(u.fileId)).toBe('held')
+    expect(code(await correct(P.editor, u.fileId, 3, 'Typed three'))).toEqual([409, 'conflict', 'file_changed'])
+    expect((await decide(u.fileId, { decision: 'store', hide: [], leaveOut: [], reason: 'The contract names its parties.' })).status).toBe(202)
+    expect(await convert(u.fileId)).toBe('ready')
+    expect(await textOf(u.fileId)).toContain('corrected by a person)\n\nTyped two')
+  })
+
+  test('the file is gone, or has a new version, before the job comes', async () => {
+    script = () => 'Scripted words'
+    const u = await add('gone.pdf', scans(1))
+    expect((await correct(P.editor, u.fileId, 1, 'Typed')).status).toBe(200)
+    expect((await w.call(P.editor, 'DELETE', file(u.fileId))).status).toBe(204)
+    expect(await store(u.fileId)).toBe('skipped')
+    expect((await w.call(P.editor, 'GET', page(u.fileId, 1))).status).toBe(404)
   })
 })
 

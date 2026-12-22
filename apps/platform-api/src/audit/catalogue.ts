@@ -2955,6 +2955,12 @@ export const AUDIT_ACTIONS = {
     description: "A person took away the description of a picture in a knowledge file (`confirmed`), or refused what the agent proposed (DRD-8).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_agent: true, confirmed: false },
   },
+  'specs.knowledge.page_corrected': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, page: Count, taken_back: z.boolean() }),
+    description: 'A person corrected the text that was read on a scanned page of a knowledge file, or took the correction back (`taken_back`; DRD-5). The text is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, page: 4, taken_back: false },
+  },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',
     details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),

@@ -375,6 +375,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.pages.correct` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
+| `specs.knowledge.pages.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
+| `specs.knowledge.pages.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
 | `specs.knowledge.personalData.decide` (POST /api/v1/orgs/:orgId/knowledge/:fileId/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `specs.knowledge.personalData.examples` (GET /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `specs.knowledge.personalData.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId/personal-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |

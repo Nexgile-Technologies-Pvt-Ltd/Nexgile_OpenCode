@@ -907,10 +907,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.knowledge_scans
 
 - **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
-  adds wrong text to files.
+  adds wrong text to files. Also when correcting a page does.
 - **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
   found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
-  read already stays in its file. A run ends with the page it is at.
+  read already stays in its file, with its corrections, and the preview shows it. A run ends with the page it is at. Saving a
+  correction answers that this is turned off.
 - **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
   organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
   pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).

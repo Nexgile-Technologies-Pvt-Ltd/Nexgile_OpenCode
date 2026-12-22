@@ -3249,6 +3249,14 @@ anyone else gets 404, signed out 401.
   (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
   whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
   are read.
+  **Corrections** (DRD-5.3, `page-routes.ts`, `page-corrections.ts`, migration `0198_knowledge_page_corrections.sql`), session
+  only: `GET /knowledge/:fileId/pages` (`specs.knowledge.pages.list`: the scanned pages of the current version, without text),
+  `GET .../pages/:page` (`specs.knowledge.pages.get`: the text in use and the text that was read) and `PUT .../pages/:page`
+  (`specs.knowledge.pages.correct` `{ version, revision, text }`, `text: null` takes the correction back; the right to change the
+  file, 60 a minute). 409 `conflict` with `details.reason` `page_corrected` (somebody else was first: `revision` differs) or
+  `file_changed` (not the current version, or not `ready`); 422 `secret_in_page` and `personal_data_refused`; kinds an
+  organisation masks are hidden before the text is stored. The job `knowledge.page_texts` puts the file's text together again
+  (`page-text.ts`, shared with `knowledge.recognise`). `page-store.ts` keeps corrections when the version is converted again.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts

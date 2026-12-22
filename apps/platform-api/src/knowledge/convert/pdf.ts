@@ -177,7 +177,7 @@ export async function convertPdf(bytes: Uint8Array, password: string | null = nu
   const scanned = await scannedPages(bytes, Array.from(pages, (_, i) => characters[i] ?? 0), password)
   const placed = pictures.place(pages.map((text) => `${PAGE_START}\n\n${text}`).join(''))
   const { starts, ...text } = withoutPageStarts(placed)
-  return { ...placed, ...text, pages: numpages, filePages: scanned.length > 0 && numpages <= FILE_PAGES_MAX ? { starts, scanned } : null }
+  return { ...placed, ...text, pages: numpages, filePages: numpages <= FILE_PAGES_MAX ? { starts, scanned } : null }
 }
 
 /** The picture with this key as a PNG file of at most `maxBytes`; null when no page has it. */

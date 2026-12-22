@@ -20,6 +20,7 @@
  * (`knowledge.manage`: whoever may delete the file); a held file's bytes and text answer 409 to everyone.
  *
  * DRD-8: `specs.knowledge.pictures.*`, the pictures in a file and what is known of them (pictures/routes.ts).
+ * DRD-5: `specs.knowledge.pages.*`, the scanned pages of a file and the correction of their text (page-routes.ts).
  *
  * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
@@ -67,6 +68,7 @@ import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBr
 import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { beginUnlock, createUnlocker } from './passwords.ts'
+import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
@@ -387,6 +389,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     ...pictureHandlers(deps),
+    ...pageHandlers(deps),
 
     'specs.knowledge.update': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },

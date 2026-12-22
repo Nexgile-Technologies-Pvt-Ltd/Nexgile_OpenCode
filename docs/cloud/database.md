@@ -848,6 +848,10 @@ The base tables:
   (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
   proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
   rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
+- `0198_knowledge_page_corrections.sql` (DRD-5.3, [../specs/knowledge.md](../specs/knowledge.md#check-and-correct-what-was-read))
+  adds `corrected_text`, `corrected_by`, `corrected_at` and `revision` to `knowledge_pages`: the text a person put in the place
+  of what was read, which stays beside it. `revision` counts the changes, so that the second of two people is told. A
+  conversion of the same version keeps them, a new version starts without. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

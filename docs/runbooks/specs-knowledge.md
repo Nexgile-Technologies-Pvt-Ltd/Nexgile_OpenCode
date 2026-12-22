@@ -169,8 +169,12 @@ seconds and at the end. An image is read in the same way. The version stays the 
   seconds of one processor.
 - **At most 300 scanned pages of a file** are read (`KNOWLEDGE_OCR_MAX_PAGES`); the note names the pages that are missing.
 - **States of a page**: `text` (the file has it), `waiting`, `read`, `failed`, `left_out`. As the organisation: `select
-  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text` or
-  `read_text`.
+  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text`,
+  `read_text` or `corrected_text`.
+- **Corrections** (DRD-5.3): a person's text of a page stands in `corrected_text`, beside what was read, and `revision` counts
+  its changes. The audit entry `specs.knowledge.page_corrected` names the file, the version and the page, never the words. The job
+  `knowledge.page_texts` `{ fileId, version }` then puts the file's text together again, within seconds. A conversion of the same
+  version keeps the corrections; a new version starts without them and says so (`corrections_dropped`).
 - **Logs**: `knowledge.recognised` (one run: `status`, `read`, `unsure`, `empty`, `failed`, `duration_ms`),
   `knowledge.recognise_refused` (`rule`, `page`), `knowledge.recognise_failed` (the file cannot be opened: `reason`,
   `pages`), `knowledge.recognise_gave_up` (the extract service did not answer three times), `knowledge.recognise_due`

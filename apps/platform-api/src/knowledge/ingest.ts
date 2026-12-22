@@ -54,12 +54,12 @@ import { isMessageType } from './convert/file-types.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
-import { IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, type OwnPage } from './file-pages.ts'
+import { IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
-import { pagesOf, savePages } from './page-store.ts'
+import { droppedCorrections, hasCorrections, pagesOf, savePages } from './page-store.ts'
 import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
@@ -237,7 +237,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
 }
 
 /** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
-async function isUnsettled(tx: OrgTx, at: { fileId: string; version: number }, text: string): Promise<boolean> {
+export async function isUnsettled(tx: OrgTx, at: { fileId: string; version: number }, text: string): Promise<boolean> {
   if (!personalDataOn(tx.orgId) || lookedFor(await personalDataPolicy(tx), findPersonalData(text)).length === 0) return false
   const [row] = await tx.named('knowledge.ingest.settled')<{ state: string | null }>`
     select personal_data as state from knowledge_versions where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
@@ -269,10 +269,10 @@ export async function withPages(
   if (isOn && waits) await enqueueRecognise(tx, at)
   const recognised = recognisedText(pages)
   const isOpen = waits && (await isUnsettled(tx, at, recognised))
-  const known = isOn || pages.some((p) => p.state === 'read')
+  const known = isOn || pages.some((p) => wordsOf(p) !== null)
   return {
     text: isOpen ? read.own : textOfPages(read.own, at.contentType, pages),
-    report: known && pages.length > 0 && !isOpen ? reportOfPages(read.report, at.contentType, pages) : read.report,
+    report: known && pages.length > 0 && !isOpen ? reportOfPages(read.report, at.contentType, pages, await droppedCorrections(tx, at)) : read.report,
     recognised,
   }
 }
@@ -307,7 +307,8 @@ export async function storeConversion(
   const pictures = read.pictures ?? []
   const confirmed = pictures.length > 0 ? await confirmedDescriptions(tx, at.fileId) : new Map<string, ConfirmedDescription>()
   const own = withDescriptions(read, confirmed)
-  const whole = await withPages(tx, scans, at, { own: own.markdown, report: own.report, pages: read.filePages ? ownPages(read.markdown, read.filePages) : [], described: { pictures, confirmed } })
+  const isScanned = read.filePages !== undefined && (read.filePages.scanned.length > 0 || (await hasCorrections(tx, at)))
+  const whole = await withPages(tx, scans, at, { own: own.markdown, report: own.report, pages: isScanned ? ownPages(read.markdown, read.filePages!) : [], described: { pictures, confirmed } })
   const chunks = chunkMarkdown(whole.text)
   await replaceChunks(tx, { fileId: at.fileId, version: at.version, projectId: at.projectId, chunks })
   await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: whole.report, converterVersion: read.converterVersion })
