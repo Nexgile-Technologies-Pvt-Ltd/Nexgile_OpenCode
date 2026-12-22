@@ -1207,6 +1207,12 @@ export const AUDIT_ACTIONS = {
     description: 'A repository was disconnected from a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  'specs.repository.code_rules_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, choice: z.enum(['count', 'leave_out', 'rules']) }),
+    description: "A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', choice: 'leave_out' },
+  },
   'specs.spec.created': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),

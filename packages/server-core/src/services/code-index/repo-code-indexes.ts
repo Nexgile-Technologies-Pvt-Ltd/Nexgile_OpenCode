@@ -14,6 +14,9 @@
  * - **What was left out** (CIX-1). After a job that changed something, the commit's files (`git ls-tree -r -l -z`) are
  *   compared with the index and those it did not take are counted by reason (`CodebaseIndex.leftOut`): counts,
  *   extensions and folder names, never a path. A listing that fails leaves the counts out; the index stays ready.
+ * - **Whose code it is** (CIX-5). Copied libraries and generated files are left out by the repository's own shape, its
+ *   rule files and the project's folder choices (`CodeIndexRoot.codeRules`). Choices that changed are applied by the
+ *   next job, without reading again what stays. `onContentRead` hands out what only the files' content said.
  * - **Order.** One job per repository at a time; a newer job replaces a queued one (its callers get the newer one's
  *   answer). Jobs of different repositories share `concurrency` slots, run behind `shouldPause` (RUN-09: the
  *   workspace near its memory limit) and, with `lowPriority`, under `nice`.
@@ -29,7 +32,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { CodebaseIndex, indexCacheFileName, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { CodebaseIndex, indexCacheFileName, type CodeRules, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -48,6 +51,16 @@ export interface CodeIndexRoot {
   defaultBranch: string
   /** The repository's clone (RUN-03's checkout). */
   mountPath: string
+  /** What the project says of the repository's folders (CIX-5). */
+  codeRules?: CodeRules
+}
+
+/** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
+export interface CodeIndexContentRead {
+  commit: string
+  report: ContentReport
+  /** Some rows did not fit. */
+  cut: boolean
 }
 
 export interface CodeIndexGitRun {
@@ -88,6 +101,9 @@ export interface RepoCodeIndexesOptions {
   log?: (event: string, fields: Record<string, unknown>, level?: 'info' | 'warn' | 'error') => void
   /** The worktree is at `commit` and the index follows it (after each job, also one that found nothing new). */
   onIndexed?: (root: CodeIndexRoot, commit: string) => void
+  /** After each job that counted what was left out: what the files' content said, at most `contentRows` rows. */
+  onContentRead?: (root: CodeIndexRoot, read: CodeIndexContentRead) => void
+  contentRows?: number
   /** The `root` the status shows instead of the worktree's path. */
   displayRoot?: (root: CodeIndexRoot) => string
 }
@@ -109,6 +125,8 @@ interface Repo {
   indexPath: string | null
   /** The commit the index answers from ('' before the first build). */
   commit: string
+  /** The folder choices the index follows (`rulesKey`). */
+  rules: string
   queued: Job | null
   running: Job | null
   idleWaiters: Array<() => void>
@@ -120,6 +138,9 @@ interface Repo {
 }
 
 const DEFAULT_GIT_TIMEOUT_MS = 10 * 60 * 1000
+const DEFAULT_CONTENT_ROWS = 5_000
+
+const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true])
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
 /** A commit's file list: about 100 bytes a file, so some 600,000 files. */
 const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
@@ -331,7 +352,7 @@ export class RepoCodeIndexes {
   private repo(name: string): Repo {
     let repo = this.repos.get(name)
     if (!repo) {
-      repo = { name, index: null, indexPath: null, commit: '', queued: null, running: null, idleWaiters: [], queuedAt: 0 }
+      repo = { name, index: null, indexPath: null, commit: '', rules: '', queued: null, running: null, idleWaiters: [], queuedAt: 0 }
       this.repos.set(name, repo)
     }
     return repo
@@ -484,7 +505,8 @@ export class RepoCodeIndexes {
           indexed: shortCommit(repo.commit),
           seconds: Math.round((this.now() - started) / 100) / 10,
         })
-        return
+        // Folder choices that came with the job still have to be applied where the index is
+        if (repo.rules === rulesKey(root)) return
       }
 
       const created = await this.ensureWorktree(root, target)
@@ -495,17 +517,21 @@ export class RepoCodeIndexes {
         repo.index = new CodebaseIndex(root.path, {
           cacheDir: this.opts.cacheDir,
           watch: this.opts.watch ?? true,
+          tracked: true,
           ...(this.opts.limits ? { limits: this.opts.limits } : {}),
         })
         repo.indexPath = root.path
       }
       const index = repo.index
       const built = index.status().state === 'ready'
+      const rules = rulesKey(root)
+      const newRules = built && repo.rules !== rules
+      index.setCodeRules(root.codeRules ?? { choices: [] })
 
       // What changed between the indexed commit and the target (only needed once the index is built)
       const old = built ? (repo.commit || head) : head
       let changed: string[] | null = null
-      if (built && old !== target && !job.full) {
+      if (built && old !== target && !job.full && !newRules) {
         changed = job.paths ?? await this.changedPaths(root, old, target)
       }
       // The first job of a process also puts back files a runner stopped during a checkout left half written
@@ -520,7 +546,7 @@ export class RepoCodeIndexes {
       } else if (job.full) {
         mode = 'rebuild'
         await index.rebuild()
-      } else if (old === target) {
+      } else if (old === target && !newRules) {
         if (job.paths?.length) {
           mode = 'incremental'
           await index.applyChanges(job.paths)
@@ -537,6 +563,7 @@ export class RepoCodeIndexes {
       if (mode !== 'none') await index.save()
       if (mode !== 'none' || repo.leftOut === undefined) repo.leftOut = await this.countLeftOut(root, index, target)
       repo.commit = target
+      repo.rules = rules
       delete repo.lastError
       try { this.opts.onIndexed?.(root, target) } catch { /* what follows the index never fails it */ }
       this.opts.log?.('code_index.refresh', {
@@ -664,7 +691,10 @@ export class RepoCodeIndexes {
   private async countLeftOut(root: CodeIndexRoot, index: CodebaseIndex, commit: string): Promise<LeftOut | null> {
     try {
       const tracked = await this.trackedFiles(root, commit)
-      return tracked ? await index.leftOut(tracked) : null
+      if (!tracked) return null
+      const leftOut = await index.leftOut(tracked)
+      this.opts.onContentRead?.(root, { commit, ...index.contentReport(tracked, this.opts.contentRows ?? DEFAULT_CONTENT_ROWS) })
+      return leftOut
     } catch {
       return null
     }

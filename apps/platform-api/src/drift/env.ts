@@ -10,6 +10,8 @@ import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
+import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
+import { coverageEnv } from '../specs/design-docs/routes.ts'
 import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
 import { gitlabHost } from '../specs/repo-sync/routes.ts'
 
@@ -65,6 +67,11 @@ export interface DriftEnv {
    * calls GitLab, never stored); null when GitLab connections cannot be used in this process.
    */
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftGitLab) | null
+  /**
+   * CIX-5: the default branch's files and the switch, which say what of a change is the repository's own code. Without
+   * it the names of the changed files alone do.
+   */
+  code?: CoverageEnv
   /** The web app's address, for the check run's links. */
   publicUrl: string
   /** Drift checks one repository may start in an hour. */
@@ -101,6 +108,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
           })),
     },
     gitlab: gitlabHost(deps),
+    code: coverageEnv(deps),
     publicUrl: deps.config.publicUrl,
     perRepositoryPerHour: deps.config.drift.perRepositoryPerHour,
     metrics: { checks: m.driftChecks, seconds: m.driftCheckSeconds, githubRequests: m.driftGithubRequests },

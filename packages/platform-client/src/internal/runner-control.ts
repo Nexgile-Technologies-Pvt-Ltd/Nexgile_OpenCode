@@ -48,6 +48,11 @@ export const RunnerRepository = z.object({
   cloneUrl: z.string().min(1).max(2048),
   defaultBranch: z.string().min(1).max(255),
   mountPath: z.string().min(1).max(1024),
+  /**
+   * CIX-5: the folders of the repository that a project's setting counts as its code, or leaves out. Absent without any,
+   * and from platforms before it.
+   */
+  codeFolders: z.array(z.object({ folder: z.string().min(1).max(1_000), choice: z.enum(['count', 'leave_out']) })).max(100).optional(),
 })
 export type RunnerRepository = z.infer<typeof RunnerRepository>
 

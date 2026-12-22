@@ -20,6 +20,7 @@
  * 403, and a repository GitHub cannot read answers why beside the others' counts, so the panel always has an answer.
  * CIX-1's Show files (`specs.designDocs.coverageLeftOut`, the same permission and limit) names at most 200 of the files
  * one row of its `leftOut` counts; it answers like the path picker (403 while the switch is off, 503 for GitHub).
+ * CIX-5's folder choices of a repository (`specs.codeRules.*`) are in code-rules-routes.ts.
  *
  * RPO-1's check of links that are missing in the document's own repository (`specs.designDocs.elsewhere`,
  * `specs.document.suggest` on the project; elsewhere.ts) looks in the project's other repositories and suggests what it
@@ -50,6 +51,7 @@ import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { codeRuleHandlers } from './code-rules-routes.ts'
 import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
 import { checkElsewhere, missingHere } from './elsewhere.ts'
 import { enqueueLinkCheck } from './jobs.ts'
@@ -89,6 +91,7 @@ export function coverageEnv(deps: AppDeps): CoverageEnv {
     now: deps.now,
     logger: deps.logger,
     enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+    codeRules: (orgId) => deps.flags.isEnabled('specs.code_rules', { orgId }),
     githubConfigured: deps.git.app !== null,
     metrics: { treeCache: deps.metrics.specsLinkTreeCache },
   }
@@ -122,6 +125,8 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
   /** DSI-3: whether the registry answers the sheets of outside systems. */
   const integrationSheets = (orgId: string) => deps.flags.isEnabled('specs.integration_sheets', { orgId })
   return {
+    ...codeRuleHandlers(deps, () => coverageEnv(deps)),
+
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,

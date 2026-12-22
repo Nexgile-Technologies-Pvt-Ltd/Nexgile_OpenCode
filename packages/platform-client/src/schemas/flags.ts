@@ -89,6 +89,8 @@ export const FLAG_KEYS = [
   'specs.tests',
   'specs.tests_agent',
   'specs.security_findings',
+  // CIX-5: copied libraries and generated files are not a repository's own code
+  'specs.code_rules',
   'specs.hosted_model',
   'cloud.uploads',
   'cloud.email',

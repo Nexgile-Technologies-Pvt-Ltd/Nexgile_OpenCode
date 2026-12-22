@@ -102,6 +102,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     too_large: [['data/big.json', INDEXED_FILE_MAX_BYTES + 1], ['src/huge.ts', 5_000_000]],
     ignored: [['.gitignore'], ['.editorconfig'], ['web/.gitkeep'], ['.env'], ['.env.production'], ['certs/server.pem'], ['.idea/workspace.xml'], ['.claude/settings.json'], ['.nexgile/specs/a/design.md']],
     over_limit: [],
+    setting: [],
   }
 
   test('a made-up repository of 60 files: each file has exactly the reason expected, and the reasons add up to 60', () => {

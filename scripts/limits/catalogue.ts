@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  CODE_RULE_LIMITS,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
   AI_CONNECTIONS_PER_ORG,
@@ -186,6 +187,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.coverage', 'BRN-2'],
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
   ['specs.designDocs.elsewhere', 'RPO-1'],
+  ['specs.codeRules.*', 'CIX-5'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -286,6 +288,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['flags.*', 'OPS-16'],
   ['waitlist.*', 'OPS-16'],
   ['runner.*', 'PLT-15'],
+  ['runner.codeIndex.report', 'CIX-5'],
   ['fileTransfers.*', 'WEB-14'],
   ['runner.fileTransfers.*', 'WEB-14'],
   ['sourceSignIns.*', 'WEB-16'],
@@ -763,6 +766,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
       { what: 'Criteria of one spec linked to rules of its features', key: 'spec', limit: num(FEATURE_RULE_LIMITS.changesPerSpec), window: '—', over: reached('rule_changes_per_spec'), owner: 'IMP-3' },
       { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
+      { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
+      { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },

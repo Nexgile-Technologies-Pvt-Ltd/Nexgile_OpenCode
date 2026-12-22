@@ -18,6 +18,7 @@
  * POST /internal/v1/runner/file-transfers/:transferId/complete          runner.fileTransfers.complete  the session token (WEB-14)
  * POST /internal/v1/runner/source-sign-ins  runner.sourceSignIns.create  the session token (WEB-16)
  * GET  /internal/v1/runner/ai-settings      runner.aiSettings            the session token (WEB-17)
+ * POST /internal/v1/runner/code-index       runner.codeIndex.report      the session token (CIX-5)
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  *
@@ -60,6 +61,7 @@ import {
 } from './file-transfers.ts'
 import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordResponse } from './source-sign-ins.ts'
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
+import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReportResponse } from './code-index.ts'
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
@@ -223,6 +225,17 @@ export const RUNNER_ROUTES = {
     response: RunnerAiSettingsResponse,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CIX-5: the files whose content the code index left them out for (internal/code-index.ts).
+  'runner.codeIndex.report': defineRoute({
+    id: 'runner.codeIndex.report',
+    method: 'POST',
+    path: `/internal/v1/runner/${CODE_INDEX_REPORT_ROUTE}`,
+    body: CodeIndexContentReport,
+    response: CodeIndexContentReportResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // SAG-03: what the workspace loads of the organisation's Skills Library, and each version's tar (internal/skills-library.ts).
   'runner.librarySkills.list': defineRoute({

@@ -69,6 +69,7 @@ export type RunnerLogEvent =
   | 'github.git_home_config'
   | 'github.workspace'
   | 'code_index.refresh'
+  | 'code_index.report'
   // The code graphs (code-graph.ts): the repository's name, never a file's path, a question or code
   | 'code_graph.ready'
   | 'code_graph.unavailable'

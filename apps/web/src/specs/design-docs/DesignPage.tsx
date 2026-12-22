@@ -333,7 +333,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       />
       {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
       {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

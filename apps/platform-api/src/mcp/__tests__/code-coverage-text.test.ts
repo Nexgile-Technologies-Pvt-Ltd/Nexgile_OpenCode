@@ -17,6 +17,7 @@ const REPO: RepositoryCoverage = {
   covered: 2,
   rootFiles: { files: 0, covered: 0 },
   leftOut: { files: 0, groups: [], manyUnknown: false },
+  newlyLeftOut: null,
   documents: 1,
   links: 3,
   folders: [
@@ -90,7 +91,7 @@ describe('what is not counted (CIX-1)', () => {
     }
     const text = coverageText('NEX', coverage([{ ...REPO, leftOut }]))
     expect(text).toContain(
-      '  1,512 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (minified, maps, snapshots), 12 over 512 KB, 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
+      '  1,512 files are not counted: 1,100 `.xyz` (unknown type), 300 in `node_modules` (copied or downloaded libraries), 40 `.cbl` (COBOL: the code graph reads it, the search does not), 30 generated (by their name or first lines), 12 over 512 KB, 10 without an extension (unknown type), 9 of the project\'s own documents, 6 in `.claude` (a tool\'s folder), 3 binary (pictures, fonts, archives, office files), 1 lock file, 1 of other types it does not read.',
     )
     expect(text).toContain('Many files of this repository are of a type the code index does not read, so this percentage says less than it seems')
     expect(coverageText('NEX', coverage([{ ...REPO, leftOut: { ...leftOut, manyUnknown: false } }]))).not.toContain('says less than it seems')
@@ -107,7 +108,7 @@ describe('what is not counted (CIX-1)', () => {
   test('more rows than the text names are added up; a label from the repository cannot close its span', () => {
     const groups = Array.from({ length: 20 }, (_, i) => ({ reason: 'unknown_type' as const, label: `.t${i}`, files: 20 - i }))
     expect(leftOutText({ files: 210, groups }, 'indexed')).toMatch(/^210 files are not indexed: 20 `\.t0` .*9 `\.t11` \(unknown type\), 36 more in the structured result\.$/)
-    expect(leftOutText({ files: 1, groups: [{ reason: 'dependency', label: 'a`b', files: 1 }] }, 'indexed')).toBe('1 file is not indexed: 1 in ``a`b`` (downloaded libraries).')
+    expect(leftOutText({ files: 1, groups: [{ reason: 'dependency', label: 'a`b', files: 1 }] }, 'indexed')).toBe('1 file is not indexed: 1 in ``a`b`` (copied or downloaded libraries).')
     expect(leftOutText(null, 'indexed')).toBe('')
     expect(leftOutText({ files: 0, groups: [] }, 'counted')).toBe('')
   })

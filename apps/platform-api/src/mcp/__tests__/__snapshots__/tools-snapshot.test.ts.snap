@@ -6109,6 +6109,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "too_large",
                                 "ignored",
                                 "over_limit",
+                                "setting",
                                 "project_document",
                               ],
                               "type": "string",
@@ -6144,6 +6145,33 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maximum": 9007199254740991,
                 "minimum": 0,
                 "type": "integer",
+              },
+              "newlyLeftOut": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "files": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "folders": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                    },
+                    "required": [
+                      "folders",
+                      "files",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
               },
               "repositoryId": {
                 "format": "uuid",
@@ -6202,6 +6230,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "covered",
               "rootFiles",
               "leftOut",
+              "newlyLeftOut",
               "documents",
               "links",
               "folders",
@@ -6430,6 +6459,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "too_large",
                                 "ignored",
                                 "over_limit",
+                                "setting",
                               ],
                               "type": "string",
                             },

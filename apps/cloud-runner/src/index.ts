@@ -832,12 +832,21 @@ let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 if (github) {
   const g = github
   const { createRunnerCodeIndex } = await import('./code-index.ts')
+  const { createCodeIndexReporter } = await import('./code-index-report.ts')
+  const reporter = platformApi && session
+    ? createCodeIndexReporter({
+      api: platformApi,
+      token: session.token,
+      repositoryId: repository => g.checkouts.connected().find(c => c.nameWithOwner === repository)?.id ?? null,
+    })
+    : null
   const index = createRunnerCodeIndex({
     workspaceRoot: cfg.workspaceRoot,
     cacheDir: join(cfg.configDir, 'code-index'),
     checkouts: () => g.checkouts.connected(),
     gitTransportArgs: () => g.gitTransportArgs(),
     onIndexed: (root, commit) => codeGraph?.indexed(root, commit),
+    onContentRead: (root, read) => reporter?.report(root, read),
   })
   codeIndex = index
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
@@ -852,6 +861,7 @@ if (github) {
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()
+    void reporter?.flush()
   })
 }
 

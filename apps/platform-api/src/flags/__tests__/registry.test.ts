@@ -178,6 +178,8 @@ describe('the registry', () => {
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
       'specs.themeCases.result': 'specs.theme_cases',
+      // CIX-5: a folder choice; reading the folders goes on
+      'specs.codeRules.set': 'specs.code_rules',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

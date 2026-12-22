@@ -893,6 +893,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
   },
   {
+    key: 'specs.code_rules',
+    description:
+      "Leaving copied libraries and generated files out (CIX-5): while off, only the folders and types that were always left out are, and the repository's .nexgileignore in a workspace's code index; .gitattributes, a project's folder choices and what generated files say of themselves do not hold, so the code coverage, the drift lists and the code index count committed libraries again. A folder choice answers 403 feature_disabled; the ones made are kept. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeRules.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
     key: 'specs.hosted_model',
     description:
       "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",

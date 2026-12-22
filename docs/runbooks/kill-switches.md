@@ -509,6 +509,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.code_rules
+
+- **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in
+  many projects at once, or its rules cost too much time. For one repository, the project's setting **Count this
+  folder** is the way.
+- **What people see**: committed libraries and generated files count again in the code coverage, the drift lists and the
+  code index, as before; the setting says that leaving folders out is turned off for now, and a choice answers 403
+  `feature_disabled`. **Keeps working**: the folders that were always left out (`node_modules`, `.git` …), the
+  repository's `.nexgileignore` in the code index, and everything else in Specs. The choices are kept.
+- **Command and back on**: `kill specs.code_rules`, then `set specs.code_rules --enabled true`. Coverage follows at its
+  next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
+  time.
+
 ### specs.drift_checks
 
 - **When**: drift checks on pull requests (SAG-06) misbehave: check runs pile up or say wrong things, GitHub writes

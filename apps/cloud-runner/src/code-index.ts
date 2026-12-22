@@ -9,6 +9,9 @@
  *   list changes) every repository moves to `origin/<default>`: pushes made while the runner slept are applied at
  *   wake without any call from platform-api. platform-api's `code-index` service refreshes it after each push to the
  *   default branch (`codebaseIndex:refresh`) and searches it for agent jobs (`codebaseIndex:search`).
+ * - **Whose code** (CIX-5). Each repository's folder choices come with the connected list (`codeFolders`), and
+ *   platform-api's switch `specs.code_rules` with the heartbeat; a change of either is applied by the next job, which a
+ *   change starts. What only the files' content says is reported to platform-api (code-index-report.ts).
  * - **How hard.** One repository's job at a time, `git` under `nice`, and a job waits while the runner's cgroup is at
  *   90% of its memory limit (RUN-09), at most 10 minutes.
  * - **Logs and metrics.** `code_index.refresh` (repository, short commit, mode, result, code, files, seconds; never a
@@ -19,10 +22,12 @@
 import { join } from 'node:path'
 import {
   RepoCodeIndexes,
+  type CodeIndexContentRead,
   type CodeIndexGit,
   type CodeIndexRoot,
 } from '@nexgile/server-core/services/code-index'
-import type { WalkLimits } from '@nexgile/shared/codebase-index'
+import type { FolderChoice, WalkLimits } from '@nexgile/shared/codebase-index'
+import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
 
@@ -30,6 +35,17 @@ import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
 export const CODE_INDEX_FOLDER = '.index'
 /** A job waits while the cgroup's memory use is at least this share of its limit. */
 export const CODE_INDEX_MEMORY_PAUSE_RATIO = 0.9
+
+/** The switch that turns the rules about copied and generated code off (platform-api's flag). */
+export const CODE_RULES_FEATURE = 'specs.code_rules'
+
+/** A connected checkout as the index needs it. */
+export interface IndexedCheckout {
+  nameWithOwner: string
+  path: string
+  defaultBranch: string
+  codeFolders?: readonly FolderChoice[]
+}
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
 export function codeIndexPath(workspaceRoot: string, fullName: string): string {
@@ -39,13 +55,15 @@ export function codeIndexPath(workspaceRoot: string, fullName: string): string {
 /** The index roots of the connected checkouts (RUN-03's `Checkouts.connected()`). */
 export function codeIndexRootsOf(
   workspaceRoot: string,
-  connected: ReadonlyArray<{ nameWithOwner: string; path: string; defaultBranch: string }>,
+  connected: ReadonlyArray<IndexedCheckout>,
+  rulesOff = false,
 ): CodeIndexRoot[] {
   return connected.map(c => ({
     repository: c.nameWithOwner,
     path: codeIndexPath(workspaceRoot, c.nameWithOwner),
     defaultBranch: c.defaultBranch,
     mountPath: c.path,
+    codeRules: { choices: c.codeFolders ?? [], ...(rulesOff ? { off: true } : {}) },
   }))
 }
 
@@ -61,12 +79,14 @@ export interface RunnerCodeIndexOptions {
   /** The persisted indexes' folder (`<config>/code-index`). */
   cacheDir: string | null
   /** RUN-03's connected checkouts. */
-  checkouts: () => ReadonlyArray<{ nameWithOwner: string; path: string; defaultBranch: string }>
+  checkouts: () => ReadonlyArray<IndexedCheckout>
   /** The runner's Git credential and transport settings (`runnerGitTransportArgs`). */
   gitTransportArgs?: () => string[]
   env?: () => NodeJS.ProcessEnv
   /** A repository's worktree reached a commit of its default branch (the code graph follows it). */
   onIndexed?: (root: CodeIndexRoot, commit: string) => void
+  /** What the files' content said after a job (code-index-report.ts). */
+  onContentRead?: (root: CodeIndexRoot, read: CodeIndexContentRead) => void
   /** Tests: replaces the spawned `git`, the watcher, the pause, the wait and the walk limits. */
   git?: CodeIndexGit
   watch?: boolean
@@ -84,7 +104,7 @@ export interface RunnerCodeIndex {
 }
 
 export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeIndex {
-  const roots = () => codeIndexRootsOf(opts.workspaceRoot, opts.checkouts())
+  const roots = () => codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), isFeatureDisabled(CODE_RULES_FEATURE))
   const indexes = new RepoCodeIndexes({
     roots,
     cacheDir: opts.cacheDir,
@@ -92,6 +112,7 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     ...(opts.gitTransportArgs ? { gitConfigArgs: opts.gitTransportArgs } : {}),
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.onIndexed ? { onIndexed: opts.onIndexed } : {}),
+    ...(opts.onContentRead ? { onContentRead: opts.onContentRead } : {}),
     lowPriority: opts.lowPriority ?? true,
     watch: opts.watch ?? true,
     shouldPause: opts.shouldPause ?? (() => memoryNearLimit()),
@@ -101,6 +122,12 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     // The status names the worktree by its place in the workspace, never the runner's own folders
     displayRoot: root => `${CODE_INDEX_FOLDER}/${root.repository.replace('/', '__')}`,
     log: (event, fields, level) => logEvent(event as 'code_index.refresh', fields, level ?? 'info'),
+  })
+  let off = isFeatureDisabled(CODE_RULES_FEATURE)
+  onDisabledFeaturesChanged(() => {
+    if (off === isFeatureDisabled(CODE_RULES_FEATURE)) return
+    off = !off
+    void indexes.catchUp()
   })
   return {
     indexes,

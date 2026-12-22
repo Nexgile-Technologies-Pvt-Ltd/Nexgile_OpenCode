@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
 import { render } from '../../__tests__/fixtures'
+import { codeFoldersPath } from '../../paths'
 import { CodeCoverageView, COVERAGE_ERROR_KEYS } from '../CodeCoveragePanel'
 
 const REPO: RepositoryCoverage = {
@@ -17,6 +18,7 @@ const REPO: RepositoryCoverage = {
   covered: 456,
   rootFiles: { files: 2, covered: 1 },
   leftOut: { files: 0, groups: [], manyUnknown: false },
+  newlyLeftOut: null,
   documents: 3,
   links: 9,
   folders: [
@@ -49,11 +51,28 @@ describe('the Code coverage panel', () => {
   })
 
   test('two repositories: each, and the totals; one that could not be read says why', () => {
-    const other: RepositoryCoverage = { ...REPO, repositoryId: '01900000-0000-7000-8000-000000000002', fullName: 'acme/api', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
+    const other: RepositoryCoverage = { ...REPO, repositoryId: '01900000-0000-7000-8000-000000000002', fullName: 'acme/api', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, newlyLeftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
     const html = view({ repositories: [REPO, other] })
     expect(html).toContain('data-coverage-error="rate_limited"')
     expect(html).toContain('Not counted: GitHub&#x27;s rate limit was reached. Try Refresh later.')
     expect(html).toContain('In all: 456 of 1,234 files covered (36%). Documents that cover them: 3.')
+  })
+
+  test('CIX-5: how much is no longer counted, once; the setting and Got it only for who may change it', () => {
+    const newly = (folders: number, files: number) => ({ repositories: [{ ...REPO, newlyLeftOut: { folders, files } }] })
+    const reader = view(newly(3, 15_000))
+    expect(reader).toContain('data-coverage-newly-left-out="3/15000"')
+    expect(reader).toContain('3 folders are no longer counted: copied libraries and generated files are not this repository&#x27;s own code, so its figure has changed. An admin of this project can change that in its settings.')
+    expect(reader).not.toContain('data-coverage-note-dismiss')
+    const note = { href: codeFoldersPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
+    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [{ ...REPO, newlyLeftOut: { folders: 1, files: 9 } }], totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={note} />)
+    expect(admin).toContain('1 folder is no longer counted')
+    expect(admin).toContain('href="/o/acme/specs/NEX/settings/repositories#code-folders"')
+    expect(admin).toContain('aria-label="Got it: hide the note about acme/shop"')
+    // only single files, no whole folder; and nothing at all
+    expect(view(newly(0, 12))).toContain('12 files are no longer counted')
+    expect(view(newly(0, 1))).toContain('1 file is no longer counted')
+    expect(view({})).not.toContain('no longer counted')
   })
 
   test('every reason has its sentence', () => {
@@ -90,7 +109,7 @@ describe('the Code coverage panel', () => {
     const html = view({ repositories: [{ ...REPO, leftOut }] })
     expect(html).toContain('1,420 files are not counted:')
     expect(html).toContain('1,300 .xyz (unknown type)')
-    expect(html).toContain('100 in node_modules (downloaded libraries)')
+    expect(html).toContain('100 in node_modules (copied or downloaded libraries)')
     expect(html).toContain('12 over the size limit (512 KB)')
     expect(html).toContain('3 without an extension (unknown type)')
     expect(html).toContain('2 of this project&#x27;s own documents')

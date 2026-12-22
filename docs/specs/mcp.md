@@ -473,10 +473,12 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`)
 Read (BRN-2). Which files of a `project`'s connected repositories (key or id, with `organisation` optional) its
 documents' code links cover, the same answer as the **Code coverage** panel of the project's Design page
 ([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
-files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
+files outside dependency and generated folders, at most 512 KB, the project's own folder choices included) at each default branch head, and a file is covered when
 a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
 `repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `leftOut` (CIX-1: the files not counted, with
-`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `documents` (the documents
+`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `newlyLeftOut` (CIX-5: how many `folders` and
+`files` are not counted any more since copied libraries and generated files are left out, until an Admin put the
+page's note away; else null), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",

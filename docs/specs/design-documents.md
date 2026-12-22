@@ -370,18 +370,28 @@ reverse engineering run can leave out what is covered and name what is not.
 
 - **The files counted** are, for each connected repository, the files the [code index](../cloud/code-index.md) takes at
   its default branch head: text files of a known kind, at most 512 KB, outside dependency, VCS and generated folders
-  (`node_modules`, `.git`, `.nexgile` …), without lock files, minified files and snapshots. The index's own list is
-  kept by each workspace, so the same rules are applied to the branch's file list, the one the link checks read. The
+  (`node_modules`, `.git`, `.nexgile` …), without lock files, and without the copied libraries and generated files
+  someone committed ([which files are the repository's own code](../cloud/code-index.md#which-files-are-the-repositorys-own-code)).
+  The index's own list is kept by each workspace, so the same rules are applied to the branch's file list, the one the
+  link checks read, with the repository's `.gitattributes` and `.nexgileignore`. The
   project's own documents are not code: files under the repository's specs and steering folders, and the file of each
   system design document bound to it, are not counted.
 - **The files not counted** (CIX-1) each have one reason: the code index's
   ([what is left out](../cloud/code-index.md#what-is-left-out)), or `project_document` for the project's own documents
   above. The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
-  its `files`, at most 40; counted and left out together are the branch's files. A file only an ignore file or its
-  content rules out is counted here and left out by the index: coverage reads no file's text. `manyUnknown` is true when
+  its `files`, at most 40; counted and left out together are the branch's files. Coverage
+  reads no file's text: a file that only its first lines or its bytes rule out is left out once a cloud workspace of the
+  repository has indexed it and its runner has said so. `manyUnknown` is true when
   more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
   `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
   whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
+- **What the project decides** (CIX-5). An Admin counts a folder the rules leave out, or leaves another one out, in
+  the project's settings ([Folders that are not counted](repository.md#folders-that-are-not-counted)); the next read of
+  the coverage has it.
+- **When a figure changes.** A repository that was connected before copied libraries and generated files were left out
+  has a smaller number of files now. The panel says so once, "3 folders are no longer counted: …", with the address of
+  the setting. **Got it** (Admins) or a choice in the setting puts the note away for everyone. The answer has it as
+  `newlyLeftOut` (`folders`, `files`), null when there is nothing to say.
 - **A file is covered** when a code link of a live document of the project (any kind; not deleted, not in a deleted
   spec) names it, or names a folder above it. A line anchor covers the whole file. A link to a path that is not on the
   branch covers nothing, and a document counts when its links cover at least one file. Each link counts

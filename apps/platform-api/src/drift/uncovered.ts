@@ -2,9 +2,11 @@
  * SYNC-6 (a): the changed files of a pull request (or GitLab merge request) that no document of the project covers, by
  * BRN-2's coverage rules (`specs/design-docs/coverage.ts`): a file is covered when a code link of a live document of
  * the project that points into this repository names the file itself or a folder above it. Files the code index does
- * not take (`isIndexedPath`: dependency, VCS and generated folders, binary files) and the project's own documents (the
- * connection's spec and steering folders, each system design document's export path) are not code, and a removed file
- * is not listed.
+ * not take (copied libraries, generated and binary files: `specs/design-docs/code-rules.ts`, with the repository's
+ * files and rule files as they are on the default branch and the files the change adds) and the project's own documents
+ * (the connection's spec and steering folders, each system design document's export path) are not code, and a removed
+ * file is not listed. Where the default branch's list cannot be read (GitLab, GitHub not answering), the names of the
+ * changed files, the project's folder choices and what a workspace's code index reported decide.
  *
  * Information only: the list never changes a check's conclusion. It is read once, when the agent's verdict arrives
  * (`drift-check-kind.ts`), from the host's list of the changed files (GitHub `GET /repos/{owner}/{repo}/pulls/{n}/files`
@@ -17,7 +19,9 @@ import type { OrgTx } from '@nexgile/db'
 import { DRIFT_UNCOVERED_LISTED_MAX } from '@nexgile/platform-client'
 import { isIndexedPath } from '@nexgile/shared/codebase-index/file-rules'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { codeOfChange, codeOfPaths, type ProjectRepository } from '../specs/design-docs/code-rules.ts'
 import { exclusionsOf, readProject, type CoverageExclusions } from '../specs/design-docs/coverage.ts'
+import { defaultBranchTree } from '../specs/design-docs/link-check.ts'
 import type { DriftEnv } from './env.ts'
 
 /** One changed file as the host lists it. */
@@ -39,6 +43,8 @@ export interface UncoveredFiles {
 export interface RepositoryCoverageLinks {
   targets: ReadonlySet<string>
   excluded: CoverageExclusions
+  /** The project's connection to the repository, with its folder choices. */
+  repository?: ProjectRepository
 }
 
 const tidy = (p: string): string => p.replace(/^\.?\/+/, '').replace(/\/+$/, '')
@@ -53,9 +59,11 @@ export function isCovered(path: string, targets: ReadonlySet<string>): boolean {
 /** The changed files no link covers (pure): code files only, not removed, each once, by name. */
 export function uncoveredFilesOf(changed: readonly ChangedFile[], links: RepositoryCoverageLinks, truncated: boolean, max = DRIFT_UNCOVERED_LISTED_MAX): UncoveredFiles {
   const out = new Set<string>()
+  const code = links.excluded.code
+  const isCode = (path: string) => (code ? code(path, null).verdict === 'indexed' : isIndexedPath(path))
   for (const f of changed) {
     const path = tidy(f.path)
-    if (f.removed || !path || out.has(path) || !isIndexedPath(path)) continue
+    if (f.removed || !path || out.has(path) || !isCode(path)) continue
     if (links.excluded.files.has(path) || links.excluded.folders.some((d) => path.startsWith(`${d}/`))) continue
     if (isCovered(path, links.targets)) continue
     out.add(path)
@@ -72,7 +80,25 @@ export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositor
   return {
     targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).map((l) => tidy(l.targetPath)).filter((p) => p.length > 0)),
     excluded: exclusionsOf(project, connection),
+    repository: connection,
   }
+}
+
+/** Which of the changed files are the repository's own code (see the file comment). */
+async function changedCode(env: DriftEnv, orgId: string, repo: ProjectRepository, changed: readonly ChangedFile[]): Promise<CoverageExclusions['code']> {
+  if (!env.code) return undefined
+  const paths = changed.filter((f) => !f.removed).map((f) => tidy(f.path)).filter((p) => p.length > 0)
+  // `specs.repo_sync` off: nothing is read of the branch, as for the coverage
+  if (repo.provider === 'github' && env.code.enabled(orgId)) {
+    try {
+      const host = env.code.host(orgId, repo)
+      const tree = await defaultBranchTree(env.code, host, { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true })
+      return (await codeOfChange(env.code, orgId, host, repo, tree, paths)).of
+    } catch (err) {
+      env.logger.info('The default branch of a drift check could not be read', { event: 'drift.branch_unread', org_id: orgId, repository_id: repo.gitRepositoryId, error: err instanceof Error ? err.name : 'unknown' })
+    }
+  }
+  return (await codeOfPaths(env.code, orgId, repo, paths)).of
 }
 
 /** Pages of 100 read from GitHub (`DRIFT_MAX_FILES` files at most). */
@@ -126,7 +152,8 @@ export async function readUncoveredFiles(env: DriftEnv, orgId: string, check: { 
     if (repo.provider === 'github') changed = await githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
     else if (repo.provider === 'gitlab' && env.gitlab) changed = await env.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId }).listMergeRequestFiles(check.prNumber)
     else return null
-    return uncoveredFilesOf(changed.files, links, changed.truncated)
+    const code = links.repository ? await changedCode(env, orgId, links.repository, changed.files) : undefined
+    return uncoveredFilesOf(changed.files, { ...links, excluded: { ...links.excluded, ...(code ? { code } : {}) } }, changed.truncated)
   } catch (err) {
     env.logger.warn('The changed files of a drift check could not be read', { event: 'drift.uncovered_unread', org_id: orgId, repository_id: check.repositoryId, pr_number: check.prNumber, error: err instanceof Error ? err.name : 'unknown' })
     return null

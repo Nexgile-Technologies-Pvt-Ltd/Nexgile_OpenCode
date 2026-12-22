@@ -1907,6 +1907,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         covered: n.covered,
         rootFiles: n.rootFiles,
         leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        newlyLeftOut: null,
         documents: n.documents.size,
         links: own.length,
         folders: n.folders,
