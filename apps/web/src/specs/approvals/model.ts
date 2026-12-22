@@ -59,8 +59,8 @@ export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSugg
 function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
   if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
   if (status.state !== 'current') return []
-  // nothing is written: there is nothing to approve or to have reviewed yet
-  if (unwritten(status)) return status.approvedByMe ? ['withdraw'] : []
+  // nothing is written: there is nothing to approve or to have reviewed yet, unless someone asked for a review all the same
+  if (unwritten(status) && status.reviewRequests.length === 0) return status.approvedByMe ? ['withdraw'] : []
   const out: StepAction[] = []
   if (status.mayApprove) out.push('approve')
   // `required` was lowered to (or below) the open approvals: an approver completes the phase
@@ -153,7 +153,7 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
     return { key: 'specs.approvals.step.approved' }
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
-  if (unwritten(step)) return { key: 'specs.approvals.step.starter' }
+  if (step.state === 'current' && unwritten(step)) return { key: 'specs.approvals.step.starter' }
   if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   // "1 of 2" while more than one approval is needed
   const counted = step.required > 1

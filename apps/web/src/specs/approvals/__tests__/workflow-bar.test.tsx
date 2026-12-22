@@ -107,6 +107,10 @@ describe('the workflow bar', () => {
     const drafted = bar(current({ starter: true, revision: 1, pendingSuggestions: 3 }))
     expect(textOf(drafted)).toContain('3 suggestions to review before approval')
     expect(textOf(drafted)).not.toContain('ot written yet')
+    // someone asked for a review all the same: the people asked may answer
+    const asked = bar(current({ starter: true, revision: 1, reviewRequests: [{ id: id(400), requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: AT, closedAt: null, phase: 'requirements' }] }))
+    expect(asked).toContain('data-step-action="approve"')
+    expect(textOf(asked)).toContain('In review')
     // whoever approved it all the same may take that back
     expect([...bar(current({ starter: true, mayApprove: false, approvedByMe: true })).matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['withdraw'])
   })

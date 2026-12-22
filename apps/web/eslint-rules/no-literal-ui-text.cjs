@@ -26,7 +26,7 @@ const ALLOWED = new Map([
   // Names that are the same in every language
   ['SPEC104', 'the code of a spec check, as the checks name it'],
   ['THIRD_PARTY_LICENSES.txt', 'the name of the file the notice links to'],
-  ['gpt-4.1-mini', 'an example model id, as the provider names it'],
+  ['gpt-6-luna', 'an example model id, as the provider names it'],
   ['https://github.com/owner/repo/pull/1', 'an example address, the same in every language'],
 ])
 
