@@ -29,6 +29,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   encoding_guessed: { said: 'specs.knowledge.reading.encodingGuessed', todo: 'specs.knowledge.reading.encodingGuessedTodo' },
   cells_left_out: { said: 'specs.knowledge.reading.cellsLeftOut', todo: 'specs.knowledge.reading.cellsLeftOutTodo' },
   formulas_left_out: { said: 'specs.knowledge.reading.formulasLeftOut', todo: 'specs.knowledge.reading.formulasLeftOutTodo' },
+  pictures: { said: 'specs.knowledge.reading.pictures', todo: 'specs.knowledge.reading.picturesTodo' },
   // DSI-6: a chat's file
   personal_data: { said: 'specs.personalData.chat.found', todo: 'specs.personalData.chat.foundTodo' },
   personal_data_hidden: { said: 'specs.personalData.chat.hidden', todo: 'specs.personalData.chat.hiddenTodo' },

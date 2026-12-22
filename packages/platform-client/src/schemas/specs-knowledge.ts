@@ -95,6 +95,9 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // DRD-8: drawings of Visio (`.vsdx`) and draw.io (`.drawio`)
+  'application/vnd.ms-visio.drawing.main+xml',
+  'application/vnd.jgraph.mxfile',
   'text/csv',
   'text/markdown',
   'text/plain',
@@ -218,11 +221,12 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
+ * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */

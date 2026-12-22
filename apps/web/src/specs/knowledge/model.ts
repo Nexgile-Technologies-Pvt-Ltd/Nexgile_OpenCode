@@ -29,6 +29,8 @@ const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
+  drawio: 'application/vnd.jgraph.mxfile',
   csv: 'text/csv',
   md: 'text/markdown',
   markdown: 'text/markdown',

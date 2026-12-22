@@ -2901,7 +2901,7 @@ anyone else gets 404, signed out 401.
   read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
   `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
   `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
-  a count and at most 20 places, never the file's text except the name of a sheet or a Confluence macro. `no_text` is a file without a letter or a
+  a count and at most 20 places, never the file's text except the name of a sheet, a page or a Confluence macro, or the heading over a picture. `no_text` is a file without a letter or a
   digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
   a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
@@ -2940,6 +2940,14 @@ anyone else gets 404, signed out 401.
   reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
   SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
+- **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
+  the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
+  `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
+  (`convert/xlsx-drawings.ts`), with groups inside groups, turns and flips; `convert/vsdx.ts` and `convert/drawio.ts` read whole
+  files, written by `convert/drawing-text.ts`. `convert/pictures.ts` puts `[Picture 2: not read]` where a picture stands, counts
+  them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
+  and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
+  `__tests__/drawing-file.ts` writes one flow chart in every format.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is

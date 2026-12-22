@@ -6,8 +6,8 @@
  *
  * - `POST /v1/extract` with `Authorization: Bearer <KNOWLEDGE_EXTRACT_TOKEN>` (compared with
  *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200
- *   `{ markdown, report, converterVersion }` (the reading report and the converter's version, DRD-1), 422
- *   `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
+ *   `{ markdown, report, converterVersion, pictures }` (the reading report and the converter's version, DRD-1; the
+ *   pictures nobody read, DRD-8), 422 `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
  *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
  *   Both answers carry `personalData`, the kinds and counts that were found (DSI-6), when the file could be looked at.
  * - `POST /v1/personal-data/hide` with what to hide in `x-nexgile-hide`: 200 with the file without those values, 422
@@ -103,8 +103,8 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         const hidden = await options.extractor.hide(bytes, contentType, request)
         return new Response(hidden, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
       }
-      const { markdown, report, converterVersion, personalData } = await options.extractor.extract(bytes, contentType)
-      return json(200, { markdown, report, converterVersion, ...(personalData ? { personalData } : {}) } satisfies ExtractAnswer)
+      const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType)
+      return json(200, answer)
     } catch (err) {
       if (err instanceof CannotHide) return json(422, { reason: 'cannot_hide' })
       if (err instanceof ExtractError) return json(422, { reason: err.reason, ...(err.personalData ? { personalData: err.personalData } : {}) })

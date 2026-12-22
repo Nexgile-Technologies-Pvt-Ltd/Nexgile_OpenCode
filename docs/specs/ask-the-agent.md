@@ -218,7 +218,7 @@ the question box, with × to remove it, and goes with the next question only:
     items);
   - in the feedback inbox, **Add to chat** beside an item's title.
 - **Files:** **Attach files**, drop files anywhere on the chat, or paste a screenshot into the question box (pasted text
-  stays text). PDF, Word, PowerPoint, Excel, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
+  stays text). PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
   at most 25 MB, at most 20 per question. A file's chip shows its progress while it uploads ("Uploading 42%"), then
   "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The box
   refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the

@@ -19,13 +19,15 @@ describe('names', () => {
 })
 
 describe('content types', () => {
-  test('PDF, DOCX, PPTX, XLSX, CSV, Markdown, plain text, HTML and (KB-1) PNG, JPEG, GIF and WebP images', () => {
+  test('PDF, DOCX, PPTX, XLSX, VSDX, draw.io, CSV, Markdown, plain text, HTML and (KB-1) PNG, JPEG, GIF and WebP images', () => {
     expect(([...KNOWLEDGE_CONTENT_TYPES] as string[]).sort()).toEqual(
       [
         'application/pdf',
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-visio.drawing.main+xml',
+        'application/vnd.jgraph.mxfile',
         'text/csv',
         'text/html',
         'text/markdown',

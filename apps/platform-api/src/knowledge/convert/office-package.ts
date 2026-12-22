@@ -5,7 +5,7 @@
  * that may be larger, such as an Excel sheet of a million rows, is read piece by piece instead (`readInPieces`).
  */
 import { posix } from 'node:path'
-import { Inflate, strFromU8, unzipSync } from 'fflate'
+import { Inflate, inflateSync, strFromU8, unzipSync } from 'fflate'
 import { attribute, children, parseXml, type XmlElement } from './xml.ts'
 
 /** Unpacked XML of one file. The converter's memory limit applies too (KNOWLEDGE_EXTRACT_MAX_RSS_MB). */
@@ -46,6 +46,14 @@ export function partText(parts: Parts, path: string): string | null {
   return bytes && decoderOf(bytes).decode(bytes)
 }
 
+/** One part whatever it holds, such as a picture; null when it is not there or larger than `max`. */
+export function readPart(bytes: Uint8Array, path: string, max: number): Uint8Array | null {
+  const part = findPart(bytes, path)
+  if (!part || part.size > max) return null
+  if (part.method === 0) return part.packed
+  return part.method === 8 ? inflateSync(part.packed, { out: new Uint8Array(part.size) }) : null
+}
+
 /** Packed bytes that are unpacked at a time; they can unpack to about a thousand times as many. */
 const PIECE = 16 * 1024
 
@@ -77,7 +85,7 @@ export function readInPieces(bytes: Uint8Array, path: string, onText: (text: str
 }
 
 /** A part as it is packed, from the zip's directory (its end record, with the 64-bit one before it if there is one). */
-function findPart(bytes: Uint8Array, path: string): { method: number; packed: Uint8Array } | null {
+function findPart(bytes: Uint8Array, path: string): { method: number; packed: Uint8Array; size: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const u16 = (at: number) => view.getUint16(at, true)
   const u32 = (at: number) => view.getUint32(at, true)
@@ -109,7 +117,7 @@ function findPart(bytes: Uint8Array, path: string): { method: number; packed: Ui
         if (start === 0xffffffff) start = u64(value)
       }
       const from = start + 30 + u16(start + 26) + u16(start + 28)
-      return { method: u16(entry + 10), packed: bytes.subarray(from, from + size) }
+      return { method: u16(entry + 10), packed: bytes.subarray(from, from + size), size: u32(entry + 24) }
     }
     entry = extra + extraLength + noteLength
   }

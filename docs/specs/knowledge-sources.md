@@ -85,6 +85,8 @@ const TYPES: Record<string, string> = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.vsdx': 'application/vnd.ms-visio.drawing.main+xml',
+  '.drawio': 'application/vnd.jgraph.mxfile',
   '.csv': 'text/csv',
   '.md': 'text/markdown',
   '.txt': 'text/plain',
@@ -216,6 +218,8 @@ type_of() {
     *.docx) echo application/vnd.openxmlformats-officedocument.wordprocessingml.document ;;
     *.pptx) echo application/vnd.openxmlformats-officedocument.presentationml.presentation ;;
     *.xlsx) echo application/vnd.openxmlformats-officedocument.spreadsheetml.sheet ;;
+    *.vsdx) echo application/vnd.ms-visio.drawing.main+xml ;;
+    *.drawio) echo application/vnd.jgraph.mxfile ;;
     *.csv) echo text/csv ;;
     *.md) echo text/markdown ;;
     *.txt) echo text/plain ;;

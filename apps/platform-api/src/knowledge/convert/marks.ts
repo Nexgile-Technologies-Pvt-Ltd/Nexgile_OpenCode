@@ -12,7 +12,7 @@ export const STRUCK_END = mark(1)
 export const CHANGE_START = { inserted: mark(2), deleted: mark(3), movedFrom: mark(4), movedTo: mark(5) } as const
 export type ChangeKind = keyof typeof CHANGE_START
 export const CHANGE_END = mark(6)
-/** Around the index of a comment, where its paragraph ends (`commentMark`). */
+/** Around the index of a comment, or of another text beside the file's own, where its paragraph ends (`commentMark`). */
 const COMMENT_START = mark(7)
 const COMMENT_END = mark(14)
 /** Around a table that stands in a cell of another one (`html-markdown.ts`). */
@@ -22,6 +22,10 @@ export const ROW_START = mark(10)
 export const CELL_START = mark(11)
 export const CELL_TEXT = mark(12)
 export const CELL_END = mark(13)
+
+/** Around the index of a picture (`pictures.ts`), which numbers them when the whole text is there. */
+export const PICTURE_START = mark(15)
+export const PICTURE_END = mark(16)
 
 const ANY_MARK = /[\uFDD0-\uFDEF]/g
 /** The same characters written as `&#xFDD0;` or `&#64976;`. */
@@ -60,12 +64,15 @@ export function renderMarks(markdown: string, comments: readonly string[] = []):
     .replace(SPACE_BEFORE_END, (_, marks: string, after: string) => (after ? `${marks} ` : marks))
     .replace(ANY_MARK, (m) => WORDS[m] ?? m)
   const commented = comments.length === 0 ? text : text.split('\n').map((line) => (line.includes(COMMENT_START) ? commentedLine(line, comments) : line)).join('\n')
-  return withoutComments(commented).replace(ANY_MARK, '')
+  return withoutComments(commented).replace(ANY_MARK, (m) => (m === PICTURE_START || m === PICTURE_END ? m : ''))
 }
 
 function commentedLine(line: string, comments: readonly string[]): string {
   const inTable = line.startsWith('|')
-  if (inTable || /^(\s|[*]\s|\d+\.\s)/.test(line)) return line.replace(COMMENT_MARKS, (_, i: string) => ` ${inTable ? (comments[Number(i)] ?? '').replaceAll('|', '\\|') : (comments[Number(i)] ?? '')}`)
+  if (inTable || /^(\s|[*]\s|\d+\.\s)/.test(line)) {
+    const beside = (text: string) => text.replaceAll('\n\n- ', ' ').replaceAll('\n- ', '; ').replaceAll('\n\n', ' ')
+    return line.replace(COMMENT_MARKS, (_, i: string) => ` ${inTable ? beside(comments[Number(i)] ?? '').replaceAll('|', '\\|') : beside(comments[Number(i)] ?? '')}`)
+  }
   const found = [...line.matchAll(COMMENT_MARKS)].map((m) => comments[Number(m[1])] ?? '')
   return [withoutComments(line).trimEnd(), ...found].filter((part) => part !== '').join('\n\n')
 }

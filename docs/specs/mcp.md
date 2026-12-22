@@ -317,7 +317,7 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
 `untrusted_attachment` in the chat's message), with `organisation` and `cursor` optional. Only the chat's own client
 (`nexgile-specs-agent`) lists and calls it: for any other client it is not listed and answers `forbidden`. A document
-(PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
+(PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
 Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of the whole text) and `next` (call again
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,

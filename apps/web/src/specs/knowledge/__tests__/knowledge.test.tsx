@@ -339,6 +339,15 @@ describe('the parts of the page', () => {
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
   })
 
+  test('DRD-8: pictures nobody read are counted, with their places in the list', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'pictures', count: 2, places: ['picture 1 under "Refunds"', 'picture 2 on slide 5'] }]
+    expect(textOf(render(<ReadingNoteLine name="deck.pptx" report={report} />))).toContain('This file has pictures that were not read (2).')
+    expect(textOf(render(<ReadingNoteList id="notes" name="deck.pptx" report={report} />))).toContain('Where: picture 1 under "Refunds", picture 2 on slide 5.')
+    // browsers know no type for a drawing, so its name decides
+    expect(knowledgeContentTypeOf({ name: 'Flow.VSDX', type: '' })).toBe('application/vnd.ms-visio.drawing.main+xml')
+    expect(knowledgeContentTypeOf({ name: 'orders.drawio', type: 'application/octet-stream' })).toBe('application/vnd.jgraph.mxfile')
+  })
+
   test('DRD-2: struck-through text says how many passages there are, in the line and in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'struck_text', count: 3, places: [] }]
     expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
