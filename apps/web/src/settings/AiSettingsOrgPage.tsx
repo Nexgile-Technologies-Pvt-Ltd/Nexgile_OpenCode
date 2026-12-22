@@ -513,7 +513,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-mode`} className="text-label-sm font-medium">{t('web.settings.ai.permissionMode')}</label>
           <select
             id={`${id}-mode`}
@@ -529,7 +529,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           </select>
           <p id={`${id}-mode-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.permissionModeHint')}</p>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-default`} className="text-label-sm font-medium">{t('web.settings.ai.defaultConnection')}</label>
           <select
             id={`${id}-default`}

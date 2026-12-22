@@ -204,7 +204,7 @@ export default function MembersPage() {
         )
       },
     },
-    { key: 'joined', header: t('web.settings.members.columnJoined'), className: 'hidden whitespace-nowrap text-tertiary lg:table-cell', cell: m => formatDate(m.joinedAt, locale) ?? '' },
+    { key: 'joined', header: t('web.settings.members.columnJoined'), wideOnly: 'lg', className: 'whitespace-nowrap text-tertiary', cell: m => formatDate(m.joinedAt, locale) ?? '' },
     {
       key: 'actions',
       header: <span className="block text-right">{t('web.settings.members.columnActions')}</span>,
@@ -231,7 +231,7 @@ export default function MembersPage() {
   const invitationColumns: Column<InvitationSummary>[] = [
     { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all font-medium', cell: i => <span data-invitation-email="">{i.email}</span> },
     { key: 'role', header: t('web.settings.members.columnRole'), cell: i => roleBadge(i.role) },
-    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), className: 'hidden lg:table-cell [overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, members.items) ?? (members.hasMore ? '' : t('web.settings.invitations.formerMember')) },
+    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), wideOnly: 'lg', className: '[overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, members.items) ?? (members.hasMore ? '' : t('web.settings.invitations.formerMember')) },
     {
       key: 'expires',
       header: t('web.settings.invitations.columnExpires'),
