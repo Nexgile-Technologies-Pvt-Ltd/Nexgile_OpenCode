@@ -13,6 +13,7 @@
  * - DRD-1: a file whose reading left something out says so under its name (ReadingNotes.tsx), and so does a search hit;
  * - SRC-1: a file a source keeps says where it comes from, with a link to its original (FileSource.tsx), and so does a
  *   search hit;
+ * - DRD-11: a saved email and the files that were attached to it lead to each other (AttachedFiles.tsx);
  * - LNG-2: the language a file is searched in, found or chosen, and its correction (FileLanguage.tsx);
  * - each file's versions, newest first, with a download link per version (SAG-02's 302 to a 5-minute link);
  * - KB-1.3: Preview, for a Ready PDF, image, Markdown or HTML file, shows it under its row (KnowledgePreview.tsx);
@@ -41,7 +42,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -54,6 +55,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { AttachedFiles } from './AttachedFiles'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
@@ -119,7 +121,7 @@ export interface FileRowProps {
   onAskDelete(): void
   onDelete(): void
   onCancelDelete(): void
-  /** DOC-4: the file a mention leads to (`?file=<id>` in the address), marked and scrolled into view. */
+  /** DOC-4: the file a mention leads to (`?file=<id>` in the address), and DRD-11's a person went to: marked. */
   highlighted?: boolean
   /** KB-3: the organisation's slug, for a note's page in the editor; without it a note has no Open. */
   orgSlug?: string
@@ -143,6 +145,9 @@ export interface FileRowProps {
   onDecide?(): void
   /** DRD-8: opens the pictures in the file; without it a file with pictures has no button. */
   onPictures?(): void
+  /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
+  loadAttached?(): Promise<KnowledgeFileRef[]>
+  onShowFile?(file: KnowledgeFileRef): void
   /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
   onDiscardVersion?(version: number): void
 }
@@ -232,7 +237,7 @@ export function FileRow(p: FileRowProps) {
             },
           }
         : {})}
-      {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1, ref: (el: HTMLLIElement | null) => el?.scrollIntoView?.({ block: 'center' }) } : {})}
+      {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1 } : {})}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
@@ -248,6 +253,7 @@ export function FileRow(p: FileRowProps) {
         {inEditor ? t('specs.knowledge.noteMeta', { person: p.addedBy, when }) : t('specs.knowledge.meta', { size: sizeWords(p.file.sizeBytes, p.locale), version: p.file.currentVersion, person: p.addedBy, when })}
       </p>
       <FileSource name={p.file.name} source={p.file.source} canManage={p.canManage} locale={p.locale} />
+      {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
       {reason && (
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
           {t(reason.key, reason.values)}
@@ -512,7 +518,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
   const [undecidedOnly, setUndecidedOnly] = useState(false)
   // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
-  const [mentionedFile] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('file')))
+  // DRD-11: from an email to a file attached to it, and back
+  const [shown, setShown] = useState<{ fileId: string } | null>(() => {
+    const fileId = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('file')
+    return fileId ? { fileId } : null
+  })
+  /** The file to show when the list was read again without it: it is on a later page. */
+  const bring = useRef<KnowledgeFile | null>(null)
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
   // KB-2: the place's folders (null until read, or when they could not be), the folder shown (null: All files), and a
@@ -524,6 +536,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   /** KB-2: a folder just made or moved, which the tree opens its parents to show. */
   const [reveal, setReveal] = useState<{ folderId: string } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const filesList = useRef<HTMLUListElement>(null)
   const filesRef = useRef<KnowledgeFile[]>([])
   const { orgId, projectId } = scope
 
@@ -598,7 +611,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     let live = true
     setList({ status: 'loading' })
     listQuery().then(
-      (page) => live && setList({ status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false }),
+      (page) => {
+        if (!live) return
+        setList({ status: 'ready', files: bring.current ? merged(page.items, [bring.current]) : page.items, nextCursor: page.nextCursor, loadingMore: false })
+        bring.current = null
+      },
       (error) => live && setList({ status: 'error', problem: knowledgeProblem(error) }),
     )
     return () => {
@@ -620,6 +637,14 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
   const working = stillWorking(files)
+
+  const shownIsHere = shown !== null && files.some((f) => f.id === shown.fileId)
+  useEffect(() => {
+    if (!shown || !shownIsHere) return
+    const row = [...(filesList.current?.children ?? [])].find((el) => el.getAttribute('data-knowledge-file') === shown.fileId)
+    row?.scrollIntoView?.({ block: 'center' })
+    if (row instanceof HTMLElement) row.focus({ preventScroll: true })
+  }, [shown, shownIsHere])
 
   // Files on their way: each is read again until it is Ready, Refused or Failed, and the change is read out.
   useEffect(() => {
@@ -702,6 +727,29 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       setExpanded(null)
       setActionProblem(knowledgeProblem(error))
     }
+  }
+
+  /** DRD-11: goes to a file's row, from a folder's view or a filter to All files when it is not there. */
+  async function showFile({ id: fileId, name }: KnowledgeFileRef) {
+    setActionProblem(null)
+    if (!filesRef.current.some((f) => f.id === fileId)) {
+      try {
+        const { file } = await client.call('specs.knowledge.get', { params: { orgId, fileId } })
+        if (folderId !== null || undecidedOnly) {
+          bring.current = file
+          setFolderId(null)
+          setUndecidedOnly(false)
+        } else {
+          setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [file]) } : l))
+        }
+      } catch (error) {
+        setActionProblem(knowledgeProblem(error))
+        refreshQuietly()
+        return
+      }
+    }
+    setShown({ fileId })
+    setAnnouncement(t('specs.knowledge.announce.shown', { name }))
   }
 
   /** KB-3: a note written before KB-3 gets its document, then its page opens (once: a second press waits). */
@@ -1226,12 +1274,14 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
               )
             )}
             {files.length > 0 && (
-              <ul className="flex flex-col divide-y divide-border rounded-md border border-border" data-knowledge-files="">
+              <ul ref={filesList} className="flex flex-col divide-y divide-border rounded-md border border-border" data-knowledge-files="">
                 {files.map((file) => (
                   <FileRow
                     key={file.id}
                     file={file}
-                    highlighted={file.id === mentionedFile}
+                    highlighted={file.id === shown?.fileId}
+                    loadAttached={async () => (await client.call('specs.knowledge.get', { params: { orgId, fileId: file.id } })).attachments}
+                    onShowFile={(ref) => void showFile(ref)}
                     orgId={orgId}
                     {...(orgSlug ? { orgSlug } : {})}
                     onOpen={() => void open(file)}

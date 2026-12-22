@@ -2800,8 +2800,8 @@ export const AUDIT_ACTIONS = {
   // file name, a note's text or a chunk's text, which can hold personal data).
   'specs.knowledge.file_added': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
-    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type.',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES), attached_to: Uuid.optional() }),
+    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
   },
   'specs.knowledge.file_renamed': {

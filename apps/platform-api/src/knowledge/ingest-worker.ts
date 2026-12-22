@@ -10,7 +10,8 @@
  * counts and columns, never a value) on a line of its own; the answer's `personalData` adds what only the text shows.
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
  * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
- * prints the picture of the file with that key (exit 4 when there is none).
+ * prints the picture of the file with that key (exit 5 when there is none). DRD-11: `… attachments` prints the files
+ * attached to a saved email (`attached-files.ts`).
  *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
  * environment, so a parser bug in a crafted file reaches no database URL, storage key or token; it kills it after
@@ -21,11 +22,14 @@
  * CSV file by `convert/csv.ts`, and a web page or a Confluence page by `convert/html.ts`, which drops scripts and styles
  * and loads nothing. A PDF is read by `convert/pdf.ts`, a Word file by `convert/docx.ts`, a PowerPoint file by
  * `convert/pptx.ts`, a drawing by `convert/vsdx.ts` or `convert/drawio.ts`, and an Excel file by `convert/xlsx.ts`; it
- * and `csv.ts` cut their text to the number of characters. The Markdown is data for search and prompts, never rendered as
+ * and `csv.ts` cut their text to the number of characters. An old Office file becomes one of these first
+ * (`convert/old-office.ts`), and a saved email is read by `convert/message.ts`. The Markdown is data for search and prompts, never rendered as
  * HTML.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
+import { packFiles } from './attached-files.ts'
+import { isMessageType, isOldOfficeType } from './convert/file-types.ts'
 import type { Converted } from './convert/pictures.ts'
 import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
@@ -42,9 +46,9 @@ const DRAWIO = 'application/vnd.jgraph.mxfile'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
 export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType)): Promise<ExtractResult> {
-  const { markdown, pages, notes = [], pictures = [], filePages } = await read(bytes, contentType, maxChars)
+  const { markdown, pages, notes = [], pictures = [], whole = markdown, filePages } = await read(bytes, contentType, maxChars)
   // a text is its own conversion; for the others the text can show what the file's markup does not (a formatted number)
-  const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(markdown))
+  const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(whole))
   const report = [...readingReport({ markdown, contentType, pages }), ...notes]
   return { markdown, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData, ...(pictures.length > 0 ? { pictures } : {}), ...(filePages ? { filePages } : {}) }
 }
@@ -57,6 +61,7 @@ async function read(bytes: Uint8Array, contentType: string, maxChars: number): P
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
   if (contentType === VSDX) return (await import('./convert/vsdx.ts')).convertVsdx(bytes)
   if (contentType === DRAWIO) return (await import('./convert/drawio.ts')).convertDrawio((await import('./convert/encoding.ts')).decodeText(bytes, { isPage: false }).text)
+  if (isMessageType(contentType)) return (await import('./convert/message.ts')).convertMessage(bytes, contentType)
   if (contentType.startsWith('text/') && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
 }
@@ -71,9 +76,18 @@ function lookAt(bytes: Uint8Array, contentType: string): PersonalDataFinding[] |
   }
 }
 
+/** The text the finder reads: a saved email's with the addresses its own text leaves out. */
+async function textOf(bytes: Uint8Array, contentType: string, maxChars: number): Promise<string> {
+  const { markdown, whole = markdown } = await read(bytes, contentType, maxChars)
+  return whole
+}
+
+/** The file as a type the converter reads itself: an old Office file becomes one of today's (DRD-11). */
+const readable = async (bytes: Uint8Array, contentType: string): Promise<{ bytes: Uint8Array; contentType: string }> => (isOldOfficeType(contentType) ? (await import('./convert/old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType })
+
 /** A few values of each kind, partly covered, from the file's text. */
 async function examplesOf(bytes: Uint8Array, contentType: string, maxChars: number): Promise<ReturnType<typeof coveredExamples>> {
-  const text = isPlainText(contentType) ? decodeFile(bytes, contentType).text : (await read(bytes, contentType, maxChars)).markdown
+  const text = isPlainText(contentType) ? decodeFile(bytes, contentType).text : await textOf(bytes, contentType, maxChars)
   return coveredExamples(text, scanPersonalData(text, { format: contentType === 'text/csv' ? 'csv' : 'text' }))
 }
 
@@ -89,21 +103,27 @@ async function readText(bytes: Uint8Array, contentType: string, maxChars: number
 const withNotes = (first: KnowledgeReadingNote[], { markdown, notes }: { markdown: string; notes: KnowledgeReadingNote[] }) => ({ markdown, notes: [...first, ...notes] })
 
 async function main(): Promise<void> {
-  const contentType = process.argv[2] ?? ''
+  const given = process.argv[2] ?? ''
   // Libraries that print go to stderr, so stdout holds only the answer.
   const toStderr = (...args: unknown[]) => process.stderr.write(`${args.map(String).join(' ').slice(0, 200)}\n`)
   console.log = toStderr
   console.info = toStderr
   console.warn = toStderr
   console.debug = toStderr
-  const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
+  const file = new Uint8Array(await Bun.stdin.arrayBuffer())
   try {
-    if (!isKnowledgeContentType(contentType) || isKnowledgeImageType(contentType)) throw new Error('unsupported content type')
+    if (!isKnowledgeContentType(given) || isKnowledgeImageType(given)) throw new Error('unsupported content type')
     if (process.argv[3] === 'hide') {
       const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest
-      await Bun.write(Bun.stdout, hideInFile(bytes, contentType, { kinds: hide, leaveOut }).bytes)
+      await Bun.write(Bun.stdout, hideInFile(file, given, { kinds: hide, leaveOut }).bytes)
       return
     }
+    if (process.argv[3] === 'attachments') {
+      if (!isMessageType(given)) throw new Error('no message')
+      await Bun.write(Bun.stdout, packFiles(await (await import('./convert/message.ts')).attachedFiles(file, given)))
+      return
+    }
+    const { bytes, contentType } = await readable(file, given)
     if (process.argv[3] === 'picture') {
       const picture = await (await import('./convert/picture-bytes.ts')).pictureIn(bytes, contentType, process.argv[4] ?? '')
       if (picture) await Bun.write(Bun.stdout, picture)

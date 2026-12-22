@@ -12,13 +12,16 @@
  * - `onRejected`: the current version's upload was refused (size, type or checksum): the file is `failed` with
  *   `upload_rejected`.
  * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES (`withKnowledgeLimits`, used where the service builds its
- * objects service), so a larger upload is PLT-17's 413 `payload_too_large`.
+ * objects service), so a larger upload is PLT-17's 413 `payload_too_large`. DRD-11: old Office files and saved emails are
+ * refused (415) while nobody can read them (`olderFilesOff`), as knowledge and as files of a chat.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { RequestContext } from '../http/context.ts'
 import type { ObjectClassSpec, ObjectRow } from '../modules/storage/classes.ts'
 import { KNOWLEDGE_FILE_RESOURCE, knowledgeResolvers } from './authz.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from './config.ts'
+import { isMessageType, isOldOfficeType } from './convert/file-types.ts'
+import type { KnowledgeExtractor } from './extractor.ts'
 import { KNOWLEDGE_CONTENT_TYPES } from './limits.ts'
 import { fileIdOfOwnerRef } from './object-ref.ts'
 import { versionIsOpen } from './personal-data/store.ts'
@@ -94,9 +97,23 @@ export const KNOWLEDGE_OBJECT_CLASS: ObjectClassSpec = {
   onRejected: knowledgeObjectRejected,
 }
 
-/** `classes` with the `knowledge` class's size limit set to KNOWLEDGE_FILE_MAX_BYTES. */
-export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number): T {
-  const spec = classes.knowledge
-  if (!spec) return classes
-  return { ...classes, knowledge: { ...spec, maxBytes: fileMaxBytes } }
+/**
+ * DRD-11: whether a file of this type cannot be taken now: an old Office file or a saved email while the kill switch
+ * `specs.knowledge_old_files` is off for the organisation, and an old Office file where LibreOffice is missing.
+ */
+export function olderFilesOff(deps: { enabled(orgId: string): boolean; extractor(): Pick<KnowledgeExtractor, 'reads'> }): (orgId: string, contentType: string) => Promise<boolean> {
+  return async (orgId, contentType) => {
+    if (!isOldOfficeType(contentType) && !isMessageType(contentType)) return false
+    return !deps.enabled(orgId) || !(await deps.extractor().reads(contentType))
+  }
+}
+
+/** `classes` with the `knowledge` class's size limit set to KNOWLEDGE_FILE_MAX_BYTES, and the types refused that nobody can read now, there and for a chat's files. */
+export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number, refuses?: ObjectClassSpec['refuses']): T {
+  const { knowledge, agent_chat_attachment: chat } = classes
+  return {
+    ...classes,
+    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: fileMaxBytes, ...(refuses ? { refuses } : {}) } } : {}),
+    ...(chat && refuses ? { agent_chat_attachment: { ...chat, refuses } } : {}),
+  }
 }

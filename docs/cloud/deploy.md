@@ -37,6 +37,9 @@ bun run typecheck:platform && bun test apps/platform-api apps/cloud-runner apps/
 bun run cloud:dev --detach && bun scripts/ci/stack-env.ts --github-env /tmp/stack.env && (set -a; . /tmp/stack.env; bun run test:platform); bun run cloud:down
 docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=platform-api bun test ./infra/tests/ && bash infra/api/smoke-test.sh
+# the extract service's image, with LibreOffice (docs/adr/0024-old-office-files.md); Cloud CI does not build it yet (#1104)
+docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/knowledge-extract:dev .
+bash infra/api/extract-smoke-test.sh
 DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run --cwd packages/db migrate:check
 bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
 ```

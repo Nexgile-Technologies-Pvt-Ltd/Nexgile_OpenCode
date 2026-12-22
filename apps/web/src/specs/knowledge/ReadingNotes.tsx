@@ -34,6 +34,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   recognised_pages: { said: 'specs.knowledge.reading.recognisedPages', todo: 'specs.knowledge.reading.recognisedPagesTodo' },
   unsure_pages: { said: 'specs.knowledge.reading.unsurePages', todo: 'specs.knowledge.reading.unsurePagesTodo' },
   unread_pages: { said: 'specs.knowledge.reading.unreadPages', todo: 'specs.knowledge.reading.unreadPagesTodo' },
+  attachments_left_out: { said: 'specs.knowledge.reading.attachmentsLeftOut', todo: 'specs.knowledge.reading.attachmentsLeftOutTodo' },
   // DSI-6: a chat's file
   personal_data: { said: 'specs.personalData.chat.found', todo: 'specs.personalData.chat.foundTodo' },
   personal_data_hidden: { said: 'specs.personalData.chat.hidden', todo: 'specs.personalData.chat.hiddenTodo' },

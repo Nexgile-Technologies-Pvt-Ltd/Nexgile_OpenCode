@@ -38,6 +38,8 @@ export interface Converted {
   markdown: string
   notes: KnowledgeReadingNote[]
   pictures: FilePicture[]
+  /** The text with what `markdown` leaves out (the addresses in an email), for the personal data finder only: it is neither stored nor shown. */
+  whole?: string
 }
 
 export const pictureKey = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 32)

@@ -620,6 +620,23 @@ describe('what cannot be copied', () => {
     expect(m.reads.sort()).toEqual(['good', 'larger', 'late-empty', 'missing'])
   })
 
+  test('an original of a type this service cannot read is left out, also when the source says the type only with the bytes', async () => {
+    const m = new MemoryConnector().put(
+      { id: 'old', name: 'Old.doc', text: 'x', contentType: 'application/msword' },
+      { id: 'late-old', name: 'Late.md', text: 'x', contentType: 'text/markdown' },
+      { id: 'good', name: 'Good.md', text: 'x' },
+    )
+    m.onRead = (item) => (item.externalId === 'late-old' ? { contentType: 'application/msword' } : undefined)
+    const id = await connected()
+    const o = { deps: depsWith([m], { refuses: async (_orgId, contentType) => contentType === 'application/msword' }) }
+    expect((await sync(id, o)).run).toMatchObject({ state: 'done', listed: 3, left_out: 2, failed: 0 })
+    expect((await items(id)).map((i) => [i.external_id, i.state, i.error_code])).toEqual([
+      ['late-old', 'left_out', 'unsupported_type'],
+      ['old', 'left_out', 'unsupported_type'],
+    ])
+    expect(m.reads.sort()).toEqual(['good', 'late-old'])
+  })
+
   test('an original that fails is tried 3 times in a run, and again by the next run, also when nothing else changed', async () => {
     const m = new MemoryConnector().put(...originals(5))
     const bad = { on: true }

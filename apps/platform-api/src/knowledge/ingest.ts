@@ -47,6 +47,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { isMessageType } from './convert/file-types.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
@@ -59,7 +60,7 @@ import { pagesOf, savePages } from './page-store.ts'
 import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
-import { enqueueIngest, enqueueRecognise, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
+import { enqueueAttachments, enqueueIngest, enqueueRecognise, INGEST_JOB, INGEST_MAX_ATTEMPTS, PURGE_JOB, SYNC_INGEST_JOB } from './queue.ts'
 import { confirmedDescriptions, markInText, storePictures } from './pictures/store.ts'
 import { describePages, withDescriptions, type ConfirmedDescription } from './pictures/text.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
@@ -396,6 +397,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          // DRD-11: what is attached to an email becomes files of their own
+          if (isMessageType(row.contentType)) await enqueueAttachments(tx, { fileId, version })
           return { ...stored, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.ready' },

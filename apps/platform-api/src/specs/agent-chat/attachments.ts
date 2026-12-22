@@ -661,7 +661,7 @@ export function chatAttachmentHandlers(deps: AppDeps, resource: (i: { params: { 
           if (!flagOn(flag, tx.orgId, userId)) throw new ApiError('feature_disabled', undefined, { details: { flag } })
         }
         if (!isAttachmentType(body.contentType)) {
-          throw new ApiError('unsupported_media_type', 'Attach a PDF, Word, PowerPoint, Excel, CSV, Markdown, text or HTML file, or a PNG, JPEG, GIF or WebP image.', {
+          throw new ApiError('unsupported_media_type', 'Attach a PDF, Word, PowerPoint, Excel, OpenDocument, RTF, Visio, draw.io, CSV, Markdown, text or HTML file, a saved email, or a PNG, JPEG, GIF or WebP image.', {
             details: { contentType: body.contentType },
           })
         }

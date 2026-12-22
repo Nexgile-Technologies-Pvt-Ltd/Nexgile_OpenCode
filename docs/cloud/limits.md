@@ -1080,6 +1080,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
 | Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
+| Files attached to a saved email that become knowledge files | email | 50 | — | the others stay in the email, whose note `attachments_left_out` counts them | DRD-11 |
+| Emails attached to an email, one inside the other | email | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |

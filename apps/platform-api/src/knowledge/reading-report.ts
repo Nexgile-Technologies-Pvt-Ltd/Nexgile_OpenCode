@@ -33,6 +33,9 @@ const OWN_HEADINGS: Readonly<Record<string, RegExp>> = {
   [XLSX]: /^(## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
   [VSDX]: /^## .*$/gm,
   [DRAWIO]: /^## .*$/gm,
+  // the lines above an email's text; its subject is the writer's own
+  'message/rfc822': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
+  'application/vnd.ms-outlook': /^- (?:From|To|Cc|Date|Attached): .*$/gm,
 }
 
 /** Letters and digits of the file's own text, of any script. */
@@ -116,6 +119,7 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   encoding_guessed: 'This file does not say how its letters are stored; they were read in the most likely way, named here. If names or words look wrong, say so instead of using them.',
   cells_left_out: 'This file has more rows than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   formulas_left_out: 'This workbook has more formulas than can be read: some are missing from the sheets named here. A value there may follow a rule that you do not see: say so, and do not present it as fixed.',
+  attachments_left_out: 'Files were attached to this message that are not in Knowledge; they are named here. Do not guess what is in them: say that they are missing, and ask for them when they matter.',
   pictures: 'Pictures stand in this file that nobody read, each marked [Picture 1: not read]. Do not guess what they show: when one matters, say that it was not read and ask what is in it.',
   recognised_pages: 'The text of these pages was read from a picture of the page by text recognition. Single letters, digits and signs can be wrong: when an exact value matters, name the page and ask the person to check it.',
   unsure_pages: 'These pages were hard to read, and words in them are likely wrong. They are marked (hard to read). Do not rely on them: say that the page could not be read well, and ask what it says.',

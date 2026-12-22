@@ -62,7 +62,7 @@ import {
   type UploadResult,
 } from './files.ts'
 import { createFolder } from './folders.ts'
-import { cutTo, type KnowledgeContentType } from './limits.ts'
+import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 
@@ -336,14 +336,6 @@ export async function ensureFolderPath(tx: OrgTx, ctx: KnowledgeContext, actor: 
     }
   }
   return parentId
-}
-
-/** `name` with ` (n)` before its extension, at most 255 characters. */
-export function numberedName(name: string, n: number): string {
-  const dot = name.lastIndexOf('.')
-  const extension = dot > 0 && name.length - dot <= 20 ? name.slice(dot) : ''
-  const suffix = ` (${n})${extension}`
-  return `${cutTo(name.slice(0, name.length - extension.length), KNOWLEDGE_NAME_MAX_CHARS - suffix.length)}${suffix}`
 }
 
 /**

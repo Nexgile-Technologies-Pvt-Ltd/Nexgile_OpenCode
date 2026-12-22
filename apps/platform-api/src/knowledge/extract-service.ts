@@ -22,7 +22,9 @@
  *   and passages being computed do not wait for each other.
  * - `POST /v1/picture` with the key of a picture in `x-nexgile-picture` (DRD-8): 200 with the picture, 204 when the file
  *   has none with it.
- * - `GET /healthz`: 200.
+ * - `POST /v1/attachments` with a saved email (DRD-11): 200 with the files attached to it (`attached-files.ts`).
+ * - `GET /healthz`: 200 `{ ok, oldOffice }`; `oldOffice` says whether LibreOffice is there for old Office files. Without it
+ *   one of those is answered 415.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
  *
@@ -32,7 +34,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { isPersonalDataKind } from '@nexgile/shared/personal-data'
+import { packFiles } from './attached-files.ts'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
+import { isMessageType } from './convert/file-types.ts'
 import { PICTURE_KEY } from './convert/pictures.ts'
 import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
@@ -73,7 +77,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/recognise', '/v1/embed'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -116,7 +120,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
   if (options.token.length < 32) throw new Error('KNOWLEDGE_EXTRACT_TOKEN must be at least 32 characters')
   return async (req) => {
     const url = new URL(req.url)
-    if (url.pathname === '/healthz' && req.method === 'GET') return json(200, { ok: true })
+    if (url.pathname === '/healthz' && req.method === 'GET') return json(200, { ok: true, oldOffice: await options.extractor.reads('application/msword') })
     if (!PATHS.has(url.pathname)) return json(404, { error: 'not_found' })
     if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' })
     if (!hasToken(req.headers.get('authorization'), options.token)) {
@@ -132,7 +136,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       return json(answer.status, answer.body)
     }
     const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
-    if (!isKnowledgeContentType(contentType)) {
+    if (!isKnowledgeContentType(contentType) || !(await options.extractor.reads(contentType))) {
       await req.body?.cancel().catch(() => undefined)
       return json(415, { error: 'unsupported_media_type' })
     }
@@ -155,6 +159,10 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         if (!PICTURE_KEY.test(key)) return json(400, { error: 'validation_failed' })
         const picture = await options.extractor.picture(bytes, contentType, key)
         return picture ? file(picture) : new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
+      }
+      if (url.pathname === '/v1/attachments') {
+        if (!isMessageType(contentType)) return json(415, { error: 'unsupported_media_type' })
+        return file(packFiles(await options.extractor.attachments(bytes, contentType)))
       }
       if (url.pathname === '/v1/recognise') {
         const pages = parsePageNumbers(req.headers.get(PAGES_HEADER))

@@ -23,6 +23,12 @@ PostgreSQL's parser reads no HTML tag in it and `<DatePicker>` is found by its w
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
 
+DRD-11: old Office files (`.doc`, `.xls`, `.ppt`, `.rtf`, OpenDocument) become today's formats with LibreOffice first,
+which only the image `knowledge-extract` has ([ADR 0024](../adr/0024-old-office-files.md)). Elsewhere they are refused at the
+upload (415, `cannot_read_here`). A saved email needs no such program; when it is `ready`, the job
+`knowledge.attachments` makes a file of each file attached to it (`knowledge.attachments_stored` in the log, with numbers only).
+Both types alone: the kill switch `specs.knowledge_old_files` ([kill-switches.md](kill-switches.md#specsknowledge_old_files)).
+
 The converter also says what it found while reading (DRD-1, `reading-report.ts`): notes with a code, a count and at most
 20 places, kept on the version (`knowledge_versions.reading_report`) with the version of the converter that read it
 (`converter_version`; null for one read before this and for a note written in the editor). `no_text`: the file has
@@ -232,6 +238,13 @@ seconds and at the end. An image is read in the same way. The version stays the 
 
 - Is it up? `GET <KNOWLEDGE_EXTRACT_URL>/healthz` from a platform-api task answers 200. If it does not answer, follow
   OPS-02's service runbook for the `api-service` instance that runs it (restart, scale, its own logs).
+- Old Office files are refused though the service runs (415, `cannot_read_here`): `GET <KNOWLEDGE_EXTRACT_URL>/healthz` says
+  `"oldOffice":false`. It runs the image `platform-api`. Deploy `knowledge-extract` for it, the same Dockerfile with
+  LibreOffice: `docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice …`, with the command
+  `bun src/knowledge/extract-service.ts`. platform-api asks again within a minute.
+- Every old Office file ends `convert_error` or `timeout` and files of other types do not: LibreOffice does not start in
+  the image. `NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh` shows it. Until it is mended, turn
+  `specs.knowledge_old_files` off, so that people hear it at the upload.
 - `result="error"` with 401: platform-api's `KNOWLEDGE_EXTRACT_TOKEN` and the service's differ (a token rotated on one
   side only). Set the same token on both and restart the service, then platform-api.
 - The service refuses to start (`refusing to start with platform credentials` in its log, exit code 78): its

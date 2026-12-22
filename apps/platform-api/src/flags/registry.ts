@@ -480,6 +480,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/view-knowledge-image.ts (each call, per organisation)',
   },
   {
+    key: 'specs.knowledge_old_files',
+    description:
+      "Old Office files and saved emails (DRD-11): while off, .doc, .xls, .ppt, .rtf, OpenDocument, .msg and .eml are refused as they were before (415 unsupported_media_type, details.reason cannot_read_here), as knowledge and as files of a question to the agent; a sync leaves them out (unsupported_type), and what is attached to an email that is already here does not become files. The files that are here stay, are searched, and can be converted again. Without LibreOffice (the extract service's image has it) old Office files are refused in the same way whatever the switch says.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/object-class.ts olderFilesOff (each upload, through the object classes knowledge and agent_chat_attachment, and each file of a sync) and knowledge/attachments.ts (each job knowledge.attachments), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",

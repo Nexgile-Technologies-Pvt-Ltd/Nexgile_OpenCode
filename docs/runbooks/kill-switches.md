@@ -724,6 +724,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_drawings`, then `set specs.knowledge_drawings --enabled true`. Runbook:
   [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_old_files
+
+- **When**: old Office files or saved emails (DRD-11) misbehave: LibreOffice endangers the extract service, or the files
+  attached to emails fill projects with what nobody wants.
+- **What people see**: a new `.doc`, `.xls`, `.ppt`, `.rtf`, `.odt`, `.ods`, `.odp`, `.msg` or `.eml` file is refused with
+  "…can't be read here now…" (415 `unsupported_media_type`, `details.reason` `cannot_read_here`), in Knowledge and in a
+  chat with the agent. A sync leaves such an original out as `unsupported_type`, and what is attached to an email that is
+  here already does not become files. **Keeps working**: the files that are here, which stay in search, and every other
+  type.
+- **Command and back on**: `kill specs.knowledge_old_files`, then `set specs.knowledge_old_files --enabled true`; people
+  upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a

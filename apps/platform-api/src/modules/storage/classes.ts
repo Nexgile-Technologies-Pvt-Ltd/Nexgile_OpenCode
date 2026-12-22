@@ -94,6 +94,8 @@ export interface ObjectClassSpec {
   maxBytes: number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
   contentTypes: readonly string[] | 'any'
+  /** Types of the list that this service cannot take for the organisation now (DRD-11: old Office files where LibreOffice is missing): 415, `details.reason: 'cannot_read_here'`. */
+  refuses?(orgId: string, mediaType: string): Promise<boolean>
   /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
   uploadedBy: 'browser' | 'server' | 'both'
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */

@@ -7,7 +7,7 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -29,41 +29,16 @@ export interface KnowledgeScope {
   projectId: string | null
 }
 
-const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
-  pdf: 'application/pdf',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
-  drawio: 'application/vnd.jgraph.mxfile',
-  csv: 'text/csv',
-  md: 'text/markdown',
-  markdown: 'text/markdown',
-  txt: 'text/plain',
-  html: 'text/html',
-  htm: 'text/html',
-  // KB-1: images, which agents look at with view_knowledge_image
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-}
-
 /** The `accept` of the file picker. */
-export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(BY_EXTENSION).map((e) => `.${e}`)].join(',')
+export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(KNOWLEDGE_EXTENSIONS).map((e) => `.${e}`)].join(',')
 
 /**
- * The type a picked file is sent as, or null for one SAG-02 does not take. Browsers often give Markdown and CSV no
- * type, or a vendor one, so the extension decides when the type is not on the list.
+ * The type a picked file is sent as, or null for one SAG-02 does not take. The end of its name decides: browsers often give
+ * Markdown and CSV no type, and Windows calls a CSV file an Excel one. A name without a known end leaves it to the browser.
  */
 export function knowledgeContentTypeOf(file: { name: string; type: string }): KnowledgeContentType | null {
   const bare = file.type.split(';')[0]!.trim().toLowerCase()
-  if ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare)) return bare as KnowledgeContentType
-  const name = file.name.trim()
-  const dot = name.lastIndexOf('.')
-  const extension = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
-  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension]! : null
+  return knowledgeTypeOfName(file.name) ?? ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare) ? (bare as KnowledgeContentType) : null)
 }
 
 /** Whether a file is an image (KB-1): it takes a description, its searchable text. */
@@ -179,7 +154,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
   // DRD-8: the words about a picture
   if (code === 'secret_in_description') return { key: 'specs.knowledge.pictures.errors.secret' }
-  if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
+  // DRD-11: a type Knowledge takes, but not on this server
+  if (code === 'unsupported_media_type') return { key: detailString(error, 'reason') === 'cannot_read_here' ? 'specs.knowledge.errors.cannotReadHere' : 'specs.knowledge.errors.unsupportedType' }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
   if (code === 'feature_disabled') {
     const flag = detailString(error, 'flag')

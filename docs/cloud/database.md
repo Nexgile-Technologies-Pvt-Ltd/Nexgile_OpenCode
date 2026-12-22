@@ -809,6 +809,9 @@ The base tables:
   (`text`, `waiting`, `read`, `failed`, `left_out`). A page is stored as soon as it was read, so a stopped
   `knowledge.recognise` goes on with the next one. A partial index finds the pages that wait. Rows go with their version
   and with a file that is refused. Expand only.
+- `0187_knowledge_attachments.sql` (DRD-11, [../specs/knowledge.md](../specs/knowledge.md#how-a-saved-email-is-read)) adds
+  `knowledge_files.attached_to`, the saved email a file was attached to. It becomes null when that email is deleted for
+  good. Expand only. `0188_knowledge_attachments_index.sql` (no transaction) builds the index from an email to its files.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

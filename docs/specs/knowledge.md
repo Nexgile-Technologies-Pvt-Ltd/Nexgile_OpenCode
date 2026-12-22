@@ -15,8 +15,10 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
-  PowerPoint (`.pptx`), Excel (`.xlsx`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text
-  or HTML, up to 50 MB each, or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
+  PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
+  `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), a
+  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each, or images: PNG,
+  JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -320,6 +322,46 @@ the project's `Decision log` note.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
+## How an old Office file is read
+
+- **As the new one it would be.** A `.doc`, `.rtf` or `.odt` file is turned into a `.docx` file on our own servers, a
+  `.xls` or `.ods` file into `.xlsx`, a `.ppt` or `.odp` file into `.pptx`, and read by the rules above. So it has the
+  same tables, struck-through text, open changes and hidden sheets, and the same notes. The file you download is the one
+  that was uploaded.
+- **Nothing in it runs and nothing is loaded for it.** Its macros are off, and a picture or a table that it only links to
+  is not fetched.
+- **What the file is counts, not its name.** Many programs save a web page or a table of text as `.xls` or `.doc`: it is
+  read as that. A file that is something else altogether [fails](#refused-and-failed-files).
+- **Not in the old formats, so not read**: replies to a comment in a Word file, and whether it was resolved. A date field
+  that updates itself may show the day the file was read.
+- **Only where the server can read them.** The upload is refused with "Old Office, OpenDocument and RTF files and saved
+  emails can't be read here now." where that part is not installed or is turned off. Save the file as `.docx`, `.xlsx`,
+  `.pptx` or PDF then.
+- **Not taken**: older Visio files (`.vsd`) and OneNote notebooks.
+
+## How a saved email is read
+
+An email saved from Outlook (`.msg`) or from another mail program (`.eml`) is one file with its subject, who wrote to
+whom, the date and time (UTC), the names of the attached files, and what was written. Tables in it stay tables.
+
+- **Addresses are left out.** People appear with their name and the domain of their address: `Ada Example (acme.com)`.
+  An address in the text reads `…@acme.com`. The file you download has them all.
+- **Attached files become files beside the email**, named after both: `Offer - prices.xlsx`. They are in the email's
+  folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
+  same way, three levels deep.
+- **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
+  file's row. The row of an attached file says **Attached to** with the email's name.
+- **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
+  after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
+  as a logo in a signature, do not count as attached.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
+  they should go.
+- **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
+  addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
+  stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
+- An Outlook email that was written in rich text only is read from its plain text, without its tables.
+
 ## How drawings and pictures are read
 
 - **Where the arrows lead** is read from the file itself, without a model. Each arrow is one step, with the words beside it:
@@ -450,6 +492,7 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
+| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -457,8 +500,8 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a sheet, a page or a Confluence macro, and the heading a picture
-  stands under.
+- **A note never quotes the file**, except the name of a sheet, a page, a Confluence macro or an attached file, and the
+  heading a picture stands under.
 - **An image** has such a note only when text was found in it. What it shows, people describe ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
@@ -509,6 +552,7 @@ company for it.
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
 | Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
+| Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |

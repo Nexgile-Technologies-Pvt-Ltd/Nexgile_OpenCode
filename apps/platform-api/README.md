@@ -3125,6 +3125,19 @@ anyone else gets 404, signed out 401.
   reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
   SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
+- **Old Office files** (`convert/old-office.ts`, DRD-11, [ADR 0024](../../docs/adr/0024-old-office-files.md)) become a file of
+  today's format with LibreOffice, which the readers above then read. Each conversion has a new profile that holds only
+  `convert/office-profile.ts`: no macros, no links, nothing that opens an address. `convert/file-kind.ts` tells what the
+  bytes are, whatever the name says. `KnowledgeExtractor.reads` says whether LibreOffice is there; without it the object
+  class refuses the type (415, `details.reason` `cannot_read_here`). `__tests__/old-office-files.ts` makes the files that
+  `fixtures/old-office` was saved from.
+- **Saved emails** (`convert/message.ts`, DRD-11) are read by `postal-mime` (`.eml`) and `@kenjiuno/msgreader` (`.msg`), with
+  each address cut to its domain (`convert/email-addresses.ts`). `KnowledgeExtractor.attachments` answers the files
+  attached to one (`attached-files.ts` packs them for the extract service), and the job `knowledge.attachments`
+  (`attachments.ts`) makes them files of their own, at most `KNOWLEDGE_ATTACHMENTS_MAX` (50) an email and
+  `KNOWLEDGE_ATTACHMENTS_DEPTH` (3) emails deep. `knowledge_files.attached_to` names the email (migration
+  `0187_knowledge_attachments.sql`), answered as `attachedTo` and `attachedFiles`, and the detail lists `attachments`.
+  `__tests__/message-file.ts` writes both kinds of email.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel

@@ -29,6 +29,7 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
 import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
@@ -237,7 +238,11 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         if (found && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
           await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), found), RECONVERT_JOB)
         }
-        return { ...done, before: parseReadingReport(now.report) }
+        const before = parseReadingReport(now.report)
+        // DRD-11: the attached files that did not fit are not read again, so their note stays (one a person deleted would come back)
+        const leftOut = before.find((note) => note.code === 'attachments_left_out')
+        if (leftOut) await nameLeftOut(tx, file.fileId, file.version, leftOut.places)
+        return { ...done, before }
       },
       { name: 'knowledge.reconvert.store' },
     )

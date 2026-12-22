@@ -85,6 +85,15 @@ const TYPES: Record<string, string> = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.doc': 'application/msword',
+  '.xls': 'application/vnd.ms-excel',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.rtf': 'application/rtf',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.msg': 'application/vnd.ms-outlook',
+  '.eml': 'message/rfc822',
   '.vsdx': 'application/vnd.ms-visio.drawing.main+xml',
   '.drawio': 'application/vnd.jgraph.mxfile',
   '.csv': 'text/csv',
@@ -218,6 +227,15 @@ type_of() {
     *.docx) echo application/vnd.openxmlformats-officedocument.wordprocessingml.document ;;
     *.pptx) echo application/vnd.openxmlformats-officedocument.presentationml.presentation ;;
     *.xlsx) echo application/vnd.openxmlformats-officedocument.spreadsheetml.sheet ;;
+    *.doc) echo application/msword ;;
+    *.xls) echo application/vnd.ms-excel ;;
+    *.ppt) echo application/vnd.ms-powerpoint ;;
+    *.rtf) echo application/rtf ;;
+    *.odt) echo application/vnd.oasis.opendocument.text ;;
+    *.ods) echo application/vnd.oasis.opendocument.spreadsheet ;;
+    *.odp) echo application/vnd.oasis.opendocument.presentation ;;
+    *.msg) echo application/vnd.ms-outlook ;;
+    *.eml) echo message/rfc822 ;;
     *.vsdx) echo application/vnd.ms-visio.drawing.main+xml ;;
     *.drawio) echo application/vnd.jgraph.mxfile ;;
     *.csv) echo text/csv ;;

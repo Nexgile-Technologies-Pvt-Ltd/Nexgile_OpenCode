@@ -23,7 +23,7 @@ describe('names', () => {
 })
 
 describe('content types', () => {
-  test('PDF, DOCX, PPTX, XLSX, VSDX, draw.io, CSV, Markdown, plain text, HTML and (KB-1) PNG, JPEG, GIF and WebP images', () => {
+  test('PDF, DOCX, PPTX, XLSX, VSDX, draw.io, CSV, Markdown, plain text, HTML, old Office, OpenDocument, RTF, saved emails and (KB-1) PNG, JPEG, GIF and WebP images', () => {
     expect(([...KNOWLEDGE_CONTENT_TYPES] as string[]).sort()).toEqual(
       [
         'application/pdf',
@@ -40,10 +40,20 @@ describe('content types', () => {
         'image/jpeg',
         'image/gif',
         'image/webp',
+        // DRD-11
+        'application/msword',
+        'application/vnd.ms-excel',
+        'application/vnd.ms-powerpoint',
+        'application/rtf',
+        'application/vnd.oasis.opendocument.text',
+        'application/vnd.oasis.opendocument.spreadsheet',
+        'application/vnd.oasis.opendocument.presentation',
+        'application/vnd.ms-outlook',
+        'message/rfc822',
       ].sort(),
     )
     // KB-1 keeps out every other image type (SVG can carry script; HEIC, TIFF and BMP no model takes)
-    for (const t of ['application/x-msdownload', 'image/svg+xml', 'image/heic', 'image/tiff', 'image/bmp', 'application/zip', 'text/javascript', 'application/msword']) expect(isKnowledgeContentType(t)).toBe(false)
+    for (const t of ['application/x-msdownload', 'image/svg+xml', 'image/heic', 'image/tiff', 'image/bmp', 'application/zip', 'text/javascript', 'application/vnd.visio', 'application/onenote']) expect(isKnowledgeContentType(t)).toBe(false)
     expect(isKnowledgeImageType('image/png')).toBe(true)
     expect(isKnowledgeImageType('application/pdf')).toBe(false)
     expect(IMAGE_MAX_BYTES).toBe(20 * 1024 * 1024)
