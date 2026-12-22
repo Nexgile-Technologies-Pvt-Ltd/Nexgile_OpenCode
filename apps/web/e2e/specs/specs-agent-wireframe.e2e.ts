@@ -48,6 +48,7 @@ import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { gate } from '../support/scripted.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
@@ -311,15 +312,14 @@ test('UX-1: the agent proposes a wireframe of the requirement beside its criteri
     // the earlier version by keyboard: shown in the frame, the document unchanged; then back
     await expect(versions(ana.page)).toBeVisible()
     await expect(versions(ana.page).locator('option')).toHaveText([en('specs.editor.embeds.versionInDocument', { version: 2 }), en('specs.editor.embeds.version', { version: 1 })])
-    await versions(ana.page).focus()
-    await ana.page.keyboard.press('ArrowDown')
+    await pickWithArrow(versions(ana.page), 'ArrowDown')
     await expect(chip(ana.page)).toHaveText(en('specs.editor.embeds.version', { version: 1 }))
     await expect(chip(ana.page)).toHaveAttribute('data-embed-earlier', '')
     await expect(embed(ana.page).locator('[data-embed-version-note]')).toHaveText(en('specs.editor.embeds.earlierShown', { shown: 1, version: 2 }))
     await wireframeFrame(ana.page, 'Sign in')
     expect(await storedMarkdown(team, documentId)).toContain(`/attachments/${second}){embed}`)
     await expectNoSeriousViolations(ana.page, { include: '[data-spec-embed]' })
-    await ana.page.keyboard.press('ArrowUp')
+    await pickWithArrow(versions(ana.page), 'ArrowUp')
     await expect(chip(ana.page)).toHaveText(en('specs.editor.embeds.version', { version: 2 }))
     await expect(embed(ana.page).locator('[data-embed-version-note]')).toBeHidden()
     await wireframeFrame(ana.page, 'Save')

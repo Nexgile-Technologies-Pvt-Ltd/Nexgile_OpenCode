@@ -370,6 +370,8 @@ test.describe('the agent drawer', () => {
         if (box.left < -1 || box.right > window.innerWidth + 1) return true
         const style = getComputedStyle(e)
         if (style.textOverflow === 'ellipsis' || style.overflowX === 'hidden' || style.overflowX === 'clip') return false
+        // text in a line has no inner width (`clientWidth` is 0) and Firefox still gives its `scrollWidth`: its edges count
+        if (style.display === 'inline') return false
         return e.scrollWidth > e.clientWidth + 1
       })
       .map((e) => `${e.tagName.toLowerCase()}${[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}]`).join('')} ${e.scrollWidth}>${e.clientWidth} at ${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)}`))

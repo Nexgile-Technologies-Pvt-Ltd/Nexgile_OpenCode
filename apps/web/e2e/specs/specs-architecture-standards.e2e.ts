@@ -24,6 +24,7 @@ import { join } from 'node:path'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -121,8 +122,7 @@ test('SYNC-5: the Recommended automation Architecture standards: listed after Ch
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // chosen by keyboard, then a double click on Add: one automation, off, as the Editor, naming the file
-  await picker.focus()
-  await editor.keyboard.press('ArrowDown')
+  await pickWithArrow(picker, 'ArrowDown')
   await expect(picker).toHaveValue(fileId)
   await card.locator('[data-recommended-add]').dblclick()
   await expect(editor.locator('[data-recommended-added-status]')).toContainText(en('specs.automations.recommended.addedOff', { name: NAME }), { timeout: 30_000 })
