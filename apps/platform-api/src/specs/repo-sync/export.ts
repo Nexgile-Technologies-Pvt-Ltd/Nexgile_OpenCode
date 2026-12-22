@@ -38,6 +38,9 @@
  * project becomes `assets/<id>-<name>` in the committed Markdown, and the image's stored bytes are committed at
  * `<specs root>/<slug>/assets/<id>-<name>` (and recorded with the export's files). The stored documents keep their
  * attachment addresses. Without the object store (`objects`), links are written as they are.
+ *
+ * DSI-1: a spec's API contracts go with it as `api/<file name>`, byte for byte: no link in them is rewritten. The contracts
+ * of one export (or archive) add up to at most `REPO_SYNC_LIMITS.contractBytes` (422 `limit_reached`).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CreateSpecExportBody, type SpecExportFile, type SpecExportFinding, type SpecExportStep } from '@nexgile/platform-client'
@@ -61,7 +64,7 @@ import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef }
 import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, isGitLabUnavailable } from './gitlab-host-client.ts'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
-import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
+import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import {
   abandonStaleExports,
@@ -144,7 +147,7 @@ export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steer
     const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
     if (!images || images.known.size === 0) return files
-    return files.map((f) => (f.specId !== null && f.documentId !== null ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
+    return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
   } catch (err) {
     if (err instanceof LayoutClashError) throw new ApiError('conflict', `Two documents would be written to ${err.path}: rename one.`, { details: { reason: 'path_taken', path: err.path } })
     throw err
@@ -168,7 +171,7 @@ export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], fil
   const out: AssetFile[] = []
   for (const spec of specs) {
     const ids = new Set<string>()
-    for (const f of files) if (f.specId === spec.id && f.documentId !== null) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
+    for (const f of files) if (f.specId === spec.id && f.documentId !== null && !f.contract) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
     for (const id of ids) {
       const a = images.known.get(id)!
       const path = specFilePath(roots, spec.slug, assetPath(id, a.name))
@@ -186,7 +189,7 @@ export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], fil
 
 /** The ready images of the project's documents that the selected specs' documents link to. */
 export async function exportImages(tx: OrgTx, projectId: string, sel: Pick<Selection, 'specs'>): Promise<ExportImages> {
-  const ids = sel.specs.flatMap((s) => s.documents.flatMap((d) => attachmentIdsIn(d.markdown, tx.orgId)))
+  const ids = sel.specs.flatMap((s) => s.documents.flatMap((d) => (d.kind === 'contract' ? [] : attachmentIdsIn(d.markdown, tx.orgId))))
   return { orgId: tx.orgId, known: await documentImages(tx, projectId, ids) }
 }
 
@@ -564,7 +567,7 @@ async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow
     orgId,
     async (tx) => {
       const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments, repositoryId: row.repositoryId })
-      return [...sel.specs.flatMap((s) => s.documents.filter((d) => SPEC_FILE_KINDS[s.type].includes(d.kind)).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
+      return [...sel.specs.flatMap((s) => exportedDocuments(s).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
     },
     { name: 'specs.repo_sync.export.documents' },
   )

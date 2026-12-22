@@ -5,6 +5,7 @@
  * | Document | File |
  * |---|---|
  * | requirements, bugfix, design, tasks of spec `<slug>` | `<specsRoot>/<slug>/<kind>.md`, only the kinds of its type |
+ * | the spec's API contracts (DSI-1) | `<specsRoot>/<slug>/api/<file name>`, the text byte for byte (no link in it is rewritten) |
  * | the spec's workflow | `<specsRoot>/<slug>/workflow.json`: the stored state without `sessionId`, as the desktop writes it |
  * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
  * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
@@ -35,10 +36,13 @@ export const SPEC_FILE_KINDS: Record<SpecType, readonly SpecDocumentKind[]> = {
 
 export const WORKFLOW_FILE = 'workflow.json'
 
+/** The folder of a spec's API contracts (DSI-1), beside its Markdown files. */
+export const CONTRACTS_FOLDER = 'api'
+
 export interface LayoutDocument {
   id: string
   kind: SpecDocumentKind
-  /** A project document's name (null for a spec's documents). */
+  /** A project document's name, or an API contract's file name (null for a spec's Markdown documents). */
   name: string | null
   markdown: string
   revision: number
@@ -63,6 +67,8 @@ export interface LayoutFile {
   documentId: string | null
   /** The spec it belongs to; null for a product, steering or system design document. */
   specId: string | null
+  /** An API contract (DSI-1): its text is never changed on the way, not even a link in it. */
+  contract?: true
   /** The document's revision; null for `workflow.json`. */
   revision: number | null
 }
@@ -100,13 +106,20 @@ export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, do
 /** The text a project document exports: a skill's with its name in its front matter (SSK-1), the others as stored. */
 export const projectDocumentText = (doc: Pick<LayoutDocument, 'kind' | 'name' | 'markdown'>): string => (doc.kind === 'skill' && doc.name ? skillExportText(doc.markdown, doc.name) : doc.markdown)
 
-/** The files of one spec: its Markdown documents of its type's kinds, then `workflow.json`. */
+/** The spec's documents an export writes: the Markdown documents of its type's kinds, then its API contracts by file name. */
+export function exportedDocuments<D extends Pick<LayoutDocument, 'kind' | 'name'>>(spec: { type: SpecType; documents: readonly D[] }): D[] {
+  const markdown = SPEC_FILE_KINDS[spec.type].flatMap((kind) => spec.documents.find((d) => d.kind === kind) ?? [])
+  const contracts = spec.documents.filter((d) => d.kind === 'contract' && d.name !== null).sort((a, b) => (a.name! < b.name! ? -1 : 1))
+  return [...markdown, ...contracts]
+}
+
+/** The files of one spec: its Markdown documents of its type's kinds, its API contracts, then `workflow.json`. */
 export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
   const out: LayoutFile[] = []
-  for (const kind of SPEC_FILE_KINDS[spec.type]) {
-    const doc = spec.documents.find((d) => d.kind === kind)
-    if (!doc) continue
-    out.push({ path: specFilePath(roots, spec.slug, `${kind}.md`), content: doc.markdown, documentId: doc.id, specId: spec.id, revision: doc.revision })
+  for (const doc of exportedDocuments(spec)) {
+    const contract = doc.kind === 'contract'
+    const path = specFilePath(roots, spec.slug, contract ? `${CONTRACTS_FOLDER}/${doc.name}` : `${doc.kind}.md`)
+    out.push({ path, content: doc.markdown, documentId: doc.id, specId: spec.id, revision: doc.revision, ...(contract ? { contract: true as const } : {}) })
   }
   out.push({ path: specFilePath(roots, spec.slug, WORKFLOW_FILE), content: workflowJson(spec.workflow), documentId: null, specId: spec.id, revision: null })
   return out

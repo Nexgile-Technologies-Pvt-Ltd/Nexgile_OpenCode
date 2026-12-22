@@ -107,7 +107,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
 }
 
 /** The import's environment: GitHub with `repository_read` tokens (contents and metadata read). */
-export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
+export function importEnv(deps: AppDeps, ctx: RequestContext, orgId: string): ImportEnv {
   const m = deps.metrics
   return {
     db: deps.db,
@@ -122,6 +122,7 @@ export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
     conflicts: m.specsRepoConflicts,
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
     objects: deps.objects,
+    contractsOpen: deps.flags.isEnabled('specs.contracts', { orgId, userId: actorOf(ctx).userId }),
   }
 }
 
@@ -163,7 +164,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         if (!deps.git.app) throw githubNotConfigured()
-        return previewImport(importEnv(deps, ctx), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
+        return previewImport(importEnv(deps, ctx, params.orgId), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
       },
     },
 
@@ -188,7 +189,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         if (!deps.git.app) throw githubNotConfigured()
-        return applyImport(importEnv(deps, ctx), { orgId: params.orgId, importId: params.importId, actor: actorOf(ctx), ...(body.resolutions ? { resolutions: body.resolutions } : {}) })
+        return applyImport(importEnv(deps, ctx, params.orgId), { orgId: params.orgId, importId: params.importId, actor: actorOf(ctx), ...(body.resolutions ? { resolutions: body.resolutions } : {}) })
       },
     },
 
@@ -197,7 +198,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: 'a discarded preview changes no document: only the preview, recorded as specs.repo.import_previewed, is dropped' },
       async handle(ctx, { params }) {
-        await discardImport(importEnv(deps, ctx), params.orgId, params.importId, actorOf(ctx))
+        await discardImport(importEnv(deps, ctx, params.orgId), params.orgId, params.importId, actorOf(ctx))
         return undefined
       },
     },

@@ -100,11 +100,11 @@ export class InMemoryGitHostClient implements GitHostClient {
     return sha
   }
 
-  /** The text of `path` on `branch`, or undefined. */
+  /** The text of `path` on `branch` (a byte order mark stays), or undefined. */
   fileAt(branch: string, path: string): string | undefined {
     const head = this.branches.get(branch)
     const entry = head ? this.trees.get(this.commits.get(head)!.treeSha)!.get(path) : undefined
-    return entry ? new TextDecoder().decode(this.blobs.get(entry.sha)!) : undefined
+    return entry ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(this.blobs.get(entry.sha)!) : undefined
   }
 
   /** Every path of the branch's tree. */

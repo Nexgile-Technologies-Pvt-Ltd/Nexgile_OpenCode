@@ -37,54 +37,122 @@ function splitLines(text: string): string[] {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 }
 
-/** Matched line pairs (base index, side index), in order: a longest common subsequence. */
-function lcsPairs(base: string[], side: string[]): Array<[number, number]> {
-  let start = 0
-  while (start < base.length && start < side.length && base[start] === side[start]) start += 1
-  let endBase = base.length
-  let endSide = side.length
-  while (endBase > start && endSide > start && base[endBase - 1] === side[endSide - 1]) {
-    endBase -= 1
-    endSide -= 1
-  }
-  const pairs: Array<[number, number]> = []
-  for (let i = 0; i < start; i += 1) pairs.push([i, i])
+/**
+ * The most cells the exact line comparison fills (64 MB of numbers): the changed part of two texts of about 4,000 lines
+ * each. A larger part is cut first at lines that occur once on each side (as patience diff does), so a long file, such
+ * as an API contract of 60,000 lines, takes neither the memory nor the minutes of a table of all its line pairs.
+ */
+const MAX_TABLE_CELLS = 16_000_000
 
-  const n = endBase - start
-  const m = endSide - start
-  if (n > 0 && m > 0) {
-    // Lines as small integers, then the classic table on the middle part only.
-    const ids = new Map<string, number>()
-    const id = (line: string) => {
+/** Matched pairs of `a[aLo, aHi)` and `b[bLo, bHi)` from the classic table, appended to `pairs`. */
+function tablePairs(a: Int32Array, b: Int32Array, aLo: number, aHi: number, bLo: number, bHi: number, pairs: Array<[number, number]>): void {
+  const n = aHi - aLo
+  const m = bHi - bLo
+  const width = m + 1
+  const table = new Uint32Array((n + 1) * width)
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      table[i * width + j] = a[aLo + i] === b[bLo + j] ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
+    }
+  }
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (a[aLo + i] === b[bLo + j]) {
+      pairs.push([aLo + i, bLo + j])
+      i += 1
+      j += 1
+    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) i += 1
+    else j += 1
+  }
+}
+
+/** The lines that occur once in `a[aLo, aHi)` and once in `b[bLo, bHi)`, as the longest run of pairs in order on both sides. */
+function anchorsOf(a: Int32Array, b: Int32Array, aLo: number, aHi: number, bLo: number, bHi: number): Array<[number, number]> {
+  const once = (line: Int32Array, lo: number, hi: number) => {
+    const at = new Map<number, number>()
+    for (let i = lo; i < hi; i += 1) at.set(line[i]!, at.has(line[i]!) ? -1 : i)
+    return at
+  }
+  const inA = once(a, aLo, aHi)
+  const inB = once(b, bLo, bHi)
+  const shared: Array<[number, number]> = []
+  for (const [line, i] of inA) {
+    const j = i < 0 ? undefined : inB.get(line)
+    if (j !== undefined && j >= 0) shared.push([i, j])
+  }
+  // `shared` is in the order of `a`: the longest increasing run of its `b` places
+  const tails: number[] = []
+  const before = new Int32Array(shared.length)
+  for (let k = 0; k < shared.length; k += 1) {
+    let lo = 0
+    let hi = tails.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (shared[tails[mid]!]![1] < shared[k]![1]) lo = mid + 1
+      else hi = mid
+    }
+    before[k] = lo > 0 ? tails[lo - 1]! : -1
+    tails[lo] = k
+  }
+  const out: Array<[number, number]> = []
+  for (let k = tails.length > 0 ? tails[tails.length - 1]! : -1; k >= 0; k = before[k]!) out.push(shared[k]!)
+  return out.reverse()
+}
+
+/** Matched line pairs (base index, side index), in order: a longest common subsequence, or close to one for a long change. */
+function lcsPairs(base: string[], side: string[]): Array<[number, number]> {
+  // Lines as small integers.
+  const ids = new Map<string, number>()
+  const numbered = (lines: string[]) =>
+    Int32Array.from(lines, (line) => {
       let v = ids.get(line)
       if (v === undefined) {
         v = ids.size
         ids.set(line, v)
       }
       return v
+    })
+  const a = numbered(base)
+  const b = numbered(side)
+  const pairs: Array<[number, number]> = []
+
+  // The parts still to compare, the first on top; a part is `[aLo, aHi, bLo, bHi]`.
+  const parts: Array<[number, number, number, number]> = [[0, a.length, 0, b.length]]
+  while (parts.length > 0) {
+    let [aLo, aHi, bLo, bHi] = parts.pop()!
+    while (aLo < aHi && bLo < bHi && a[aLo] === b[bLo]) pairs.push([aLo++, bLo++])
+    let same = 0
+    while (aHi > aLo && bHi > bLo && a[aHi - 1] === b[bHi - 1]) {
+      aHi -= 1
+      bHi -= 1
+      same += 1
     }
-    const a = Int32Array.from({ length: n }, (_, i) => id(base[start + i]!))
-    const b = Int32Array.from({ length: m }, (_, j) => id(side[start + j]!))
-    const width = m + 1
-    const table = new Uint32Array((n + 1) * width)
-    for (let i = n - 1; i >= 0; i -= 1) {
-      for (let j = m - 1; j >= 0; j -= 1) {
-        table[i * width + j] = a[i] === b[j] ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
+    if (same > 0 && aLo < aHi && bLo < bHi) {
+      // the equal end comes after what is between: compared as a part of its own
+      parts.push([aHi, aHi + same, bHi, bHi + same])
+      same = 0
+    }
+    if (aLo < aHi && bLo < bHi) {
+      if ((aHi - aLo + 1) * (bHi - bLo + 1) <= MAX_TABLE_CELLS) tablePairs(a, b, aLo, aHi, bLo, bHi, pairs)
+      else {
+        // without a shared line that occurs once, the whole part counts as changed
+        const anchors = anchorsOf(a, b, aLo, aHi, bLo, bHi)
+        if (anchors.length > 0) {
+          const between: Array<[number, number, number, number]> = []
+          let [i, j] = [aLo, bLo]
+          for (const [x, y] of anchors) {
+            between.push([i, x + 1, j, y + 1])
+            i = x + 1
+            j = y + 1
+          }
+          between.push([i, aHi, j, bHi])
+          for (let k = between.length - 1; k >= 0; k -= 1) parts.push(between[k]!)
+        }
       }
     }
-    let i = 0
-    let j = 0
-    while (i < n && j < m) {
-      if (a[i] === b[j]) {
-        pairs.push([start + i, start + j])
-        i += 1
-        j += 1
-      } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) i += 1
-      else j += 1
-    }
+    for (let k = 0; k < same; k += 1) pairs.push([aHi + k, bHi + k])
   }
-
-  for (let k = 0; k < base.length - endBase; k += 1) pairs.push([endBase + k, endSide + k])
   return pairs
 }
 
@@ -92,7 +160,9 @@ function hunksOf(base: string[], side: string[]): Hunk[] {
   const hunks: Hunk[] = []
   let b = 0
   let s = 0
-  for (const [pb, ps] of [...lcsPairs(base, side), [base.length, side.length] as [number, number]]) {
+  const pairs = lcsPairs(base, side)
+  pairs.push([base.length, side.length])
+  for (const [pb, ps] of pairs) {
     if (pb > b || ps > s) hunks.push({ baseStart: b, baseEnd: pb, sideStart: s, sideEnd: ps })
     b = pb + 1
     s = ps + 1
@@ -113,7 +183,7 @@ function sideText(base: string[], side: string[], hunks: Hunk[], lo: number, hi:
   let p = lo
   for (const h of hunks) {
     while (p < h.baseStart) out.push(base[p++]!)
-    out.push(...side.slice(h.sideStart, h.sideEnd))
+    for (let i = h.sideStart; i < h.sideEnd; i += 1) out.push(side[i]!)
     p = h.baseEnd
   }
   while (p < hi) out.push(base[p++]!)
@@ -152,22 +222,26 @@ export function merge3Chunks(base: string, mine: string, theirs: string): Merge3
 
   const chunks: Merge3Chunk[] = []
   let merged: string[] = []
+  // one by one: a spread of a long file's lines is more arguments than a call takes
+  const keep = (lines: string[]) => {
+    for (const line of lines) merged.push(line)
+  }
   const flush = () => {
     if (merged.length > 0) chunks.push({ kind: 'merged', text: merged.join('') })
     merged = []
   }
   let p = 0
   for (const group of groups) {
-    const lo = Math.min(...group.map((h) => h.baseStart))
-    const hi = Math.max(...group.map((h) => h.baseEnd))
+    const lo = group[0]!.baseStart // sorted by it
+    const hi = group.reduce((end, h) => Math.max(end, h.baseEnd), lo)
     while (p < lo) merged.push(b[p++]!)
     const mineIn = group.filter((h) => h.side === 'mine')
     const theirsIn = group.filter((h) => h.side === 'theirs')
     const mineLines = sideText(b, m, mineIn, lo, hi)
     const theirLines = sideText(b, t, theirsIn, lo, hi)
-    if (theirsIn.length === 0) merged.push(...mineLines)
-    else if (mineIn.length === 0) merged.push(...theirLines)
-    else if (mineLines.join('') === theirLines.join('')) merged.push(...mineLines)
+    if (theirsIn.length === 0) keep(mineLines)
+    else if (mineIn.length === 0) keep(theirLines)
+    else if (mineLines.join('') === theirLines.join('')) keep(mineLines)
     else {
       flush()
       chunks.push({ kind: 'conflict', mine: mineLines.join(''), theirs: theirLines.join(''), base: b.slice(lo, hi).join('') })
