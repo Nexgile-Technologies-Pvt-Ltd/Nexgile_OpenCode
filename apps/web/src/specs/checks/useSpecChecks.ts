@@ -28,17 +28,17 @@ function checksClient(): ChecksClient {
 
 const checked = (kind: string): kind is SpecCheckDocumentKind => (CHECKED_KINDS as readonly string[]).includes(kind)
 
-/** A system design document (not checked) is left alone. */
+/** A document the checks do not read (a knowledge note) is left alone. */
 export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 'kind'> & { kind: string }, api: SpecsClient = platform): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const { orgId, specId, documentId, kind } = target
+  const { orgId, projectId, specId, documentId, kind } = target
   useEffect(() => {
     if (!editor || editor.isDestroyed || !checked(kind)) return
     return startSpecChecks(
       editor,
-      { orgId, specId, documentId, kind },
+      { orgId, projectId, specId, documentId, kind },
       {
         client: checksClient(),
         api,
@@ -46,5 +46,5 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
         report: (error) => reportEditorProblem(error, 'checks', documentId),
       },
     )
-  }, [api, documentId, editor, kind, orgId, specId])
+  }, [api, documentId, editor, kind, orgId, projectId, specId])
 }

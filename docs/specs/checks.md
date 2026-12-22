@@ -26,6 +26,9 @@ credential check. The same text gives the same findings in both.
 - When the worker throws, cannot start, or takes longer than 5 s for one run, the underlines go (never left on the
   wrong lines), the tab shows **Checks unavailable** with **Retry**, and the failure is reported with the document id
   and the error's name only. The worker is started again on Retry, and by itself at most once a minute.
+- The project's terms ([terms.md](terms.md)) are read at most every 30 s while the document is open, and a list that
+  changed starts another run. **Replace** under a word that is not to be used adds a suggestion with the agreed one; it
+  shows to people who may suggest. Feature and system design documents are checked for terms and placeholders only.
 - The credential warnings come from the API's checks route, read at most every 30 s while the document is open, and
   are listed (not underlined: they are about the stored text).
 
@@ -85,6 +88,7 @@ and the traceability counts them the same way. A document whose sections follow 
 | The mapping of a spec that moves data (`checkMapping`; [moving data](data-migration.md#the-mapping)) | design | `MIGRATION_TARGET_TWICE`, `MIGRATION_NO_SOURCE`; `MIGRATION_UNDECIDED`, `MIGRATION_SHORTER_TYPE` | error; warning (info for a shorter type whose Wrong values are decided) |
 | Its table of checks that must hold (`checkMigrationChecks`) | requirements | `MIGRATION_CHECK_DIFFERENCE`, `MIGRATION_CHECK_TWICE`, `MIGRATION_CHECKS_MANY` | error |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>`, outside code spans and fences | every document | `SPEC_PLACEHOLDER` | info |
+| The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
 | Front matter: too large (over 16 KB) or complex (an alias expansion past 100) to edit | steering, product | `SPEC_FRONT_MATTER_COMPLEX` | warning |
 | Front matter that is not valid YAML (the desktop reads it leniently) | steering, product | `SPEC_FRONT_MATTER_INVALID` | warning |
 | A `fileMatch` document without a pattern, an `auto` one without a description, a name the desktop refuses | steering, product | `SPEC_FRONT_MATTER_PATTERNS`, `SPEC_FRONT_MATTER_DESCRIPTION`, `SPEC_FRONT_MATTER_NAME` | warning |

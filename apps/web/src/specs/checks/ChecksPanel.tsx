@@ -6,6 +6,9 @@
  * each with its code (FND-06 decides which is the reference). On a spec's documents the tab ends with the
  * traceability (`TraceabilityPanel.tsx`): "12 of 14 criteria covered" and the criteria no task names.
  *
+ * DSI-4: a word the project's terms say not to use has **Replace** for people who may suggest: the agreed word becomes a
+ * suggestion in its place, which someone accepts or rejects like any other.
+ *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
  * wrong lines). The desktop's panels (`EarsCheck`, `RequirementsAnalysis`, `BugfixCheck`) are not imported: their
  * lists are ported here, with their strings under `specs.productDocs.checks.*` where the desktop has none.
@@ -16,6 +19,7 @@ import type { Editor } from '@tiptap/core'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
+import { suggestionErrorKey } from '../suggestions/errors'
 import { findingsAt, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
 import { TraceabilityPanel } from './TraceabilityPanel'
@@ -27,6 +31,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   bugfix: 'specs.productDocs.checks.source.bugfix',
   migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',
+  terms: 'specs.productDocs.checks.source.terms',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',
 }
@@ -53,10 +58,11 @@ function fileName(file: ShownFinding['file']): string {
   return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
 }
 
-export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> }) {
+export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'allowed'>> }) {
   const { t } = useTranslation()
   const view = useSpecChecksView(ctx.documentId)
   const groups = checksGroups(view)
+  const maySuggest = ctx.allowed?.includes('document.suggest') === true
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0)
   return (
     <div className="flex flex-col gap-3" data-checks-panel="" data-checks-status={view.status}>
@@ -81,6 +87,14 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
             {group.findings.map((finding) => (
               <li key={finding.id} data-check-code={finding.code} data-check-line={finding.line} data-check-file={finding.file}>
                 <FindingRow finding={finding} own={finding.file === view.kind} onGo={() => checksStore.reveal(ctx.documentId, finding.id)} />
+                {finding.file === view.kind && finding.replacement !== undefined && finding.underlined && (maySuggest || finding.suggested) && (
+                  <ReplaceFinding
+                    // another word at this place in the list starts fresh
+                    key={`${finding.text}:${finding.line}:${finding.column}`}
+                    finding={finding}
+                    onReplace={() => checksStore.replace(ctx.documentId, finding.id)}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -111,6 +125,44 @@ function FindingRow({ finding, own, onGo }: { finding: ShownFinding; own: boolea
     <button type="button" className="w-full rounded px-1 py-0.5 text-left text-label-sm hover:bg-foreground/[0.06]" onClick={onGo}>
       {body}
     </button>
+  )
+}
+
+/** **Replace** under a finding that names the word to write instead, or that it is already proposed. */
+function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onReplace: () => Promise<void> }) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  if (finding.suggested) {
+    return (
+      <p className="px-1 text-label-sm text-foreground/70" role="status" data-check-replaced="">
+        {t('specs.terms.checks.replaced', { term: finding.replacement })}
+      </p>
+    )
+  }
+  const press = async () => {
+    if (state.busy) return
+    setState({ busy: true, error: null })
+    try {
+      await onReplace()
+      setState({ busy: false, error: null })
+    } catch (error) {
+      setState({ busy: false, error: suggestionErrorKey(error) })
+    }
+  }
+  return (
+    <div className="flex flex-col items-start gap-1 px-1 pb-1">
+      <button
+        type="button"
+        className="rounded border border-border px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06]"
+        aria-disabled={state.busy || undefined}
+        aria-label={t('specs.terms.checks.replaceNamed', { found: finding.values?.found ?? '', term: finding.replacement })}
+        onClick={() => void press()}
+        data-check-replace={finding.replacement}
+      >
+        {t(state.busy ? 'specs.terms.checks.replacing' : 'specs.terms.checks.replace')}
+      </button>
+      {state.error && <p role="alert" className="text-label-sm text-destructive" data-check-replace-error={state.error}>{t(state.error)}</p>}
+    </div>
   )
 }
 

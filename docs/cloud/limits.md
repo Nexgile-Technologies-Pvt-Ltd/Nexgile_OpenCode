@@ -367,6 +367,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.orgTemplates.list` (GET /api/v1/orgs/:orgId/spec-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.orgTemplates.put` (PUT /api/v1/orgs/:orgId/spec-templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.orgTemplates.reset` (DELETE /api/v1/orgs/:orgId/spec-templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.orgTerms.create` (POST /api/v1/orgs/:orgId/spec-terms) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.orgTerms.delete` (DELETE /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.orgTerms.list` (GET /api/v1/orgs/:orgId/spec-terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.orgTerms.update` (PUT /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.phases.approve` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/approve) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-07 |
 | `specs.phases.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/phases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.phases.delete` (DELETE /api/v1/orgs/:orgId/phases/:phaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
@@ -455,6 +459,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.reset` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
+| `specs.terms.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/terms) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.terms.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.terms.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.terms.meanings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/term-meanings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.terms.update` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
@@ -722,9 +731,13 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
+| A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
+| A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
+| A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
+| A request body of `specs.terms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -858,6 +871,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
+| Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
+| Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
+| Other words, words not to use, and phrases that are fine, each | term | 20 | — | 400 `validation_failed` | DSI-4 |
+| Agreed terms an agent job gets | job | 50, 12,000 characters | — | the most used first; the rest are left out | DSI-4 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |
 | Component and model blocks the registry holds | document | 200 | — | later blocks show as cards but are not in the registry | DOC-3 |
 | The text inside one component or model block | block | 20,000 characters | — | the card shows an error and the block is left out of the registry (its text is kept) | DOC-3 |

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'bun:test';
 import { MAX_SPEC_CHECK_FINDINGS, runSpecChecks, type SpecCheckFinding } from '../checks.ts';
 import { renderEars } from '../ears.ts';
+import type { Term } from '../terms.ts';
 import { STARTER_PROJECT_DOCS, STEERING_FILE_MAX_CHARS } from '../project-docs.ts';
 
 const requirements = (criteria: string[]) =>
@@ -204,5 +205,56 @@ describe('the credential check the caller gives', () => {
       expect.objectContaining({ code: 'SPEC_SECRET', source: 'secret', severity: 'warning', line: 3, values: { rule: 'Stripe secret key' } }),
     ]);
     expect(JSON.stringify(result)).not.toContain(secret);
+  });
+});
+
+describe("the project's terms (DSI-4)", () => {
+  const customer: Term = {
+    id: 't1',
+    term: 'customer',
+    meaning: 'A company that buys from us.',
+    allowed: [],
+    avoid: ['client'],
+    exceptions: ['HTTP client'],
+    codeName: 'Customer',
+    language: 'en',
+  };
+  const TEXT = '# Overview\n\nClients pay by card. The HTTP client retries.\n\n```\nclient.pay()\n```\n';
+
+  it('hints at a word that is not to be used, with the agreed word in the same form', () => {
+    const { findings } = runSpecChecks([{ kind: 'product', markdown: TEXT }], { terms: [customer] });
+    expect(findings).toEqual([
+      {
+        code: 'SPEC_TERM',
+        source: 'terms',
+        severity: 'info',
+        file: 'product',
+        line: 3,
+        message: 'Clients: this project says customer.',
+        messageKey: 'specs.terms.checks.avoid',
+        values: { found: 'Clients', term: 'customer' },
+        column: 1,
+        length: 7,
+        replacement: 'Customers',
+      },
+    ]);
+  });
+
+  it('hints in every kind of document but a skill, and nowhere without a list', () => {
+    const terms = (kind: Parameters<typeof runSpecChecks>[0][number]['kind'], list?: Term[]) =>
+      runSpecChecks([{ kind, markdown: TEXT }], { terms: list }).findings.filter((f) => f.source === 'terms').length;
+    for (const kind of ['requirements', 'design', 'tasks', 'bugfix', 'product', 'steering', 'system_design', 'feature'] as const) expect([kind, terms(kind, [customer])]).toEqual([kind, 1]);
+    expect(terms('skill', [customer])).toBe(0);
+    expect(terms('product')).toBe(0);
+    expect(terms('product', [])).toBe(0);
+  });
+
+  it("hints where the document's own Terminology section gives a term another meaning", () => {
+    const own = '# Overview\n\n## Terminology\n\n- **Customer**: A person who visits the shop.\n';
+    const { findings } = runSpecChecks([{ kind: 'product', markdown: own }], { terms: [customer] });
+    expect(findings).toEqual([
+      expect.objectContaining({ code: 'SPEC_TERM_MEANING', severity: 'info', line: 5, messageKey: 'specs.terms.checks.meaning', values: { term: 'Customer', meaning: 'A company that buys from us.' } }),
+    ]);
+    expect(runSpecChecks([{ kind: 'product', markdown: own.replace('A person who visits the shop.', 'a company that buys from us') }], { terms: [customer] }).findings).toEqual([]);
   });
 });

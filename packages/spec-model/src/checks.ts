@@ -16,6 +16,8 @@
  *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
  * - RPL-2: the tables of a spec that moves data (`data-migration.ts`): the mapping of its design document and the
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
+ * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
+ *   the document defines otherwise (`SPEC_TERM_MEANING`), both hints, in every document but a skill;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
@@ -33,6 +35,7 @@ import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './gramma
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
 import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SKILL_RULE_ACTIONS, skillIssues, type SkillIssue } from './skills.ts';
+import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
@@ -48,9 +51,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'frontMatter' | 'secret';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'terms' | 'frontMatter' | 'secret';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'frontMatter', 'secret'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -71,6 +74,8 @@ export interface SpecCheckFinding {
   column?: number;
   length?: number;
   suggestion?: string;
+  /** What the text of `column` and `length` can be replaced by, as it stands (`SPEC_TERM`: the agreed word). */
+  replacement?: string;
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -87,6 +92,8 @@ export interface SpecChecksOptions {
   workflow?: SpecWorkflow;
   /** ART-23's credential check, given by the caller. */
   secrets?: (markdown: string) => readonly SpecCheckSecretHit[];
+  /** The terms agreed for the project (`effectiveTerms`, DSI-4). */
+  terms?: readonly Term[];
 }
 
 export interface SpecFrontMatterCheck {
@@ -333,6 +340,38 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         column: p.column,
         length: p.placeholder.length,
       });
+    }
+
+    if (options.terms && options.terms.length > 0 && kind !== 'skill') {
+      for (const use of findTermUses(markdown, options.terms)) {
+        findings.push({
+          code: 'SPEC_TERM',
+          source: 'terms',
+          severity: 'info',
+          file: kind,
+          line: use.line,
+          message: `${use.found}: this project says ${use.term}.`,
+          messageKey: 'specs.terms.checks.avoid',
+          values: { found: use.found, term: use.term },
+          column: use.column,
+          length: use.length,
+          replacement: use.replacement,
+        });
+      }
+      for (const entry of termMeaningDifferences(markdown, options.terms)) {
+        findings.push({
+          code: 'SPEC_TERM_MEANING',
+          source: 'terms',
+          severity: 'info',
+          file: kind,
+          line: entry.line,
+          message: `The project's terms give ${entry.term} another meaning: ${entry.listMeaning}`,
+          messageKey: 'specs.terms.checks.meaning',
+          values: { term: entry.term, meaning: entry.listMeaning },
+          column: entry.column,
+          length: entry.length,
+        });
+      }
     }
 
     if (kind === 'steering' || kind === 'product') {

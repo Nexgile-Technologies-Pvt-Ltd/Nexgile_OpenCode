@@ -403,6 +403,12 @@ audit rows until retention or OPS-07 removes them.
 | `specs.writing_standard.updated` | `spec_project` | `project_id`, `changed`, `requirement_ids`, `terminology`, `behaviour_rules` |  | A project's writing standard for requirements was saved: stable or numbered IDs, and the Terminology and Behaviour and rules sections of new requirements documents. |
 | `specs.org_template.updated` | `organization` | `template_type`, `size_bytes` |  | An organisation template of a document type was saved: projects created afterwards copy it (its type and size). |
 | `specs.org_template.reset` | `organization` | `template_type` |  | An organisation template was reset to the built-in text; projects that copied it keep their copy. |
+| `specs.term.created` | `spec_term` | `project_id`, `language`, `state` |  | A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word). |
+| `specs.term.updated` | `spec_term` | `project_id`, `language`, `state`, `fields` |  | A project's term was changed or agreed (the field names only). |
+| `specs.term.deleted` | `spec_term` | `project_id`, `language`, `state` |  | A term of a project was deleted (or a proposed one was not taken). |
+| `specs.org_term.created` | `spec_term` | `language`, `state` |  | A term was added to the organisation's list, the base of every project's. |
+| `specs.org_term.updated` | `spec_term` | `language`, `state`, `fields` |  | A term of the organisation's list was changed (the field names only). |
+| `specs.org_term.deleted` | `spec_term` | `language`, `state` |  | A term of the organisation's list was deleted. |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

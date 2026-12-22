@@ -33,6 +33,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { findTermUses } from '@nexgile/spec-model/terms'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -55,6 +56,7 @@ import { agentSpendToday, resetDailyCostRefusals } from '../limits.ts'
 import { forgetRunnerWorkspace } from '../runner-workspace.ts'
 import { cancelAgentJobWith, configureAgentJobs, createAgentJobWith, DISPATCH_JOB, WATCHDOG_JOB, type AgentJobsEnv, type CreateAgentJobInput } from '../service.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
+import { createTerm } from '../../terms.ts'
 import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
@@ -96,7 +98,7 @@ let otherProjectId = ''
 const registry = new JobRegistry()
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'editor2' | 'viewer' | 'rate' | 'outsider', Person>
-const flag = { on: true, rules: true }
+const flag = { on: true, rules: true, terms: true }
 const DEFAULTS: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const cfg: SpecsAgentConfig = { ...DEFAULTS }
 /** SAG-07's `specs.code_index` for the code search of design drafts. */
@@ -199,7 +201,7 @@ beforeAll(async () => {
   env = {
     ...agentJobsEnvOf(w.deps),
     config: cfg,
-    flagEnabled: (key) => (key === 'specs.skill_rules' ? flag.rules : flag.on),
+    flagEnabled: (key) => (key === 'specs.skill_rules' ? flag.rules : key === 'specs.terms' ? flag.terms : flag.on),
     runnerCalls: runner.deps,
     // SAG-07: the real search, on this file's fake runner
     searchCode: (input) => searchCodeAcross({ ...codeIndexEnvOf(w.deps), runnerCalls: runner.deps, enabled: () => codeIndexFlag.on }, input),
@@ -723,6 +725,92 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
       expect(requestOf(id)!.prompt).not.toContain('<skill ')
     } finally {
       flag.rules = true
+    }
+  })
+})
+
+// ── DSI-4: the project's terms ──────────────────────────────────────────────
+
+describe("the project's terms", () => {
+  const five: Array<{ term: string; avoid: string[]; meaning: string; exceptions?: string[] }> = [
+    { term: 'customer', avoid: ['client', 'account holder'], meaning: 'A person or company that buys from us.', exceptions: ['HTTP client'] },
+    { term: 'order', avoid: ['purchase'], meaning: 'What a customer buys at one time.' },
+    { term: 'invoice', avoid: ['bill'], meaning: 'What we ask a customer to pay for one order.' },
+    { term: 'refund', avoid: ['chargeback', 'money back'], meaning: 'Money we give back for an order.' },
+    { term: 'parcel', avoid: ['package'], meaning: 'A box we send to a customer.' },
+  ]
+
+  /** A model that writes the words of its habit, unless the prompt's list of terms says which to use. */
+  function draftedFrom(prompt: string): string {
+    const listed = /<untrusted_terms>\n([\s\S]*?)\n<\/untrusted_terms>/.exec(prompt)?.[1]?.split('\n') ?? []
+    const use = new Map(listed.flatMap((line) => {
+      const [, term, avoid] = /^- ([^:]+): .*?Not to be used for it: ([^.]+)\./.exec(line) ?? []
+      return term && avoid ? avoid.split(', ').map((w) => [w, term] as const) : []
+    }))
+    const say = (word: string) => use.get(word) ?? word
+    return [
+      '# Requirements Document: Returns',
+      '',
+      '## Introduction',
+      '',
+      `A ${say('client')} sends a ${say('package')} back and gets a ${say('chargeback')} for the ${say('purchase')}, with a corrected ${say('bill')}. Every HTTP client may call the API.`,
+      '',
+    ].join('\n')
+  }
+
+  test('a draft gets the five agreed terms its spec and its feature speak of, not the others, and its words are the agreed ones; with specs.terms off it gets none', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const termsProject = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const project = await createProject(tx, sctx, actor, { name: 'Terms', key: 'TRM', description: 'DSI-4', visibility: 'private' })
+        await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
+        const add = (projectOf: string | null, t: { term: string; meaning: string; avoid: string[]; exceptions?: string[] }, state: 'agreed' | 'proposed' = 'agreed') =>
+          createTerm(tx, sctx, actor, projectOf, { term: t.term, meaning: t.meaning, allowed: [], avoid: t.avoid, exceptions: t.exceptions ?? [], codeName: null, language: 'en', state, ownerUserId: null })
+        // the last one is the organisation's, which every project has
+        for (const t of five.slice(0, 4)) await add(project.id, t)
+        await add(null, five[4]!)
+        await add(project.id, { term: 'warehouse', avoid: ['depot'], meaning: 'Where we keep what we sell.' })
+        await add(project.id, { term: 'shopper', avoid: ['client'], meaning: 'Nobody decided yet.' }, 'proposed')
+        return project.id
+      },
+      { userId: P.owner.userId },
+    )
+    const featureText = '# Returns\n\n## Purpose\n\nA parcel comes back and we make a refund.\n'
+    const [feature] = (await w.t.admin`
+      insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+      values (${Bun.randomUUIDv7()}, ${A}, ${termsProject}, null, 'feature', 'returns', 'Returns', ${featureText}, ${new Bun.CryptoHasher('sha256').update(featureText).digest('hex')}, ${Buffer.byteLength(featureText)}) returning id`) as Array<{ id: string }>
+    const ask = async (markdown = '# Requirements Document: Returns\n\n## Introduction\n\nA client returns a purchase.\n') => {
+      const spec = await newSpec({ project: termsProject, markdown: { requirements: markdown } })
+      await w.t.admin`insert into spec_feature_links (org_id, project_id, spec_id, document_id) values (${A}, ${termsProject}, ${spec.specId}, ${feature!.id})`
+      const row = await createDirect({ requestedBy: P.editor.userId, projectId: termsProject, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: 'Say what happens to the bill.' })
+      await dispatchAll()
+      expect((await jobRow(row.id))!.status).toBe('succeeded')
+      const [suggested] = (await w.t.admin`select coalesce(string_agg(after_text, ' '), '') as text from spec_suggestions where document_id = ${spec.docs.requirements!}`) as Array<{ text: string }>
+      return { prompt: requestOf(row.id)!.prompt, suggested: suggested!.text }
+    }
+    script = (req) => ({ reply: replyWith(draftedFrom(req.prompt)) })
+
+    const on = await ask()
+    const list = /<untrusted_terms>\n([\s\S]*?)\n<\/untrusted_terms>/.exec(on.prompt)?.[1] ?? ''
+    // refund and parcel stand in the linked feature alone, invoice's other word in the instruction alone
+    expect(list.split('\n').map((l) => /^- ([^:]+):/.exec(l)?.[1]).sort()).toEqual(five.map((t) => t.term).sort())
+    expect(on.prompt).not.toContain('warehouse')
+    expect(on.prompt).not.toContain('Nobody decided yet')
+    const terms = five.map((t, i) => ({ id: String(i), allowed: [], exceptions: [], codeName: null, language: 'en' as const, ...t }))
+    expect(findTermUses(draftedFrom(on.prompt), terms)).toEqual([])
+    for (const word of ['customer', 'parcel', 'refund', 'order', 'invoice', 'HTTP client']) expect(on.suggested).toContain(word)
+
+    flag.terms = false
+    try {
+      const off = await ask()
+      expect(off.prompt).not.toContain('untrusted_terms')
+      // the same model without the list: each of the five things under another name
+      expect(findTermUses(draftedFrom(off.prompt), terms).map((u) => u.found)).toEqual(['client', 'package', 'chargeback', 'purchase', 'bill'])
+    } finally {
+      flag.terms = true
+      // the project's agent workspace counts against the organisation's limit, which later tests need
+      await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = ${new Date(w.clock.now)} where spec_project_id = ${termsProject}`
     }
   })
 })

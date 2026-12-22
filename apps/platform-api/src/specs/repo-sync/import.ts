@@ -12,7 +12,7 @@
  * named after its folder (titled by its first heading); the folder's other files are left alone, a folder name the
  * document name rule refuses is `invalid_name`, a file over 256 KB `too_large`, and a new skill whose name a skill
  * deleted in the last 30 days still holds `name_reserved` (applying it would fail on the name and stop the import
- * there). Each `.nexgile/features/<name>.md` (DOC-1.3) goes the same way to a feature document: the feature whose sync
+ * there). The `glossary.md` an export made from the project's terms (DSI-4, its marker) is left alone. Each `.nexgile/features/<name>.md` (DOC-1.3) goes the same way to a feature document: the feature whose sync
  * state is at its path, else the feature of that name, else a new feature named after the file and titled by its first
  * heading (`invalid_name`, `too_large` over 256 KB and `name_reserved` as for a skill; a file in a folder under it is left
  * alone until DOC-2's tree). The sync state keeps the kind of a file whose front matter the desktop rewrote without `kind` (the plan
@@ -70,6 +70,7 @@ import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
 import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
+import { GLOSSARY_DOC_NAME, isExportedGlossary } from '@nexgile/spec-model/terms'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -530,6 +531,8 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
     const blobSha = blobShaOf(f.entry)
     const text = texts.get(f.path)
     const doc = steeringTarget(f.path, name, targets)
+    // DSI-4: the glossary an export made from the project's terms is no document (the terms are changed here)
+    if (!doc && name === GLOSSARY_DOC_NAME && typeof text === 'string' && isExportedGlossary(text)) continue
     const systemDesign = typeof text === 'string' && designFrontMatterOf(text).systemDesign
     const kind = (doc?.kind ?? (systemDesign ? 'system_design' : newSteeringKind(name))) as SpecDocumentKind
     if (text === null || text === undefined) {

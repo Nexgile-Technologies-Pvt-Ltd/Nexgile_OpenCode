@@ -20,6 +20,8 @@ import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings } from '../placement'
 import { startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
+import { forgetProjectTerms } from '../../terms/project-terms'
+import { specTerm } from '../../terms/__tests__/fixtures'
 import { ChecksFailed, createChecksClient, type ChecksReply, type ChecksRequest, type ChecksWorkerLike } from '../worker-client'
 
 const schema = specSchema('requirements')
@@ -499,6 +501,101 @@ describe('the checks of the open document', () => {
     await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
     expect(checksStore.get(DOCUMENT_ID).findings.some((f) => f.code === 'EARS_FORM')).toBe(true)
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
+  })
+
+  describe('DSI-4: the project’s terms', () => {
+    const TEXT = ['# Requirements Document', '', '## Introduction', '', 'The Client pays. An HTTP client sends it.', '', '```', 'client = 1', '```', ''].join('\n')
+    const anchor = ((_kind: string, state: EditorState, from: number, to: number) => ({ relative: { start: from, end: to }, quote: { exact: state.doc.textBetween(from, to) } })) as never
+    const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'terms')
+
+    /** The checks with an API that answers `items` and records the suggestions asked for. */
+    function withTerms(editor: ReturnType<typeof standIn>, answer: { enabled: boolean; items: unknown[] }) {
+      forgetProjectTerms()
+      const asked: Array<{ body: unknown; key: string | undefined }> = []
+      let outcome: () => Promise<unknown> = async () => ({ id: 's' })
+      const api = {
+        call: async (route: string, input: { body?: unknown }, opts?: { idempotencyKey?: string }) => {
+          if (route === 'specs.terms.list') return answer
+          if (route === 'specs.suggestions.create') {
+            asked.push({ body: input.body, key: opts?.idempotencyKey })
+            return outcome()
+          }
+          throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+        },
+      } as never
+      stop = startSpecChecks(editor as never, { orgId: 'o', projectId: 'p', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5, anchor })
+      return { asked, answers: (next: () => Promise<unknown>) => (outcome = next) }
+    }
+    const customer = () => specTerm({ avoid: ['client'], exceptions: ['HTTP client'] })
+
+    test('a word the list says not to use is a hint on that word, not in code nor in an exception', async () => {
+      const editor = standIn(TEXT)
+      withTerms(editor, { enabled: true, items: [customer()] })
+      await until(() => found().length > 0)
+      expect(found().map((f) => [f.code, f.severity, f.text, f.replacement])).toEqual([['SPEC_TERM', 'info', 'Client: this project says customer.', 'Customer']])
+      const range = checkRange(editor.state, found()[0]!.id)!
+      expect(editor.state.doc.textBetween(range.from, range.to)).toBe('Client')
+      const markup = render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, allowed: ['document.suggest'] } }))
+      expect(markup).toContain('data-check-replace="Customer"')
+      expect(markup).toContain('aria-label="Replace Client with Customer"')
+      expect(render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, allowed: ['document.read'] } }))).not.toContain('data-check-replace')
+    })
+
+    test('Replace proposes the agreed word as a suggestion: one request for a double press, the same key after a failure', async () => {
+      const editor = standIn(TEXT)
+      const { asked, answers } = withTerms(editor, { enabled: true, items: [customer()] })
+      await until(() => found().length > 0)
+      const id = found()[0]!.id
+      const range = checkRange(editor.state, id)!
+      answers(async () => Promise.reject(Object.assign(new Error('x'), { status: 503, code: 'unavailable' })))
+      await expect(checksStore.replace(DOCUMENT_ID, id)).rejects.toMatchObject({ code: 'unavailable' })
+      expect(found()[0]!.suggested).toBeUndefined()
+      answers(async () => ({ id: 's' }))
+      await Promise.all([checksStore.replace(DOCUMENT_ID, id), checksStore.replace(DOCUMENT_ID, id)])
+      expect(asked).toHaveLength(2)
+      expect(asked[1]!.key).toBe(asked[0]!.key!)
+      expect(asked[1]!.body).toEqual({ kind: 'replace', anchor: { relative: { start: range.from, end: range.to }, quote: { exact: 'Client' } }, text: 'Customer' })
+      expect(found()[0]!.suggested).toBe(true)
+      // the document itself is unchanged: somebody accepts the suggestion
+      expect(editor.state.doc.textContent).toContain('The Client pays.')
+      const markup = render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, allowed: ['document.suggest'] } }))
+      expect(textOf(markup)).toContain('Suggested: Customer.')
+      expect(markup).not.toContain('data-check-replace=')
+    })
+
+    test('a word typed over since the check is not replaced', async () => {
+      const editor = standIn(TEXT)
+      const { asked } = withTerms(editor, { enabled: true, items: [customer()] })
+      await until(() => found().length > 0)
+      const id = found()[0]!.id
+      const { from } = checkRange(editor.state, id)!
+      editor.view.dispatch(editor.state.tr.insertText('x', from + 2))
+      await expect(checksStore.replace(DOCUMENT_ID, id)).rejects.toMatchObject({ code: 'anchor_not_found' })
+      expect(asked).toEqual([])
+    })
+
+    test('a pending suggestion on the word says so after the next run', async () => {
+      const editor = standIn(TEXT)
+      withTerms(editor, { enabled: true, items: [customer()] })
+      await until(() => found().length > 0)
+      const { from, to } = checkRange(editor.state, found()[0]!.id)!
+      const mark = schema.marks.suggestionDelete!.create({ suggestionId: '00000000-0000-4000-8000-0000000000f1' })
+      editor.view.dispatch(editor.state.tr.addMark(from, to, mark))
+      await until(() => found()[0]?.suggested === true)
+      expect(found()).toHaveLength(1)
+    })
+
+    test('the switch off, and a project without terms, mark nothing', async () => {
+      for (const answer of [{ enabled: false, items: [customer()] }, { enabled: true, items: [] }]) {
+        const editor = standIn(TEXT)
+        withTerms(editor, answer)
+        await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+        await wait(30)
+        expect(found()).toEqual([])
+        stop?.()
+        stop = null
+      }
+    })
   })
 
   test('choosing a finding selects its text', async () => {

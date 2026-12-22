@@ -252,6 +252,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.namedSources ? { namedSources: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
         ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
+        // DSI-4: the team's words for what the documents are about
+        ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []

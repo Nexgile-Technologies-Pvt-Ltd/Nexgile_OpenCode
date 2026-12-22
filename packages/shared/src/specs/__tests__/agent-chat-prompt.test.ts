@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_TERMS_READ_LINE,
+  AGENT_CHAT_TERMS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
   AGENT_CHAT_WRITE_LIMITS,
   AGENT_CHAT_ANSWER_QUOTE_CHARS,
@@ -416,6 +418,20 @@ describe('buildAgentChatInstructions', () => {
     expect(p.indexOf(rule)).toBeLessThan(p.indexOf('## Sources'));
     // without the write tools there is no comment to leave
     expect(buildAgentChatInstructions(input())).not.toContain('Where you had to guess');
+  });
+
+  it("DSI-4: the project's terms are named while the list is on: reading in every turn with tools, proposing in one that may write", () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, termsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_TERMS_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_TERMS_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ termsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_TERMS_READ_LINE);
+    expect(read).not.toContain('propose_terms');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, termsAvailable: false }), input({ writesAvailable: true, termsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_terms');
+      expect(p).not.toContain('propose_terms');
+    }
   });
 
   it('TST-2: propose_test_cases is offered with the writes while the turn may propose test cases, saying the cases are Draft; never otherwise', () => {

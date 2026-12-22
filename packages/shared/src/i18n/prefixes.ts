@@ -262,6 +262,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   security: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
+  // Specs product: DSI-4 (a project's terms).
+  terms: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: TST epic (test cases, runs and plans).

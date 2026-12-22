@@ -857,6 +857,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   answer has the tool again. While it is off, a weakness the agent comes across may end up in its answer, so keep it
   short. Guide: [../specs/security-findings.md](../specs/security-findings.md).
 
+### specs.terms
+
+- **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the
+  service or the database, a term's text shows up where it should not, or the agent writes with words it should not.
+- **What people see**: **Project settings > Terms** still shows the list and says that terms are turned off; adding,
+  changing and deleting a term answer 403 `feature_disabled`. Documents have no hint for a term, the reading view no
+  underlined terms, agent jobs and chats get no terms, the MCP tools `list_terms` and `propose_terms` are not listed and
+  answer `feature_disabled`, and an export writes no `glossary.md` (one it wrote before stays in the repository).
+  **Keeps working**: every other check, suggestions already made, and documents' own Terminology sections. No term is
+  deleted.
+- **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
+  again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

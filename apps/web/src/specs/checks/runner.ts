@@ -10,19 +10,27 @@
  *   unavailable" with Retry, and the failure is reported with ids and the error's name only. Editing never waits.
  * - The server's checks (`specs.checks.get`, or `specs.document.checks` for a product or steering document) are read
  *   at most every 30 s for the one check the browser cannot run: ART-23's credential check (`SPEC_SECRET`).
+ * - DSI-4: the terms agreed for the project (`terms/project-terms.ts`) go with each run, so the words it says not to use
+ *   are marked with a hint; a list that arrives or changes after a run starts another one, and typing never waits for
+ *   it. **Replace** proposes the agreed word in the place of the one found, as a suggestion (never a direct edit).
  * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
  *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { createIdempotencyKey } from '@nexgile/platform-client'
+import { N } from '@nexgile/spec-editor'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
+import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { placeFindings, placeLines } from './placement'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
+import { collabAnchor } from '../suggestions/suggest-remote'
+import { projectTerms } from '../terms/project-terms'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
 
@@ -31,14 +39,19 @@ export const CHECKS_DEBOUNCE_MS = 400
 /** The spec's other documents and the server's checks are read at most this often. */
 export const CHECKS_REFRESH_MS = 30_000
 
-/** The documents the checks read; a system design document is not checked (a skill's front matter is: SSK-1). */
-export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill']
+/**
+ * The documents the checks read (a skill's front matter is among them: SSK-1). A feature and a system design document
+ * are read for the project's terms (DSI-4) and for template placeholders; a knowledge note is not checked.
+ */
+export const CHECKED_KINDS: readonly SpecCheckDocumentKind[] = ['requirements', 'bugfix', 'design', 'tasks', 'steering', 'product', 'skill', 'feature', 'system_design']
 const SPEC_KINDS = new Set<string>(['requirements', 'bugfix', 'design', 'tasks'])
 
 export type ChecksEditor = Pick<Editor, 'state' | 'view' | 'on' | 'off' | 'registerPlugin' | 'unregisterPlugin' | 'isDestroyed'>
 
 export interface ChecksTarget {
   orgId: string
+  /** The project, for its terms (DSI-4); without it no word is checked against them. */
+  projectId?: string
   specId: string | null
   documentId: string
   kind: SpecCheckDocumentKind
@@ -53,6 +66,23 @@ export interface SpecChecksDeps {
   now?: () => number
   debounceMs?: number
   refreshMs?: number
+  /** The anchor of a range for a suggestion (`collabAnchor` in the page; tests pass their own). */
+  anchor?: typeof collabAnchor
+}
+
+/** A **Replace** whose word is no longer where the check found it: the next run reads the text again. */
+export class TextChanged extends Error {
+  readonly code = 'anchor_not_found'
+  constructor() {
+    super('The text changed since the check.')
+    this.name = 'TextChanged'
+  }
+}
+
+/** Whether a pending suggestion already takes text of the range away: its finding stays until somebody decides. */
+export function hasPendingDeletion(doc: ProseMirrorNode, from: number, to: number): boolean {
+  const type = doc.type.schema.marks[N.suggestionDelete]
+  return Boolean(type) && doc.rangeHasMark(from, to, type!)
 }
 
 /** The words of a finding: its own key when the checks word it, else the linter's sentence. */
@@ -77,6 +107,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let options: Omit<SpecChecksOptions, 'secrets'> = {}
   let othersAt = Number.NEGATIVE_INFINITY
   let othersLoading: Promise<void> | null = null
+  let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }
   let serverAt = Number.NEGATIVE_INFINITY
   let serverLoading = false
 
@@ -118,6 +149,18 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     return othersLoading
   }
 
+  // the run goes on with the list it has; another list starts another run
+  const loadTerms = () => {
+    if (!api || !target.projectId || target.kind === 'skill') return
+    void projectTerms(api, target.orgId, target.projectId, { now, refreshMs }).then((list) => {
+      if (stopped || list === terms.list) return
+      const key = JSON.stringify(list)
+      const changed = key !== terms.key
+      terms = { list, key }
+      if (changed) schedule()
+    })
+  }
+
   const loadServer = () => {
     if (!api || serverLoading || now() - serverAt < refreshMs) return
     serverAt = now()
@@ -157,6 +200,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     timer = null
     if (stopped || editor.isDestroyed) return
     const mine = ++round
+    loadTerms()
     await loadOthers()
     if (stopped || mine !== round || editor.isDestroyed) return
     const doc: ProseMirrorNode = editor.state.doc
@@ -173,7 +217,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const started = now()
     let result
     try {
-      result = await client.run(files, options)
+      result = await client.run(files, terms.list.length > 0 ? { ...options, terms: terms.list } : options)
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -182,7 +226,9 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const own = result.findings.filter((f) => f.file === target.kind)
     const rest = result.findings.filter((f) => f.file !== target.kind)
     const placed = placeFindings(own, { doc, ...serialized })
-    const ownShown = shown(placed, t, 'f-', (i) => placed[i]!.from !== null && placed[i]!.to !== null && placed[i]!.from! < placed[i]!.to!)
+    const ownShown = shown(placed, t, 'f-', (i) => placed[i]!.from !== null && placed[i]!.to !== null && placed[i]!.from! < placed[i]!.to!).map((f, i) =>
+      f.replacement !== undefined && f.underlined && hasPendingDeletion(doc, placed[i]!.from!, placed[i]!.to!) ? { ...f, suggested: true } : f,
+    )
     const marks: CheckMark[] = ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
     const criteria = (result.traceability?.criteria ?? []).filter((c) => c.file === target.kind)
     const places = placeLines(criteria.map((c) => c.line), { doc, ...serialized })
@@ -223,6 +269,36 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     editor.view.focus()
   }
 
+  // one request per finding however often it is pressed; the same press again after a failure keeps its key
+  const replacing = new Map<string, { key: string; running: Promise<void> | null }>()
+  const replace = (id: string): Promise<void> => {
+    const finding = checksStore.get(target.documentId).findings.find((f) => f.id === id)
+    if (!api || stopped || editor.isDestroyed || finding?.replacement === undefined) return Promise.reject(new TextChanged())
+    const state = editor.state
+    const range = checkRange(state, id)
+    const found = finding.values?.found
+    // the underline moves with every edit: what it covers now has to be the word that was found
+    if (!range || state.doc.textBetween(range.from, range.to) !== found) return Promise.reject(new TextChanged())
+    if (hasPendingDeletion(state.doc, range.from, range.to)) return Promise.resolve()
+    const press = `${range.from}:${found}:${finding.replacement}`
+    const known = replacing.get(press)
+    if (known?.running) return known.running
+    const entry: { key: string; running: Promise<void> | null } = { key: known?.key ?? createIdempotencyKey(), running: null }
+    replacing.set(press, entry)
+    entry.running = (async () => {
+      try {
+        const anchor = (deps.anchor ?? collabAnchor)(target.kind, state, range.from, range.to)
+        await api.call('specs.suggestions.create', { params: { orgId: target.orgId, documentId: target.documentId }, body: { kind: 'replace', anchor, text: finding.replacement! } }, { idempotencyKey: entry.key })
+        replacing.delete(press)
+        // shown as proposed at once; the next run reads the suggestion's marks
+        checksStore.update(target.documentId, { findings: checksStore.get(target.documentId).findings.map((f) => (f.id === id && f.line === finding.line && f.column === finding.column ? { ...f, suggested: true } : f)) })
+      } finally {
+        entry.running = null
+      }
+    })()
+    return entry.running
+  }
+
   const detach = checksStore.attach(target.documentId, {
     retry: () => {
       client.restart()
@@ -233,6 +309,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       void run()
     },
     reveal,
+    replace,
   })
 
   const onUpdate = () => schedule()

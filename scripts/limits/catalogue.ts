@@ -54,6 +54,7 @@ import {
   REHEARSAL_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
+  SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
   SECURITY_FINDING_LIMITS,
   TEST_ACCOUNT_LIMITS,
@@ -72,6 +73,7 @@ import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
+import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
@@ -246,6 +248,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeProposals.*', 'SAG-05'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
+  ['specs.terms.*', 'DSI-4'],
+  ['specs.orgTerms.*', 'DSI-4'],
   ['specs.features.*', 'DOC-1'],
   ['specs.rehearsals.*', 'RPL-2'],
   ['specs.features.tree', 'DOC-2'],
@@ -739,6 +743,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },
       { what: 'Features one spec changes', key: 'spec', limit: num(MAX_FEATURES_PER_SPEC), window: '—', over: reached('features_per_spec'), owner: 'DOC-1' },
+      { what: 'Terms', key: 'project', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_project'), owner: 'DSI-4' },
+      { what: 'Terms of the organisation, used in every project', key: 'organisation', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_org'), owner: 'DSI-4' },
+      { what: 'Other words, words not to use, and phrases that are fine, each', key: 'term', limit: num(SPEC_TERM_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'DSI-4' },
+      { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component and model blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component or model block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },

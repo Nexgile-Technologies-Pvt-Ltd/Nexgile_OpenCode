@@ -2652,6 +2652,45 @@ three `spec-migration-*` templates.
 - **Events**: `specs.rehearsal.added` (how many checks, how many did not hold) and `specs.rehearsal.deleted`, never a
   name or a value.
 
+## Terms
+
+`src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which
+is the base of every project's ([docs/specs/terms.md](../../docs/specs/terms.md)). What a term does with a text (finding
+words in English, German and French endings, the exceptions, Terminology sections, the prompt's lines, `glossary.md`) is
+`@nexgile/spec-model/terms`, pure and shared with the checks worker of the web app. A term is a `spec_terms` row
+(migration `0162_spec_terms.sql`): `project_id` set for a project's, null for the organisation's, one word per language
+in each list (`term_key`, `termKey`), forced row-level security with the usual `org_isolation`, `platform_roles` and
+`backup_read` policies.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-terms.ts`, all under
+`/api/v1/orgs/:orgId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/terms` | `specs.terms.list` (`enabled`, the project's terms and the organisation's) | `specs.document.read` |
+| `POST /spec-projects/:projectId/terms` | `specs.terms.create` (201, `Idempotency-Key`) | `specs.document.edit` |
+| `PUT /spec-projects/:projectId/terms/:termId` | `specs.terms.update` (the whole term and the `revision` it was made from) | `specs.document.edit` |
+| `DELETE /spec-projects/:projectId/terms/:termId` | `specs.terms.delete` (204) | `specs.document.edit` |
+| `GET /spec-projects/:projectId/term-meanings` | `specs.terms.meanings` (the words the documents' Terminology sections define, 30 a minute) | `specs.document.read` |
+| `GET`, `POST /spec-terms`, `PUT`, `DELETE /spec-terms/:termId` | `specs.orgTerms.list`, `create`, `update`, `delete` | `org.read`, `org.update` |
+
+- **Refusals.** 409 `name_taken` (`details.termId`: the row that has the word), 409 `stale_revision` (nothing is
+  written), 422 `limit_reached` (`terms_per_project`, `terms_per_org`: 500), 400 when the person to ask is not a member
+  of the organisation, 403 `feature_disabled` for every change while `specs.terms` is off. Another organisation's or
+  project's term is 404.
+- **What uses them** (`usableTerms`: agreed terms only, the project's definition in the place of the organisation's,
+  none while the switch is off): the checks (`checks/handlers.ts`), the prompts of agent jobs (`promptTerms`: the terms
+  that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
+  `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
+  `source` `agent`.
+- **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
+  `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
+  fields changed, never a word or a meaning. Logs hold ids only.
+
+Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
+`src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
+
 ## Document templates
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a

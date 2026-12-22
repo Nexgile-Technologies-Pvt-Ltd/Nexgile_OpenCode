@@ -18,6 +18,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
 import { approvalsEnv } from '../approvals.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
+import type { TermsEnv } from '../terms.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { buildCombinedDownload } from './combined.ts'
@@ -86,6 +87,9 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
   return (orgId, repo) => (repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
 }
 
+/** DSI-4: `specs.terms`, for the `glossary.md` of an export or a download. */
+const termsEnv = (deps: AppDeps): TermsEnv => ({ flagEnabled: (key, who) => deps.flags.isEnabled(key, who) })
+
 /** The export's environment: GitHub through PLT-05's installation tokens (`spec_export`: contents and pull requests), GitLab through PLT-06's. */
 export function exportEnv(deps: AppDeps): ExportEnv {
   const m = deps.metrics
@@ -103,6 +107,7 @@ export function exportEnv(deps: AppDeps): ExportEnv {
     metrics: { exports: m.specsRepoExports, duration: m.specsRepoExportSeconds },
     onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }),
     objects: deps.objects,
+    terms: termsEnv(deps),
   }
 }
 
@@ -126,7 +131,7 @@ export function importEnv(deps: AppDeps, ctx: RequestContext): ImportEnv {
 }
 
 export function archiveEnv(deps: AppDeps): ArchiveEnv {
-  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects }
+  return { db: deps.db, events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, objects: deps.objects, terms: termsEnv(deps) }
 }
 
 export function repoSyncHandlers(deps: AppDeps): Handlers<R> {

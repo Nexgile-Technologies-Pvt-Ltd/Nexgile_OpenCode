@@ -55,6 +55,7 @@ import {
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -77,6 +78,7 @@ import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { promptTerms, textsIn } from '../terms.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
@@ -106,7 +108,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -330,6 +332,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const itemChangesOn = writesOn && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
   // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
   const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  // DSI-4: the project's list of terms while its kill switch is on (the tools are not listed otherwise)
+  const termsOn = tools && deps.toolFlag('specs.terms', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
@@ -498,6 +502,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
+      // DSI-4: the agreed terms that occur in what the turn is about (a session that holds the chat: in what is new)
+      const termLines = async (texts: string[], documentId: string | null) =>
+        termsPromptLines(await promptTerms(tx, { flagEnabled: (key, who) => deps.toolFlag(key, who) }, { projectId: project.id, userId: turn.userId, documentId, texts }))
+      const documentId = loaded?.kind === 'document' ? loaded.documentId : null
+      const mayRead = allowed.includes('document.read')
+      const allTerms = mayRead ? await termLines([question.text, ...textsIn(context), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? ''), ...messages.slice(-10).map((m) => m.text)], documentId) : []
+      const newTerms = mayRead && before ? await termLines([question.text, ...(contextNow ?? []), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? '')], contextNow ? documentId : null) : allTerms
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings },
@@ -507,9 +518,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         testCases,
         itemChanges,
         wireframes,
+        terms: termsOn,
         messages,
-        skill: (withTools) => [...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

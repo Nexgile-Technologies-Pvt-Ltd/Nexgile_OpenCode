@@ -412,6 +412,9 @@
   "spec_templates": {
     "optional": true
   },
+  "spec_terms": {
+    "optional": true
+  },
   "spec_test_account_approvals": {
     "optional": true
   },

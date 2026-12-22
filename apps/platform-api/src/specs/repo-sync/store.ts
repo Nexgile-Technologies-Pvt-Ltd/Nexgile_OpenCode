@@ -21,11 +21,13 @@ import {
   type SpecImportFile,
   type SpecImportStatus,
 } from '@nexgile/platform-client'
+import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
+import { usableTerms, type TermsEnv } from '../terms.ts'
 import { gitBlobSha } from './git-host.ts'
 import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
@@ -67,6 +69,8 @@ export interface Selection {
   project: { id: string; key: string; name: string; orgSlug: string }
   specs: LayoutSpec[]
   projectDocs: LayoutDocument[]
+  /** DSI-4: the text of `glossary.md`: the project's agreed terms; null without any, or when not asked for. */
+  glossary: string | null
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -75,8 +79,9 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * The project's live specs (all of them, or `specIds`, each of which must be one of them: 404 otherwise) with their
  * live documents, and, with `projectDocuments`, its live product, steering and system design documents, skills and
  * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
+ * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
  */
-export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null }): Promise<Selection> {
+export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv }): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
@@ -103,6 +108,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     project,
     specs: specs.map((s) => ({ ...s, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
+    glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
 }
 

@@ -445,6 +445,12 @@
  * and two more reasons for a refused source, which the chat's card and the Sources section read, add 380 bytes minified
  * and 75 gzip (434,903 and 101,482 on Linux before them, with DRD-4; 435,283 and 101,557 with them), past 425 KB by 83
  * bytes. The budget is now 426 KB minified; 100 KB gzip holds.
+ *
+ * DSI-4 (2026-12-22): the terms of a project and its organisation (the nine `specs.terms` and `specs.orgTerms` routes
+ * with their answers and bodies, `SPEC_TERM_LIMITS`, the inputs of `list_terms` and `propose_terms` and the kill
+ * switch's key), which the spec editor, its checks and the settings page read, add 4,767 bytes minified and 965 gzip
+ * (435,283 and 101,557 on Linux before them, with TRC-1; 440,050 and 102,522 with them), past 426 KB by 3,826 bytes and
+ * past 100 KB gzip by 122. The budget is now 430 KB minified and 101 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -460,7 +466,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 426 * 1024, gzipBytes: 100 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 430 * 1024, gzipBytes: 101 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

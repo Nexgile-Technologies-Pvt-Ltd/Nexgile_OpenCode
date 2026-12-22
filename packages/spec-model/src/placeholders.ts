@@ -42,7 +42,7 @@ const PLACEHOLDER = new RegExp(TEMPLATE_PLACEHOLDERS.map((p) => p.replace(/[.*+?
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 /** Replaces each code span of a line with spaces of its length, so columns stay where they were. */
-function withoutCodeSpans(line: string): string {
+export function withoutCodeSpans(line: string): string {
   let out = ''
   let i = 0
   while (i < line.length) {

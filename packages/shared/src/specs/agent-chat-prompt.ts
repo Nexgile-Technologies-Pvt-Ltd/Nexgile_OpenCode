@@ -675,6 +675,11 @@ export interface AgentChatPromptInput {
    */
   wireframesAvailable?: boolean;
   /**
+   * DSI-4: the project's list of terms is on (`specs.terms`): the agent reads it with `list_terms`, and with
+   * `writesAvailable` proposes words for it (`propose_terms`).
+   */
+  termsAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -816,6 +821,12 @@ export const AGENT_CHAT_WIREFRAMES_TOOL_LINE =
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
   "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, or a merge of a duplicate into the item it duplicates. When the person presses Apply changes, all of them are made or none; a canceled item can be restored.";
+
+/** DSI-4: the lines of the instructions on the project's terms, while `specs.terms` is on: what to read, and what to propose. */
+export const AGENT_CHAT_TERMS_READ_LINE =
+  "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
+export const AGENT_CHAT_TERMS_TOOL_LINE =
+  "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
 
 /** FB-3: what the feedback writes propose, while `specs.feedback_agent` is on. */
 export const AGENT_CHAT_FEEDBACK_TOOL_LINE =
@@ -1012,6 +1023,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
+    if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1045,6 +1057,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
+      ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,

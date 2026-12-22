@@ -64,6 +64,8 @@ import {
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
+  SPEC_TERM_LANGUAGES,
+  SPEC_TERM_STATES,
   TEMPLATE_TYPES,
   TEST_BUG_FIELDS,
   TEST_BUG_LINK_ORIGINS,
@@ -117,6 +119,10 @@ const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
 const DesignScope = z.enum(['overview', 'service', 'module', 'decision', 'category'])
 /** DOC-5: a document template's type. */
 const TemplateType = z.enum(TEMPLATE_TYPES)
+
+const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
+const TermState = z.enum(SPEC_TERM_STATES)
+const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
 /** SPC-05: what every comment thread event says about it. */
@@ -1438,6 +1444,44 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ template_type: TemplateType }),
     description: 'An organisation template was reset to the built-in text; projects that copied it keep their copy.',
     sample: { template_type: 'work-item' },
+  },
+
+  // DSI-4: the terms of a project and of its organisation (the language, the state and the changed fields; never a word).
+  'specs.term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term was added to a project, or proposed by the agent (state `proposed`; its language and state, never the word).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed' },
+  },
+  'specs.term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A project's term was changed or agreed (the field names only).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'agreed', fields: ['meaning', 'state'] },
+  },
+  'specs.term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ project_id: Uuid, language: TermLanguage, state: TermState }),
+    description: 'A term of a project was deleted (or a proposed one was not taken).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', language: 'en', state: 'proposed' },
+  },
+  'specs.org_term.created': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term was added to the organisation's list, the base of every project's.",
+    sample: { language: 'de', state: 'agreed' },
+  },
+  'specs.org_term.updated': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState, fields: z.array(TermFieldName).min(1).max(9) }),
+    description: "A term of the organisation's list was changed (the field names only).",
+    sample: { language: 'de', state: 'agreed', fields: ['avoid'] },
+  },
+  'specs.org_term.deleted': {
+    targetType: 'spec_term',
+    details: z.strictObject({ language: TermLanguage, state: TermState }),
+    description: "A term of the organisation's list was deleted.",
+    sample: { language: 'fr', state: 'agreed' },
   },
 
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).

@@ -709,6 +709,11 @@ The base tables:
   rewritten. The job `search.languages` fills the columns afterwards. Expand only.
 - `0161_search_languages_indexes.sql` (LNG-2, no transaction) builds four partial indexes concurrently: a GIN index on
   `search_words` of each of the two tables, and one on the passages not read yet, empty once the job is done.
+- `0162_spec_terms.sql` (DSI-4) adds `spec_terms` on the tenant convention: the terms of a spec project (`project_id`
+  set) and of its organisation (`project_id` null, the base of every project's), one row per word and language in each
+  list (`term_key`, the word as two are compared), with its meaning, the words to use and not to use, the exceptions,
+  the name in the code, whom to ask, the state (`proposed` or `agreed`) and a revision that counts the changes. Everything
+  goes with its project and organisation; the people are set to null once they are deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

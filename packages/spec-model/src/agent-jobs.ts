@@ -15,7 +15,9 @@ import { requirementsPromptGuide } from './ears.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
 import type { RequirementsStandard } from './requirement-ids.ts';
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, type DesignLevel, type SpecFlow } from './flows.ts';
+import { termsPromptLines, type Term } from './terms.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
+import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 
 export type SpecAgentJobKind = 'draft' | 'refine';
 
@@ -196,6 +198,11 @@ export interface SpecAgentJobPromptInput {
    * the team's writing rules, which the job follows. Absent or empty: none.
    */
   writingRules?: readonly SpecAgentWritingRule[];
+  /**
+   * DSI-4: the project's agreed terms that occur in what the job works on (`termsUsedIn`), at most
+   * `TERM_LIMITS.promptTerms`. Absent or empty: nothing about terms.
+   */
+  terms?: readonly Term[];
 }
 
 /** GRN-6.2: the guesses one Draft or Refine answer may report; each becomes a comment thread on its passage. */
@@ -308,15 +315,8 @@ export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, d
   }
 }
 
-/** Closing and opening tags of any `untrusted_` element inside data, made harmless (the check prompts use it too). */
-export function escapeUntrustedData(text: string): string {
-  return text.replace(/<(\/?)(untrusted_)/gi, (_m, slash: string, name: string) => `<${slash ? '\\/' : '\\'}${name}`);
-}
-
-/** A value inside a data tag's attribute (the check prompts use it too). */
-export function untrustedAttr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\r\n]+/g, ' ');
-}
+// the check prompts, the chat's and the drift prompts take them from here
+export { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 
 /** The snippets a prompt carries: in order, at most `SPEC_AGENT_CODE_SNIPPETS_MAX`, the next one left out once the text would pass `SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS`. */
 export function specAgentCodeSnippetsWithin(snippets: readonly SpecAgentCodeSnippet[] | undefined): SpecAgentCodeSnippet[] {
@@ -510,6 +510,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
 
   lines.push('## How to write it', '', specAgentGuideFor(input.target, input.specType, input.designLevel, input.requirementsStandard), '');
   lines.push(...writingRulesSection(input.writingRules ?? []));
+  lines.push(...termsPromptLines(input.terms ?? []));
   if (!steering) {
     lines.push('Stay consistent with the other documents of the spec. A document marked approved="true" was approved by the team: do not contradict it.', '');
   }

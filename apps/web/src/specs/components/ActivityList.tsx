@@ -67,6 +67,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.template.reset': 'specs.project.activity.templateReset',
   'specs.writing_standard.updated': 'specs.project.activity.writingStandardUpdated',
   'specs.template.copied': 'specs.project.activity.templatesCopied',
+  // DSI-4: the project's terms (named by nothing: the entry holds no word)
+  'specs.term.created': 'specs.project.activity.termCreated',
+  'specs.term.updated': 'specs.project.activity.termUpdated',
+  'specs.term.deleted': 'specs.project.activity.termDeleted',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',

@@ -24,6 +24,7 @@ import { createJobQueue, sqlState } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentJobTools, SpecAgentKnowledgeSnippet, SpecAgentSource } from '@nexgile/spec-model'
+import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
@@ -79,7 +80,7 @@ export interface AgentJobsEnv {
    * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -245,6 +246,11 @@ export interface AgentJobBuildContext {
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.
    */
   skillRules?: boolean
+  /**
+   * DSI-4: the project's agreed terms that occur in these texts or in the features the spec changes, for the prompt
+   * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
+   */
+  terms?: (about: { specId?: string | null; texts: readonly string[] }) => Promise<Term[]>
 }
 
 /**

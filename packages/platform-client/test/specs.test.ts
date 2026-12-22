@@ -40,6 +40,7 @@ import {
   SPECS_AUTOMATIONS_ROUTES,
   SPECS_SEARCH_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_TERM_ROUTES,
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SpecRepositoryRoot,
@@ -74,9 +75,9 @@ describe('specs routes', () => {
     // specs-work-items.ts: SPC-10, specs-versions.ts: SPC-06, specs-repo.ts: SPC-13, specs-prs.ts: SPC-12, specs-views.ts: SPC-11, handoff.ts: HND-02,
     // specs-status-proposals.ts: SAG-08, specs-drift.ts: SAG-06, specs-attachments.ts: SPC-17, specs-knowledge.ts: SAG-02,
     // specs-feedback.ts: SAG-05, specs-design-docs.ts: SPC-09, specs-agent-chat.ts: SAG-09, specs-automations.ts: SAG-04,
-    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-shares.ts: EDT-7, specs-migration.ts: RPL-2, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1; specs-home.ts: ACC-3; specs-workflow-view.ts: GRN-1.3; specs-sources.ts: TRC-1; specs-findings.ts: IMP-10). SPJ-2 adds restore and the archived list to SPC-01's file,
+    // specs-search.ts: SPC-14, specs-templates.ts: DOC-5, specs-terms.ts: DSI-4, specs-shares.ts: EDT-7, specs-migration.ts: RPL-2, specs-tests.ts: TST-1; specs-skills.ts: SSK-1; specs-features.ts: DOC-1; specs-home.ts: ACC-3; specs-workflow-view.ts: GRN-1.3; specs-sources.ts: TRC-1; specs-findings.ts: IMP-10). SPJ-2 adds restore and the archived list to SPC-01's file,
     // SPJ-1 copy and the copy record.
-    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_SOURCES_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_SKILLS_ROUTES, ...SPECS_FEATURE_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES, ...SPECS_TEMPLATE_ROUTES, ...SPECS_SHARE_ROUTES, ...SPECS_MIGRATION_ROUTES, ...SPECS_TESTS_ROUTES, ...SPECS_HOME_ROUTES, ...SPECS_WORKFLOW_ROUTES, ...SPECS_FINDING_ROUTES }
+    const later = { ...SPECS_COLLAB_ROUTES, ...SPECS_SUGGESTIONS_ROUTES, ...SPECS_SOURCES_ROUTES, ...SPECS_COMMENTS_ROUTES, ...SPECS_PROJECT_DOCS_ROUTES, ...SPECS_DESIGN_DOCS_ROUTES, ...SPECS_SKILLS_ROUTES, ...SPECS_FEATURE_ROUTES, ...SPECS_CHECKS_ROUTES, ...SPECS_AGENT_JOB_ROUTES, ...SPECS_APPROVAL_ROUTES, ...SPECS_WORK_ITEM_ROUTES, ...SPECS_VERSIONS_ROUTES, ...SPECS_REPO_ROUTES, ...SPECS_PRS_ROUTES, ...SPECS_VIEW_ROUTES, ...HANDOFF_ROUTES, ...SPECS_STATUS_PROPOSAL_ROUTES, ...SPECS_DRIFT_ROUTES, ...SPECS_ATTACHMENT_ROUTES, ...SPECS_KNOWLEDGE_ROUTES, ...SPECS_FEEDBACK_ROUTES, ...SPECS_AGENT_CHAT_ROUTES, ...SPECS_AUTOMATIONS_ROUTES, ...SPECS_SEARCH_ROUTES, ...SPECS_TEMPLATE_ROUTES, ...SPECS_TERM_ROUTES, ...SPECS_SHARE_ROUTES, ...SPECS_MIGRATION_ROUTES, ...SPECS_TESTS_ROUTES, ...SPECS_HOME_ROUTES, ...SPECS_WORKFLOW_ROUTES, ...SPECS_FINDING_ROUTES }
     const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in later))
     expect(specs).toHaveLength(26)
     for (const r of specs) {
@@ -96,7 +97,7 @@ describe('specs routes', () => {
 describe('SPJ-1 copy project', () => {
   const body = { name: 'Checkout copy', key: 'NC2', visibility: 'private' as const }
   test('one to ten parts, each named once, from the list; the rest as New project', () => {
-    expect(PROJECT_COPY_PARTS).toEqual(['product', 'steering', 'design', 'features', 'skills', 'templates', 'labels', 'phases', 'settings', 'automations'])
+    expect(PROJECT_COPY_PARTS).toEqual(['product', 'steering', 'design', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'])
     expect(CopySpecProjectBody.parse({ ...body, name: '  Checkout copy ', parts: ['labels'] })).toEqual({ ...body, parts: ['labels'] })
     expect(CopySpecProjectBody.safeParse({ ...body, parts: [...PROJECT_COPY_PARTS] }).success).toBe(true)
     for (const parts of [[], ['labels', 'labels'], ['specs'], ['members'], ['work_items'], 'labels', [...PROJECT_COPY_PARTS, 'labels']]) {

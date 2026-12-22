@@ -38,13 +38,13 @@ describe('project roles', () => {
     expect(SPECS_ROLES.filter(r => projectAllows(rights(r), 'project.view'))).toEqual([...SPECS_ROLES])
   })
 
-  test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks, Templates, Statuses and Security contacts (IMP-10; read-only); Feedback form from Editor up; Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
+  test('settings tabs: an Editor, Commenter or Viewer sees Members, Drift checks, Templates, Statuses, Terms (DSI-4; an Editor changes them) and Security contacts (IMP-10; read-only); Feedback form from Editor up; Design categories (DOC-3) and Test accounts (#793) for an Owner or Admin', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual({
-      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'],
-      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'],
-      editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'statuses', 'security-contacts'],
-      commenter: ['members', 'drift-checks', 'templates', 'statuses', 'security-contacts'],
-      viewer: ['members', 'drift-checks', 'templates', 'statuses', 'security-contacts'],
+      owner: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'],
+      admin: ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'statuses', 'design-categories', 'test-accounts', 'security-contacts'],
+      editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'terms', 'statuses', 'security-contacts'],
+      commenter: ['members', 'drift-checks', 'templates', 'terms', 'statuses', 'security-contacts'],
+      viewer: ['members', 'drift-checks', 'templates', 'terms', 'statuses', 'security-contacts'],
     })
   })
 

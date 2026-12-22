@@ -154,6 +154,14 @@ describe('the registry', () => {
       // RPL-2: entering and deleting a rehearsal (reading them is not behind it)
       'specs.rehearsals.create': 'specs.data_migration',
       'specs.rehearsals.delete': 'specs.data_migration',
+      // DSI-4: the lists answer enabled: false instead
+      'specs.terms.create': 'specs.terms',
+      'specs.terms.update': 'specs.terms',
+      'specs.terms.delete': 'specs.terms',
+      'specs.terms.meanings': 'specs.terms',
+      'specs.orgTerms.create': 'specs.terms',
+      'specs.orgTerms.update': 'specs.terms',
+      'specs.orgTerms.delete': 'specs.terms',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

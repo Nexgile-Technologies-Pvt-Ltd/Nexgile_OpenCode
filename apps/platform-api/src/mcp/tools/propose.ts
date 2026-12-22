@@ -99,14 +99,14 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { checkedNamedSources, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE } from './named-sources.ts'
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
-/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write. */
+/** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write (`propose_terms` too). */
 interface TurnPlace {
   turn: AgentTurnRef
   org: McpOrganisation
   projectId: string
 }
 
-async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
+export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
   const turn = agentTurnOf(ctx)
   if (!turn) throw new McpToolFailure('forbidden', 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
   const org = (await organisationsOf(deps, ctx)).find((o) => o.id === turn.orgId)

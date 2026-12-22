@@ -581,6 +581,44 @@ function designCategoryFixture(make: (categoryId: string, ctx: TwoOrgContext) =>
   }
 }
 
+const TERM_OF_B = { term: 'client', meaning: 'Written by B', allowed: [], avoid: [], exceptions: [], codeName: null, language: 'en', state: 'agreed', ownerUserId: null, revision: 1 }
+
+/** DSI-4: a term of A's project, or of A's list (`projectId` null). */
+async function aTerm(ctx: TwoOrgContext, projectId: string | null): Promise<string> {
+  const id = crypto.randomUUID()
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    (tx) => tx.named('test.spec_term')`
+      insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, state, source)
+      values (${id}, ${tx.orgId}, ${projectId}, ${`word ${id}`}, ${`word ${id}`}, 'en', 'A secret meaning', 'agreed', 'person')`,
+    { userId: ctx.members.A.owner.userId },
+  )
+  return id
+}
+
+/** A fixture of a route that names a term of A's project in its path. */
+function termFixture(make: (termId: string, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const id = await aTerm(ctx, p.projectId)
+      const input = make(id, p, ctx)
+      return { input, ids: [...p.ids, id, 'A secret meaning'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** A fixture of a route that names a term of A's organisation in its path. */
+function orgTermFixture(make: (termId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = await aTerm(ctx, null)
+      const input = make(id, ctx)
+      return { input, ids: [id, 'A secret meaning'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SAG-01: an agent job A's owner asked for on A's requirements document (inserted as the dispatcher would find it). */
 async function anAgentJob(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -2356,6 +2394,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.orgTemplates.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
   'specs.orgTemplates.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' }, body: { markdown: 'Written by B' } }, ids: [] }) },
   'specs.orgTemplates.reset': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), type: 'work-item' } }, ids: [] }) },
+  // DSI-4: a project's terms (B gets 404 for A's project) and the organisation's (B's caller is not A's member)
+  'specs.terms.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.terms.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { term: 'customer', avoid: ['client'] } })),
+  'specs.terms.update': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id }, body: TERM_OF_B })),
+  'specs.terms.delete': termFixture((id, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, termId: id } })),
+  'specs.terms.meanings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.orgTerms.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'specs.orgTerms.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { term: 'customer' } }, ids: [] }) },
+  'specs.orgTerms.update': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id }, body: TERM_OF_B })),
+  'specs.orgTerms.delete': orgTermFixture((id, ctx) => ({ params: { orgId: A(ctx), termId: id } })),
   'specs.designDocs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
