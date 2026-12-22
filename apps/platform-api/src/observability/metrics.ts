@@ -437,6 +437,8 @@ export interface HttpMetrics {
   knowledgeIngest: Counter
   /** SAG-02: seconds to convert, check and index one knowledge file, by content type. */
   knowledgeIngestSeconds: Histogram
+  /** DRD-1: notes of knowledge files' reading reports, each code once a file. */
+  knowledgeReadingNotes: Counter
   /** SAG-02: seconds of one knowledge search, by where it was asked (`rest`, `mcp`, `agent`). */
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
@@ -664,6 +666,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
+    knowledgeReadingNotes: registry.counter('knowledge_reading_notes_total', 'What reading a knowledge file found that its text does not say, by code (no_text, little_text), each code once a file (DRD-1).', ['code']),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
     specsSearchIndexLag: registry.histogram('specs_search_index_lag_seconds', 'Seconds from a source change (a document revision, a comment, a work item) to its search chunks being written (SPC-14).', [], SEARCH_INDEX_LAG_BUCKETS),

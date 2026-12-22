@@ -26,8 +26,8 @@
  * KNOWLEDGE_INGEST_CONCURRENCY at a time per instance. An image is not converted: its bytes must be the type it was
  * uploaded as (`convert_error` otherwise), and its width and height are kept. The text goes through the secret check
  * (`findSecretsInContent`): a finding refuses the attachment (`secret_in_attachment`, with the rule and the line, never
- * the value). Then in one transaction the attachment is `ready` (with its text), `refused` or `failed` (`timeout`,
- * `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
+ * the value). Then in one transaction the attachment is `ready` (with its text and its reading report, DRD-1),
+ * `refused` or `failed` (`timeout`, `too_large`, `convert_error`); a refused or failed file is deleted. A converter that does not answer fails the
  * attempt (PLT-02 retries; the last one is `convert_error`). Safe to run twice.
  *
  * Send (service.ts): a question takes ready attachments of its own chat that no question took yet (404
@@ -45,7 +45,7 @@
  * an hour.
  *
  * Observability: `specs_agent_chat_attachments_total{outcome}` (ready, refused, failed); logs
- * `specs.agent_chat.attachment_converted` (ids, outcome, reason, type, size, characters) and
+ * `specs.agent_chat.attachment_converted` (ids, outcome, reason, type, size, characters, codes of the reading notes) and
  * `specs.agent_chat.attachments_swept` (counts). Never a file name or its text.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -56,6 +56,7 @@ import {
   type AgentChatAttachment,
   type AgentChatAttachmentStatus,
   type AgentChatMessageAttachment,
+  type KnowledgeReadingNote,
   type SPECS_AGENT_CHAT_ROUTES,
 } from '@nexgile/platform-client'
 import { isKnowledgeImageType } from '@nexgile/platform-client/schemas/specs-knowledge'
@@ -65,7 +66,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { ExtractError, ExtractUnavailable, type ExtractFailure, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
+import { ExtractError, ExtractUnavailable, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { checkImage } from '../../knowledge/ingest.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -360,7 +361,7 @@ async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise
 export type ExtractOutcome = 'ready' | 'refused' | 'failed' | 'skipped'
 
 type Verdict =
-  | { kind: 'ready'; text: string | null; width: number | null; height: number | null }
+  | { kind: 'ready'; text: string | null; width: number | null; height: number | null; report: KnowledgeReadingNote[] }
   | { kind: 'refused'; reason: string; rule?: string; line?: number }
   | { kind: 'failed'; reason: ExtractFailure }
 
@@ -380,21 +381,21 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
   if (isKnowledgeImageType(a.contentType)) {
     try {
       const image = checkImage(bytes, a.contentType)
-      return { kind: 'ready', text: null, width: image.info.width, height: image.info.height }
+      return { kind: 'ready', text: null, width: image.info.width, height: image.info.height, report: [] }
     } catch (err) {
       if (err instanceof ExtractError) return { kind: 'failed', reason: err.reason }
       throw err
     }
   }
-  let markdown: string
+  let read: ExtractResult
   try {
-    markdown = (await env.extractor.extract(bytes, a.contentType, ctx.signal ? { signal: ctx.signal } : {})).markdown
+    read = await env.extractor.extract(bytes, a.contentType, ctx.signal ? { signal: ctx.signal } : {})
   } catch (err) {
     if (err instanceof ExtractError) return { kind: 'failed', reason: err.reason }
     if (err instanceof ExtractUnavailable && ctx.lastAttempt) return { kind: 'failed', reason: 'convert_error' }
     throw err
   }
-  markdown = markdown.replace(/\u0000/g, '')
+  const markdown = read.markdown.replace(/\u0000/g, '')
   if (markdown.length > ATTACHMENT_TEXT_MAX_CHARS) return { kind: 'failed', reason: 'too_large' }
   const findings = findSecretsInContent(markdown)
   if (findings.length > 0) {
@@ -402,7 +403,7 @@ async function convert(env: ChatAttachmentJobsEnv, a: ChatAttachmentRow, ctx: { 
     const line = first.line ?? 0
     return { kind: 'refused', reason: `secret_in_attachment:${first.rule}:${line}`.slice(0, 200), rule: first.rule, line }
   }
-  return { kind: 'ready', text: markdown, width: null, height: null }
+  return { kind: 'ready', text: markdown, width: null, height: null, report: read.report }
 }
 
 /** `agent_chat.attachments.extract` for one attachment (file comment). */
@@ -431,7 +432,8 @@ export function createExtractHandler(env: () => ChatAttachmentJobsEnv) {
         if (!cur || cur.status !== 'processing') return 'skipped'
         if (verdict.kind === 'ready') {
           await tx.named('specs.agent_chat.attachments.ready')`
-            update spec_agent_chat_attachments set status = 'ready', text = ${verdict.text}, width = ${verdict.width}, height = ${verdict.height}, ready_at = now()
+            update spec_agent_chat_attachments set status = 'ready', text = ${verdict.text}, width = ${verdict.width}, height = ${verdict.height},
+              reading_report = (${{ notes: verdict.report }}::jsonb) -> 'notes', ready_at = now()
             where id = ${attachmentId} and org_id = ${orgId}`
           return 'ready'
         }
@@ -451,6 +453,7 @@ export function createExtractHandler(env: () => ChatAttachmentJobsEnv) {
         attachment_id: a.id,
         outcome,
         ...(verdict.kind === 'ready' ? { chars: verdict.text?.length ?? 0 } : { reason: reasonCode(verdict.reason) }),
+        ...(verdict.kind === 'ready' && verdict.report.length > 0 ? { reading_notes: verdict.report.map((n) => n.code) } : {}),
         ...(verdict.kind === 'refused' && verdict.rule ? { rule: verdict.rule, line: verdict.line } : {}),
         content_type: a.contentType,
         size_bytes: a.sizeBytes,

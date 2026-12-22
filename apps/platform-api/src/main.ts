@@ -601,7 +601,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       auditSink: deps.auditSink,
-      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds },
+      metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes },
     })
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })

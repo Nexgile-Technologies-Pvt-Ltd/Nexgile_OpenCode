@@ -13,6 +13,8 @@
  * - The kill switch off: the file waits in `processing` and the job asks for itself in 10 minutes; on again, it is
  *   processed.
  * - `service` mode: the same file through the extract service gives the same chunks.
+ * - DRD-1: each version keeps its reading report and its converter's version; a version stored before them reads as an
+ *   empty report; the metric counts each code once a file, and the log names the codes only.
  * - A rejected upload (checksum) fails the file with `upload_rejected`.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -34,6 +36,7 @@ import { ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeE
 import { createIngestHandler, SWITCH_OFF_WAIT_MS, type IngestDeps } from '../ingest.ts'
 import { ownerRefOf, withKnowledgeLimits } from '../object-class.ts'
 import { INGEST_JOB } from '../queue.ts'
+import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -311,4 +314,63 @@ describe('the kill switch and the extract service', () => {
       void server.stop(true)
     }
   }, 60_000)
+})
+
+test('a long line of characters of two code units is indexed whole: no cut parts one', async () => {
+  const u = await upload('reactions.md', text(`# Reactions\n\na${'😀'.repeat(3000)}`), 'text/markdown')
+  expect(await createIngestHandler(deps())({ fileId: u.fileId, version: 1 }, jobCtx())).toBe('ready')
+  const chunks = await chunksOf(u.fileId)
+  expect(chunks.length).toBeGreaterThan(3)
+  for (const c of chunks) expect(c.text).not.toContain('\uFFFD')
+})
+
+describe('the reading report (DRD-1)', () => {
+  const PDF = 'application/pdf'
+  const reportOf = async (fileId: string, version = 1) =>
+    (await t.admin`select reading_report, converter_version from knowledge_versions where file_id = ${fileId} and version = ${version}`)[0] as { reading_report: unknown; converter_version: number | null }
+  const noText = [{ code: 'no_text', count: 1, places: [] }]
+
+  test('a scan is ready with no_text, a file with text has an empty report; the metric counts the code once, the log names it without the file', async () => {
+    const notes: string[] = []
+    const metrics = { ingest: { inc: () => undefined }, seconds: { observe: () => undefined }, notes: { inc: (labels?: Record<string, string>) => void notes.push(labels?.code ?? '') } }
+    const scan = await upload('signed-contract-scan.pdf', fixture('scan-2-pages.pdf'), PDF)
+    const plain = await upload('rate-limits-report.pdf', fixture('rate-limits.pdf'), PDF)
+    const from = captured.lines.length
+    expect(await createIngestHandler(deps({ metrics }))({ fileId: scan.fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect(await reportOf(scan.fileId)).toEqual({ reading_report: noText, converter_version: KNOWLEDGE_CONVERTER_VERSION })
+    expect(await createIngestHandler(deps({ metrics }))({ fileId: plain.fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect(await reportOf(plain.fileId)).toEqual({ reading_report: [], converter_version: KNOWLEDGE_CONVERTER_VERSION })
+    // a second run of the finished job counts nothing again
+    expect(await createIngestHandler(deps({ metrics }))({ fileId: scan.fileId, version: 1 }, jobCtx())).toBe('skipped')
+    expect(notes).toEqual(['no_text'])
+    const lines = captured.lines.slice(from).join('\n')
+    const finished = captured.entries().slice(from).filter((l) => l.event === 'knowledge.ingest_finished')
+    expect(finished.map((l) => [l.file_id, l.reading_notes])).toEqual([
+      [scan.fileId, ['no_text']],
+      [plain.fileId, undefined],
+    ])
+    expect(lines).not.toContain('signed-contract-scan')
+  }, 60_000)
+
+  test('each version keeps its own: a scan replaced by a file with text', async () => {
+    const one = await upload('agreement.pdf', fixture('scan-2-pages.pdf'), PDF)
+    expect(await createIngestHandler(deps())({ fileId: one.fileId, version: 1 }, jobCtx())).toBe('ready')
+    await upload('agreement.pdf', fixture('rate-limits.pdf'), PDF)
+    expect(await createIngestHandler(deps())({ fileId: one.fileId, version: 2 }, jobCtx())).toBe('ready')
+    expect((await reportOf(one.fileId, 1)).reading_report).toEqual(noText)
+    expect((await reportOf(one.fileId, 2)).reading_report).toEqual([])
+  }, 60_000)
+
+  test('through a service of the release before this one, the file is ready with an empty report and no converter version', async () => {
+    const old = serviceExtractor({ url: 'http://extract.test', token: 's'.repeat(40), timeoutMs: 1000, maxChars: 2_000_000, fetch: (async () => Response.json({ markdown: '# From an older service' })) as unknown as typeof fetch })
+    const u = await upload('older-service.md', text('# From an older service'), 'text/markdown')
+    expect(await createIngestHandler(deps({ extractor: old }))({ fileId: u.fileId, version: 1 }, jobCtx())).toBe('ready')
+    expect(await reportOf(u.fileId)).toEqual({ reading_report: [], converter_version: null })
+  })
+
+  test('a version stored before this release reads as an empty report; a report that is not a list is refused by the table', async () => {
+    const u = await upload('before-the-report.md', text('# Old'), 'text/markdown')
+    expect(await reportOf(u.fileId)).toEqual({ reading_report: [], converter_version: null })
+    await expect((async () => t.admin`update knowledge_versions set reading_report = '{}'::jsonb where file_id = ${u.fileId}`)()).rejects.toThrow()
+  })
 })

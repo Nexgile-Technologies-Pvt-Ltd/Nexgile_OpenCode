@@ -48,6 +48,7 @@ const j = (...parts: string[]) => parts.join('')
 /** A made-up AWS key (written in parts so the repository's own secret scan does not stop at it). */
 const AWS_KEY = j('AKIA', 'Q4WE7RTY', 'ZXCV2BNM')
 const PDF = readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/rate-limits.pdf'))
+const SCAN = readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/scan-2-pages.pdf'))
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -70,7 +71,7 @@ const secrets = new Set<string>()
 const kept = (text: string) => (secrets.add(text), text)
 
 /** What converts documents: a fake that returns the bytes as text, unless a test sets another. */
-const echo: KnowledgeExtractor = { mode: 'process', extract: async (b) => ({ markdown: new TextDecoder().decode(b) }) }
+const echo: KnowledgeExtractor = { mode: 'process', extract: async (b) => ({ markdown: new TextDecoder().decode(b), report: [], converterVersion: 1 }) }
 let extractor: KnowledgeExtractor = echo
 const jobsEnv = (): ChatAttachmentJobsEnv => ({ objects: w.deps.objects, extractor, concurrency: 2, metrics: createChatAttachmentMetrics(w.deps.metrics.registry) })
 const registry = new JobRegistry()
@@ -194,7 +195,8 @@ async function upload(who: Person, chatId: string, f: FileIn) {
 }
 
 async function row(id: string) {
-  const [r] = (await w.t.admin`select status, reason, text, width, height, object_id, message_id, user_id from spec_agent_chat_attachments where id = ${id}`) as Array<{
+  const [r] = (await w.t.admin`select status, reason, text, width, height, object_id, message_id, user_id, reading_report from spec_agent_chat_attachments where id = ${id}`) as Array<{
+    reading_report: unknown
     status: string
     reason: string | null
     text: string | null
@@ -334,6 +336,16 @@ describe('an editor attaches a note and a screenshot to a question', () => {
     expect(r!.status).toBe('ready')
     expect(r!.text).toContain('Rate limits')
     expect(r!.text).toContain('600 requests a minute')
+    expect(r!.reading_report).toEqual([])
+  })
+
+  test('DRD-1: a scan is ready and keeps that no text was found; the log names the code, not the file', async () => {
+    extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+    const chatId = await newChat(P.editor)
+    const u = await upload(P.editor, chatId, file(`signed-${run}.pdf`, 'application/pdf', new Uint8Array(SCAN)))
+    expect(await row(u.id)).toMatchObject({ status: 'ready', reason: null, reading_report: [{ code: 'no_text', count: 1, places: [] }] })
+    const line = log.entries().find((l) => l.event === 'specs.agent_chat.attachment_converted' && l.attachment_id === u.id)
+    expect(line).toMatchObject({ outcome: 'ready', reading_notes: ['no_text'] })
   })
 
   test('a viewer attaches to their own chat; the owner and an admin attach to theirs', async () => {
@@ -427,11 +439,11 @@ describe('what is refused at upload', () => {
     const t = await uploadOnly(P.editor, chatId, note())
     await convert(t.id, 1)
     expect(await row(t.id)).toMatchObject({ status: 'failed', reason: 'timeout' })
-    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_001) }) }
+    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_001), report: [], converterVersion: 1 }) }
     const big = await uploadOnly(P.editor, chatId, note())
     await convert(big.id, 1)
     expect(await row(big.id)).toMatchObject({ status: 'failed', reason: 'too_large' })
-    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_000) }) }
+    extractor = { mode: 'process', extract: async () => ({ markdown: 'x'.repeat(2_000_000), report: [], converterVersion: 1 }) }
     const edge = await uploadOnly(P.editor, chatId, note())
     await convert(edge.id, 1)
     expect((await row(edge.id))!.status).toBe('ready')

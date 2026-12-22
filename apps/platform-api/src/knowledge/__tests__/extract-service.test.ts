@@ -1,6 +1,6 @@
 /**
  * The extract service of SAG-02 step 5 (`KNOWLEDGE_EXTRACT_MODE=service`): both `KnowledgeExtractor`s give the same
- * Markdown for each fixture; the bearer token is checked (none or a wrong one: 401, nothing converted); the service
+ * Markdown and reading report (DRD-1) for each fixture; the bearer token is checked (none or a wrong one: 401, nothing converted); the service
  * answers 415 and 413 before converting; its failures come back as the same reasons; and the service started as its
  * own process refuses an environment with platform credentials and serves with only its own variables.
  */
@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
 import { ExtractError, ExtractUnavailable, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
+import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { FIXTURE_TYPES } from './fixture-types.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
@@ -33,11 +34,14 @@ afterAll(() => {
 
 const remote = (token = TOKEN) => serviceExtractor({ url, token, timeoutMs: 30_000, maxChars: 2_000_000 })
 
-describe('both extractors give the same Markdown', () => {
+describe('both extractors give the same Markdown and the same report', () => {
   for (const f of FIXTURE_TYPES) {
     test(f.file, async () => {
       const [a, b] = await Promise.all([local.extract(fixture(f.file), f.type), remote().extract(fixture(f.file), f.type)])
       expect(b.markdown).toBe(a.markdown)
+      expect(b.report).toEqual(a.report)
+      expect(b.report.map((n) => n.code) as string[]).toEqual(f.notes ?? [])
+      expect([a.converterVersion, b.converterVersion]).toEqual([KNOWLEDGE_CONVERTER_VERSION, KNOWLEDGE_CONVERTER_VERSION])
       for (const s of f.expect) expect(b.markdown).toContain(s)
     }, 60_000)
   }
@@ -92,6 +96,17 @@ describe('answers', () => {
       void failing.stop(true)
     }
   }, 30_000)
+
+  test('a service of another release: an answer without a report is an empty report of an unknown converter, a note this release does not know is left out', async () => {
+    const answers = async (body: unknown) => serviceExtractor({ url: 'http://extract.test', token: TOKEN, timeoutMs: 1000, maxChars: 1000, fetch: (async () => Response.json(body)) as unknown as typeof fetch }).extract(fixture('notes.md'), 'text/markdown')
+    expect(await answers({ markdown: '# Notes' })).toEqual({ markdown: '# Notes', report: [], converterVersion: null })
+    expect(await answers({ markdown: '', report: [{ code: 'no_text', count: 1, places: [] }, { code: 'not_known_yet', count: 4, places: ['page 1'] }], converterVersion: 9 })).toEqual({
+      markdown: '',
+      report: [{ code: 'no_text', count: 1, places: [] }],
+      converterVersion: 9,
+    })
+    for (const body of [{ report: [] }, ['x'], 'text']) expect(await answers(body).catch((e: unknown) => e)).toBeInstanceOf(ExtractUnavailable)
+  })
 
   test('a service that does not answer is ExtractUnavailable (the job retries), not a failed file', async () => {
     const err = await serviceExtractor({ url: 'http://127.0.0.1:1', token: TOKEN, timeoutMs: 1000, maxChars: 1000 })

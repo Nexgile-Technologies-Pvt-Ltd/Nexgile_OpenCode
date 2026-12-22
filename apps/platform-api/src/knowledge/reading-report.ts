@@ -1,0 +1,82 @@
+/**
+ * What was found while a file was read (DRD-1), so that nobody trusts text that is not there: a list of notes, each
+ * with a code of `KNOWLEDGE_READING_NOTES`, how many there are and at most 20 places. The converter makes it
+ * (`ingest-worker.ts`), the ingest job keeps it on the version (`knowledge_versions.reading_report`) and the chat's
+ * conversion on the attachment. A note never quotes the file's text, except the name of a sheet.
+ *
+ * `KNOWLEDGE_CONVERTER_VERSION` goes up by one with each change of the converter that gives a file another text or
+ * another report; a version stored with a lower one, or none, was read by an older converter.
+ */
+import { BIDI_CONTROLS } from '@nexgile/platform-client/schemas/common'
+import {
+  KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE,
+  KNOWLEDGE_READING_NOTES,
+  KNOWLEDGE_READING_PLACE_MAX_CHARS,
+  KNOWLEDGE_READING_PLACES_MAX,
+  type KnowledgeReadingNote,
+  type KnowledgeReadingNoteCode,
+} from '@nexgile/platform-client/schemas/specs-knowledge'
+
+/** 1: the first converter with a reading report (DRD-1). */
+export const KNOWLEDGE_CONVERTER_VERSION = 1
+
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+
+/** Headings the converter writes itself, so a deck of pictures counts as one without text. */
+const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## slide\d+ - rId\d+$/gm }
+
+/** Letters and digits of the file's own text, of any script. */
+export function contentCharacters(markdown: string, contentType: string): number {
+  const own = OWN_HEADINGS[contentType]
+  return (own ? markdown.replace(own, '') : markdown).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+}
+
+/** The report of a converted file; `pages` is a PDF's number of pages. */
+export function readingReport(input: { markdown: string; contentType: string; pages?: number | undefined }): KnowledgeReadingNote[] {
+  const characters = contentCharacters(input.markdown, input.contentType)
+  if (characters === 0) return [{ code: 'no_text', count: 1, places: [] }]
+  if (input.pages && characters < input.pages * KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE) return [{ code: 'little_text', count: 1, places: [] }]
+  return []
+}
+
+const EVERY_BIDI_CONTROL = new RegExp(BIDI_CONTROLS.source, 'g')
+
+/** A place as one short line: a sheet's name comes from the file, so it may hold control or direction characters. */
+const placeOf = (place: string) =>
+  place
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(EVERY_BIDI_CONTROL, '')
+    .trim()
+    .slice(0, KNOWLEDGE_READING_PLACE_MAX_CHARS)
+    .toWellFormed()
+
+const isCode = (value: unknown): value is KnowledgeReadingNoteCode => (KNOWLEDGE_READING_NOTES as readonly unknown[]).includes(value)
+
+/**
+ * A report from outside this process (the converter's output, the extract service, a stored row): what is not a list
+ * is an empty report, and a note with a code this release does not know (a newer converter's) or without a count is
+ * left out. Of each code the first note counts; its places are cut to the limits.
+ */
+export function parseReadingReport(value: unknown): KnowledgeReadingNote[] {
+  if (!Array.isArray(value)) return []
+  const notes = new Map<KnowledgeReadingNoteCode, KnowledgeReadingNote>()
+  for (const item of value as unknown[]) {
+    const { code, count, places } = (item ?? {}) as { code?: unknown; count?: unknown; places?: unknown }
+    if (!isCode(code) || notes.has(code) || typeof count !== 'number' || !Number.isInteger(count) || count < 1) continue
+    notes.set(code, {
+      code,
+      count,
+      places: (Array.isArray(places) ? (places as unknown[]) : [])
+        .filter((p): p is string => typeof p === 'string')
+        .map(placeOf)
+        .filter((p) => p !== '')
+        .slice(0, KNOWLEDGE_READING_PLACES_MAX),
+    })
+  }
+  return [...notes.values()]
+}
+
+/** The converter's version of an answer, or null when it names none. */
+export function parseConverterVersion(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2_147_483_647 ? value : null
+}

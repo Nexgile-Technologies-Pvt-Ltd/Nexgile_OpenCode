@@ -115,6 +115,28 @@ export type KnowledgeFileStatus = (typeof KNOWLEDGE_FILE_STATUSES)[number]
 export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 
+/**
+ * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
+ * - `no_text`: no letter and no digit was found (a scan, or an empty file);
+ * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average.
+ */
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text'] as const
+export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
+export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
+/** Places one note names; `count` says how many there are in all. */
+export const KNOWLEDGE_READING_PLACES_MAX = 20
+export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200
+
+/** DRD-1: one note of a version's reading report. It never quotes the file's text, except the name of a sheet. */
+export const KnowledgeReadingNote = z.strictObject({
+  code: z.enum(KNOWLEDGE_READING_NOTES),
+  /** How many there are in the file. */
+  count: z.number().int().min(1),
+  /** Where the first of them are, such as `page 4` or `Sheet "Rates 2025"`; empty when the note is about the whole file. */
+  places: z.array(z.string().min(1).max(KNOWLEDGE_READING_PLACE_MAX_CHARS)).max(KNOWLEDGE_READING_PLACES_MAX),
+})
+export type KnowledgeReadingNote = z.infer<typeof KnowledgeReadingNote>
+
 export const KNOWLEDGE_NAME_MAX_CHARS = 255
 /** Files of one upload request. */
 export const KNOWLEDGE_FILES_PER_REQUEST = 20

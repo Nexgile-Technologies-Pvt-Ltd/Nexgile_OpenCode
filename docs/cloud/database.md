@@ -652,6 +652,10 @@ The base tables:
 - `0149_brn4_indexes.sql` (BRN-4, no transaction) builds `workspaces_spec_access_idx` on `(org_id, spec_project_id,
   spec_access_key) where spec_access_key is not null` and `spec_agent_chat_messages_workspace` on `(workspace_id)
   where workspace_id is not null` concurrently, each dropped concurrently first. Expand only.
+- `0150_knowledge_reading_report.sql` (DRD-1) adds `reading_report` (a jsonb list, `[]` by default) to
+  `knowledge_versions` and `spec_agent_chat_attachments`: what reading the file found, as codes, counts and places,
+  never its text except a sheet's name; and `knowledge_versions.converter_version`, the version of the converter that
+  read it (null for one read before). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

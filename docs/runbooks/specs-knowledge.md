@@ -23,6 +23,14 @@ PostgreSQL's parser reads no HTML tag in it and `<DatePicker>` is found by its w
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
 
+The converter also says what it found while reading (DRD-1, `reading-report.ts`): notes with a code, a count and at most
+20 places, kept on the version (`knowledge_versions.reading_report`) with the version of the converter that read it
+(`converter_version`; null for one read before this, an image and a note written in the editor). `no_text`: the file has
+no letter and no digit (a scan, or an empty file); `little_text`: a PDF with fewer than 40 letters and digits a page on
+average. Such a file is `ready`: it is not an outage, but the agent has little or nothing to read in it. The API and the
+extract service can be deployed in either order: an answer without a report is an empty one, and a code the API does not
+know yet is left out.
+
 KB-3: a note written in the editor is a spec document of kind `knowledge` (`knowledge_files.document_id`). Its text is
 not converted by `knowledge.ingest`: each new revision the editor stores queues `knowledge.document_index` (once per
 5-second bucket of the database's clock, 3 attempts), which checks the document's Markdown for secrets and replaces the
@@ -56,6 +64,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 
 - Finished ingests: `sum by (status) (increase(knowledge_ingest_total{job="nexgile-platform-api"}[1h]))` (`ready`,
   `refused`, `failed`).
+- What reading found: `sum by (code) (increase(knowledge_reading_notes_total{job="nexgile-platform-api"}[1d]))`, each
+  code once a file.
 - Conversion time: `histogram_quantile(0.95, sum by (le, content_type) (rate(knowledge_ingest_seconds_bucket[1h])))`.
 - The extract service: `sum by (result) (increase(knowledge_extract_requests_total{job="nexgile-platform-api"}[30m]))`
   (`ok`, `refused` for a 422 with a reason, `error`).
@@ -66,7 +76,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Logs: Loki `{service_name="nexgile-platform-api"} | event =~ "knowledge\\..*"`. Lines hold ids, counts and reason
   codes, never a file name (names can hold personal data) or its text:
   - `knowledge.ingest_started` (`file_id`, `version`, `content_type`, `attempt`),
-    `knowledge.ingest_finished` (`status`, `reason`, `duration_ms`, `chars`, `chunks`),
+    `knowledge.ingest_finished` (`status`, `reason`, `duration_ms`, `chars`, `chunks`, and `reading_notes`, the codes of
+    the reading report when it has any),
     `knowledge.ingest_refused` (`rule`, `line`), `knowledge.ingest_gave_up` (`error`, after the last attempt),
     `knowledge.ingest_waiting` (the kill switch is off), `knowledge.ingest_skipped`;
   - `knowledge.file_added`, `knowledge.file_deleted`, `knowledge.purge_finished` (`objects`), `knowledge.purge_skipped`;

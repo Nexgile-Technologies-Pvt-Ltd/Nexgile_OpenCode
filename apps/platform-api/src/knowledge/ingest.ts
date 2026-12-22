@@ -17,22 +17,25 @@
  * 3. `findSecretsInContent` runs on the Markdown: a finding refuses the file (`refused`, the rule and the line, never
  *    the value), and nothing of it is searchable.
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
- *    this version's, the file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest
- *    first, never version 1 or the current one; their objects go through PLT-17's `delete`).
+ *    this version's, the version keeps its reading report and its converter's version (DRD-1, reading-report.ts), the
+ *    file becomes `ready`, and versions above KNOWLEDGE_VERSIONS_KEPT are removed (the oldest first, never version 1
+ *    or the current one; their objects go through PLT-17's `delete`).
  *
  * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. Logs hold
- * ids, counts and reason codes, never a file name or its text; `refused` and `failed` are audited
+ * ids, counts, reason codes and the codes of the reading notes, never a note's places, a file name or its text; each
+ * note's code counts once a file in `knowledge_reading_notes_total`; `refused` and `failed` are audited
  * (`specs.knowledge.file_refused`, `specs.knowledge.file_failed`, actor `system`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
-import { ExtractError, type ExtractFailure, type KnowledgeExtractor } from './extractor.ts'
+import { ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { createPurgeHandler } from './purge.ts'
@@ -47,6 +50,8 @@ const INSERT_BATCH = 400
 export interface IngestMetrics {
   ingest: Pick<Counter, 'inc'>
   seconds: Pick<Histogram, 'observe'>
+  /** DRD-1: the notes of the reading reports, each code once a file. */
+  notes: Pick<Counter, 'inc'>
 }
 
 export interface IngestDeps {
@@ -155,6 +160,14 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   }
 }
 
+/** DRD-1: keeps what reading the version found, and the converter that read it (in the caller's transaction). */
+export async function storeReadingReport(tx: OrgTx, input: { fileId: string; version: number; report: readonly KnowledgeReadingNote[]; converterVersion: number | null }): Promise<void> {
+  // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
+  await tx.named('knowledge.versions.reading_report')`
+    update knowledge_versions set reading_report = (${{ notes: input.report }}::jsonb) -> 'notes', converter_version = ${input.converterVersion}
+    where file_id = ${input.fileId} and org_id = ${tx.orgId} and version = ${input.version}`
+}
+
 /** Removes versions above the kept count (never 1 or the current one) and their objects; returns how many. */
 export async function pruneVersions(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, fileId: string, current: number, kept: number): Promise<number> {
   const rows = await tx.named('knowledge.versions.list')<{ version: number; objectId: string }>`
@@ -222,12 +235,12 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
-      let markdown = ''
+      let read: ExtractResult = { markdown: '', report: [], converterVersion: null }
       let image: CheckedImage | null = null
       try {
         const bytes = await readAll(await d.objects.read(orgId, row.objectId), d.config.fileMaxBytes)
         if (isKnowledgeImageType(row.contentType)) image = checkImage(bytes, row.contentType)
-        else markdown = (await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })).markdown
+        else read = await d.extractor.extract(bytes, row.contentType, { signal: ctx.signal })
       } catch (err) {
         if (err instanceof ExtractError) return await finishFailed(err.reason)
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
@@ -238,7 +251,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         throw err
       }
       if (image) return await finishImage(image)
-      markdown = markdown.replace(/\u0000/g, '')
+      const markdown = read.markdown.replace(/\u0000/g, '')
+      const { report, converterVersion } = read
 
       const findings = findSecretsInContent(markdown)
       if (findings.length > 0) {
@@ -271,6 +285,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         async (tx) => {
           if (!(await stillProcessing(tx, fileId, version))) return null
           await replaceChunks(tx, { fileId, version, projectId: row.projectId, chunks })
+          await storeReadingReport(tx, { fileId, version, report, converterVersion })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           return { pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
@@ -278,7 +293,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps)) {
         { name: 'knowledge.ingest.ready' },
       )
       if (!done) return 'skipped'
-      return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned })
+      for (const note of report) d.metrics?.notes.inc({ code: note.code })
+      return finished('ready', { chars: markdown.length, chunks: chunks.length, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
     }

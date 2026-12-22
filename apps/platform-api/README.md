@@ -1374,7 +1374,7 @@ the same as a chat that is not there, to project members, admins and other organ
   `failed`). The routes above answer 404 for anything but the caller's own live chat, whatever their role. Once stored
   and checked, `agent_chat.attachments.extract` converts a document with the knowledge module's extractor
   (KNOWLEDGE_EXTRACT_MODE, KNOWLEDGE_INGEST_CONCURRENCY) and keeps its text (at most 2,000,000 characters, `too_large`
-  past it); an image keeps its pixels and must be the type it was uploaded as; text with a credential is refused
+  past it) and its reading report (`reading_report`, DRD-1, as a knowledge file's); an image keeps its pixels and must be the type it was uploaded as; text with a credential is refused
   (`secret_in_attachment:<rule>:<line>`, never the value); a refused or failed file is deleted. **send** takes
   `attachmentIds` (20 at most; ready files of this chat no question took: 404 `attachment_not_found` with
   `details.index`, 409 `attachment_not_ready` or `attachment_sent`) and keeps their chips on the question
@@ -2643,7 +2643,13 @@ anyone else gets 404, signed out 401.
   (`ingest-worker.ts`) runs as a child process with only `PATH` and `TMPDIR` (`KNOWLEDGE_EXTRACT_MODE=process`) or in
   the extract service (`extract-service.ts`, `service` mode, at `KNOWLEDGE_EXTRACT_URL` with
   `KNOWLEDGE_EXTRACT_TOKEN`), killed after `KNOWLEDGE_EXTRACT_TIMEOUT_MS` or above `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, and
-  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. The Markdown is checked with `findSecretsInContent` (`refused` with the
+  read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
+  `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
+  `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
+  a count and at most 20 places, never the file's text except a sheet's name. `no_text` is a file without a letter or a
+  digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
+  a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
+  that gives a file another text or report raises the version by one. The Markdown is checked with `findSecretsInContent` (`refused` with the
   rule and line, never the value), chunked by headings (`chunker.ts`: 1,500 characters, 150 of overlap) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
