@@ -754,13 +754,13 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
-- `0178_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
+- `0179_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
   contracts: `spec_documents.kind` may be `contract`, the first documents with both a spec and a name (a file name). Their
   text may take 2 MB, in `spec_documents`, `spec_document_versions` and `spec_sync_states`; every other document stays at
   512 KB. `repository_path` says which file of the connected repository a contract is compared with, `approved_version_id`
   which of its versions was approved last, and `spec_phase_approvals.contracts` what an approval said about its breaking
   changes. The checks of `spec_release_documents` let a release hold a contract. Each new check allows every row the old
-  one did; it is added `not valid` and then validated. Expand only. `0179_specs_contracts_indexes.sql` (no transaction)
+  one did; it is added `not valid` and then validated. Expand only. `0180_specs_contracts_indexes.sql` (no transaction)
   makes the unique index on a spec's documents leave contracts out, keeps a contract's name unique in its spec whatever
   its case, and indexes the two new references.
 - `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
