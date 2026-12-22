@@ -140,9 +140,12 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
       close(false)
     }
     document.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('scroll', onMove, true)
+    // from the next frame on: the browser still tells about a scroll made just before the menu opened (the focus
+    // brought its button into view), and the menu stands where the button is after it
+    const frame = requestAnimationFrame(() => window.addEventListener('scroll', onMove, true))
     window.addEventListener('resize', onMove)
     return () => {
+      cancelAnimationFrame(frame)
       document.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('scroll', onMove, true)
       window.removeEventListener('resize', onMove)

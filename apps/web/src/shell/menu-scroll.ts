@@ -25,10 +25,19 @@ export function useScrollableMenu() {
   useEffect(() => {
     if (!open) return
     scrolled.current = false
-    return onOutsideScroll(() => panel.current, () => {
-      scrolled.current = true
-      setOpen(false)
+    let stop: (() => void) | undefined
+    // The browser tells about a scroll in the next frame. One made just before the menu opened (the page still moving
+    // when the person pressed, or a tool that scrolled to the button first) is told after it, and must not close it.
+    const frame = requestAnimationFrame(() => {
+      stop = onOutsideScroll(() => panel.current, () => {
+        scrolled.current = true
+        setOpen(false)
+      })
     })
+    return () => {
+      cancelAnimationFrame(frame)
+      stop?.()
+    }
   }, [open])
 
   function onCloseAutoFocus(event: Event) {
@@ -37,10 +46,14 @@ export function useScrollableMenu() {
     event.preventDefault()
     trigger.current?.focus({ preventScroll: true })
   }
+  /** The button opens and closes the menu itself. A menu still fading out would close again what a new press opened. */
+  function onInteractOutside(event: Event) {
+    if (event.target instanceof Node && trigger.current?.contains(event.target)) event.preventDefault()
+  }
   return {
     root: { open, onOpenChange: setOpen, modal: false },
     trigger,
-    content: { ref: panel, onCloseAutoFocus },
+    content: { ref: panel, onCloseAutoFocus, onInteractOutside },
   }
 }
 
