@@ -600,7 +600,7 @@ export function copyLanguageServers(config: BuildConfig): void {
   }
 }
 
-/** The CodeGraph engine's package, and the libraries it loads (scripts/vendor-code-graph.ts LIBRARY_DEPENDENCIES). */
+/** The CodeGraph engine's package, and the libraries it loads (scripts/vendor-code-graph.ts). */
 const CODE_GRAPH_ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph';
 
 /**

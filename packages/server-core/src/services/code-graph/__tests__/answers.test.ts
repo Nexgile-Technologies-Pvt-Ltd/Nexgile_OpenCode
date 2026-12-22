@@ -124,7 +124,7 @@ describe('an answer', () => {
   const ask = (from: CodeGraphAccess, folder = dir) => answerCodeGraph(from, { tool: 'nxgraph_explore', args: { query: 'place' }, folder, workspaceRootPath: join(dir, 'ws') }, 1000 + 5 * 60_000)
 
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'graph-answers-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'graph-answers-')))
     mkdirSync(join(dir, 'src'))
   })
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -154,6 +154,25 @@ describe('an answer', () => {
   it('never gives an answer it could not check', async () => {
     const text = await ask(access({ state: 'answered', text: EXPLORE, manifest: manifest(), updating: false }, null))
     expect(text).toBe('The code graph did not answer. Use the search and read tools for this.')
+  })
+
+  it('follows the repository\'s ignore file for a chat that works above it', async () => {
+    const shop = join(dir, 'acme', 'shop')
+    mkdirSync(shop, { recursive: true })
+    writeFileSync(join(shop, '.nexgileignore'), 'src/pay.ts\n')
+    const above: CodeGraphAccess = { ...access({ state: 'answered', text: EXPLORE, manifest: manifest({ file: 'g3.db' }), updating: false }), locate: () => ({ root: { path: shop }, view: shop }) }
+    const text = await ask(above)
+    expect(text).not.toContain('export function charge()')
+    expect(text).not.toContain('top-secret')
+    expect(text).toContain(`Paths are relative to ${shop}.`)
+  })
+
+  it('asks which repository is meant in a folder above several, and passes the answer on', async () => {
+    const asked: Array<string | undefined> = []
+    const several: CodeGraphAccess = { ...access({ state: 'failed', code: 'memory' }), locate: (_, repository) => { asked.push(repository); return { choose: ['acme/billing', 'acme/shop'] } } }
+    expect(await ask(several)).toBe('This chat\'s folder holds several repositories, each with its own code graph. Ask again with `repository` set to one of them: acme/billing, acme/shop.')
+    await answerCodeGraph(several, { tool: 'nxgraph_callers', args: { symbol: 'x', repository: ' acme/shop ' }, folder: dir, workspaceRootPath: dir })
+    expect(asked).toEqual([undefined, 'acme/shop'])
   })
 
   it('says what to do without a graph', async () => {

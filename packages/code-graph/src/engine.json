@@ -1,9 +1,9 @@
 {
   "package": "@nexgile-technologies-pvt-ltd/nxgraph",
-  "version": "2.13.1",
-  "commit": "62da4e013c0391536a3e37c83f76b12e1f6f8902",
+  "version": "2.13.2",
+  "commit": "163ca6f13cc07c0024a901a880c9ba754d05381c",
   "extractionVersion": 740,
-  "file": "vendor/nxgraph-2.13.1-62da4e013c03-be41bbdc.tgz",
-  "sha256": "be41bbdc9be8d7ee1d26f3127700f8ffc18bc88613759f978a173d3b903a09d7",
+  "file": "vendor/nxgraph-2.13.2-8bebacaf.tgz",
+  "sha256": "8bebacafd34018cfb4674b797d3ff9788465ff2c1bc9f667237e5e606276da0d",
   "bytes": 14297581
 }

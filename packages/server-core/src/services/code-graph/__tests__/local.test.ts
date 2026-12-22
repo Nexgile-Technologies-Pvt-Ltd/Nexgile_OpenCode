@@ -23,7 +23,7 @@ it('everything that walks a project skips the folder a build works in', () => {
 
 describe.skipIf(!resolveCodeGraphRuntime().ok)('code graphs on a person\'s machine', () => {
   it('answers from one graph per repository, and deletes the graphs when the setting is turned off', () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-local-')))
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-local-')))
     const config = join(dir, 'config')
     const project = join(dir, 'project')
     const worktree = join(dir, 'worktree')
@@ -51,6 +51,8 @@ describe.skipIf(!resolveCodeGraphRuntime().ok)('code graphs on a person\'s machi
       out.answers = [await explore(${JSON.stringify(project)}), await explore(${JSON.stringify(worktree)})].map(text => text.includes('nxgraph_explore'))
       out.stores = readdirSync(store).length
       await call(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED, false)
+      // Windows deletes a graph once the process that read it has ended
+      for (let i = 0; i < 400 && readdirSync(store).length > 0; i++) await Bun.sleep(25)
       out.off = { ...await call(RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS), offered: isCodeGraphOffered(), stores: readdirSync(store).length }
       out.refused = await call(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED, 'no').then(() => false, () => true)
       await call(RPC_CHANNELS.tools.SET_CODE_GRAPH_ENABLED, true)

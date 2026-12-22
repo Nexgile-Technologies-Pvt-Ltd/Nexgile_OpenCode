@@ -6,6 +6,7 @@
 import { resolve } from 'node:path'
 import type { CodeGraphTool, GraphManifest } from '@nexgile/code-graph'
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
+import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getAgentIgnoreChecker, type AgentIgnoreChecker } from '@nexgile/shared/ignore'
 import type { CodeGraphFailure, CodeGraphProgress, CodeGraphReply, CodeGraphRoot, CodeGraphs } from './code-graphs.ts'
 import { withoutHiddenFiles } from './hidden-files.ts'
@@ -15,9 +16,10 @@ export interface CodeGraphAccess {
   graphs: CodeGraphs
   /**
    * The repository a chat's folder belongs to and the checkout its files are read from; null when it has no graph, and
-   * `preparing` while the host is still getting the folder its graph is built from.
+   * `preparing` while the host is still getting the folder its graph is built from. A folder above several repositories
+   * has the one `repository` names; without that, `choose` lists them.
    */
-  locate(folder: string): { root: CodeGraphRoot; view: string } | 'preparing' | null
+  locate(folder: string, repository?: string): { root: CodeGraphRoot; view: string } | { choose: string[] } | 'preparing' | null
 }
 
 export interface CodeGraphQuestion {
@@ -96,11 +98,20 @@ function footer(manifest: GraphManifest, updating: boolean, folder: string, view
   return parts.join(' ')
 }
 
-/** Files the agent may not see, by rules (a checker is one object for one set of rules), graph and checkout. */
+/**
+ * Files the agent may not see, by rules (a checker is one object for one set of rules), graph and checkout. The rules
+ * are those of the chat's folder and, for a chat that works above its repositories, those of the repository too.
+ */
 const hiddenLists = new WeakMap<AgentIgnoreChecker, Map<string, readonly string[]>>()
 
 function hiddenFiles(files: readonly string[], database: string, view: string, question: CodeGraphQuestion): readonly string[] {
-  const checker = getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory: question.folder })
+  const checkerOf = (workingDirectory: string | undefined) => getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory })
+  const hidden = hiddenBy(checkerOf(question.folder), files, database, view)
+  if (isPathInside(view, question.folder ?? view)) return hidden
+  return [...new Set([...hidden, ...hiddenBy(checkerOf(view), files, database, view)])]
+}
+
+function hiddenBy(checker: AgentIgnoreChecker, files: readonly string[], database: string, view: string): readonly string[] {
   const lists = hiddenLists.get(checker) ?? new Map<string, readonly string[]>()
   hiddenLists.set(checker, lists)
   const key = `${database}\0${view}`
@@ -116,8 +127,9 @@ function hiddenFiles(files: readonly string[], database: string, view: string, q
 export async function answerCodeGraph(access: CodeGraphAccess, question: CodeGraphQuestion, now = Date.now()): Promise<string> {
   const args = engineArguments(question.tool, question.args)
   if (typeof args === 'string') return args
-  const place = question.folder ? access.locate(question.folder) : null
+  const place = question.folder ? access.locate(question.folder, text(question.args.repository)) : null
   if (!question.folder || !place) return `This chat's folder has no code graph. ${INSTEAD}`
+  if (typeof place === 'object' && 'choose' in place) return `This chat's folder holds several repositories, each with its own code graph. Ask again with \`repository\` set to one of them: ${place.choose.join(', ')}.`
   if (place === 'preparing') return `The code graph of this repository is being prepared. ${INSTEAD} Ask again later in this chat.`
 
   // Twice: the graph may be replaced by a newer one between the answer and the list of its files

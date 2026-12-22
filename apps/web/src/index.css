@@ -111,6 +111,15 @@ html {
  * focus (UXQ-001 of the corner-case scenarios, 2026-12-21). A field that styles its own focus (a `focus:` or
  * `focus-visible:` ring, outline or border) keeps it. Not the shared app's screens, which render outside the frame. */
 @layer base {
+  /* Keep utility focus rings inside text controls so zoom does not leave a line below them. */
+  :where(
+    input:not([type="button"], [type="submit"], [type="reset"], [type="image"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]),
+    textarea,
+    select
+  ):focus-within {
+    --tw-ring-inset: inset;
+  }
+
   [data-shell-frame]
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select):not(
       .field-surface,

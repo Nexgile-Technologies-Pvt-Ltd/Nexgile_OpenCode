@@ -1303,7 +1303,7 @@ describe('the release gate (DSK-04 step 2b)', () => {
 
   it('prepare runs it for a real release only, with actions: read and every branch', () => {
     const prepare = releaseWorkflow().jobs.prepare
-    expect(prepare.permissions).toEqual({ contents: 'read', actions: 'read' })
+    expect(prepare.permissions).toEqual({ contents: 'read', actions: 'read', packages: 'read' })
     expect(prepare.steps[0].with).toEqual({ 'fetch-depth': 0 })
     const gate = stepNamed(prepare, 'Release gate')
     expect(gate.if).toBe("env.RELEASE == 'true'")
@@ -2126,6 +2126,7 @@ describe('update-e2e.yml: signed updates on macOS and Windows (DSK-05)', () => {
     const releaseEnv = releaseBuild.env as Record<string, string>
     for (const [name, value] of Object.entries(releaseEnv)) {
       if (/SLACK|MICROSOFT|LINUX/.test(name)) continue
+      if (name === 'NXGRAPH_VERSION' || name === 'NODE_AUTH_TOKEN') continue // these builds are not shipped: the repository's nxgraph
       if (name === 'NEXGILE_WIN_PUBLISHER_NAME') continue // set per build below
       expect([name, job.env[name]]).toEqual([name, value])
     }

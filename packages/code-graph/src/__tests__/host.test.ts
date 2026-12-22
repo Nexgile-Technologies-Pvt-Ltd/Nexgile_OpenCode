@@ -62,7 +62,7 @@ describe.skipIf(!hasNode)('the helper process', () => {
   let store: string
 
   beforeAll(() => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-host-')))
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-host-')))
     root = join(dir, 'project')
     store = join(dir, 'store')
     mkdirSync(join(root, 'src'), { recursive: true })
@@ -169,5 +169,102 @@ describe.skipIf(!hasNode)('the helper process', () => {
   it('never indexes the home folder', () => {
     const run = spawnSync('node', [...hostFlags(512), host, 'build', JSON.stringify({ root: dir, store: join(dir, 'home-store'), engineId: ENGINE_ID })], { encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir } })
     expect(run.stdout).toContain('"unsafe_folder"')
+  }, 60_000)
+})
+
+describe.skipIf(!hasNode)('links that are no calls', () => {
+  let dir: string
+  let store: string
+  let root: string
+
+  beforeAll(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-data-')))
+    root = join(dir, 'project')
+    store = join(dir, 'store')
+    mkdirSync(root)
+    writeFileSync(join(root, 'refunds.sql'), `CREATE TABLE refunds (id NUMBER PRIMARY KEY, status VARCHAR2(20));
+CREATE OR REPLACE PACKAGE BODY refund_api AS
+  PROCEDURE request_refund(p_order NUMBER) IS
+  BEGIN
+    INSERT INTO refunds (id, status) VALUES (p_order, 'NEW');
+  END;
+  FUNCTION open_refunds RETURN NUMBER IS
+    n NUMBER;
+  BEGIN
+    SELECT COUNT(*) INTO n FROM refunds WHERE status = 'NEW';
+    RETURN n;
+  END;
+  PROCEDURE nightly IS
+  BEGIN
+    request_refund(open_refunds);
+  END;
+END refund_api;
+/
+`)
+    // EMPLOYEE is a table of the database that no file here declares, as is usual beside COBOL
+    writeFileSync(join(root, 'PAYROLL.cbl'), `${['IDENTIFICATION DIVISION.', 'PROGRAM-ID. PAYROLL.', 'DATA DIVISION.', 'WORKING-STORAGE SECTION.', '01 WS-TOTAL PIC 9(9).', 'PROCEDURE DIVISION.', 'MAIN-PARA.', '    PERFORM READ-EMP.', '    STOP RUN.', 'READ-EMP.', '    EXEC SQL', '      SELECT SUM(SALARY) INTO :WS-TOTAL FROM EMPLOYEE', '    END-EXEC.'].map(line => `       ${line}`).join('\n')}\n`)
+    writeFileSync(join(root, 'PAYJOB.jcl'), ["//PAYJOB   JOB (ACCT),'PAY',CLASS=A", '//STEP010  EXEC PGM=PAYROLL', '//OUTFILE  DD DSN=PROD.PAY.OUTPUT,DISP=(NEW,CATLG)', '//STEP020  EXEC PGM=IEFBR14', '//INFILE   DD DSN=PROD.PAY.OUTPUT,DISP=SHR', ''].join('\n'))
+    expect(build({ root, store }).last?.type).toBe('done')
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('answers what reads and writes a table or a data file, and what runs a program', async () => {
+    const [table, file, program, narrowed] = await ask(store, root, [
+      ['nxgraph_callers', { symbol: 'refunds' }],
+      ['nxgraph_callers', { symbol: 'PROD.PAY.OUTPUT' }],
+      ['nxgraph_callers', { symbol: 'PAYROLL' }],
+      ['nxgraph_callers', { symbol: 'refunds', limit: 1, offset: 1 }],
+    ])
+    // Not "No callers found", which reads as "nothing uses it"
+    expect(table).toStartWith('**What reads, writes or runs refunds (2 found)**')
+    expect(table).toContain('- OPEN_REFUNDS (method) - refunds.sql:10 — via reads')
+    expect(table).toContain('- REQUEST_REFUND (method) - refunds.sql:5 — via writes')
+    expect(file).toContain('- STEP010 (function) - PAYJOB.jcl:3 — via writes')
+    expect(file).toContain('- STEP020 (function) - PAYJOB.jcl:5 — via reads')
+    expect(program).toContain('- STEP010 (function) - PAYJOB.jcl:2 — via executes')
+    expect(narrowed.match(/^- /gm)).toHaveLength(1)
+    expect(narrowed).toContain('Showing 1 of 2, after the first 1')
+  }, 60_000)
+
+  it('answers what a step, a program or a package reads, writes or runs, from everything inside it', async () => {
+    const [step, program, pack] = await ask(store, root, [
+      ['nxgraph_callees', { symbol: 'STEP010' }],
+      ['nxgraph_callees', { symbol: 'PAYROLL' }],
+      ['nxgraph_callees', { symbol: 'REFUND_API' }],
+    ])
+    expect(step).toContain('- PAYROLL (module) - PAYROLL.cbl:1 — via executes')
+    expect(step).toContain('- PROD.PAY.OUTPUT (dataset) - PAYJOB.jcl:3 — via writes')
+    expect(program).toContain('- EMPLOYEE (not declared in this repository) - PAYROLL.cbl:12 — via reads, in READ-EMP')
+    expect(pack).toContain('- refunds (struct) - refunds.sql:1 — via reads, in OPEN_REFUNDS')
+  }, 60_000)
+
+  it('follows them in an impact and names them in an exploration', async () => {
+    const [table, undeclared, explore] = await ask(store, root, [
+      ['nxgraph_impact', { symbol: 'refunds' }],
+      ['nxgraph_impact', { symbol: 'EMPLOYEE' }],
+      ['nxgraph_explore', { query: 'which code writes refunds, and EMPLOYEE?' }],
+    ])
+    expect(table).toMatch(/REQUEST_REFUND .*\[writes/)
+    // What calls the code that reads it
+    expect(table).toContain('NIGHTLY')
+    expect(undeclared).toContain('- READ-EMP (function) - PAYROLL.cbl:12 — via reads')
+    expect(explore).toContain('INSERT INTO refunds')
+    expect(explore).toContain('**What reads, writes or runs refunds (2 found)**')
+    expect(explore).toContain('**What reads, writes or runs EMPLOYEE (1 found)**')
+  }, 60_000)
+
+  it('finds a name in another case and says how the code spells it', async () => {
+    const [table, qualified, undeclared, unknown] = await ask(store, root, [
+      ['nxgraph_callers', { symbol: 'REFUNDS' }],
+      ['nxgraph_callees', { symbol: 'refund_api.request_refund' }],
+      ['nxgraph_callers', { symbol: 'employee' }],
+      ['nxgraph_callers', { symbol: 'nosuchtable' }],
+    ])
+    expect(table).toStartWith('REFUNDS is spelled refunds in the code.')
+    expect(table).toContain('REQUEST_REFUND')
+    expect(qualified).toContain('is spelled REFUND_API.REQUEST_REFUND')
+    expect(qualified).toContain('- refunds (struct)')
+    expect(undeclared).toContain('READ-EMP')
+    expect(unknown).toContain('not found')
   }, 60_000)
 })

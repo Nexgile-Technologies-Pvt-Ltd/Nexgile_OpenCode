@@ -2,8 +2,10 @@
 #
 # Nothing is deployed from this file. platform-api creates, starts, stops and removes the Machines through Fly.io's
 # Machines API (the `fly-machines` runner provider, docs/cloud/fly.md "Runners"). The file exists for one command, the
-# build of the runner image, from the repository root (the build context):
+# build of the runner image, from the repository root (the build context). The first line takes the newest nxgraph
+# (docs/cloud/code-graph.md, "Updating the engine"):
 #
+#   bun run code-graph:latest --required && \
 #   fly deploy . --config infra/fly/staging/runners/fly.toml --dockerfile infra/Dockerfile.runner --remote-only \
 #     --build-only --push --image-label <commit> \
 #     --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json>

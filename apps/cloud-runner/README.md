@@ -780,13 +780,15 @@ with it.
 
 ## Code graph
 
-The agent's `nxgraph_explore`, `nxgraph_relations` and `nxgraph_impact` tools read a graph of the repository's symbols
-and the links between them (`src/code-graph.ts`; the work is `@nexgile/server-core/services/code-graph`, the engine
-`@nexgile/code-graph`). [docs/cloud/code-graph.md](../../docs/cloud/code-graph.md) describes the whole feature.
+The agent's `nxgraph_explore`, `nxgraph_callers`, `nxgraph_callees` and `nxgraph_impact` tools read a graph of the
+repository's symbols and the links between them (`src/code-graph.ts`; the work is
+`@nexgile/server-core/services/code-graph`, the engine `@nexgile/code-graph`).
+[docs/cloud/code-graph.md](../../docs/cloud/code-graph.md) describes the whole feature.
 
 - **Where.** One graph per connected repository, of its default branch, built from the code index's worktree into
   `${NEXGILE_WORKSPACE_ROOT}/.code-graph`. Every chat and Specs job on the repository asks that one graph; source is read
-  from the chat's own checkout.
+  from the chat's own checkout. A chat that works above the repositories (a Specs question) asks the graph of the one
+  repository there is, or names one of them.
 - **When.** Each time the code index brought the worktree to a commit. The first graph is built at once, later ones only
   while somebody asked within the last 7 days; an older one follows at its next question. A repository that is
   disconnected loses its graph at the next sync.

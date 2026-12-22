@@ -17,8 +17,10 @@ hops (callbacks, events, framework routing) the graph has already joined up.
   the symbols, files, routes or programs at both ends of what you want. It returns their source,
   verbatim with line numbers, grouped by file, plus the call paths between them and what
   depends on them.
-- `nxgraph_callers`: the exact call sites of one symbol, with file and line.
-- `nxgraph_callees`: what one function calls.
+- `nxgraph_callers`: the exact call sites of one symbol, with file and line; for a table or data
+  file, what reads and writes it; for a program, the jobs that run it.
+- `nxgraph_callees`: what one function calls, and which tables, data files and programs it reads,
+  writes or runs. For a whole program or package, everything inside it counts.
 - `nxgraph_impact`: everything that breaks if a symbol changes, grouped by distance, with a
   risk level.
 
@@ -34,6 +36,9 @@ last symbol it reached and the target. Do not reconstruct the flow file by file.
 **"What breaks if I change X?"** `nxgraph_impact` on X before you edit, with `depth` 2. Then
 read only the direct dependents you will actually change. After the edit, run it again to
 decide what to test.
+
+**"Which programs read or write table T?" / "what does program P touch?"** `nxgraph_callers` on T,
+`nxgraph_callees` on P. That also answers for a table this repository uses but does not declare.
 
 **"Where is X implemented?" / "how does feature Z work?"** `nxgraph_explore` with the feature's
 words and any names you know. One call is usually enough; a second, with the names the first
@@ -51,6 +56,11 @@ returned, finishes it.
 On a small repository, one call answers a flow question; on a large one, plan for three to five,
 each naming more precisely what the last one returned. If you are on your sixth call or
 reading file after file, stop and answer with what you have, saying what is still unknown.
+
+## Several repositories
+
+When the chat works in a folder above several repositories, name the one you mean in `repository`
+(`owner/name`). An answer without it lists them.
 
 ## Without a graph
 

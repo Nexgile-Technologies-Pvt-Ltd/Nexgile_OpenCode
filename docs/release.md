@@ -790,6 +790,10 @@ again with `--force --rollout 10` before another run.
 Optional, same as for local builds: `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
 `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`.
 
+The code graph engine: the variable `NXGRAPH_VERSION` holds a release at one version of
+nxgraph; unset, it takes the newest ([Updating the engine](cloud/code-graph.md#updating-the-engine),
+which also says how this repository gets access to the package).
+
 Crash reports ([Crash reports and source maps](#crash-reports-and-source-maps), DSK-08):
 
 | Name | Kind | What it is |
@@ -1367,6 +1371,10 @@ bun run build                       # installer for this machine, unsigned unles
 bun run release:verify-signature    # check what was built
 bun run release:publish --artifacts apps/electron/release --dry-run dist/release-site
 ```
+
+The build takes the newest nxgraph from GitHub Packages first and tests it; without
+access it goes on with the repository's version and warns, and a `--release` build
+stops ([Updating the engine](cloud/code-graph.md#updating-the-engine)).
 
 Builds must run on the target OS (`--platform` defaults to the host). The
 signing variables above work locally too (with the raw names `CSC_LINK`,

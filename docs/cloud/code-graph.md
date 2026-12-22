@@ -24,6 +24,12 @@ All of them only read, so they run in every mode, also in Plan. They are offered
 the person has not switched them off, and (in the cloud) `cloud.code_graph` is on; otherwise neither the tools nor the
 part of the prompt about them is there. The built-in skill `code-graph` says when to use which.
 
+Links that are no calls count too: a table or data file has what reads and writes it, a program has the job steps that run
+it, and `nxgraph_callees` of a program, package or step lists everything inside it reads, writes or runs. A table that the
+repository uses but does not declare is found as well. The engine has these links but keeps them out of its lists of
+callers, so the helper process adds them (`dataLinks` in `host.cjs`). A name in another case is found when the code has
+only one spelling of it, and the answer says how it is spelled: SQL, PL/SQL and COBOL do not tell the cases apart.
+
 An answer is always a normal result. When there is no graph yet, or none can be built, it says so in a sentence and names
 the search and read tools instead: an error would teach the model to stop using the tool. The last line of an answer
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
@@ -39,6 +45,13 @@ secrets, are left out of every answer.
 | First build | at the first question | when the repository is first checked out |
 | Update | at a question, when the last comparison is 2 minutes old (and ten times as long as an update takes) | when the default branch moves, while somebody asked within 7 days; otherwise at the next question |
 | Deleted | after 30 days without a question, when the folder is gone, or when switched off | when the repository is disconnected, or when switched off |
+
+Windows refuses to delete a file that a process has open, and the process that answers keeps the graph open. It is ended
+first and the deletion tried again for about 25 seconds; what is left then goes when the app starts the next time.
+
+In the cloud, a question in Specs works in the workspace's folder, above the repositories. With one repository it is
+answered from that one's graph; with several, the tools take `repository` (`owner/name`), and an answer without it lists
+them. The repository's own `.nexgileignore` holds there too.
 
 Source is always read from the asker's own checkout, so an answer shows a thread's code as it is in that thread. A file
 that differs from the one the graph was built from is marked in the answer. What a thread added is not in the graph until
@@ -124,7 +137,33 @@ code. In the cloud `runner_code_graph_build_seconds`, `runner_code_graph_errors_
 
 ## Updating the engine
 
-The engine is a file in this repository, `packages/code-graph/vendor/nxgraph-<version>-<commit>-<hash>.tgz`, packed from a
-commit of CodeGraph's `main`. `packages/code-graph/src/engine.json` says which. The steps are at the top of
-`scripts/vendor-code-graph.ts`; `bun test ./packages/code-graph` then builds and reads real graphs with it. A version with
-another `extractionVersion` builds every graph again; the old one is not read.
+Each build that ships nxgraph takes the newest published version first. Nothing runs on a schedule: a version published
+after a build is in the next one.
+
+| Build | Command | When GitHub Packages cannot be asked |
+|---|---|---|
+| Desktop release | `scripts/build.ts --release` (`release.yml`) | the build stops |
+| Desktop installer for trying | `bun run build`, `bun run electron:dist*` | goes on with the repository's version and warns |
+| Runner image for staging | the command in `infra/fly/staging/runners/fly.toml`, `cloud-deploy.yml` | the build stops |
+| Runner image for this machine | `bun run runner:image` | goes on with the repository's version and warns |
+
+They all run `bun run code-graph:latest` (`scripts/build/newest-code-graph.ts`) before anything is bundled. It reads the
+newest version of `@nexgile-technologies-pvt-ltd/nxgraph` from GitHub Packages. When that is newer than the one in the
+repository, it packs it into `packages/code-graph/vendor/`, installs it and runs the engine's tests, which build and read
+real graphs (about 40 seconds, with Node.js 22.5 to 24). A version that fails them stops the build, and the version
+before is put back. `packages/code-graph/src/engine.json` says which version is there.
+
+- **Access.** GitHub Packages asks for a token also to read. On a computer that is signed in to the GitHub CLI, give it
+  the scope once: `gh auth refresh -h github.com -s read:packages`. Elsewhere set `NODE_AUTH_TOKEN`. In GitHub Actions
+  that is the job's own token with `packages: read`, and the package must allow this repository: the package's settings,
+  **Manage Actions access**, add `Nexgile_OpenCode` with the role Read.
+- **Another version.** `NXGRAPH_VERSION=2.13.1` takes that one, older or newer; `NXGRAPH_VERSION=repository` keeps the
+  repository's and asks nobody. In GitHub Actions it is the repository variable of the same name.
+- **The repository's version** is what `bun install`, the tests and every pull request use, without a token. A build on
+  your computer that took a newer one leaves it in the working tree: commit `packages/code-graph` and `bun.lock` to make
+  it the repository's too. Builds in GitHub Actions commit nothing.
+- **Before it is published**, a change of the engine can be tried from a checkout of its repository
+  (`scripts/vendor-code-graph.ts`, at the top).
+
+A version with another `extractionVersion` builds every graph again; the old one is not read. Whoever may publish the
+package decides what the next build ships, so the right to publish it is as strong as the right to push to `main` here.

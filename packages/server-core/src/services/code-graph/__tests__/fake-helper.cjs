@@ -4,6 +4,7 @@
  */
 const fs = require('node:fs')
 const path = require('node:path')
+const { DatabaseSync } = require('node:sqlite')
 const send = message => fs.writeSync(1, `${JSON.stringify(message)}\n`)
 const mode = process.argv[2]
 
@@ -16,6 +17,7 @@ if (mode === 'build') {
   send({ type: 'progress', phase: 'parsing', current: 3, total: 10 })
   if (plan.hang) setInterval(() => {}, 1000)
   else if (plan.kill) process.kill(process.pid, 'SIGKILL')
+  else if (plan.abort) process.abort()
   else if (plan.code) {
     send({ type: 'failed', code: plan.code })
     process.exit(1)
@@ -32,6 +34,8 @@ if (mode === 'build') {
   }
 } else {
   send({ type: 'ready', pid: process.pid })
+  // Kept open as the helper does, by SQLite: Windows then refuses to delete the file
+  const open = new Map()
   let text = ''
   process.stdin.on('data', chunk => {
     text += chunk
@@ -40,6 +44,7 @@ if (mode === 'build') {
       text = text.slice(end + 1)
       if (request.args.query === 'crash') process.exit(3)
       if (request.args.query === 'hang') continue
+      if (!open.has(request.database) && fs.existsSync(request.database)) open.set(request.database, new DatabaseSync(request.database, { readOnly: true }))
       send({ type: 'answer', id: request.id, ok: true, text: request.tool === 'files' ? '["src/app.ts"]' : `${process.pid} ${request.tool} ${path.basename(request.view)} ${JSON.stringify(request.args)}` })
     }
   })

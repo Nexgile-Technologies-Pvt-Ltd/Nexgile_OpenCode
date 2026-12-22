@@ -4,7 +4,8 @@
  *
  * - **What.** One graph per connected repository, of its default branch, built from the code index's worktree
  *   (`.index/<owner>__<repo>`), where no session works. Every thread and Specs job on the repository asks that one
- *   graph; source is read from the thread's own checkout.
+ *   graph; source is read from the thread's own checkout. A Specs question has no checkout: it works in the workspace
+ *   root, above the repositories, and says which one it means when there are several.
  * - **When.** Each time the code index brought the worktree to a commit: the first graph at once, later ones only while
  *   somebody asks (`CodeGraphs.follow`).
  * - **Where.** `${NEXGILE_WORKSPACE_ROOT}/.code-graph` on the workspace's volume, so a runner that wakes answers at once.
@@ -14,7 +15,7 @@
  *   deleted.
  */
 import { existsSync, realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import {
   CODE_GRAPH_ENGINE,
   CodeGraphs,
@@ -28,6 +29,7 @@ import {
   type CodeGraphsOptions,
 } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
+import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
@@ -90,14 +92,23 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   const indexed = (root: CodeIndexRoot, commit: string) => {
     if (commit && isOn()) graphs.follow({ path: root.path, label: root.repository, commit })
   }
-  const locate: CodeGraphAccess['locate'] = folder => {
-    const place = graphFolderOf(folder)
-    const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
-    if (!place || !index) return null
+  const graphOf = (index: CodeIndexRoot, view: string): ReturnType<CodeGraphAccess['locate']> => {
     if (!existsSync(join(index.path, '.git'))) return 'preparing'
     // No commit until the code index's first job of this process ended: a graph of an earlier run answers as it is
     const commit = opts.commitOf(index.repository)
-    return { root: { path: index.path, label: index.repository, ...(commit ? { commit } : {}) }, view: place.view }
+    return { root: { path: index.path, label: index.repository, ...(commit ? { commit } : {}) }, view }
+  }
+  const locate: CodeGraphAccess['locate'] = (folder, repository) => {
+    const place = graphFolderOf(folder)
+    const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
+    if (index) return graphOf(index, place.view)
+    // Above the repositories, as Specs questions are
+    const above = real(folder)
+    const inside = opts.roots().filter(root => isPathInside(above, real(root.mountPath)))
+    if (inside.length === 0) return null
+    const wanted = repository?.toLowerCase()
+    const named = wanted ? inside.filter(root => [root.repository.toLowerCase(), basename(root.repository).toLowerCase()].includes(wanted)) : inside
+    return named.length === 1 ? graphOf(named[0]!, real(named[0]!.mountPath)) : { choose: inside.map(root => root.repository).sort() }
   }
   setCodeGraphAccess({ graphs, locate })
   setCodeGraphHost(() => !isFeatureDisabled(CODE_GRAPH_FEATURE))
@@ -112,7 +123,7 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     if (off) graphs.clear()
     else for (const root of opts.roots()) indexed(root, opts.commitOf(root.repository))
   })
-  logEvent('code_graph.ready', { engine: CODE_GRAPH_ENGINE.version, commit: CODE_GRAPH_ENGINE.commit.slice(0, 12) })
+  logEvent('code_graph.ready', { engine: CODE_GRAPH_ENGINE.version, commit: CODE_GRAPH_ENGINE.commit?.slice(0, 12) })
 
   return {
     graphs,
