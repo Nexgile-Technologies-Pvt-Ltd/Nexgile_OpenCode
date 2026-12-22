@@ -2263,7 +2263,8 @@ routes with their access, limits and audit row, `searchCode`, the kill switch an
 
 `src/specs/versions/` is the history of spec documents (SPC-06). Every `spec_document_versions` row is written by
 SPC-02's `writeDocumentVersion` (`src/specs/collab/versions.ts`): an `auto` version after a pause in a document's changes,
-a `named` one when a person names the current state, `approval` (SPC-07), `import` and `export` (SPC-13), and `restore`.
+a `named` one when a person names the current state, `approval` (SPC-07), `import` and `export` (SPC-13), `restore`, and
+`baseline` (a freeze of the project, [Releases](#releases)).
 Migrations `0051_specs_versions.sql` and `0052_specs_versions_indexes.sql` add the columns below and the timeline,
 retention and restore-source indexes. People read the history in the spec page's History tab
 ([docs/specs/versions.md](../../docs/specs/versions.md)).
@@ -2333,7 +2334,8 @@ spec's workflow and approvals are not changed. `specs.spec.restored_to` sums it 
 **Retention** (`versions/prune.ts`, the hourly `specs.versions.prune` job on the worker role, system task
 `retention.sweep`): every version is kept for `SPECS_VERSIONS_KEEP_ALL_DAYS` (30); after that the last unnamed `auto`
 version of each hour (UTC) is kept until `SPECS_VERSIONS_KEEP_HOURLY_DAYS` (90), then the last of each day. A named
-version, any other kind, a version a restore copied and a document's newest version are never pruned. Past
+version, any other kind, a version a restore copied, a version a frozen release holds (SCP-4) and a document's newest
+version are never pruned. Past
 `SPECS_MAX_VERSIONS_PER_DOCUMENT` (5,000) the oldest prunable versions go first, whatever their age. The CRDT state of
 unnamed `auto` versions older than 30 days is dropped (the Markdown stays). Batches of 1,000, one statement each, which
 checks the row again; a run stopped halfway and run again deletes exactly what one run would.
@@ -2353,6 +2355,31 @@ authors after compaction, naming, renaming and idempotency, refusals, the timeli
 stopped halfway, a job that always fails ending `dead`; compare over HTTP; restore with two editors connected, two
 restores over one revision, an approved document, a client offline, suggestions and comments, a spec to a point in
 time, a room another instance holds, and the restore time).
+
+## Releases
+
+`src/specs/releases/` freezes a whole project as one version (SCP-4, [docs/specs/releases.md](../../docs/specs/releases.md)),
+behind the kill switch `specs.releases`. Migration `0163_specs_releases.sql`; routes `SPECS_RELEASES_ROUTES`.
+
+- `freeze.ts` is the freeze: one transaction locks the scope's documents in the order of their ids, writes a `baseline`
+  version (`writeDocumentVersion`) for each whose text is newer than its last version, and then reads everything else and
+  writes it down in **one statement**, so documents and states are from one moment. `spec_document_versions.upto_update_id`
+  says which documents have no edit since their last version, so only the others are loaded. A deadlock runs the
+  transaction again (three times at most); any other failure leaves nothing.
+- `scope.ts` is what a release holds (`scopeTables`, the same words for the check and the freeze), the warnings and the
+  policy that makes one a stop. `store.ts` lists, plans, changes and deletes; `registerReleaseGuard` lets another module
+  refuse a delete (a signed approval, SGN). `authz.ts` has the rights: `releases.read`, `.write` and `.delete`.
+- `hold.ts` keeps held versions when `specs.purge` deletes their document: they move, with the files their text shows, to
+  a kept document (no text, no spec, deleted from the start, named `frozen-<id>`), which the purge takes once no release
+  holds it. **A new job that deletes versions or documents must leave out what `spec_release_documents` names**; the
+  foreign key makes its transaction fail otherwise.
+
+Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.deleted` and `specs.release_policy.changed` (ids,
+counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
+time) and `specs.release.freeze_retried`. Versions written count in `specs_versions_written_total{kind="baseline"}`.
+
+Tests: `releases.integration.ts` (PostgreSQL: 300 documents frozen while five people type, what a release holds after
+everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log).
 
 ## Repository sync
 

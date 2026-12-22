@@ -7,7 +7,7 @@
 export type SpecsRoleName = 'owner' | 'admin' | 'editor' | 'commenter' | 'viewer'
 export type SpecProjectVisibility = 'private' | 'organisation'
 export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design' | 'skill' | 'feature'
-export type SpecDocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore'
+export type SpecDocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore' | 'baseline'
 export type SpecActivitySource = 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'github' | 'system'
 
 export interface SpecProjectRow {

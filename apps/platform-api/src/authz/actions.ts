@@ -106,7 +106,15 @@ export const AUTOMATION_RESOURCE_ACTION_NAMES = ['automations.read', 'automation
  */
 export const TESTS_RESOURCE_ACTION_NAMES = ['tests.read', 'tests.comment', 'tests.write', 'tests.manage'] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones, TST-1 the tests ones). */
+/**
+ * Releases (SCP-4): reading a project's releases (every project role), planning and freezing them and setting what
+ * stops a freeze (Admins and Owners), deleting one (Owners). Only the `releases_project` and `spec_release` resolvers
+ * (src/specs/releases/authz.ts) give them, from the person's project role; `specs:read` narrows a token to reading, and
+ * the other two stay with a signed-in person.
+ */
+export const RELEASES_RESOURCE_ACTION_NAMES = ['releases.read', 'releases.write', 'releases.delete'] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones, SAG-02 the knowledge ones, SAG-05 the feedback ones, SAG-04 the automation ones, TST-1 the tests ones, SCP-4 the releases ones). */
 export const RESOURCE_ONLY_ACTION_NAMES = [
   'workspace.connect',
   'workspace.secret.manage',
@@ -115,6 +123,7 @@ export const RESOURCE_ONLY_ACTION_NAMES = [
   ...FEEDBACK_RESOURCE_ACTION_NAMES,
   ...AUTOMATION_RESOURCE_ACTION_NAMES,
   ...TESTS_RESOURCE_ACTION_NAMES,
+  ...RELEASES_RESOURCE_ACTION_NAMES,
 ] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const

@@ -811,6 +811,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.skills_library`, then `set specs.skills_library --enabled true`; the next sync
   loads the library skills again. Runbook: [specs-skills-library.md](specs-skills-library.md).
 
+### specs.releases
+
+- **When**: releases (SCP-4) misbehave: a freeze locks a project's documents too long or writes wrong versions, a
+  release shows what it should not, or the routes endanger the service or the database.
+- **What people see**: the project's **Releases** page is hidden and every release route
+  (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
+  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
+  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
+  switch.
+- **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
+  `set specs.releases --enabled true`; every release comes back as it was. Guide:
+  [../specs/releases.md](../specs/releases.md).
+
 ### specs.tests
 
 - **When**: the Tests module (TST-1, TST-3, TST-5) misbehaves: test case, test run or bug routes endanger the service

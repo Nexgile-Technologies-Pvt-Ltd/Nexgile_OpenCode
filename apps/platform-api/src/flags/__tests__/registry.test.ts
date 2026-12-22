@@ -99,6 +99,7 @@ describe('the registry', () => {
       'specs.designDocs.paths': 'specs.repo_sync',
       'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
+      ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
       'specs.testCases.list': 'specs.tests',
       'specs.testCases.create': 'specs.tests',
       'specs.testCases.bulk': 'specs.tests',

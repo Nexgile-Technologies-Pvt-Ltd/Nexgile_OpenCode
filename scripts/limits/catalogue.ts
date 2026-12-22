@@ -52,6 +52,7 @@ import {
   WORK_ITEM_EXPORT_LIMITS,
   WORK_ITEM_QUERY_LIMITS,
   REHEARSAL_LIMITS,
+  RELEASE_LIMITS,
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   SPEC_TERM_LIMITS,
@@ -775,6 +776,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...knowledgeRows(c),
       ...feedbackRows(c),
       ...automationRows(c),
+      ...releaseRows(),
       ...testCaseRows(),
       ...testRunRows(),
       ...testAgentRows(c),
@@ -1098,6 +1100,18 @@ function testCaseRows(): Limit[] {
     { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
     { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
     { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
+  ]
+}
+
+/** SCP-4's releases: how many a project keeps, their fields, and what one names. */
+function releaseRows(): Limit[] {
+  const r = RELEASE_LIMITS
+  const invalid = '400 `validation_failed`'
+  return [
+    { what: 'Frozen releases (not deleted)', key: 'spec project', limit: num(r.frozenPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `frozen_releases_per_project`)', owner: 'SCP-4' },
+    { what: 'Planned releases', key: 'spec project', limit: num(r.plannedPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `planned_releases_per_project`)', owner: 'SCP-4' },
+    { what: "A release's name, note and the reason it is deleted for", key: 'release', limit: `${num(r.nameChars)}, ${num(r.noteChars)} and ${num(r.reasonChars)} characters`, window: '—', over: invalid, owner: 'SCP-4' },
+    { what: 'Specs or features the scope of a release names, and its repositories', key: 'release', limit: `${num(r.scopeIds)} and ${num(r.repositories)}`, window: '—', over: invalid, owner: 'SCP-4' },
   ]
 }
 

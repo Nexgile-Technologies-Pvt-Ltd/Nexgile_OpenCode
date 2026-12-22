@@ -118,6 +118,7 @@ import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
 import { registerTestsResolvers } from './testing/authz.ts'
+import { registerReleasesResolvers } from './specs/releases/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { startAutomationAccessPauses } from './automations/access.ts'
@@ -326,6 +327,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerTestsResolvers()
   // IMP-10: a security finding resolves for the people on its list only (idempotent)
   registerFindingResolver()
+  // SCP-4: a project's releases and a release resolve to releases.read, releases.write and releases.delete
+  registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
   registerImportResolver()

@@ -32,6 +32,7 @@ import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
 import { registerFindingResolver } from '../../src/specs/finding-access.ts'
 import { registerTestsResolvers } from '../../src/testing/authz.ts'
+import { registerReleasesResolvers } from '../../src/specs/releases/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
@@ -133,6 +134,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerAutomationResolvers(workspaces.grants)
   // TST-1: a project's tests and a test case
   registerTestsResolvers(workspaces.grants)
+  // SCP-4: a project's releases and a release
+  registerReleasesResolvers(workspaces.grants)
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
   // SPC-10: the spec_work_item resolver

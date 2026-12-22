@@ -714,6 +714,14 @@ The base tables:
   list (`term_key`, the word as two are compared), with its meaning, the words to use and not to use, the exceptions,
   the name in the code, whom to ask, the state (`proposed` or `agreed`) and a revision that counts the changes. Everything
   goes with its project and organisation; the people are set to null once they are deleted. Expand only.
+- `0163_specs_releases.sql` (SCP-4.1) adds five tables on the tenant convention for frozen versions of a whole project
+  ([docs/specs/releases.md](../specs/releases.md)): `spec_releases` (planned or frozen; the name unique in the project,
+  whatever its case, among those not deleted), `spec_release_repositories`, `spec_release_documents` (the version of each
+  document a frozen release holds), `spec_release_approvals` and `spec_release_records` (the states beside the text, at
+  most 1,000 entries a row). `spec_release_documents.version_id` has a foreign key **without** `on delete`, checked at the
+  commit: a transaction that deletes a held version fails, so a job that removes versions or documents must leave held ones
+  out itself (`versions/prune.ts`, `releases/hold.ts`). It also adds `spec_projects.release_policy`,
+  `spec_document_versions.upto_update_id` (the last editing update a version covers) and the version kind `baseline`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

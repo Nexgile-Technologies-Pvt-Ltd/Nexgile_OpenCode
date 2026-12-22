@@ -61,6 +61,8 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  RELEASE_KINDS,
+  RELEASE_STATES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
@@ -281,7 +283,7 @@ const CloudRunDetails = z.strictObject({
 const VersionNameDetails = z.strictObject({
   project_id: Uuid,
   document_id: Uuid,
-  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore']),
+  kind: z.enum(['auto', 'named', 'approval', 'import', 'export', 'restore', 'baseline']),
   revision: z.number().int().min(0).nullable(),
   name_chars: z.number().int().min(0).max(100),
 })
@@ -1710,6 +1712,51 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, count: Count, changed: Count, fields: z.array(z.enum(TEST_CASE_FIELDS)).max(TEST_CASE_FIELDS.length) }),
     description: 'Someone changed or deleted many test cases at once from the list (how many were named, how many changed, which fields); each case also has its own row.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', count: 12, changed: 10, fields: ['status', 'labels'] },
+  },
+  // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
+  'specs.release.created': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, kind: z.enum(RELEASE_KINDS), scope: z.enum(['project', 'features', 'specs']), repositories: Count }),
+    description: "A project owner or admin made a release or a baseline of a project: its kind, what it is to hold and how many repositories it names.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', kind: 'baseline', scope: 'project', repositories: 1 },
+  },
+  'specs.release.updated': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, fields: z.array(z.enum(['name', 'kind', 'date', 'note', 'scope', 'repositories'])).max(6) }),
+    description: 'A project owner or admin changed a planned release (`fields`).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', fields: ['date', 'note'] },
+  },
+  'specs.release.frozen': {
+    targetType: 'release',
+    details: z.strictObject({
+      projectId: Uuid,
+      releaseId: Uuid,
+      documents: Count,
+      specs: Count,
+      features: Count,
+      approvals: Count,
+      workItems: Count,
+      testCases: Count,
+      pendingSuggestions: Count,
+      openPoints: Count,
+      unapprovedPhases: Count,
+      versions_written: Count,
+    }),
+    description:
+      "A project owner or admin froze a release: how many documents, specs, feature documents, approvals, work items and test cases it holds, what it warned about (pending suggestions, open points, phases without approval), and how many document versions were written for it.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, specs: 12, features: 8, approvals: 9, workItems: 64, testCases: 30, pendingSuggestions: 0, openPoints: 2, unapprovedPhases: 3, versions_written: 5 },
+  },
+  'specs.release.deleted': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, state: z.enum(RELEASE_STATES), documents: Count, reason_chars: Count }),
+    description: 'A project owner deleted a release: whether it was frozen, how many documents it held and how long the reason is (the reason itself stays with the release).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', state: 'frozen', documents: 42, reason_chars: 58 },
+  },
+  'specs.release_policy.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, pendingSuggestions: z.enum(['warn', 'stop']), openPoints: z.enum(['warn', 'stop']), unapprovedPhases: z.enum(['warn', 'stop']) }),
+    description: "A project owner or admin changed what stops a freeze of the project and what only warns.",
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', pendingSuggestions: 'stop', openPoints: 'warn', unapprovedPhases: 'stop' },
   },
   // TST-3: test runs and their results (ids, counts, results and field names; never a name, a step or a comment's text).
   'specs.test_run.created': {

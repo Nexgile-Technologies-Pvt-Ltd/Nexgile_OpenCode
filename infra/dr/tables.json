@@ -391,6 +391,21 @@
   "spec_projects": {
     "optional": true
   },
+  "spec_release_approvals": {
+    "optional": true
+  },
+  "spec_release_documents": {
+    "optional": true
+  },
+  "spec_release_records": {
+    "optional": true
+  },
+  "spec_release_repositories": {
+    "optional": true
+  },
+  "spec_releases": {
+    "optional": true
+  },
   "spec_review_requests": {
     "optional": true
   },

@@ -68,6 +68,10 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'tests.comment': 'resource',
   'tests.write': 'resource',
   'tests.manage': 'resource',
+  // SCP-4: a project's releases follow the project role (src/specs/releases/authz.ts).
+  'releases.read': 'resource',
+  'releases.write': 'resource',
+  'releases.delete': 'resource',
 }
 
 /** True when `role` may do `action` on its organisation without a resource grant. */

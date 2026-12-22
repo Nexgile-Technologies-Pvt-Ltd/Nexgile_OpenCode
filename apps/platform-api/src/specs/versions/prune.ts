@@ -8,9 +8,14 @@
  * - Never pruned: a version with a name, a version of kind `named`, `approval`, `import`, `export` or `restore`, a
  *   version a `restore` version copied (`restored_from_version_id`), and the newest version of a document. SPC-07's
  *   approvals point to `approval` versions, so those are kept too.
+ * - Never pruned either: a version a frozen release holds (SCP-4, `spec_release_documents`), whatever its kind, and a
+ *   `baseline` version, which a freeze wrote. A held `auto` version is left out of the hours and days as if it was not
+ *   there: it does not count as the last one of its hour, so the history keeps what it would keep without the release.
+ *   Deleting the release makes both ordinary history again.
  * - Past SPECS_MAX_VERSIONS_PER_DOCUMENT (5000) the oldest prunable versions of the document go first, whatever their
  *   age (counted after the rules above).
- * - The CRDT `state` of unnamed `auto` versions older than 30 days is dropped (restore works from the Markdown).
+ * - The CRDT `state` of unnamed `auto` versions older than 30 days is dropped (restore works from the Markdown), a
+ *   held one's too: a release reads the Markdown.
  *
  * It crosses organisations, so it runs as the system task `retention.sweep` (SYSTEM_DB_USES.md): each batch of at most
  * 1,000 versions is selected and deleted by one statement in its own transaction, which checks again that the row is
@@ -72,6 +77,7 @@ export async function pruneVersions(db: Db, now: Date, options: PruneOptions = {
                  case when v.created_at < ${keepHourly} then date_trunc('day', v.created_at, 'UTC') else date_trunc('hour', v.created_at, 'UTC') end as bucket
           from spec_document_versions v
           where v.kind = 'auto' and v.name is null and v.created_at < ${keepAll}
+            and not exists (select 1 from spec_release_documents h where h.version_id = v.id)
         ),
         time_doomed as (
           select r.id, r.document_id, r.created_at from (
@@ -90,6 +96,7 @@ export async function pruneVersions(db: Db, now: Date, options: PruneOptions = {
             where v.kind = 'auto' and v.name is null
               and not exists (select 1 from time_doomed t where t.id = v.id)
               and not exists (select 1 from spec_document_versions x where x.restored_from_version_id = v.id)
+              and not exists (select 1 from spec_release_documents h where h.version_id = v.id)
               and exists (select 1 from spec_document_versions n where n.document_id = v.document_id and (n.created_at, n.id) > (v.created_at, v.id))
           ) k
           where k.n <= k.excess
@@ -100,6 +107,7 @@ export async function pruneVersions(db: Db, now: Date, options: PruneOptions = {
         )
         delete from spec_document_versions v using doomed
         where v.id = doomed.id and v.kind = 'auto' and v.name is null
+          and not exists (select 1 from spec_release_documents h where h.version_id = v.id)
         returning v.org_id::text as "orgId", (octet_length(v.markdown) + coalesce(octet_length(v.state), 0))::int as bytes`,
       { name: 'specs.versions.prune.delete' },
     )
@@ -146,6 +154,8 @@ export interface VersionFacts {
   named: boolean
   createdAt: Date
   restoredFromVersionId: string | null
+  /** A frozen release holds it (SCP-4). */
+  held?: boolean
 }
 
 const newerFirst = (a: VersionFacts, b: VersionFacts) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
@@ -166,7 +176,7 @@ export function prunableVersions(versions: readonly VersionFacts[], now: Date, c
     const buckets = new Map<string, VersionFacts[]>()
     for (const v of all) {
       const t = v.createdAt.getTime()
-      if (!unnamedAuto(v) || t >= keepAll) continue
+      if (!unnamedAuto(v) || v.held || t >= keepAll) continue
       const key = t < keepHourly ? `d${Math.floor(t / DAY_MS)}` : `h${Math.floor(t / 3_600_000)}`
       buckets.set(key, [...(buckets.get(key) ?? []), v])
     }
@@ -175,7 +185,7 @@ export function prunableVersions(versions: readonly VersionFacts[], now: Date, c
     const excess = all.length - cfg.maxPerDocument - doomed.size
     if (excess > 0) {
       const newest = [...all].sort(newerFirst)[0]
-      const prunable = all.filter((v) => unnamedAuto(v) && !doomed.has(v.id) && !copied.has(v.id) && v !== newest).sort((a, b) => -newerFirst(a, b))
+      const prunable = all.filter((v) => unnamedAuto(v) && !v.held && !doomed.has(v.id) && !copied.has(v.id) && v !== newest).sort((a, b) => -newerFirst(a, b))
       for (const v of prunable.slice(0, excess)) doomed.add(v.id)
     }
     for (const id of doomed) out.add(id)

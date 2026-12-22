@@ -720,6 +720,27 @@ export const FLAGS = [
     enforcedIn: "skills-library/routes.ts (the `skills.library.mine` list answers revision `disabled`; M3 adds the runner's list); specs/skills.ts (SSK-4: the Skills tab's list offers no newer library version)",
   },
   {
+    key: 'specs.releases',
+    description:
+      "Releases (SCP-4): while off, a project's documents and states cannot be frozen as one version, and every release route (list, read, plan, change, check, freeze, policy, delete) answers 403 feature_disabled. Frozen releases stay in the database and what they hold stays held: the retention of versions and the purge of deleted documents never remove a held version, whatever this switch says.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.releases.list',
+        'specs.releases.create',
+        'specs.releases.check',
+        'specs.releases.setPolicy',
+        'specs.releases.get',
+        'specs.releases.update',
+        'specs.releases.freeze',
+        'specs.releases.delete',
+      ],
+    },
+  },
+  {
     key: 'specs.search_languages',
     description:
       'Search in the language of each passage (LNG-2): while off, the knowledge search and Search in Specs ask every passage in English, as before LNG-2 ("Rechnung" does not find "Rechnungen", and Japanese, Chinese, Korean and Thai words are not found inside a sentence), and passages indexed before LNG-2 are not read again. The languages found and chosen stay, and new text is still read in its language, so everything is found again when it is on.',

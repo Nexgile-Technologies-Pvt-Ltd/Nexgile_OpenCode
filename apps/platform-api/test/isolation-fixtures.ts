@@ -44,6 +44,9 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
 import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
+import { createFrozenRelease } from '../src/specs/releases/freeze.ts'
+import { freezeEnv } from '../src/specs/releases/routes.ts'
+import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
@@ -844,6 +847,27 @@ function testRunFixture(
   return {
     setup: async (ctx) => {
       const r = await aTestRun(ctx)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SCP-4: a frozen baseline and a planned release of A's project (its spec's documents, its test case and its work item in the record). */
+async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; ids: string[] }> {
+  const c = await aTestCase(ctx)
+  const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
+  const env = freezeEnv(ctx.world.deps)
+  const frozen = await createFrozenRelease(env, actor, ctx.orgA.id, c.projectId, { name: `A secret baseline ${++n}`, kind: 'baseline', note: 'A secret release note' })
+  const planned = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRelease(tx, env, actor, c.projectId, { name: `A secret plan ${++n}`, kind: 'release' }, { freezing: false }), { userId: actor.userId })
+  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, ids: [...c.ids, frozen.id, planned.id, 'A secret baseline', 'A secret plan', 'A secret release note'] }
+}
+
+/** A fixture of a route that names A's release or its project. */
+function releaseFixture(make: (r: Awaited<ReturnType<typeof aRelease>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aRelease(ctx)
       const input = make(r, ctx)
       return { input, ids: r.ids, mixed: underB(ctx, input) }
     },
@@ -2624,6 +2648,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  // SCP-4: A's releases; B's members get 404, nothing of A (no name, note, document or state), and nothing is frozen, changed or deleted
+  'specs.releases.list': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.releases.create': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { name: 'Made by B', kind: 'baseline', freeze: true } })),
+  'specs.releases.check': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: {} })),
+  'specs.releases.setPolicy': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { pendingSuggestions: 'stop', openPoints: 'stop', unapprovedPhases: 'stop' } })),
+  'specs.releases.get': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId } })),
+  'specs.releases.update': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1, name: 'Renamed by B' } })),
+  'specs.releases.freeze': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.plannedId }, body: { version: 1 } })),
+  'specs.releases.delete': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, body: { reason: 'Deleted by B' } })),
   // TST-3: A's runs, executions and results; B's members get 404, nothing of A (no name, environment, step or comment), and nothing is made, changed, ended or exported
   'specs.testCases.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), caseId: r.caseId } })),
   'specs.testRuns.list': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, query: { q: 'secret' } })),

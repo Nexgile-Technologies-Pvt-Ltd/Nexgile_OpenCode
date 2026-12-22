@@ -27,6 +27,7 @@
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
  * - feedback and themes: a project's inbox, its public form, themes, links and Suggest themes' proposals (`SPECS_FEEDBACK_ROUTES`, SAG-05);
+ * - releases: a project frozen as one version (`SPECS_RELEASES_ROUTES`, `RELEASE_LIMITS`, SCP-4);
  * - tests: a project's test cases with their history and discussion (`SPECS_TESTS_ROUTES`, `TEST_LIMITS`, `TEST_CASE_KEY_PATTERN`, TST-1);
  * - automations: a project's automations, their runs and the organisation's pause (`SPECS_AUTOMATIONS_ROUTES`, SAG-04);
  * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
@@ -98,6 +99,7 @@ export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-feedback.ts'
 export * from './schemas/specs-tests.ts'
+export * from './schemas/specs-releases.ts'
 export * from './automations.ts'
 export * from './schemas/specs-automations.ts'
 export * from './schemas/specs-checks.ts'

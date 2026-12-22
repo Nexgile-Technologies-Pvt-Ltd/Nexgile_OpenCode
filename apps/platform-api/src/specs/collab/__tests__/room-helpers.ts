@@ -167,7 +167,7 @@ export class MemoryStorage implements RoomStorage {
     const before = this.revision
     const out = await this.materialize(org, doc, { markdown: yjsAdapter.toMarkdown(this.stored(), KIND), actorUserId: v.createdBy ?? null })
     this.versions.push({ kind: v.kind, revision: this.revision, markdown: this.markdown })
-    return { versionId: Bun.randomUUIDv7(), revision: this.revision, materialized: out.status === 'changed' && this.revision !== before ? out.event : null }
+    return { versionId: Bun.randomUUIDv7(), revision: this.revision, materialized: out.status === 'changed' && this.revision !== before ? out.event : null, written: true }
   }
   async compact(): Promise<{ compacted: number } | null> {
     this.compactions++

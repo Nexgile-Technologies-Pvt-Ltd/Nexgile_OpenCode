@@ -354,7 +354,7 @@ export async function updateLibraryCopy(env: UpdateLibraryEnv, actor: SpecsChang
     result = await restoreVersion(env, actor, orgId, versionId, revision)
   } catch (err) {
     // nothing changed: the library text's version goes again, so the history holds only what the document was
-    await env.db.withOrg(orgId, (tx) => tx.named('specs.library_skills.version_remove')`delete from spec_document_versions where id = ${versionId} and org_id = ${tx.orgId}`, {
+    await env.db.withOrg(orgId, (tx) => tx.named('specs.library_skills.version_remove')`delete from spec_document_versions v where v.id = ${versionId} and v.org_id = ${tx.orgId} and not exists (select 1 from spec_release_documents h where h.version_id = v.id)`, {
       userId: actor.userId,
       name: 'specs.library_skills.update.undo',
     })

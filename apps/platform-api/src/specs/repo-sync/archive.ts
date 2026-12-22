@@ -34,7 +34,7 @@ export function zipFiles(files: readonly { path: LayoutFile['path']; content: st
 }
 
 /** The project's first connected repository and its roots, or the defaults (an archive holds what an export to it would). */
-async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
+export async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
   const rows = await tx.named('specs.repo_sync.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
     select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
     where org_id = ${tx.orgId} and project_id = ${projectId} order by created_at, id limit 1`
