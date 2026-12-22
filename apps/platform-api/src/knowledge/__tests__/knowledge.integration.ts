@@ -213,6 +213,24 @@ describe('upload, ready hook and ingest', () => {
     const paths = (await search('France')).filter((h) => h.file_id === hidden.fileId).map((h) => h.heading_path)
     expect(paths.map((path) => path.join())).toContain('Hidden sheet: Rates 2025')
   }, 60_000)
+
+  test('DRD-4: a country of an exported Confluence page is found in its row, with its amount and days, and its merged region', async () => {
+    const page = await upload('travel.html', fixture('confluence-export.html'), 'text/html')
+    expect(await createIngestHandler(deps())({ fileId: page.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hit = (await search('Iceland')).find((h) => h.file_id === page.fileId)!
+    expect(hit.heading_path).toEqual(['Travel : Travel allowances', 'Limits by country'])
+    expect(hit.text).toContain('| Region | Country | Amount | Days |')
+    expect(hit.text).toContain('| Nordics |')
+    expect(hit.text).toContain('| 13,400 ISK | 21 |')
+    // what nobody sees on the page is not found, and the version says that something was left out
+    expect((await search('every reader approved trips')).filter((h) => h.file_id === page.fileId)).toEqual([])
+    const [version] = await t.admin`select reading_report from knowledge_versions where file_id = ${page.fileId}`
+    expect(version?.reading_report).toEqual([
+      { code: 'struck_text', count: 1, places: [] },
+      { code: 'hidden_text', count: 1, places: [] },
+      { code: 'macros', count: 1, places: ['drawio'] },
+    ])
+  }, 60_000)
 })
 
 describe('versions', () => {

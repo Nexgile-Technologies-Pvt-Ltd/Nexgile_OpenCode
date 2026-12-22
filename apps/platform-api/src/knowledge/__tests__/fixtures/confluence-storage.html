@@ -1,0 +1,21 @@
+<h2>Limits by country</h2>
+<table class="wrapped"><tbody><tr><th>Country</th><th>Amount</th><th>Days</th></tr><tr><td>Norway</td><td>910 NOK</td><td>14</td></tr><tr><td>Iceland</td><td><ac:emoticon ac:name="tick" ac:emoji-shortname=":check_mark:" ac:emoji-fallback="✅" /> 13,400 ISK</td><td>21</td></tr></tbody></table>
+<p>State: <ac:structured-macro ac:name="status" ac:schema-version="1"><ac:parameter ac:name="colour">Green</ac:parameter><ac:parameter ac:name="title">Approved</ac:parameter></ac:structured-macro></p>
+<p><ac:structured-macro ac:name="note" ac:schema-version="1"><ac:parameter ac:name="title">Before you book</ac:parameter><ac:rich-text-body><p>Ask your manager <del>two weeks</del> four weeks ahead, see <ac:link><ri:page ri:content-title="Booking form" /></ac:link>.</p></ac:rich-text-body></ac:structured-macro></p>
+<ac:task-list>
+<ac:task>
+<ac:task-id>1</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body>Tell the travel office by <time datetime="2026-07-01" /></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>2</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><ac:placeholder>Type your task here</ac:placeholder>Update the form</ac:task-body>
+</ac:task>
+</ac:task-list>
+<ac:structured-macro ac:name="code" ac:schema-version="1"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[select country
+from   allowances
+where  days > 14 and name <> '<none>']]></ac:plain-text-body></ac:structured-macro>
+<p>Ticket: <ac:structured-macro ac:name="jira" ac:schema-version="1"><ac:parameter ac:name="server">Tickets</ac:parameter><ac:parameter ac:name="key">TRAVEL-42</ac:parameter></ac:structured-macro></p>
+<ac:structured-macro ac:name="include" ac:schema-version="1"><ac:parameter ac:name=""><ac:link><ri:page ri:content-title="Rules for hotels" /></ac:link></ac:parameter></ac:structured-macro>

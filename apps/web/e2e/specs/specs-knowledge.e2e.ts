@@ -29,6 +29,8 @@
  *   the date of its last change there and Open the original, which opens by keyboard in a new tab without a referrer;
  *   one that is gone after a full run says so and is still read and found; an upload under its name is refused with the
  *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
+ * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
+ *   never the hidden text.
  *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
@@ -570,4 +572,29 @@ test('SRC-1: documents a script pushed show their source and open their original
   await expect(row(viewer, 'leave.md').locator('[data-knowledge-source]')).toContainText('No longer at the source')
   await expect(row(viewer, 'travel.md').locator('[data-knowledge-original]')).toBeVisible()
   await expect(viewer.locator('[data-knowledge-source-managed]')).toHaveCount(0)
+})
+
+test('DRD-4: an exported Confluence page says what was left out; search shows its table rows and never its hidden text', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Confluence demo', key: 'CONF' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['confluence-export.html', 'glossary.html']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const exported = row(page, 'confluence-export.html')
+  await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
+  await exported.locator('[data-knowledge-reading-toggle]').click()
+  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This web page has hidden text (1). It was left out.')
+  await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
+  await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await search(page, 'Iceland')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'confluence-export.html' })
+  await expect(hit).toContainText('| Region | Country | Amount | Days |')
+  await expect(hit).toContainText('13,400 ISK | 21 |')
+  await search(page, 'Assistant trips approved')
+  await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
 })

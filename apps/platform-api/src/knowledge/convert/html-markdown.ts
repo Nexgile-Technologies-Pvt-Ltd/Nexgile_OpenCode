@@ -1,20 +1,28 @@
 /**
- * HTML to Markdown for the knowledge converters (DRD-2), with the rules of markitdown-js, the converter used before,
- * so that a text without a table stays the text it was: headings as `#`, links only to web addresses, a picture as its
- * description alone.
+ * HTML to Markdown for the knowledge converters (DRD-2, DRD-4), with the rules of markitdown-js, the converter used
+ * before, so that a text without a table stays the text it was: headings as `#`, links only to web addresses, a picture
+ * as its description alone. Preformatted text is a code block. A raised number after a letter or a digit reads `^2`, so
+ * that `500` with a footnote 1 is not 5001.
  *
  * A table becomes a Markdown table:
  * - Its first row is the heading row, whether the file marks it as one or not.
  * - A cell is one line: paragraphs, lines and list items in it are joined with ` / `, and a `|` is escaped.
- * - A merged cell repeats its text in every cell it covers; a short row is filled with empty cells.
+ * - A merged cell repeats its text in every cell it covers; a short row is filled with empty cells. A column in which
+ *   no cell begins is no column (`colspan="100"` for "the whole width").
  * - A table inside a cell follows its outer table under `Table inside row 3:`.
  * - A table of one cell is a frame around its text, not a table: the text stands as it is.
  */
 import TurndownService, { type TurndownNode } from 'turndown'
+import { parseHtml, type HtmlElement } from './html-dom.ts'
+import { writeMarkdown } from './markdown-writer.ts'
 import { CELL_END, CELL_START, CELL_TEXT, ROW_START, TABLE_END, TABLE_START, withoutComments } from './marks.ts'
 
-/** Columns of a Word table at most; a larger number of merged columns is a damaged file. */
-const MAX_COLUMNS = 63
+/** Columns a cell covers at most, as in the HTML standard; Word stops at 63. */
+const MAX_ACROSS = 1000
+/** Two elements that `html.ts` and `confluence.ts` put into a page: the box of a task, with `x` as its text when the task is done, */
+export const TASK_ELEMENT = 'nx-task'
+/** and the place of a Confluence macro whose content is not in the page, with the macro's name as its text. */
+export const MACRO_ELEMENT = 'nx-macro'
 
 interface Cell {
   text: string
@@ -24,8 +32,12 @@ interface Cell {
 
 const span = (node: TurndownNode, name: string) => {
   const n = Number(node.getAttribute(name) ?? '1')
+  // `rowspan="0"` reaches down to the last row
+  if (n === 0 && name === 'rowspan' && node.getAttribute(name)?.trim() === '0') return Number.MAX_SAFE_INTEGER
   return Number.isInteger(n) && n > 1 ? n : 1
 }
+
+const wholeNumber = (text: string | null): number | null => (text !== null && /^\s*-?\d{1,9}\s*$/.test(text) ? Number(text) : null)
 
 const insideCell = (node: TurndownNode): boolean => {
   for (let at = node.parentNode; at; at = at.parentNode) if (at.nodeName === 'TD' || at.nodeName === 'TH') return true
@@ -50,17 +62,20 @@ function cellLine(text: string): string {
 
 /** The rows with each merged cell's text in every place it covers, all of one length. */
 function gridOf(rows: Cell[][]): string[][] {
-  const grid: string[][] = rows.map(() => [])
+  const grid: Array<Array<{ cell: Cell; first: boolean }>> = rows.map(() => [])
+  const columns = new Set<number>()
   rows.forEach((row, r) => {
     let c = 0
     for (const cell of row) {
       while (grid[r]![c] !== undefined) c++
-      for (let y = r; y < Math.min(rows.length, r + cell.down); y++) for (let x = c; x < Math.min(MAX_COLUMNS, c + cell.across); x++) grid[y]![x] ??= y === r && x === c ? cell.text : withoutComments(cell.text)
-      c += Math.min(MAX_COLUMNS, cell.across)
+      columns.add(c)
+      const across = Math.min(MAX_ACROSS, cell.across)
+      for (let y = r; y < Math.min(rows.length, r + cell.down); y++) for (let x = c; x < c + across; x++) grid[y]![x] ??= { cell, first: y === r && x === c }
+      c += across
     }
   })
-  const width = Math.max(...grid.map((row) => row.length))
-  return grid.map((row) => Array.from({ length: width }, (_, x) => row[x] ?? ''))
+  const shown = [...columns].sort((a, b) => a - b)
+  return grid.map((row) => shown.map((x) => (row[x] ? (row[x].first ? row[x].cell.text : withoutComments(row[x].cell.text)) : '')))
 }
 
 const rowLine = (cells: string[]) => `| ${cells.join(' | ')} |`
@@ -94,13 +109,37 @@ function tableMarkdown(content: string): string {
 }
 
 function service(): TurndownService {
+  const numbers = new Map<TurndownNode, number>()
   return new TurndownService({ headingStyle: 'atx', hr: '---', bulletListMarker: '*', codeBlockStyle: 'fenced', emDelimiter: '_' })
     .remove(['script', 'style'])
     .addRule('heading', {
       filter: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
       replacement: (content, node) => `\n${'#'.repeat(Number(node.nodeName.charAt(1)))} ${content.trim()}\n`,
     })
+    // turndown goes through the whole list for each item, and counts what stands between the items too
+    .addRule('numbered item', {
+      filter: (node) => node.nodeName === 'LI' && node.parentNode?.nodeName === 'OL',
+      replacement: (content, node) => {
+        let empty = 0
+        let before = node.previousElementSibling
+        for (; before && !numbers.has(before); before = before.previousElementSibling) if (before.nodeName === 'LI') empty += 1
+        const place = wholeNumber(node.getAttribute('value')) ?? empty + (before ? numbers.get(before)! + 1 : (wholeNumber(node.parentNode!.getAttribute('start')) ?? 1))
+        numbers.set(node, place)
+        const number = `${place}.  `
+        const text = content.replace(/^\n+/, '').replace(/\n+$/, (ends) => (ends ? '\n' : ''))
+        return `${number}${text.replaceAll('\n', `\n${' '.repeat(number.length)}`)}${node.nextSibling ? '\n' : ''}`
+      },
+    })
     .addRule('link', { filter: 'a', replacement: (content, node) => linkMarkdown(content.trim(), node.getAttribute('href'), node.getAttribute('title')) })
+    .addRule('code', {
+      // a page that never closes its `<pre>` has everything after it inside
+      filter: (node) => node.nodeName === 'PRE' && !node.querySelector('p, div, h1, h2, h3, h4, h5, h6, ul, ol, table'),
+      replacement: (_, node) => codeMarkdown(node),
+    })
+    .addRule('raised', { filter: 'sup', replacement: (content, node) => (/^\d/.test(content) && /[\p{L}\p{N}]$/u.test(node.previousSibling?.textContent ?? '') ? `^${content}` : content) })
+    .addRule('own line', { filter: ['details', 'summary', 'legend', 'dialog', 'option'], replacement: (content) => `\n\n${content.trim()}\n\n` })
+    .addRule('macro', { filter: MACRO_ELEMENT, replacement: (_, node) => `[Confluence macro: ${node.textContent}, not included]` })
+    .addRule('task', { filter: TASK_ELEMENT, replacement: (_, node) => (node.textContent === 'x' ? '[x]' : '[ ]') })
     .addRule('image', { filter: 'img', replacement: (_, node) => node.getAttribute('alt') ?? '' })
     .addRule('cell', { filter: ['td', 'th'], replacement: (content, node) => `${CELL_START}${span(node, 'colspan')},${span(node, 'rowspan')}${CELL_TEXT}${content}${CELL_END}` })
     .addRule('row', { filter: 'tr', replacement: (content) => `${ROW_START}${content}` })
@@ -115,12 +154,27 @@ function service(): TurndownService {
     })
 }
 
+/** The language a code block names: `class="language-sql"`, or the settings of Confluence's code block. */
+function codeLanguage(node: TurndownNode): string {
+  const named = [node, node.querySelector('code')].map((n) => /(?:^|\s)lang(?:uage)?-([\w#+.-]+)/.exec(n?.getAttribute('class') ?? '')?.[1])
+  return named.find((n) => n !== undefined) ?? /(?:^|;)\s*brush:\s*([\w#+.-]+)/.exec(node.getAttribute('data-syntaxhighlighter-params') ?? '')?.[1] ?? ''
+}
+
+/** Preformatted text as a code block, and as plain lines in a table's cell. */
+function codeMarkdown(node: TurndownNode): string {
+  const text = node.textContent.replace(/^\n+|\s+$/g, '')
+  if (insideCell(node)) return `\n\n${text}\n\n`
+  let fence = '```'
+  for (const [run] of text.matchAll(/`{3,}/g)) if (run.length >= fence.length) fence = `${run}\``
+  return `\n\n${fence}${codeLanguage(node)}\n${text}\n${fence}\n\n`
+}
+
 function linkMarkdown(content: string, address: string | null, title: string | null): string {
   if (!content || !address) return content
   let href: string
   try {
     const url = new URL(address)
-    if (!['http:', 'https:', 'file:'].includes(url.protocol)) return content
+    if (!['http:', 'https:'].includes(url.protocol)) return content
     url.pathname = encodeURI(decodeURI(url.pathname))
     href = url.toString()
   } catch {
@@ -131,4 +185,4 @@ function linkMarkdown(content: string, address: string | null, title: string | n
 }
 
 /** The HTML as Markdown; the marks of `marks.ts` for the text are still in it. */
-export const htmlToMarkdown = (html: string): string => service().turndown(html).trim()
+export const htmlToMarkdown = (html: string | HtmlElement): string => writeMarkdown(service(), typeof html === 'string' ? parseHtml(html) : html).trim()

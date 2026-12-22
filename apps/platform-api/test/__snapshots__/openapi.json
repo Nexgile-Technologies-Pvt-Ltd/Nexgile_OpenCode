@@ -1829,6 +1829,8 @@
                                     "comments",
                                     "hidden_sheets",
                                     "hidden_cells",
+                                    "hidden_text",
+                                    "macros",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -2269,6 +2271,8 @@
                                     "comments",
                                     "hidden_sheets",
                                     "hidden_cells",
+                                    "hidden_text",
+                                    "macros",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -4417,6 +4421,8 @@
                                   "comments",
                                   "hidden_sheets",
                                   "hidden_cells",
+                                  "hidden_text",
+                                  "macros",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -4921,6 +4927,8 @@
                                   "comments",
                                   "hidden_sheets",
                                   "hidden_cells",
+                                  "hidden_text",
+                                  "macros",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -5432,6 +5440,8 @@
                                   "comments",
                                   "hidden_sheets",
                                   "hidden_cells",
+                                  "hidden_text",
+                                  "macros",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -6048,6 +6058,8 @@
                                   "comments",
                                   "hidden_sheets",
                                   "hidden_cells",
+                                  "hidden_text",
+                                  "macros",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -8917,6 +8929,8 @@
                                     "comments",
                                     "hidden_sheets",
                                     "hidden_cells",
+                                    "hidden_text",
+                                    "macros",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -9367,6 +9381,8 @@
                                     "comments",
                                     "hidden_sheets",
                                     "hidden_cells",
+                                    "hidden_text",
+                                    "macros",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]
@@ -10713,6 +10729,8 @@
                                   "comments",
                                   "hidden_sheets",
                                   "hidden_cells",
+                                  "hidden_text",
+                                  "macros",
                                   "cells_left_out",
                                   "reconvert_failed"
                                 ]
@@ -11144,6 +11162,8 @@
                                     "comments",
                                     "hidden_sheets",
                                     "hidden_cells",
+                                    "hidden_text",
+                                    "macros",
                                     "cells_left_out",
                                     "reconvert_failed"
                                   ]

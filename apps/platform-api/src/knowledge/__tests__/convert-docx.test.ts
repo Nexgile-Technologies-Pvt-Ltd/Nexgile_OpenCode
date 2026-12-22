@@ -309,8 +309,7 @@ describe('files made to do harm, or damaged', () => {
     expect(() => openPackage(packed)).toThrow('too much XML')
   })
 
-  test('a merged cell of a billion columns stays a table of 63', async () => {
-    const markdown = await markdownOf(table([[cell('wide', '<w:gridSpan w:val="1000000000"/>')], ['a', 'b']]))
-    expect(markdown.split('\n')[0]!.split(' | ')).toHaveLength(63)
+  test('a merged cell of a billion columns covers the columns the table has', async () => {
+    expect(await markdownOf(table([[cell('wide', '<w:gridSpan w:val="1000000000"/>')], ['a', 'b']]))).toBe('| wide | wide |\n| --- | --- |\n| a | b |')
   })
 })

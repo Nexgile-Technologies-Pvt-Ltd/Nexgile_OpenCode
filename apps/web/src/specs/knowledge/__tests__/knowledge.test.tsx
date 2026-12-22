@@ -361,6 +361,15 @@ describe('the parts of the page', () => {
     for (const text of ['larger than can be read', 'Where: Sheet "Rates" from row 10001 (12 cells).', 'This workbook has hidden sheets (2).', 'Where: Rates 2025, Lists.', 'This workbook has hidden rows or columns.', 'Where: Sheet "Rates": row 3; column C.']) expect(list).toContain(text)
   })
 
+  test('DRD-4: a web page says how much hidden text was left out, and which Confluence macros are not in it', () => {
+    const report: KnowledgeReadingNote[] = [
+      { code: 'hidden_text', count: 2, places: [] },
+      { code: 'macros', count: 2, places: ['jira (3 times)', 'drawio'] },
+    ]
+    const list = textOf(render(<ReadingNoteList id="notes" name="travel.html" report={report} />))
+    for (const text of ['This web page has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+  })
+
   test('DRD-1: a code of a newer API gets a general sentence, never an empty line or a catalogue key', () => {
     const report = [{ code: 'constructor', count: 3, places: ['page 2'] }] as unknown as KnowledgeReadingNote[]
     expect(textOf(render(<ReadingNoteLine name="a.pdf" report={report} />))).toContain('Part of this file could not be read.')

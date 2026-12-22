@@ -2743,7 +2743,7 @@ anyone else gets 404, signed out 401.
   read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
   `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
   `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
-  a count and at most 20 places, never the file's text except a sheet's name. `no_text` is a file without a letter or a
+  a count and at most 20 places, never the file's text except the name of a sheet or a Confluence macro. `no_text` is a file without a letter or a
   digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
   a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
@@ -2770,6 +2770,14 @@ anyone else gets 404, signed out 401.
   its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and columns are marked (`hidden_cells`),
   and notes and threaded comments follow the table of their cell (`comments`). `__tests__/excel-file.ts` writes the made-up
   files of the tests.
+- **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
+  (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
+  `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
+  (`convert/confluence.ts`). Struck-through text is marked and counted (`struck_text`); parts with `hidden`,
+  `aria-hidden="true"` or an inline `display: none` are left out and counted (`hidden_text`); a macro without content in the
+  page is named in its place and in the note (`macros`). `convert/markdown-writer.ts` writes the Markdown with turndown's
+  rules in one pass, because turndown needs half a minute for a page of 5 MB; a test compares both. Nothing is fetched
+  (`__tests__/converters/no-network.ts` runs the converter without a way out).
 - **Reading files again** (`reconvert.ts`, `knowledge.reconvert`, DRD-1). After `KNOWLEDGE_CONVERTER_VERSION` went up,
   `bun run admin knowledge reconvert --org <slug> | --all [--yes]` prints how many `ready` files an older converter read
   and queues the job in each organisation. A run takes 50 files, in the conversion places of `knowledge.ingest`, and

@@ -2,7 +2,7 @@
  * What was found while a file was read (DRD-1), so that nobody trusts text that is not there: a list of notes, each
  * with a code of `KNOWLEDGE_READING_NOTES`, how many there are and at most 20 places. The converter makes it
  * (`ingest-worker.ts`), the ingest job keeps it on the version (`knowledge_versions.reading_report`) and the chat's
- * conversion on the attachment. A note never quotes the file's text, except the name of a sheet.
+ * conversion on the attachment. A note never quotes the file's text, except the name of a sheet or of a Confluence macro.
  *
  * `KNOWLEDGE_CONVERTER_VERSION` goes up by one with each change of the converter that gives a file another text or
  * another report; a version stored with a lower one, or none, was read by an older converter.
@@ -17,8 +17,8 @@ import {
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). */
-export const KNOWLEDGE_CONVERTER_VERSION = 5
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). */
+export const KNOWLEDGE_CONVERTER_VERSION = 6
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -90,6 +90,8 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   comments: "Comments stand beside what they are about, as [Comment 1: …], or as Note on C7: … under a workbook's table. They are remarks about the text, not rules of it.",
   hidden_sheets: 'This workbook has sheets that Excel hides, under "Hidden sheet: …". They may be out of date: do not use a value of them without saying where it is from.',
   hidden_cells: 'This workbook has rows or columns that Excel hides, marked (hidden). A person who opens the file does not see them: say so when you use one.',
+  hidden_text: 'This web page has text that a person who opens it does not see. It is left out here. Do not say that the page has nothing more in its source.',
+  macros: 'Some parts of this Confluence page are not in its text: each stands as [Confluence macro: …, not included]. Do not guess what they show: say that they are missing, and ask for them when they matter.',
   cells_left_out: 'This workbook is larger than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',

@@ -264,6 +264,26 @@ the project's `Decision log` note.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
+## How a web page is read
+
+A web page (`.html`) is read as a person sees it in a browser. This includes pages exported from Confluence and pages in
+Confluence's storage format. Nothing is loaded for it from the network, and none of its scripts run.
+
+- **Tables** keep their rows and columns, as in a Word file. Without a heading row the first row is the heading. A cell that
+  spans several rows or columns shows its value in each. A table's caption stands in front of it.
+- **Struck-through text** is read as `~~14 days~~ (removed)`, however the page strikes it through (`del`, `s`, `strike` or a
+  style on the text itself), and the file says how many such passages it has ([below](#what-a-file-says-about-itself)).
+  Text marked as inserted is read as text.
+- **Hidden text** is left out: what the page marks as `hidden`, `aria-hidden="true"` or `display: none` on the element
+  itself. The file says how many such parts it has. Text that only a separate style sheet hides is read as text.
+- **Task lists** keep which tasks are done: `[x] Tell the travel office`, `[ ] Update the booking form`.
+- **Confluence panels, expand blocks, columns, code blocks and status labels** keep their words. A macro whose content is
+  not in the page is named in its place: `[Confluence macro: jira, not included] (PAY-7)`, with the ticket or the page it
+  points to where the page says so. The file lists the names of these macros.
+- **Links** keep their address when it is a web address; a link to another page of the export is read as its text. A
+  picture is read as its description alone, and code keeps its lines.
+- **A raised number** after a number or a word is read with a sign before it: `500^1 EUR` is 500 with footnote 1.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -275,11 +295,13 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| This file has struck-through text (3). | A Word file has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, or a workbook that many notes and comments on cells; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
 | This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
+| This web page has hidden text (2). It was left out. | The page holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it on the page and upload the file again. |
+| This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
 | This workbook is larger than can be read. The rest was left out. | It has more than 100,000 filled cells, or more text than a file may have. The note names the row of each sheet where reading stopped. | Split the workbook, or upload the part that matters as a file of its own. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
@@ -288,7 +310,7 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a spreadsheet's sheet.
+- **A note never quotes the file**, except the name of a spreadsheet's sheet or of a Confluence macro.
 - **Images have no such notes**: people describe them ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
