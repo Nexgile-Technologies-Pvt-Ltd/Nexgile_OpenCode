@@ -267,7 +267,8 @@ function attachmentHeaders(headers: Headers, fileName: string): void {
   headers.set('Cache-Control', 'private, no-store')
 }
 
-function zipAnswer(headers: Headers, archive: { bytes: Uint8Array; fileName: string }) {
+/** A zip as a download. */
+export function zipAnswer(headers: Headers, archive: { bytes: Uint8Array; fileName: string }) {
   attachmentHeaders(headers, archive.fileName)
   return { body: archive.bytes, contentType: SPEC_ZIP_MEDIA_TYPE }
 }

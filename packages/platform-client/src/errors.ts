@@ -156,6 +156,7 @@ export const ERROR_CODES = {
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
   /** The release is frozen: nothing of it changes, and it is not frozen twice. */
   release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
+  release_not_frozen: { status: 409, i18nKey: 'specs.releases.errors.notFrozen' },
   /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
   release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
   /** A signed approval names the release: it cannot be deleted. */

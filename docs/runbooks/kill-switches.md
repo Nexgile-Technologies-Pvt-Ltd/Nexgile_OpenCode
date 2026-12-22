@@ -908,10 +908,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   release shows what it should not, or the routes endanger the service or the database.
 - **What people see**: the project's **Releases** page is hidden and every release route
   (`/api/v1/orgs/:orgId/spec-projects/:projectId/releases…`, `…/release-policy` and
-  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read
-  or deleted. **Keeps working**: everything else in Specs, the version history of each document included. What frozen
-  releases hold stays held while it is off: `specs.versions.prune` and `specs.purge` read the releases' rows, not the
-  switch.
+  `/api/v1/orgs/:orgId/spec-releases/:releaseId…`) answers 403 `feature_disabled`: nothing can be planned, frozen, read,
+  compared, downloaded or deleted, and `read_spec_document` of the MCP server refuses its argument `release` (a coding
+  agent still reads every document as it is now). **Keeps working**: everything else in Specs, the version history of
+  each document included. What frozen releases hold stays held while it is off: `specs.versions.prune` and
+  `specs.purge` read the releases' rows, not the switch.
 - **Command and back on**: `kill specs.releases` (or `set specs.releases --deny-org <slug>` for one organisation), then
   `set specs.releases --enabled true`; every release comes back as it was. Guide:
   [../specs/releases.md](../specs/releases.md).

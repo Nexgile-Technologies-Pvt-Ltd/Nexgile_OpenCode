@@ -1200,6 +1200,8 @@ function releaseRows(): Limit[] {
     { what: 'Planned releases', key: 'spec project', limit: num(r.plannedPerProject), window: '—', over: '422 `limit_reached` (`details.limit`: `planned_releases_per_project`)', owner: 'SCP-4' },
     { what: "A release's name, note and the reason it is deleted for", key: 'release', limit: `${num(r.nameChars)}, ${num(r.noteChars)} and ${num(r.reasonChars)} characters`, window: '—', over: invalid, owner: 'SCP-4' },
     { what: 'Specs or features the scope of a release names, and its repositories', key: 'release', limit: `${num(r.scopeIds)} and ${num(r.repositories)}`, window: '—', over: invalid, owner: 'SCP-4' },
+    { what: 'Documents, requirements and approvals a comparison of two releases lists', key: 'answer', limit: `${num(r.comparedDocuments)}, ${num(r.comparedRequirements)} and ${num(r.comparedDocuments)}`, window: '—', over: 'the list ends there (`complete: false`); the counts are whole', owner: 'SCP-4' },
+    { what: 'Recorded work items, test cases or open points of a release', key: 'answer', limit: num(r.statesPage), window: '—', over: 'the rest under `nextPart`', owner: 'SCP-4' },
   ]
 }
 

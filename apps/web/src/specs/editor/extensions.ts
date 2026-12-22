@@ -108,8 +108,8 @@ export interface SpecEditorAttachments {
 
 export type SpecEditRefusal = 'pasteTooLarge' | 'frontMatter'
 
-/** SPC-15's extensions with the page's node views on its own nodes. */
-function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments): AnyExtension[] {
+/** SPC-15's extensions with the page's node views on its own nodes. `frozen`: a document of a release (SCP-4), read only. */
+export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments, frozen = false): AnyExtension[] {
   return specEditorExtensions(kind).map(extension => {
     switch (extension.name) {
       case N.specTaskItem:
@@ -136,7 +136,7 @@ function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecE
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
         })
       case N.image:
         if (!attachments) return extension

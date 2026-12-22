@@ -2474,13 +2474,25 @@ behind the kill switch `specs.releases`. Migration `0163_specs_releases.sql`; ro
   a kept document (no text, no spec, deleted from the start, named `frozen-<id>`), which the purge takes once no release
   holds it. **A new job that deletes versions or documents must leave out what `spec_release_documents` names**; the
   foreign key makes its transaction fail otherwise.
+- `contents.ts` reads a frozen release: its documents (`heldDocuments`), specs and approvals, one document's text, and the
+  recorded states part by part. `heldPath` is the path a document had, for links and the export. A file of a deleted
+  document is served while a release holds the document (`onlyInRelease` in `attachments.ts`).
+- `compare.ts` compares two releases, or one with the project now (its documents and requirements through
+  `compareRequirements` of `@nexgile/spec-model`, which pairs requirements by ID and, once a document was numbered again, by
+  their words). One document's comparison is the version comparison's own (`VersionCompare`).
+- `export.ts` writes the zip: documents at their repository paths, `CONTENTS.md`, `release.json` and `SHA256SUMS`, with
+  the limits, the secret check and the stream of the repository download (`repo-sync/archive.ts`).
+- `read_spec_document` of the MCP server takes `release` (`mcp/tools/read-spec-document.ts`).
 
-Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.deleted` and `specs.release_policy.changed` (ids,
-counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
+Audit and activity: `specs.release.created`, `.updated`, `.frozen`, `.exported`, `.deleted` and
+`specs.release_policy.changed` (ids, counts and field names; never a name, a note or a reason). Log lines: `specs.release.frozen` (documents, versions written,
 time) and `specs.release.freeze_retried`. Versions written count in `specs_versions_written_total{kind="baseline"}`.
 
 Tests: `releases.integration.ts` (PostgreSQL: 300 documents frozen while five people type, what a release holds after
-everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log).
+everything changed, failures, pressing twice, scopes, each cleaning job, deletes, rights, limits, the switch, the log),
+`releases-read.integration.ts` (reading after renames, deletes and a purge, comparing two releases of 300 documents, the
+zip's sums, rights), `compare-export.test.ts` (paths, sums and lists), `test/mcp-releases.integration.ts`, and the web
+app's `specs-release.e2e.ts`.
 
 ## Repository sync
 
