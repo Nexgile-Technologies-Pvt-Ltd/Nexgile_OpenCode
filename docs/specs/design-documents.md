@@ -256,18 +256,27 @@ skill and automation **Check design references** find the passages a change affe
 ## Checking code links
 
 Code links are checked against the default branch of the repository they point into: the one a link names, else a
-system design document's own repository or the project's first connected one. The service reads the branch's file list
-(once per repository and commit, kept 10 minutes) and gives each of a document's first 500 code links a status:
+system design document's own repository or the project's first connected one. The repository can be on GitHub or on
+GitLab. The service reads the branch's file list (once per repository and commit) and gives each of a document's first
+500 code links a status:
 
 - **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
-- **`unchecked`**: not checked yet; GitHub's file list stopped early (over 100,000 entries) and does not list it; the
-  anchor is on a file over 1 MB (never read); the link is past the 500th; or it names a repository that is not
-  connected to this project.
-- **`outside_repo`**: set when the link is stored, and never sent to GitHub. Outside links are never opened.
+- **`unchecked`**: not checked yet; the file list stopped early (over 100,000 entries) and does not list it; the
+  anchor is on a file over 1 MB (its lines are not counted); the link is past the 500th; or it names a repository that
+  is not connected to this project.
+- **`outside_repo`**: set when the link is stored, and never sent to the Git host. Outside links are never opened.
 
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
+
+**The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. GitLab gives 100 entries a
+call, so a list is read once and kept in the database (RPO-2.1): the first 2,000 entries at once, the rest of a larger
+repository in the background, which takes about a second for every 100 files. Until the list is complete the document and
+the code coverage say that it is being read, links keep their last status, and the links are checked as soon as it is
+there. After a push, GitLab's comparison of the two commits says which files changed, so the next list takes one call;
+when GitLab cuts a comparison short (more than 3,000 files on GitLab.com, 1,000 by default elsewhere), the whole list is
+read again. A rate limit, a restart or a new release goes on where the reading stopped.
 
 **When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
 so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
@@ -281,8 +290,8 @@ open page reads the statuses again once it has run. A push's checks tell an open
 document with code links its repository checks also reads them every 30 seconds while its tab is visible: the
 statuses a push changed show within about half a minute, without a reload.
 
-**Moved and deleted files.** When a push makes links `missing` that were found before, the check asks GitHub what
-happened to their files between the commit they were last found at and the new one (GitHub's compare):
+**Moved and deleted files.** When a push makes links `missing` that were found before, the check asks the Git host what
+happened to their files between the commit they were last found at and the new one (its comparison of the two):
 
 - **Renamed** (Git reports a rename, as for `src/billing/invoice.ts` to `src/billing/invoices.ts`, or a whole folder
   moved): the spec agent suggests the new path in each document that pointed at it, one suggestion per paragraph,
@@ -316,16 +325,19 @@ branch of the other connected repositories:
 A document whose suggestions of an earlier press wait for a review gets no second ones, at most 25 documents get
 suggestions in one press (press again for the rest), and a repository that cannot be read is named.
 
-**When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
-timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
-`installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to
-GitHub), `repository_removed` (the repository or its default branch is gone), or `no_repository` (the project has none
-connected). A document's links into several repositories are checked one repository after another: one that cannot be
+**When the Git host fails.** The links keep their last status and the check records why: `github_unavailable`, or
+`host_unavailable` for GitLab (an error or timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again
+when the host takes calls again), `installation_suspended` or `installation_removed` (the GitHub App was suspended or
+removed: no retry, nothing sent to GitHub), `access_refused` (GitLab refuses the connection's token, or it has expired)
+or `missing_scope` (the token has neither `read_api` nor `api`), `repository_removed` (the repository or its default
+branch is gone), `reading_files` (see above), `not_supported` (a repository that is neither on GitHub nor on GitLab), or
+`no_repository` (the project has none connected). A document's links into several repositories are checked one repository after another: one that cannot be
 read is recorded beside the others' results, and they are checked all the same. The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
 
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
-`paused`.
+`paused`. The switch `specs.gitlab_code` does the same for GitLab repositories alone
+([kill switches](../runbooks/kill-switches.md#specsgitlab_code)).
 
 ## Checking against the company's standards
 
@@ -405,11 +417,14 @@ reverse engineering run can leave out what is covered and name what is not.
   most 500 rows a repository (the top-level folders first). **Not covered** names each top-level folder with no covered
   file, and each second-level folder with none inside a top-level folder that has some, at most 200.
 - **When it cannot count.** While the `specs.repo_sync` kill switch is off for the organisation, coverage is paused
-  (nothing is read from GitHub). A repository GitHub cannot read says why (GitHub not answering, its rate limit, the
-  App suspended or uninstalled, the repository or branch gone) beside the others, which are still counted; a
-  repository that is not on GitHub is not counted. A project without a repository has nothing to cover.
-- The branch head is asked at most every 30 seconds and its file list is kept 10 minutes, so a push shows within a
-  minute; a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.
+  (nothing is read from a Git host). A repository that cannot be read says why (GitHub or GitLab not answering, its rate
+  limit, the App suspended or uninstalled, a token GitLab refuses or one without `read_api`, the repository or branch
+  gone, its list of files still being read for the first time) beside the others, which are still counted; a
+  repository that is neither on GitHub nor on GitLab is not counted. A project without a repository has nothing to cover.
+- **On GitLab** the list of files does not tell how large a file is, so a file over 512 KB counts, and **Show files**
+  gives no sizes.
+- The branch head is asked at most every 30 seconds and its file list is kept, so a push shows within a
+  minute (while GitLab's list of a new commit is read, the figure is of the commit before, which it names); a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.
 
 ## In the web app
 

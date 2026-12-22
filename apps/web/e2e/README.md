@@ -83,7 +83,8 @@ through platform-api reach Running, so a test that needs one skips otherwise wit
 `fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
 a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
 `infra/.data/fake-gitlab/token` and never printed) and `fakeGitlabMergeRequests(token)`. `gitlab-task.e2e.ts` (`@gitlab`)
-needs it and runner containers.
+needs it and runner containers; `specs/specs-gitlab-code.e2e.ts` (RPO-2.1) needs only the fake, and works in a folder of
+its own in the fake's repository, so that it can run beside others.
 `support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
 development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
 `freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a

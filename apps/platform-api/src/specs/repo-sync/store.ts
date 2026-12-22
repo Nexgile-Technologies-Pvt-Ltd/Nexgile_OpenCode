@@ -50,6 +50,12 @@ export interface ConnectedRepository {
   removed: boolean
 }
 
+/** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
+export function ownerAndName(fullName: string): { owner: string; name: string } {
+  const at = fullName.lastIndexOf('/')
+  return { owner: at < 0 ? '' : fullName.slice(0, at), name: fullName.slice(at + 1) }
+}
+
 /** The project's connected repository `repositoryId`, or 404 (another project's, another organisation's, unknown). */
 export async function connectedRepository(tx: OrgTx, projectId: string, repositoryId: string): Promise<ConnectedRepository> {
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
@@ -60,8 +66,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]
   if (!row) throw new ApiError('not_found', 'The repository is not connected to this project.')
-  const [owner, name] = row.fullName.split('/')
-  return { ...row, owner: owner ?? '', name: name ?? '' }
+  return { ...row, ...ownerAndName(row.fullName) }
 }
 
 // ── what an export or archive takes ─────────────────────────────────────────

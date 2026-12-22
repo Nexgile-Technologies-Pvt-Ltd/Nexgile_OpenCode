@@ -18,10 +18,13 @@ export const MAX_TREES = 20
 export const MAX_LINE_COUNTS = 2000
 export const MAX_TEXTS = 400
 export const MAX_CODE = 20
+/** The count of a file that is larger than a check reads. */
+export const LINES_UNKNOWN = -1
 
 export interface TreeFile {
+  /** The blob; empty while it is not known (a list made from a comparison: tree-store.ts, `knownBlob`). */
   sha: string
-  /** Bytes, when the host said (blobs). */
+  /** Bytes, when the host said (GitHub's blobs; GitLab's list does not tell). */
   size: number | null
   /** `commit` is a submodule: it exists but has no lines. */
   type: 'blob' | 'commit'

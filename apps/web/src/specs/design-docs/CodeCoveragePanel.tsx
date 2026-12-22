@@ -2,7 +2,7 @@
  * BRN-2 step 4: the **Code coverage** panel of the project's Design page. For each connected repository: how many of
  * the files the code index takes (at its default branch head) the documents' code links cover, by how many documents,
  * two levels of folders with their counts, and the folders nothing covers, by name (`specs.designDocs.coverage`, the
- * numbers the agent's `get_code_coverage` reads). Read when the page opens and on **Refresh** (it may ask GitHub for each
+ * numbers the agent's `get_code_coverage` reads). Read when the page opens and on **Refresh** (it may ask the Git host for each
  * repository's head; the server keeps the trees). Under the bar: what is not counted, by reason, with the files' names on
  * demand, and a note when many files are of unknown type (CIX-1, LeftOutFiles.tsx). A repository whose figure changed
  * because copied libraries and generated files are left out says once how much is no longer counted, with a link to the
@@ -18,6 +18,7 @@ import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
+import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeFoldersPath, projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -25,15 +26,19 @@ import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutF
 
 type State = { status: 'loading' } | { status: 'ready'; coverage: CodeCoverage } | { status: 'error'; error: unknown }
 
-/** The sentence of each reason a repository was not counted. */
+/** The sentence of each reason a repository was not counted; `{{host}}` is its Git host's name. */
 export const COVERAGE_ERROR_KEYS: Record<CodeCoverageError, string> = {
   paused: 'specs.designDocs.coverage.error.paused',
   not_supported: 'specs.designDocs.coverage.error.notSupported',
-  github_unavailable: 'specs.designDocs.coverage.error.githubUnavailable',
+  github_unavailable: 'specs.designDocs.coverage.error.hostUnavailable',
+  host_unavailable: 'specs.designDocs.coverage.error.hostUnavailable',
   rate_limited: 'specs.designDocs.coverage.error.rateLimited',
   installation_suspended: 'specs.designDocs.coverage.error.installationSuspended',
   installation_removed: 'specs.designDocs.coverage.error.installationRemoved',
   repository_removed: 'specs.designDocs.coverage.error.repositoryRemoved',
+  access_refused: 'specs.designDocs.coverage.error.accessRefused',
+  missing_scope: 'specs.designDocs.coverage.error.missingScope',
+  reading_files: 'specs.designDocs.coverage.error.readingFiles',
 }
 
 const counts = (covered: number, files: number) => ({ covered: formatNumber(covered), files: formatNumber(files), percent: formatPercent(coveredPercent(covered, files)) })
@@ -107,7 +112,7 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
       </h3>
       {repo.error !== null || repo.files === null || repo.covered === null ? (
         <p className="text-label-sm" data-coverage-error={repo.error ?? ''}>
-          {t(COVERAGE_ERROR_KEYS[repo.error ?? 'github_unavailable'])}
+          {t(COVERAGE_ERROR_KEYS[repo.error ?? 'github_unavailable'], { host: t(hostNameKey(repo.provider)) })}
         </p>
       ) : (
         <>

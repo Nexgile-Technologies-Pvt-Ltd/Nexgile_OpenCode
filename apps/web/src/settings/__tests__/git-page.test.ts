@@ -7,7 +7,10 @@
 import { describe, expect, test } from 'bun:test'
 import { GIT_INSTALL_ERRORS, ORG_ROLES, PlatformApiError } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { gitControls, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+import { createElement } from 'react'
+import { render } from '../../specs/__tests__/fixtures'
+import { ConnectionFunctions } from '../pages/ConnectionFunctions'
+import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
 
 const words = en as Record<string, string>
 
@@ -82,6 +85,34 @@ describe('what an installation is', () => {
     for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
       expect(words[key], key).toBeString()
     }
+  })
+})
+
+describe('RPO-2.1: what works with a GitLab connection', () => {
+  const states = (o: Partial<Parameters<typeof gitlabFunctions>[0]>) =>
+    Object.fromEntries(gitlabFunctions({ scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid', ...o }).map(f => [f.key.split('.').at(-1)!, f.scope ? `${f.state} ${f.scope}` : f.state]))
+
+  test('each function by the scopes of the token and the webhook, naming the scope that is missing', () => {
+    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', export: 'scope api', drift: 'both api' })
+    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'works' })
+    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'webhook' })
+    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', export: 'scope api', drift: 'scope api' })
+    // no list of scopes from an old GitLab: nothing is claimed to work
+    expect(Object.values(states({ scopes: [] }))).not.toContain('works')
+  })
+
+  test('a token that is refused or expired: everything needs a new one', () => {
+    for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
+  })
+
+  test('the list says each in words, with a mark that is not the only sign', () => {
+    const html = render(createElement(ConnectionFunctions, { connection: { scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid' } }))
+    expect(html).toContain('What works with this token')
+    expect(html).toContain('Needs a token with the scope api')
+    expect(html).toContain('Needs the webhook and a token with the scope api')
+    expect(html.match(/data-state="works"/g)).toHaveLength(2)
+    expect(html).not.toContain('{{')
+    expect(html).not.toContain('GitHub')
   })
 })
 

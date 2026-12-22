@@ -79,14 +79,15 @@ describe('the Code coverage panel', () => {
     for (const error of Object.keys(COVERAGE_ERROR_KEYS) as Array<keyof typeof COVERAGE_ERROR_KEYS>) {
       const html = view({ repositories: [{ ...REPO, files: null, covered: null, folders: [], error }] })
       expect(html).toContain(`data-coverage-error="${error}"`)
-      expect(html).toContain('Not counted:')
+      expect(html).toContain(error === 'reading_files' ? 'Not counted yet:' : 'Not counted:')
+      expect(html).not.toContain('{{')
     }
   })
 
   test('nothing uncovered, a truncated tree, more folders and uncovered folders than listed', () => {
     expect(view({ repositories: [{ ...REPO, uncovered: [] }] })).toContain('Every folder has at least one covered file.')
     const html = view({ repositories: [{ ...REPO, truncated: true, foldersTruncated: true, uncoveredTruncated: true }] })
-    expect(html).toContain('GitHub listed only part of this repository&#x27;s files')
+    expect(html).toContain('Only part of this repository&#x27;s files was listed')
     expect(html).toContain('Only the first 3 folders are listed, the top-level ones first.')
     expect(html).toContain('and more')
   })

@@ -293,6 +293,9 @@
   "repositories": {
     "optional": true
   },
+  "repository_trees": {
+    "optional": true
+  },
   "requirement_sources": {
     "optional": true
   },

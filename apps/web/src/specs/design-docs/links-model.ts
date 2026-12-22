@@ -10,6 +10,7 @@ import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { isSafeHref } from '@nexgile/spec-editor'
 import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
+import { hostNameKey } from '../../shell/git-host-name'
 
 /** The name of each design scope, and the line that explains it in the New design document dialog. */
 export const SCOPE_KEYS: Record<DesignScopeName, string> = {
@@ -154,10 +155,14 @@ export function designLevelOf(present: readonly string[]): 'high-level' | 'low-l
 }
 
 /** A check's result, of the document's own repository or (RPO-1) of another one its links name. */
-export type CheckResult = Pick<DocumentLinkList['check'], 'checkedAt' | 'commitSha' | 'error'>
+export type CheckResult = Pick<DocumentLinkList['check'], 'checkedAt' | 'commitSha' | 'error' | 'provider'>
 
-/** The check's state as one sentence key of `specs.designDocs.check.*` and its values, for the Links tab. */
-export function checkSentence(check: CheckResult & { paused?: boolean }): { key: string; values?: Record<string, string> } {
+/**
+ * The check's state as one sentence key of `specs.designDocs.check.*` and its values, for the Links tab. `hostKey` is the
+ * key of the Git host's name (RPO-2.1), for the sentences that say `{{host}}`.
+ */
+export function checkSentence(check: CheckResult & { paused?: boolean }): { key: string; values?: Record<string, string>; hostKey?: string } {
+  const hostKey = hostNameKey(check.provider)
   if (check.paused) return { key: 'specs.designDocs.check.paused' }
   switch (check.error) {
     case 'installation_suspended':
@@ -170,7 +175,16 @@ export function checkSentence(check: CheckResult & { paused?: boolean }): { key:
       return { key: 'specs.designDocs.check.noRepository' }
     case 'rate_limited':
     case 'github_unavailable':
-      return { key: 'specs.designDocs.check.failed' }
+    case 'host_unavailable':
+      return { key: 'specs.designDocs.check.failed', hostKey }
+    case 'access_refused':
+      return { key: 'specs.designDocs.check.accessRefused', hostKey }
+    case 'missing_scope':
+      return { key: 'specs.designDocs.check.missingScope' }
+    case 'reading_files':
+      return { key: 'specs.designDocs.check.readingFiles', hostKey }
+    case 'not_supported':
+      return { key: 'specs.designDocs.check.notSupported' }
     default:
       if (!check.checkedAt) return { key: 'specs.designDocs.check.never' }
       // RPO-1: no link points into the document's own repository, so no commit of it was read

@@ -1010,6 +1010,16 @@ export const FLAGS = [
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
+    key: 'specs.gitlab_code',
+    description:
+      'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
+  },
+  {
     key: 'specs.hosted_model',
     description:
       "Nexgile's own model for the Specs agent (ACC-5, docs/adr/0018-hosted-default-model.md): while on for an organisation and a key is configured (PLATFORM_HOSTED_MODEL_API_KEY), an organisation whose AI policy names no default shared connection runs agent jobs and Ask the agent on the platform's Anthropic key, metered as platform usage, unless an owner turned it off in Settings > AI. Off by default: the owner turns it on per organisation once prices exist. Off again: readiness shows the setup card at once, new jobs and chat turns are refused with agent_not_ready, and agent workspaces drop the connection at their next heartbeat.",

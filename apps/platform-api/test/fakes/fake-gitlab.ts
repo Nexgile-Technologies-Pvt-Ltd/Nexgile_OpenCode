@@ -30,9 +30,14 @@
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
  *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/commits/:sha` (a sha or a branch),
  *   `/repository/branches/:branch`, `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
- *   (`branch`, `commit_message`, `actions` of `create` or `update` with `text` or `base64` content, `start_sha` or
+ *   (`branch`, `commit_message`, `actions` of `create`, `update` (`text` or `base64` content) or `delete`, `start_sha` or
  *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
- *   `update` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
+ *   `update` or `delete` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
+ * - RPO-2.1: `/repository/compare` (`from`, `to`, `straight`: the commits, and each file's `diff` without file headers;
+ *   files after the first `compareCollapseAfter` are `collapsed` without a diff, and after `compareMaxFiles` the list
+ *   stops with `compare_timeout: true`, as GitLab.com does after 3,000), `/repository/merge_base` (`refs[]`; 400 for a ref
+ *   that is not there), `/repository/commits` (`ref_name`, `path`, newest first), and `HEAD /repository/files/:path`
+ *   (`X-Gitlab-Blob-Id`, `X-Gitlab-Size`). The answers were compared with GitLab.com's on 2026-12-22.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -183,7 +188,16 @@ export interface FakeGitLab {
   /** `count` projects `<group path>/p-0001`… in a group, newest activity first by id. */
   addProjects(groupId: number, count: number, firstId: number): void
   /** `treeKeyset: false`: `/repository/tree` ignores `pagination=keyset` and answers numbered pages, as a GitLab before 17.1. */
-  set(opts: { latencyMs?: number; redirectTo?: string | null; selfEndpoint?: 'ok' | 'not_found'; failWith?: number | null; treeKeyset?: boolean }): void
+  set(opts: {
+    latencyMs?: number
+    redirectTo?: string | null
+    selfEndpoint?: 'ok' | 'not_found'
+    failWith?: number | null
+    treeKeyset?: boolean
+    /** RPO-2.1: where a comparison stops listing files (3,000), and from where on it leaves the diffs out (100). */
+    compareMaxFiles?: number
+    compareCollapseAfter?: number
+  }): void
   /** Requests answered: `METHOD path` (no query, no token). */
   readonly requests: string[]
   /**
@@ -265,6 +279,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   /** RUN-19: every write to a repository (a branch or a commit), in order. */
   const writes: string[] = []
   let latencyMs = 0
+  let compareMaxFiles = 3000
+  let compareCollapseAfter = 100
   let redirectTo: string | null = null
   let selfEndpoint: 'ok' | 'not_found' = 'ok'
   let treeKeyset = true
@@ -440,7 +456,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const names = Object.keys(p.branches).sort().filter((n) => (search.startsWith('^') ? n.startsWith(search.slice(1)) : n.includes(search)))
       return page(names.map((n) => ({ name: n, commit: { id: p.branches[n] }, protected: n === p.defaultBranch, default: n === p.defaultBranch })), url)
     }
-    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tree|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
+    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
@@ -514,6 +530,53 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       })
   }
 
+  /** `GET /repository/compare`: the commits and the files that differ, from the merge base or (`straight`) from `from` itself. */
+  function compareRoute(p: FakeGitLabProject, url: URL): Response {
+    const dir = repoDir(p)
+    const from = commitOf(p, url.searchParams.get('from') ?? '')
+    const to = commitOf(p, url.searchParams.get('to') ?? '')
+    if (!from || !to) return notFound('Ref')
+    const web = `${baseUrl}/${fullPathOf(p)}/-/compare/${from}...${to}`
+    const commits = git(['rev-list', '--reverse', `${from}..${to}`], { cwd: dir }).stdout.split('\n').filter(Boolean)
+    const straight = url.searchParams.get('straight') === 'true'
+    const base = straight ? from : git(['merge-base', from, to], { cwd: dir }).stdout.trim()
+    if (!base) return notFound('Ref')
+    // one pass for the modes and names, one for the texts: Git lists the files of both in the same order
+    const names = git(['diff', '-M', '--raw', '-z', '--no-abbrev', base, to], { cwd: dir }).stdout.split('\0').filter(Boolean)
+    const texts = git(['diff', '-M', base, to], { cwd: dir }).stdout.split(/^diff --git .*\n/m).slice(1)
+    const diffs: Array<Record<string, unknown>> = []
+    for (let i = 0; i < names.length; ) {
+      const [oldMode, newMode, , , status] = names[i++]!.slice(1).split(' ') as [string, string, string, string, string]
+      const renamed = status.startsWith('R')
+      const oldPath = names[i++]!
+      const newPath = renamed ? names[i++]! : oldPath
+      const text = texts[diffs.length] ?? ''
+      const collapsed = diffs.length >= compareCollapseAfter
+      const hunks = text.indexOf('@@')
+      diffs.push({
+        diff: collapsed || hunks < 0 ? '' : text.slice(hunks),
+        collapsed,
+        too_large: false,
+        old_path: oldPath,
+        new_path: newPath,
+        a_mode: status === 'A' ? '0' : oldMode,
+        b_mode: status === 'D' ? '0' : newMode,
+        new_file: status === 'A',
+        renamed_file: renamed,
+        deleted_file: status === 'D',
+        generated_file: false,
+      })
+    }
+    return json({
+      commit: commits.length > 0 ? commitJson(p, commits[commits.length - 1]!) : null,
+      commits: commits.map((sha) => commitJson(p, sha)),
+      diffs: diffs.slice(0, compareMaxFiles),
+      compare_timeout: diffs.length > compareMaxFiles,
+      compare_same_ref: from === to,
+      web_url: web,
+    })
+  }
+
   async function createBranchRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject): Promise<Response> {
     if (!tok.scopes.includes('api')) return insufficientScope()
     const b = await readBody(req)
@@ -575,6 +638,31 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!/^[0-9a-f]{40}$/.test(sha) || git(['cat-file', '-t', sha], { cwd: dir }).stdout.trim() !== 'blob') return notFound('Blob')
       return new Response(new Uint8Array(gitBytes(dir, ['cat-file', 'blob', sha]).stdout), { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     }
+    if (rest === 'compare') return req.method === 'GET' ? compareRoute(p, url) : json({ message: '405 Method Not Allowed' }, { status: 405 })
+    if (rest === 'merge_base') {
+      const refs = url.searchParams.getAll('refs[]')
+      const shas = refs.map((ref) => commitOf(p, ref))
+      const missing = shas.indexOf(null)
+      if (refs.length < 2) return json({ error: 'refs is missing' }, { status: 400 })
+      if (missing >= 0) return json({ message: `Could not find ref: ${refs[missing]}` }, { status: 400 })
+      const base = git(['merge-base', ...(shas as string[])], { cwd: dir })
+      return base.code === 0 ? json(commitJson(p, base.stdout.trim())) : notFound('Merge Base')
+    }
+    if (rest.startsWith('files/')) {
+      if (req.method !== 'HEAD') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const sha = commitOf(p, url.searchParams.get('ref') ?? '')
+      const spec = `${sha}:${decodeURIComponent(rest.slice('files/'.length))}`
+      if (!sha || git(['cat-file', '-t', spec], { cwd: dir }).stdout.trim() !== 'blob') return new Response(null, { status: 404 })
+      const size = git(['cat-file', '-s', spec], { cwd: dir }).stdout.trim()
+      return new Response(null, { headers: { 'x-gitlab-blob-id': git(['rev-parse', spec], { cwd: dir }).stdout.trim(), 'x-gitlab-size': size, 'x-gitlab-commit-id': sha } })
+    }
+    if (rest === 'commits' && req.method === 'GET') {
+      const sha = commitOf(p, url.searchParams.get('ref_name') ?? p.defaultBranch ?? 'main')
+      if (!sha) return notFound('Commit')
+      const path = url.searchParams.get('path')
+      const shas = git(['log', '--format=%H', sha, ...(path ? ['--', path] : [])], { cwd: dir }).stdout.split('\n').filter(Boolean)
+      return page(shas.map((s) => commitJson(p, s)), url)
+    }
     const one = /^commits\/([^/]+)$/.exec(rest)
     if (one) {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
@@ -611,10 +699,15 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       for (const a of actions) {
         const filePath = typeof a.file_path === 'string' ? a.file_path : ''
         if (!filePath || filePath.startsWith('/') || filePath.split('/').some((s) => s === '' || s === '.' || s === '..')) return json({ message: 'Your changes could not be committed, because the file path is invalid' }, { status: 400 })
-        if (a.action !== 'create' && a.action !== 'update') return json({ error: 'actions[action] does not have a valid value' }, { status: 400 })
+        if (a.action !== 'create' && a.action !== 'update' && a.action !== 'delete') return json({ error: 'actions[action] does not have a valid value' }, { status: 400 })
         const exists = git(['cat-file', '-t', `${parent}:${filePath}`], { cwd: dir }).stdout.trim() === 'blob'
         if (a.action === 'create' && exists) return json({ message: 'A file with this name already exists' }, { status: 400 })
-        if (a.action === 'update' && !exists) return json({ message: "A file with this name doesn't exist" }, { status: 400 })
+        if (a.action !== 'create' && !exists) return json({ message: "A file with this name doesn't exist" }, { status: 400 })
+        if (a.action === 'delete') {
+          // mode 0 takes the path out of the index (a bare repository has no work tree for `--force-remove`)
+          if (gitBytes(dir, ['update-index', '--index-info'], { env, input: Buffer.from(`0 ${'0'.repeat(40)}\t${filePath}\n`) }).code !== 0) return json({ message: 'Your changes could not be committed' }, { status: 400 })
+          continue
+        }
         const content = typeof a.content === 'string' ? a.content : ''
         const bytes = a.encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')
         const blobSha = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: bytes }).stdout.toString('utf8').trim()
@@ -1219,6 +1312,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     set(o) {
       if (o.latencyMs !== undefined) latencyMs = o.latencyMs
+      if (o.compareMaxFiles !== undefined) compareMaxFiles = o.compareMaxFiles
+      if (o.compareCollapseAfter !== undefined) compareCollapseAfter = o.compareCollapseAfter
       if (o.redirectTo !== undefined) redirectTo = o.redirectTo
       if (o.selfEndpoint !== undefined) selfEndpoint = o.selfEndpoint
       if (o.treeKeyset !== undefined) treeKeyset = o.treeKeyset

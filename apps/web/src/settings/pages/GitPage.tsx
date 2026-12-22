@@ -18,6 +18,7 @@ import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -33,6 +34,7 @@ import { useCountdown } from '../components/use-countdown'
 import { usePagedList } from '../components/use-paged-list'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
+import { ConnectionFunctions } from './ConnectionFunctions'
 import { gitControls, gitProblem, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 
 /** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
@@ -299,8 +301,9 @@ function InstallationSection({ inst, canManage, onRemove }: { inst: GitInstallat
             <p className="text-label-sm text-destructive">{t(credential === 'expired' ? 'web.settings.git.credentialExpired' : 'web.settings.git.credentialInvalid')}</p>
           )}
           {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
-          {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued')}</p>}
+          {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
+          {inst.provider === 'gitlab' && inst.connection && <ConnectionFunctions connection={inst.connection} />}
           <SettingsTable
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{

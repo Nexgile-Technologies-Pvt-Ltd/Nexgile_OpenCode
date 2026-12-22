@@ -418,10 +418,15 @@ describe('switched off, and hosts that do not answer', () => {
     expect((await counted(p)).files).toBe(OWN)
   })
 
-  test('a GitLab repository: its files are not listed here, its choices are kept for the workspaces', async () => {
+  // RPO-2.1: one with a token that works is read like a GitHub repository (gitlab-code.integration.ts)
+  test('a GitLab repository without a token that works: said; a folder nobody could look up is not chosen; a choice made before is kept and can be taken back', async () => {
     const p = await aProject([gitlab])
-    expect((await rules(P.viewer, p)).body).toMatchObject({ error: 'not_supported', folders: [] })
-    expect((await choose(P.owner, p, 'libs/vendor', 'leave_out')).body).toMatchObject({ error: 'not_supported', folders: [{ path: 'libs/vendor', reason: 'setting', choice: 'leave_out' }] })
+    expect((await rules(P.viewer, p)).body).toMatchObject({ provider: 'gitlab', error: 'access_refused', folders: [] })
+    const no = await choose(P.owner, p, 'libs/vendor', 'leave_out')
+    expect([no.status, no.details]).toEqual([409, { reason: 'gitlab_access_unavailable' }])
+    await w.t.admin`update spec_project_repositories set code_folders = '[{"folder":"libs/vendor","choice":"leave_out"}]'::jsonb where git_repository_id = ${gitlab} and project_id = ${p.projectId}`
+    expect((await rules(P.viewer, p)).body).toMatchObject({ error: 'access_refused', folders: [{ path: 'libs/vendor', reason: 'setting', choice: 'leave_out' }] })
+    expect((await choose(P.owner, p, 'libs/vendor', null)).body).toMatchObject({ error: 'access_refused', folders: [] })
   })
 
   test('a repository removed from the App: said, and no new choice', async () => {

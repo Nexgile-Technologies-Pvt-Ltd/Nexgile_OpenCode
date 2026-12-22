@@ -379,7 +379,7 @@ const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
   if (err instanceof ApiError) return err
   if (err instanceof GitHostBranchMovedError) return repositoryChanged([err.branch])
-  if (err instanceof GitLabScopeError) return new ApiError('conflict', 'This GitLab token cannot open merge requests (needs the api scope).', { details: { reason: 'api_scope_missing' } })
+  if (err instanceof GitLabScopeError) return new ApiError('conflict', err.message, { details: { reason: err.scope === 'api' ? 'api_scope_missing' : 'missing_scope', scope: err.scope } })
   if (err instanceof GitLabAccessError) return new ApiError('conflict', err.message, { details: { reason: 'gitlab_access_unavailable', cause: err.reason } })
   if (err instanceof GitLabHostRateLimitError) return new ApiError('unavailable', 'GitLab is limiting calls; try again later.', { details: { reason: 'gitlab_rate_limited', gitlabStatus: err.status } })
   if (err instanceof GitLabHostRequestError) {

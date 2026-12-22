@@ -26,14 +26,13 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { githubUnavailable } from '../../modules/git/handlers.ts'
-import { GitHubNotFoundError } from '../../modules/git/github/client.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, specsContext, WRITES } from '../http.ts'
+import { hostFailureOf } from '../repo-sync/host-errors.ts'
+import { hostUnavailable } from '../repo-sync/host-refusals.ts'
 import { touchProject } from '../store.ts'
 import type { ProjectRepository, RepositoryCode } from './code-rules.ts'
-import { headCode, projectRepositories, type CoverageEnv } from './coverage.ts'
-import { failureOf } from './link-check.ts'
+import { coverageErrorOf, headCode, hostIn, projectRepositories, unreadable, type CoverageEnv } from './coverage.ts'
 import type { RepositoryTree } from './tree-cache.ts'
 
 type CodeRuleRoutes = 'specs.codeRules.get' | 'specs.codeRules.set' | 'specs.codeRules.noteSeen'
@@ -48,14 +47,6 @@ async function connection(env: CoverageEnv, orgId: string, projectId: string, re
   const repo = repositories.find((r) => r.id === repositoryId.toLowerCase())
   if (!repo) throw new ApiError('not_found', NOT_CONNECTED)
   return repo
-}
-
-/** Why nothing is read of the repository, before the host is asked; null when it can be. */
-function unreadable(env: CoverageEnv, orgId: string, repo: ProjectRepository): CodeCoverageError | null {
-  if (!env.enabled(orgId)) return 'paused'
-  if (repo.provider !== 'github') return 'not_supported'
-  if (repo.removed) return 'repository_removed'
-  return env.githubConfigured ? null : 'github_unavailable'
 }
 
 const folderJson = (f: RuleFolder): CodeRuleFolder => ({
@@ -86,6 +77,7 @@ export async function codeRulesView(env: CoverageEnv, orgId: string, repo: Proje
   const enabled = env.codeRules(orgId)
   const none = (error: CodeCoverageError): CodeRules => ({
     repositoryId: repo.id,
+    ...hostIn(repo),
     enabled,
     commitSha: null,
     folders: repo.codeFolders.map(choiceJson),
@@ -97,17 +89,18 @@ export async function codeRulesView(env: CoverageEnv, orgId: string, repo: Proje
   if (why) return none(why)
   let read: { tree: RepositoryTree; code: RepositoryCode }
   try {
-    read = await headCode(env, orgId, repo)
+    read = await headCode(env, orgId, repo, { stale: true })
   } catch (err) {
-    const f = failureOf(err, env.now())
+    const f = coverageErrorOf(err, env.now())
     env.logger.warn('The folders of a repository could not be read', { event: 'specs.code_rules.repository_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
-    return none(f.error === 'no_repository' ? 'repository_removed' : f.error)
+    return none(f.error)
   }
   // while the switch is off no choice holds, but the ones made are kept and shown
   const rows = [...(enabled ? [] : repo.codeFolders.map(choiceJson)), ...read.code.folders().map(folderJson)]
   const ordered = [...rows.filter((f) => f.choice !== null), ...rows.filter((f) => f.choice === null)]
   return {
     repositoryId: repo.id,
+    ...hostIn(repo),
     enabled,
     commitSha: read.tree.commitSha,
     folders: ordered.slice(0, CODE_RULE_LIMITS.folders),
@@ -119,19 +112,20 @@ export async function codeRulesView(env: CoverageEnv, orgId: string, repo: Proje
 
 const refused = (reason: 'folder_not_found' | 'never_counted' | 'ignore_file' | 'repository_removed', message: string) => new ApiError('conflict', message, { details: { reason } })
 
-/** Refuses a choice that could not hold. GitHub's failures are answered: a folder nobody could look up is not saved. */
+/** Refuses a choice that could not hold. The host's failures are answered: a folder nobody could look up is not saved. */
 async function checkFolder(env: CoverageEnv, orgId: string, repo: ProjectRepository, folder: string): Promise<void> {
   if (skippedDirOf(`${folder}/`) !== null) throw refused('never_counted', 'Files in this folder are never read, so there is nothing to choose.')
   const why = unreadable(env, orgId, repo)
-  if (why === 'repository_removed') throw refused('repository_removed', 'The repository is not on GitHub any more.')
-  // nothing is read from the host now, or it cannot be asked (GitLab): the folder is taken as it was written
+  if (why === 'repository_removed') throw refused('repository_removed', 'The repository is not on its Git host any more.')
+  // nothing is read from the host now, or it cannot be asked: the folder is taken as it was written
   if (why) return
   let read: { tree: RepositoryTree; code: RepositoryCode }
   try {
-    read = await headCode(env, orgId, repo)
+    // the newest list: a folder that was just added is not refused as unknown
+    read = await headCode(env, orgId, repo, { stale: false })
   } catch (err) {
-    if (err instanceof GitHubNotFoundError) throw refused('repository_removed', 'The repository or its default branch is not on GitHub.')
-    githubUnavailable(err, env.now())
+    if (hostFailureOf(err)?.kind === 'gone') throw refused('repository_removed', 'The repository or its default branch is not on its Git host.')
+    hostUnavailable(err, env.now())
   }
   if (!read.tree.folders.has(folder) && !read.tree.truncated) throw refused('folder_not_found', 'The default branch has no such folder.')
   if (read.code.folders().some((f) => f.cause === 'ignore_file' && !f.partial && (f.path === folder || folder.startsWith(`${f.path}/`)))) {

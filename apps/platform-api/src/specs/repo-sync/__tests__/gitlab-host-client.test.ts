@@ -13,7 +13,11 @@ import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-g
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { changedInRepository, refusalOf } from '../export.ts'
 import { gitBlobSha, GitHostBranchMovedError, type RepoRef } from '../git-host.ts'
+import { TreeFailedError, TreeReadingError } from '../../design-docs/tree-store.ts'
+import { hostFailureOf } from '../host-errors.ts'
+import { hostUnavailable } from '../host-refusals.ts'
 import {
+  diffLineCounts,
   GitLabAccessError,
   GitLabHostClient,
   GitLabHostRateLimitError,
@@ -413,7 +417,197 @@ describe("SPC-13's check of files changed in the repository, through GitLab", ()
   })
 })
 
+describe('RPO-2.1: the whole tree in pages, comparisons, and one file', () => {
+  const many = (n: number): Record<string, string> => Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/f-${String(i).padStart(3, '0')}.ts`, `export const n = ${i}\n`]))
+  const readAll = async (s: Setup, commit: string) => {
+    const entries = []
+    let cursor: string | null = null
+    const cursors: string[] = []
+    do {
+      const page = await s.client.readTreePage(REF, commit, cursor)
+      if (!page) throw new Error('no such commit')
+      entries.push(...page.entries)
+      cursor = page.next
+      if (cursor) cursors.push(cursor)
+    } while (cursor)
+    return { entries, cursors }
+  }
+
+  for (const treeKeyset of [true, false]) {
+    test(`pages of 100 with the place the next one starts at (${treeKeyset ? 'keyset' : 'numbered'} pages); a push between two pages mixes nothing`, async () => {
+      const s = setup({ files: many(249) })
+      gitlab.set({ treeKeyset })
+      const commit = s.head()
+      const first = await s.client.readTreePage(REF, commit, null)
+      expect(first!.entries).toHaveLength(100)
+      expect(first!.next).toStartWith(treeKeyset ? 't:' : 'p:2')
+      const pushed = gitlab.commitFiles(s.projectId, 'main', { 'src/f-000.ts': null, 'src/f-248.ts': 'changed\n', 'src/new.ts': 'new\n' }, 'A push while the list is read')
+      expect(s.head()).toBe(pushed)
+      // another client (another instance, or this one after a restart) goes on from the place
+      const second = await s.client.readTreePage(REF, commit, first!.next)
+      const third = await s.client.readTreePage(REF, commit, second!.next)
+      expect(third!.next).toBeNull()
+      const files = [...first!.entries, ...second!.entries, ...third!.entries].filter((e) => e.type === 'blob')
+      expect(files).toHaveLength(249)
+      expect(files.map((e) => e.path)).toContain('src/f-000.ts')
+      expect(files.map((e) => e.path)).not.toContain('src/new.ts')
+      expect(files.find((e) => e.path === 'src/f-248.ts')!.sha).toBe(gitBlobSha('export const n = 248\n'))
+      expect(await s.client.readTreePage(REF, 'f'.repeat(40), null)).toBeNull()
+    })
+  }
+
+  test('a list of an earlier commit with changedFiles is the list of the later one, forwards and backwards', async () => {
+    const s = setup({ files: { ...many(12), 'docs/old.md': 'a text that moves as it is\nwith more than one line\n', 'gone/only.ts': 'x\n', 'a': 'a file that becomes a folder\n' } })
+    const before = s.head()
+    gitlab.commitFiles(s.projectId, 'main', { a: null }, 'one')
+    const after = gitlab.commitFiles(
+      s.projectId,
+      'main',
+      { 'a/b.ts': 'now a folder\n', 'docs/old.md': null, 'guide/new.md': 'a text that moves as it is\nwith more than one line\n', 'gone/only.ts': null, 'src/f-003.ts': 'changed\n', 'src/leer zeichen ä.ts': 'x\n' },
+      'two',
+    )
+    const files = async (commit: string) => (await readAll(s, commit)).entries.filter((e) => e.type !== 'tree').map((e) => `${e.mode} ${e.path}`).sort()
+    for (const [from, to] of [[before, after], [after, before]] as const) {
+      const changed = await s.client.changedFiles(REF, from, to)
+      expect(changed!.truncated).toBe(false)
+      const made = new Map((await readAll(s, from)).entries.filter((e) => e.type !== 'tree').map((e) => [e.path, e.mode]))
+      for (const c of changed!.files) c.mode === null ? made.delete(c.path) : made.set(c.path, c.mode)
+      expect([...made].map(([path, mode]) => `${mode} ${path}`).sort()).toEqual(await files(to))
+    }
+    expect(await s.client.changedFiles(REF, before, 'e'.repeat(40))).toBeNull()
+  })
+
+  test('lastChangeOf: the newest commit that changed a file or a folder, as of a commit; null for a path nobody changed and a commit that is not there', async () => {
+    const s = setup({ files: { 'src/a b/one.ts': 'one\n', 'docs/guide.md': 'guide\n' } })
+    const cwd = gitlab.repositoryPath(s.projectId)
+    const dayOf = (sha: string) => new Date(git(['show', '-s', '--format=%cI', sha], { cwd }).stdout.trim())
+    const first = s.head()
+    const changed = gitlab.commitFiles(s.projectId, 'main', { 'src/a b/one.ts': 'two\n' }, 'Two')
+    // the same change, made on a day of its own: the two commits differ in their time
+    const later = { GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@gitlab.test', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@gitlab.test', GIT_COMMITTER_DATE: '2031-02-03T04:05:06+02:00' }
+    const second = git(['commit-tree', `${changed}^{tree}`, '-p', first, '-m', 'Two'], { cwd, env: { ...process.env, ...later } as Record<string, string> }).stdout.trim()
+    expect(await s.client.lastChangeOf(REF, second, 'src/a b/one.ts')).toEqual(new Date('2031-02-03T02:05:06Z'))
+    expect(await s.client.lastChangeOf(REF, second, 'src')).toEqual(dayOf(second))
+    expect(await s.client.lastChangeOf(REF, second, 'docs')).toEqual(dayOf(first))
+    expect(await s.client.lastChangeOf(REF, first, 'src/a b')).toEqual(dayOf(first))
+    expect(await s.client.lastChangeOf(REF, second, 'nowhere')).toBeNull()
+    expect(await s.client.lastChangeOf(REF, 'd'.repeat(40), 'src')).toBeNull()
+  })
+
+  test('compareCommits as GitHub answers it: each status of a file, line counts, and identical, ahead, behind and diverged', async () => {
+    const moved = 'a text that moves as it is\nwith more than one line\nand a third\n'
+    const s = setup({ files: { 'keep.ts': 'one\ntwo\nthree\n', 'docs/old.md': moved, 'gone.ts': 'x\n' } })
+    const base = s.head()
+    const head = gitlab.commitFiles(s.projectId, 'main', { 'keep.ts': 'one\n2\nthree\nfour\n', 'docs/old.md': null, 'guide/new.md': moved, 'gone.ts': null, 'added.ts': '++ not a header\n' }, 'A change')
+    const c = await s.client.compareCommits(REF, base, head)
+    expect(c).toMatchObject({ status: 'ahead', truncated: false, totalCommits: 1 })
+    expect(c!.files.map((f) => [f.status, f.path, f.previousPath, f.additions, f.deletions]).sort((a, b) => String(a[1]).localeCompare(String(b[1])))).toEqual([
+      ['added', 'added.ts', null, 1, 0],
+      ['removed', 'gone.ts', null, 0, 1],
+      ['renamed', 'guide/new.md', 'docs/old.md', 0, 0],
+      ['modified', 'keep.ts', null, 2, 1],
+    ])
+    expect(c!.files.find((f) => f.path === 'keep.ts')!.patch).toStartWith('@@')
+    expect(await s.client.compareCommits(REF, head, head)).toMatchObject({ status: 'identical', files: [], totalCommits: 0 })
+    expect(await s.client.compareCommits(REF, head, base)).toMatchObject({ status: 'behind', files: [], totalCommits: 0 })
+    const side = gitlab.commitFiles(s.projectId, 'side', { 'side.ts': 'x\n' }, 'Beside it', 'main')
+    const main = gitlab.commitFiles(s.projectId, 'main', { 'main.ts': 'x\n' }, 'On main')
+    // a force push: only what the new branch brought since the two were one (from the merge base)
+    expect(await s.client.compareCommits(REF, main, side)).toMatchObject({ status: 'diverged', totalCommits: 1, files: [{ path: 'side.ts', status: 'added' }] })
+    expect(await s.client.compareCommits(REF, base, 'd'.repeat(40))).toBeNull()
+    await expect(s.client.compareCommits(REF, 'main', head)).rejects.toBeInstanceOf(TypeError)
+  })
+
+  test('a comparison GitLab cut is never complete: its own flag, or a list of exactly its limit; a file without a shown diff has no patch', async () => {
+    const s = setup({ files: { 'README.md': 'x\n' } })
+    const base = s.head()
+    const head = gitlab.commitFiles(s.projectId, 'main', many(30), 'Many files')
+    gitlab.set({ compareCollapseAfter: 5 })
+    const whole = await s.client.compareCommits(REF, base, head)
+    expect(whole).toMatchObject({ truncated: false })
+    expect(whole!.files).toHaveLength(30)
+    // listed with their paths; whether they are small or not, nothing is said of their lines
+    expect(whole!.files.filter((f) => f.patch === null)).toHaveLength(25)
+    gitlab.set({ compareMaxFiles: 20 })
+    const cut = await s.client.compareCommits(REF, base, head)
+    expect(cut).toMatchObject({ truncated: true })
+    expect(cut!.files).toHaveLength(20)
+    expect(await s.client.changedFiles(REF, base, head)).toMatchObject({ truncated: true })
+    expect((await s.client.changedFiles(REF, head, head))).toEqual({ files: [], truncated: false })
+  })
+
+  test("one file's blob and size without its bytes, and a blob read up to a size only", async () => {
+    const s = setup({ files: { 'src/a b/ü.ts': '123456789\n', 'README.md': 'x' } })
+    const sha = gitBlobSha('123456789\n')
+    expect(await s.client.blobAt(REF, s.head(), 'src/a b/ü.ts')).toEqual({ sha, size: 10 })
+    expect(await s.client.blobAt(REF, s.head(), 'src/a b')).toBeNull()
+    expect(await s.client.blobAt(REF, s.head(), 'none.ts')).toBeNull()
+    expect(new TextDecoder().decode((await s.client.readBlobUpTo(REF, sha, 10))!)).toBe('123456789\n')
+    expect(await s.client.readBlobUpTo(REF, sha, 9)).toBeNull()
+  })
+
+  test('429 between two pages, and 503 with Retry-After (a busy Gitaly), say when to go on; the page is then read as it was', async () => {
+    const s = setup({ files: many(120) })
+    const first = await s.client.readTreePage(REF, s.head(), null)
+    gitlab.failNext(1, 429, { retryAfter: '30' })
+    const limited = await s.client.readTreePage(REF, s.head(), first!.next).catch((e: unknown) => e)
+    expect(hostFailureOf(limited)).toEqual({ provider: 'gitlab', status: 429, kind: 'rate_limited', retryAt: 1_000_000 + 30_000 })
+    gitlab.failNext(1, 503, { retryAfter: '12' })
+    const busy = await s.client.readTreePage(REF, s.head(), first!.next).catch((e: unknown) => e)
+    expect(hostFailureOf(busy)).toEqual({ provider: 'gitlab', status: 503, kind: 'unavailable', retry: true, retryAt: 1_000_000 + 12_000 })
+    gitlab.failNext(1, 502)
+    expect(hostFailureOf(await s.client.compareCommits(REF, s.head(), s.head()).catch((e: unknown) => e))).toEqual({ provider: 'gitlab', status: 502, kind: 'unavailable', retry: true, retryAt: null })
+    expect((await s.client.readTreePage(REF, s.head(), first!.next))!.entries).toHaveLength(21)
+  })
+
+  test('a token that cannot read names the scope that is missing; so does a refused one its own reason', async () => {
+    const s = setup({ scopes: ['read_repository'] })
+    for (const op of [() => s.client.readTreePage(REF, 'a'.repeat(40), null), () => s.client.compareCommits(REF, 'a'.repeat(40), 'b'.repeat(40)), () => s.client.getBranchHead(REF, 'main')]) {
+      const err = await op().catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(GitLabScopeError)
+      expect((err as Error).message).toBe('This GitLab token cannot read the repository (needs the read_api scope).')
+      expect(hostFailureOf(err)).toEqual({ provider: 'gitlab', status: 403, kind: 'scope', scope: 'read_api' })
+      expect(() => hostUnavailable(err, 0)).toThrow(expect.objectContaining({ code: 'conflict', details: { reason: 'missing_scope', scope: 'read_api' } }))
+    }
+    gitlab.revoke(s.token)
+    const refused = await s.client.getBranchHead(REF, 'main').catch((e: unknown) => e)
+    expect(hostFailureOf(refused)).toEqual({ provider: 'gitlab', status: 401, kind: 'access' })
+  })
+})
+
+describe('RPO-2.1: a host\'s failure as the answer of a route', () => {
+  const answered = (err: unknown): ApiError => {
+    try {
+      hostUnavailable(err, 1_000_000)
+    } catch (e) {
+      return e as ApiError
+    }
+    throw new Error('nothing was thrown')
+  }
+  test('not now with the seconds to wait; gone; and the credential, each by its reason', () => {
+    expect(answered(new GitLabHostRateLimitError('tree.list', 429, 1_042_000))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable', retryAfterSeconds: 42 } })
+    expect(answered(new GitLabHostRequestError('tree.list', 503, 'x', true, 1_005_000))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable', retryAfterSeconds: 5 } })
+    expect(answered(new GitLabHostRequestError('tree.list', null, 'x', true))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable', retryAfterSeconds: 30 } })
+    expect(answered(new TreeReadingError(2000, null))).toMatchObject({ code: 'unavailable', details: { reason: 'reading_files' } })
+    expect(answered(new GitLabHostRequestError('tree.list', 404, 'x', false))).toMatchObject({ code: 'not_found' })
+    expect(answered(new GitLabAccessError('credential_expired'))).toMatchObject({ code: 'conflict', message: 'The GitLab connection token has expired.', details: { reason: 'gitlab_access_unavailable' } })
+    // the kept list failed a moment ago: the same answers
+    expect(answered(new TreeFailedError('missing_scope'))).toMatchObject({ code: 'conflict', details: { reason: 'missing_scope', scope: 'read_api' } })
+    expect(answered(new TreeFailedError('access_refused'))).toMatchObject({ code: 'conflict', details: { reason: 'gitlab_access_unavailable' } })
+    expect(answered(new TreeFailedError('repository_removed'))).toMatchObject({ code: 'not_found' })
+    expect(answered(new TreeFailedError('host_unavailable'))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable' } })
+    // a 4xx that no retry helps is a fault to look at, not "try again"
+    const odd = new GitLabHostRequestError('tree.list', 418, 'x', false)
+    expect(answered(odd) as unknown).toBe(odd)
+  })
+})
+
 describe('helpers', () => {
+  test("a diff's lines are counted without its hunk headers and its \\ No newline marks; a line that starts with ++ is one line", () => {
+    expect(diffLineCounts('@@ -1,2 +1,3 @@\n-one\n+++ two\n+three\n four\n\\ No newline at end of file\n')).toEqual({ additions: 2, deletions: 1 })
+    expect(diffLineCounts('')).toEqual({ additions: 0, deletions: 0 })
+  })
+
   test('folders: the outermost ones; a file list gives its first two folders', () => {
     expect(outermost(['.nexgile/specs', '.nexgile/specs/login', '/.nexgile/steering/', 'docs'])).toEqual(['.nexgile/specs', '.nexgile/steering', 'docs'])
     expect(outermost(['a', ''])).toEqual([''])
