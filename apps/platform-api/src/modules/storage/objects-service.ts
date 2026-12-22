@@ -114,6 +114,11 @@ export interface VerifyResult {
 export interface ObjectsService {
   readonly classes: ObjectClassRegistry
   createUpload(tx: OrgTx, input: CreateUploadInput): Promise<{ object: ObjectRow; upload: SignedUpload }>
+  /**
+   * A new signed upload of a `pending` object (SRC-1: the same bytes asked for again before they came), with a new hour
+   * to finish it; null for one that is not waiting for its bytes any more. The caller checked who may send them.
+   */
+  renewUpload(tx: OrgTx, objectId: string): Promise<SignedUpload | null>
   /** Moves the caller's own `pending` object to `verifying` and queues `storage.verify`; anyone else gets 404. */
   complete(tx: OrgTx, objectId: string, userId: string): Promise<{ id: string; state: ObjectState }>
   /** `storage.verify`: the checks of step 8 on the stored object. Safe to run twice. */
@@ -391,6 +396,16 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         object: objectFromRow((rows as RawRow[])[0]!),
         upload: { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(created.getTime() + UPLOAD_URL_SECONDS * 1000).toISOString() },
       }
+    },
+
+    async renewUpload(tx, objectId) {
+      const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
+      if (!object || object.state !== 'pending' || classes[object.class]?.uploadedBy === 'server') return null
+      const from = now()
+      await tx.sql`update objects set expires_at = ${new Date(from + PENDING_LIFETIME_MS)} where id = ${objectId} and org_id = ${tx.orgId} and state = 'pending'`
+      const signed = await store.presignPut(object.bucket, object.key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: object.contentType, sizeBytes: object.sizeBytes })
+      options.metrics?.signedUrls.inc({ class: object.class, method: 'PUT' })
+      return { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(from + UPLOAD_URL_SECONDS * 1000).toISOString() }
     },
 
     async complete(tx, objectId, userId) {

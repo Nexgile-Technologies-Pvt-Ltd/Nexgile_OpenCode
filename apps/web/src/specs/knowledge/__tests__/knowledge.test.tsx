@@ -48,6 +48,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     updatedAt: '2026-12-03T11:00:00.000Z',
     documentId: null,
     folderId: null,
+    source: null,
     readingReport: [],
     ...overrides,
   }

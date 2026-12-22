@@ -534,6 +534,10 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.folder_moved` | `knowledge_folder` | `project_id`, `from_parent_id`, `to_parent_id` |  | KB-2: a knowledge folder was moved under another folder of the same place, or to the top (null), with what it holds. |
 | `specs.knowledge.folder_deleted` | `knowledge_folder` | `project_id` |  | KB-2: an empty knowledge folder was deleted (a folder that holds files or folders is refused). |
 | `specs.knowledge.file_filed` | `knowledge_file` | `project_id`, `from_folder_id`, `to_folder_id` |  | KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null). |
+| `specs.knowledge.source_created` | `knowledge_source` | `project_id`, `kind` |  | SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files. Its name is not recorded. |
+| `specs.knowledge.source_renamed` | `knowledge_source` | `project_id` |  | SRC-1: a source of knowledge files was renamed (neither name is recorded). |
+| `specs.knowledge.source_checked` | `knowledge_source` | `project_id`, `withdrawn`, `returned` |  | SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded. |
+| `specs.knowledge.source_deleted` | `knowledge_source` | `project_id`, `kind`, `files` |  | SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source. |
 | `specs.knowledge.link_added` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets. |
 | `specs.knowledge.link_removed` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A link between a knowledge file and a work item or a spec document was removed. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |

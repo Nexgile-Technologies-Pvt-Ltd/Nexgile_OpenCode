@@ -146,6 +146,9 @@
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_sources": {
+    "optional": true
+  },
   "knowledge_versions": {
     "optional": true
   },

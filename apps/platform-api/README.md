@@ -2753,6 +2753,35 @@ anyone else gets 404, signed out 401.
   recursive CTE); `list_knowledge_folders` (`mcp/tools/list-knowledge-folders.ts`) lists a place's folders and files
   for agents, and the chat's `propose_move` takes `knowledgeFile` or `knowledgeFolder` (applied through `updateFile`
   and `updateFolder` once a person confirms).
+- **Sources** (SRC-1, `sources.ts`, migrations `0152_knowledge_sources.sql` and `0153_knowledge_sources_index.sql`). A
+  script pushes documents with an API token ([knowledge-sources.md](../../docs/specs/knowledge-sources.md)).
+  `knowledge_sources` holds a place's sources (`kind` `api`: pushed by a script; another kind is a connection's, and
+  every change of it here answers 409 `source_managed`), at most 50 a place, one name each in any case.
+  `knowledge_files` keeps `source_id`, `external_id` (the original's id, unique in its source), `source_url` (`https`
+  only) and `source_state` (`current`, `withdrawn`); `knowledge_versions` keeps `source_version` and
+  `source_modified_at`. Deleting a file or its source clears the file's.
+  - *Tokens*: every knowledge route but the preview, a note's document and the links takes a token with
+    `knowledge:read` (reads, search, download) or `knowledge:write` (changes, and the lists a push needs). A service
+    token has its own role and no person's project roles (`KnowledgeCaller` in `authz.ts`). Audit rows and activity
+    events of a token's change name the token (`changeActor`, `changeAuditActor` in `files.ts`).
+  - *Push* (`pushFiles`): the upload routes with `source: { sourceId, externalId, url?, version?, modifiedAt? }` on every
+    file. The file is found by its id at the source: a new name renames it, `folderPath` files it (missing folders are
+    made; the parts past the fifth level become one name), other bytes add a version. The bytes it has answer
+    `unchanged: true` and no upload; an upload that never came gets a new address for the same version
+    (`ObjectsService.renewUpload`). A name another file has is numbered (`policy (2).pdf`). What did not change is not
+    written: a second run leaves no row. The answer's `files` follow the request; `uploads` only those to send, each
+    completed with `POST /knowledge/:fileId/versions/:version/complete` (`specs.knowledge.completeUpload`).
+  - *Full run*: `POST /knowledge-sources/:sourceId/seen` `{ externalIds }` (at most 10,000) marks the source's files that
+    are not named `withdrawn` and the named ones `current`; nothing is deleted. `DELETE
+    /knowledge-sources/:sourceId/files?externalId=` deletes one.
+  - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
+    `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
+  - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
+    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+  - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
+    Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
+    `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
+    file changed), `source_deleted`. Tests: `__tests__/knowledge-sources.integration.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and

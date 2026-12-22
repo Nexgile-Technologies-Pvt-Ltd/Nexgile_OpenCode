@@ -693,6 +693,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_folders`, then `set specs.knowledge_folders --enabled true`.
   Runbook: [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_sources
+
+- **When**: documents pushed by scripts (SRC-1) misbehave: a script floods a project or replaces files wrongly, pushes
+  load the database (each takes the organisation's knowledge lock), or a full run marks files as withdrawn by mistake.
+- **What people see**: a script's upload whose files have a `source`, and making, renaming and checking a source, answer
+  403 `feature_disabled` (`details.flag`). **Keeps working**: the files that came from a source, with their address and
+  state; search and the agents' reads; uploads and notes of people; deleting a file or a source.
+- **To stop one script only**, revoke its API token instead (Settings, API tokens).
+- **Command and back on**: `kill specs.knowledge_sources`, then `set specs.knowledge_sources --enabled true`. A script
+  that runs every night catches up with its next run.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
+
 ### specs.knowledge_documents
 
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong

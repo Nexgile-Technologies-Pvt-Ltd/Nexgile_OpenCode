@@ -20,28 +20,51 @@
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
  * `specs.knowledge_folders` stops the folder changes (the route gate) and filing (403 `feature_disabled` from the
  * handler); the folders, the files in them and their paths keep showing.
+ *
+ * SRC-1: sources (sources.ts). Every route but the preview, the note's document and the links takes an API token with
+ * `knowledge:read` or `knowledge:write` besides a session; a service token acts with its own role (authz.ts). An upload
+ * whose files have a `source` is a push. The kill switch `specs.knowledge_sources` stops making, renaming and checking a
+ * source (the route gate) and pushes (403 `feature_disabled` from the handler); sources keep showing, and one can still
+ * be deleted, as can its files.
  */
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { cut } from '../modules/identity/store.ts'
 import { specsCheckOf } from '../specs/authz.ts'
-import { actorOf, documentResource, traceProject } from '../specs/http.ts'
+import { actorOf, documentResource, traceProject, WRITES } from '../specs/http.ts'
 import { findItem, itemResource, requireItem } from '../specs/work-items/records.ts'
-import { KNOWLEDGE_FILE_RESOURCE, KNOWLEDGE_FOLDER_RESOURCE, KNOWLEDGE_LINK_RESOURCE, KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PROJECT_RESOURCE, knowledgeActionsAt } from './authz.ts'
+import {
+  KNOWLEDGE_FILE_RESOURCE,
+  KNOWLEDGE_FOLDER_RESOURCE,
+  KNOWLEDGE_LINK_RESOURCE,
+  KNOWLEDGE_ORG_RESOURCE,
+  KNOWLEDGE_PROJECT_RESOURCE,
+  KNOWLEDGE_SOURCE_RESOURCE,
+  knowledgeActionsAt,
+  knowledgeCallerOf,
+  type KnowledgeCaller,
+} from './authz.ts'
 import { createNote, createUploads, deleteFile, fileDetail, listFiles, previewObject, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
+import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
 
 /** Step 14: per person. */
 const UPLOADS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+/**
+ * SRC-1: a script asks about every file of a run, 20 at a time, so an upload with a token may ask four times as often as
+ * a person in the app; how many files it may send is the source's own limit (SOURCE_FILES_PER_HOUR).
+ */
+const FILE_UPLOADS: readonly RateLimitRule[] = [{ key: 'user', limit: 240, windowSeconds: 3600 }, { ...UPLOADS, callers: 'session' }]
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
@@ -52,21 +75,36 @@ const DOWNLOAD_SECONDS = 300
 
 const OWN_ROWS = 'writes one specs.knowledge.* audit row per file in the transaction of the change (never a file name)'
 const FOLDER_ROWS = 'writes specs.knowledge.folder_* in the transaction of the change (an activity row for a project folder; never a name)'
+const SOURCE_ROWS = 'writes specs.knowledge.source_* in the transaction of the change (an activity row for a project source; never a name or an id of an original)'
 
 type OrgParams = { params: { orgId: string } }
 type ProjectParams = { params: { orgId: string; projectId: string } }
 type FileParams = { params: { orgId: string; fileId: string } }
 type FolderParams = { params: { orgId: string; folderId: string } }
+type SourceParams = { params: { orgId: string; sourceId: string } }
 
 const orgFiles = (i: OrgParams) => ({ type: KNOWLEDGE_ORG_RESOURCE, id: i.params.orgId, orgId: i.params.orgId })
 const projectFiles = (i: ProjectParams) => ({ type: KNOWLEDGE_PROJECT_RESOURCE, id: i.params.projectId, orgId: i.params.orgId })
 const oneFile = (i: FileParams) => ({ type: KNOWLEDGE_FILE_RESOURCE, id: i.params.fileId, orgId: i.params.orgId })
 const oneFolder = (i: FolderParams) => ({ type: KNOWLEDGE_FOLDER_RESOURCE, id: i.params.folderId, orgId: i.params.orgId })
+const oneSource = (i: SourceParams) => ({ type: KNOWLEDGE_SOURCE_RESOURCE, id: i.params.sourceId, orgId: i.params.orgId })
 const oneLink = (i: { params: { orgId: string; linkId: string } }) => ({ type: KNOWLEDGE_LINK_RESOURCE, id: i.params.linkId, orgId: i.params.orgId })
 
+/** Who the request acts for: the person of the session, or (SRC-1) of the API token, which the audit rows name. */
 function knowledgeActor(ctx: RequestContext): KnowledgeActor {
-  const a = actorOf(ctx)
-  return { userId: a.userId, meta: a.meta }
+  const p = ctx.principal
+  if (p.kind !== 'api_token') {
+    const a = actorOf(ctx)
+    return { userId: a.userId, meta: a.meta }
+  }
+  return { userId: p.userId, tokenId: p.tokenId, meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) } }
+}
+
+/** SRC-1: whose rights the handler checks: the person's, or a service token's own. */
+function callerOf(ctx: RequestContext): KnowledgeCaller {
+  const caller = knowledgeCallerOf(ctx.principal)
+  if (!caller) throw new ApiError('not_found')
+  return caller
 }
 
 export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
@@ -100,6 +138,30 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     for (const f of files) ctx.log.info('Knowledge file added', { event: 'knowledge.file_added', file_id: f.id, project_id: projectId, version: f.currentVersion })
   }
 
+  /** The upload routes: files a person adds, or (SRC-1, each with its `source`) a script's push. */
+  const upload = async (ctx: RequestContext, orgId: string, projectId: string | null, body: KnowledgeUploadBody): Promise<KnowledgeUploadResult> => {
+    const { tx } = orgScope(ctx)
+    const actor = knowledgeActor(ctx)
+    checkFiling(ctx, orgId, body.folderId)
+    const pushed = body.files.flatMap((f) => (f.source ? [{ ...f, source: f.source }] : []))
+    if (pushed.length === 0) {
+      const out = await createUploads(tx, context(ctx), deps.objects, actor, projectId, body.files, body.folderId ?? null)
+      logAdded(ctx, projectId, out.files)
+      return { files: out.files.map((f) => ({ ...f, unchanged: false })), uploads: out.uploads }
+    }
+    if (!deps.flags.isEnabled('specs.knowledge_sources', { orgId, userId: actor.userId })) {
+      throw new ApiError('feature_disabled', 'Documents from a source are turned off for now.', { details: { flag: 'specs.knowledge_sources' } })
+    }
+    if (pushed.some((f) => (f.folderPath?.length ?? 0) > 0)) checkFiling(ctx, orgId, '')
+    const out = await pushFiles(tx, context(ctx), deps.objects, actor, projectId, pushed, {
+      now: deps.now(),
+      folderId: body.folderId ?? null,
+      filesPerHour: SOURCE_FILES_PER_HOUR * (deps.rateLimitStore.factor ?? 1),
+    })
+    logAdded(ctx, projectId, out.files.filter((f) => !f.unchanged))
+    return out
+  }
+
   return {
     'specs.knowledge.org.list': {
       authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
@@ -122,26 +184,20 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
 
     'specs.knowledge.org.upload': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
-      rateLimit: UPLOADS,
+      rateLimit: FILE_UPLOADS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        checkFiling(ctx, params.orgId, body.folderId)
-        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), null, body.files, body.folderId ?? null)
-        logAdded(ctx, null, out.files)
-        return out
+        return upload(ctx, params.orgId, null, body)
       },
     },
 
     'specs.knowledge.project.upload': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
-      rateLimit: UPLOADS,
+      rateLimit: FILE_UPLOADS,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        checkFiling(ctx, params.orgId, body.folderId)
-        const out = await createUploads(orgScope(ctx).tx, context(ctx), deps.objects, knowledgeActor(ctx), params.projectId, body.files, body.folderId ?? null)
-        logAdded(ctx, params.projectId, out.files)
-        return out
+        return upload(ctx, params.orgId, params.projectId, body)
       },
     },
 
@@ -178,7 +234,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
-        const hits = await retriever.search(orgScope(ctx).tx, { projectId: params.projectId, viewerId: knowledgeActor(ctx).userId, query: query.q, limit: query.limit })
+        const hits = await retriever.search(orgScope(ctx).tx, { projectId: params.projectId, viewerId: callerOf(ctx), query: query.q, limit: query.limit })
         return { hits }
       },
     },
@@ -203,7 +259,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         checkFiling(ctx, params.orgId, body.folderId)
         if (body.projectId !== undefined) {
           // Moving needs knowledge.manage where the file goes too: 404 for a project the person cannot see.
-          const there = await knowledgeActionsAt(tx, actor.userId, body.projectId)
+          const there = await knowledgeActionsAt(tx, callerOf(ctx), body.projectId)
           if (!there) throw new ApiError('not_found')
           if (!there.has('knowledge.manage')) throw new ApiError('forbidden')
         }
@@ -358,6 +414,97 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: FOLDER_ROWS },
       async handle(ctx, { params }) {
         await deleteFolder(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.folderId)
+        return undefined
+      },
+    },
+
+    'specs.knowledge.completeUpload': {
+      // SRC-1: what a token calls once it sent a version's bytes (`objects.complete` is a person's own upload in the app)
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: WRITES,
+      audit: { none: 'only queues storage.verify, as objects.complete does; the object is audited when that job decides' },
+      async handle(ctx, { params }) {
+        return { object: await completeVersion(orgScope(ctx).tx, deps.objects, params.fileId, params.version) }
+      },
+    },
+
+    'specs.knowledge.org.sources.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { sources: await listSources(orgScope(ctx).tx, null) }
+      },
+    },
+
+    'specs.knowledge.project.sources.list': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return { sources: await listSources(orgScope(ctx).tx, params.projectId) }
+      },
+    },
+
+    'specs.knowledge.org.sources.create': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: orgFiles },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { body }) {
+        return { source: await createSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), null, body) }
+      },
+    },
+
+    'specs.knowledge.project.sources.create': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: projectFiles },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        traceProject(ctx, params.projectId)
+        return { source: await createSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.projectId, body) }
+      },
+    },
+
+    'specs.knowledge.sources.update': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        return { source: await renameSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body) }
+      },
+    },
+
+    'specs.knowledge.sources.delete': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params }) {
+        await deleteSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId)
+        return undefined
+      },
+    },
+
+    'specs.knowledge.sources.seen': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        const out = await markSeen(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.externalIds, clock())
+        ctx.log.info('Knowledge source checked', { event: 'knowledge.source_checked', source_id: params.sourceId, project_id: out.source.projectId, seen: body.externalIds.length, withdrawn: out.withdrawn, returned: out.returned, unknown: out.unknown })
+        return out
+      },
+    },
+
+    'specs.knowledge.sources.deleteFile': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: WRITES,
+      audit: 'specs.knowledge.file_deleted',
+      async handle(ctx, { params, query }) {
+        const { fileId, projectId, versions } = await deleteSourceFile(orgScope(ctx).tx, params.sourceId, query.externalId)
+        ctx.audit.target = { org_id: params.orgId, knowledge_file_id: fileId }
+        ctx.audit.details = { project_id: projectId, versions }
+        ctx.log.info('Knowledge file deleted', { event: 'knowledge.file_deleted', file_id: fileId, project_id: projectId, versions })
         return undefined
       },
     },

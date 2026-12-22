@@ -71,6 +71,11 @@ describe('the registry', () => {
       'specs.knowledge.project.folders.create': 'specs.knowledge_folders',
       'specs.knowledge.folders.update': 'specs.knowledge_folders',
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
+      // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
+      'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
+      'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
+      'specs.knowledge.sources.update': 'specs.knowledge_sources',
+      'specs.knowledge.sources.seen': 'specs.knowledge_sources',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

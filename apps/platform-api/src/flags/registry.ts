@@ -493,6 +493,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four folder changes, knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
   },
   {
+    key: 'specs.knowledge_sources',
+    description:
+      "Documents a script pushes with an API token (SRC-1): while off, making, renaming and checking a source (its seen call) answer 403 feature_disabled, as does an upload whose files have a source. The files that came from a source, their address and their state keep showing, search and the agents read them, and a source and its files can still be deleted. Uploads and notes without a source are not affected.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.project.sources.create', 'specs.knowledge.sources.update', 'specs.knowledge.sources.seen'] },
+    enforcedIn: 'the route gate of the four source changes and knowledge/routes.ts (an upload whose files have a source), each per organisation and person',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",

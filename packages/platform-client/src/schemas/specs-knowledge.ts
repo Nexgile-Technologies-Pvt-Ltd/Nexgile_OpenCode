@@ -48,6 +48,22 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/knowledge-links        specs.knowledge.links.document.create  (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/knowledge-links/:linkId                      specs.knowledge.links.delete           (204)
  *
+ * SRC-1: sources. A source is a place files come from; a script with an API token (`knowledge:write`) makes one of kind
+ * `api` and pushes files with their `source`: the id each has there (`externalId`), its address and its version. The id
+ * names the file, not the name: a renamed or moved original keeps its file. The same bytes answer `unchanged: true` and
+ * no signed upload. `seen` takes the ids of a full run and marks the files it does not name as withdrawn; nothing is
+ * deleted by it. A file with a source is not renamed, moved or replaced by hand (409, `reason: 'file_has_source'`).
+ *
+ * GET    /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.list      knowledge.read
+ * POST   /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.create    knowledge.manage (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.list  knowledge.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.create knowledge.manage (201; Idempotency-Key)
+ * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename)
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; its files stay, as files without a source)
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen              specs.knowledge.sources.seen          knowledge.manage (the ids of a full run)
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files             specs.knowledge.sources.deleteFile    knowledge.manage (204; `?externalId=`)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete  specs.knowledge.completeUpload        knowledge.manage (after the PUT; what a token calls in place of objects.complete)
+ *
  * An upload names each file (`name`, `contentType`, `sizeBytes`, `sha256`); the answer has one signed upload per file.
  * The browser `PUT`s the bytes there and calls PLT-17's `objects.complete` with the upload's `objectId`; once
  * PLT-17 has checked the object, the file moves from `uploading` to `processing`, then to `ready` (or `refused` when
@@ -57,6 +73,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { ObjectCompleted } from './objects.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 
@@ -156,13 +173,16 @@ export const KNOWLEDGE_SEARCH_QUERY_MAX_CHARS = 500
 export const KNOWLEDGE_SEARCH_MAX_HITS = 20
 export const KNOWLEDGE_SEARCH_DEFAULT_HITS = 8
 
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+const noControls = (v: string) => !CONTROL_CHARACTERS.test(v)
+
 /** Why a file name is refused (400 `validation_failed`), or null: 1 to 255 characters, no `/`, `\` or control characters. */
 export function knowledgeNameProblem(name: string): string | null {
   if (name.length < 1 || name.length > KNOWLEDGE_NAME_MAX_CHARS) return `must be 1 to ${KNOWLEDGE_NAME_MAX_CHARS} characters`
   if (name.trim() !== name || name.trim().length === 0) return 'must not start or end with spaces'
   if (/[/\\]/.test(name)) return 'must not contain / or \\'
   // C0 and C1 control characters, and the line and paragraph separators
-  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(name)) return 'must not contain control characters'
+  if (CONTROL_CHARACTERS.test(name)) return 'must not contain control characters'
   // SEC-013: `invoice_\u202Egnp.exe` would show as "invoice_exe.png", in the list and in Delete's question alike
   if (BIDI_CONTROLS.test(name)) return BIDI_CONTROLS_MESSAGE
   if (name === '.' || name === '..') return 'must not be . or ..'
@@ -238,6 +258,66 @@ export type KnowledgeFolderUpdateBody = z.infer<typeof KnowledgeFolderUpdateBody
 
 export const KnowledgeFolderResult = z.strictObject({ folder: KnowledgeFolder })
 
+/** SRC-1: files of one source's full run (`seen`); a project holds KNOWLEDGE_PROJECT_MAX_FILES at most. */
+export const KNOWLEDGE_SEEN_MAX_IDS = 10_000
+/** SRC-1: sources of one project, or of the organisation's own knowledge (`limit_reached`, `details.limit`: `knowledge_sources`). */
+export const KNOWLEDGE_SOURCES_PER_PLACE = 50
+export const KNOWLEDGE_SOURCE_NAME_MAX_CHARS = 100
+export const KNOWLEDGE_EXTERNAL_ID_MAX_CHARS = 500
+export const KNOWLEDGE_SOURCE_URL_MAX_CHARS = 2048
+export const KNOWLEDGE_SOURCE_VERSION_MAX_CHARS = 200
+/** SRC-1: parts of a `folderPath`; the parts past KNOWLEDGE_FOLDER_MAX_DEPTH become one folder's name. */
+export const KNOWLEDGE_FOLDER_PATH_MAX_PARTS = 20
+
+/** SRC-1: why the address of an original is refused, or null: `https` only (it becomes a link), and no sign-in in it. */
+export function knowledgeSourceUrlProblem(value: string): string | null {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return 'must be an https address'
+  }
+  if (url.protocol !== 'https:') return 'must be an https address'
+  return url.username || url.password ? 'must not hold a user name or a password' : null
+}
+
+/** The id of an original at its source, as the source writes it (compared exactly). */
+export const KnowledgeExternalId = z
+  .string()
+  .min(1)
+  .max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)
+  .refine(noControls, { message: 'must not contain control characters' })
+  // half of a surrogate pair has no UTF-8 form: two such ids would be stored as one
+  .refine((v) => !/\p{Surrogate}/u.test(v), { message: 'must be valid Unicode' })
+
+const KnowledgeSourceName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)
+  .refine(noControls, { message: 'must not contain control characters' })
+  .refine((v) => !BIDI_CONTROLS.test(v), { message: BIDI_CONTROLS_MESSAGE })
+
+/** A source's kind (`api`: pushed by a script) and state. Open lists: a client shows one it does not know by the source's name. */
+const SourceWord = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).max(40)
+
+/** SRC-1: where a file comes from. */
+export const KnowledgeFileSource = z.strictObject({
+  id: Id,
+  name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
+  kind: SourceWord,
+  /** The original's id there. */
+  externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
+  /** The original's address (`https`), or null when the source gave none. */
+  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
+  /** `withdrawn`: the last full run did not name it; the copy here stays. */
+  state: z.enum(['current', 'withdrawn']),
+  /** The original's version the current version holds, and when that was changed there. */
+  version: z.string().max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).nullable(),
+  modifiedAt: Timestamp.nullable(),
+})
+export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
+
 export const KnowledgeFile = z.strictObject({
   id: Id,
   /** null: one of the organisation's own files. */
@@ -270,8 +350,49 @@ export const KnowledgeFile = z.strictObject({
   documentId: Id.nullable(),
   /** KB-2: the folder it is in (of its project, or of the organisation's own files), or null. */
   folderId: Id.nullable(),
+  /** SRC-1: where it comes from, or null for a file a person added. */
+  source: KnowledgeFileSource.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
+
+/** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
+export const KnowledgeSource = z.strictObject({
+  id: Id,
+  projectId: Id.nullable(),
+  kind: SourceWord,
+  name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
+  state: SourceWord,
+  /** Its files, and how many of them the last full run did not name. */
+  fileCount: z.number().int().min(0),
+  withdrawnCount: z.number().int().min(0),
+  lastFullRunAt: Timestamp.nullable(),
+  createdBy: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type KnowledgeSource = z.infer<typeof KnowledgeSource>
+
+export const KnowledgeSourceList = z.strictObject({ sources: z.array(KnowledgeSource).max(KNOWLEDGE_SOURCES_PER_PLACE) })
+export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
+/** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
+export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
+export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
+export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
+
+export const KnowledgeSeenBody = z.strictObject({
+  /** The id of every original a full run found, sent or not. */
+  externalIds: z.array(KnowledgeExternalId).max(KNOWLEDGE_SEEN_MAX_IDS),
+})
+export type KnowledgeSeenBody = z.infer<typeof KnowledgeSeenBody>
+export const KnowledgeSeenResult = z.strictObject({
+  source: KnowledgeSource,
+  /** Files this run marked as withdrawn, and files it found again. */
+  withdrawn: z.number().int().min(0),
+  returned: z.number().int().min(0),
+  /** Ids of the run without a file here: originals that were not pushed. */
+  unknown: z.number().int().min(0),
+})
+export type KnowledgeSeenResult = z.infer<typeof KnowledgeSeenResult>
 
 export const KnowledgeVersion = z.strictObject({
   version: z.number().int().min(1),
@@ -292,6 +413,24 @@ export const KnowledgeFileDetail = z.strictObject({
 })
 export type KnowledgeFileDetail = z.infer<typeof KnowledgeFileDetail>
 
+/** SRC-1: the source of a pushed file. An absent `url`, `version` or `modifiedAt` keeps what the file has; null clears it. */
+export const KnowledgeUploadSource = z.strictObject({
+  sourceId: Id,
+  externalId: KnowledgeExternalId,
+  url: z
+    .string()
+    .max(KNOWLEDGE_SOURCE_URL_MAX_CHARS)
+    .superRefine((value, ctx) => {
+      const problem = knowledgeSourceUrlProblem(value)
+      if (problem) ctx.addIssue({ code: 'custom', message: problem })
+    })
+    .nullable()
+    .optional(),
+  version: z.string().min(1).max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).refine(noControls, { message: 'must not contain control characters' }).nullable().optional(),
+  modifiedAt: Timestamp.nullable().optional(),
+})
+export type KnowledgeUploadSource = z.infer<typeof KnowledgeUploadSource>
+
 export const KnowledgeUploadFile = z.strictObject({
   name: KnowledgeName,
   /** One of `KNOWLEDGE_CONTENT_TYPES` (415 `unsupported_media_type` otherwise). */
@@ -304,18 +443,41 @@ export const KnowledgeUploadFile = z.strictObject({
    * name (an image has no text of its own). A new version without one keeps the file's description.
    */
   description: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS).optional(),
+  /** SRC-1: where the file comes from. Its `externalId` finds the file, whatever its name is now. */
+  source: KnowledgeUploadSource.optional(),
+  /**
+   * SRC-1, only with `source`: the folders it is in, from the top. Missing ones are made; the parts past the fifth
+   * level become one folder's name. Empty: in no folder. Absent: a new file goes in `folderId`, one that is here stays.
+   */
+  folderPath: z.array(KnowledgeFolderName).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS).optional(),
 })
 
-export const KnowledgeUploadBody = z.strictObject({
-  files: z.array(KnowledgeUploadFile).min(1).max(KNOWLEDGE_FILES_PER_REQUEST),
-  /** KB-2: the folder new files go in (a new version keeps its file's folder); absent or null: none. */
-  folderId: Id.nullable().optional(),
-})
+export const KnowledgeUploadBody = z
+  .strictObject({
+    /** SRC-1: every file of a request has a `source`, or none has. */
+    files: z.array(KnowledgeUploadFile).min(1).max(KNOWLEDGE_FILES_PER_REQUEST),
+    /** KB-2: the folder new files go in (a new version keeps its file's folder); absent or null: none. */
+    folderId: Id.nullable().optional(),
+  })
+  .superRefine((body, ctx) => {
+    const pushed = body.files[0]?.source !== undefined
+    const seen = new Set<string>()
+    body.files.forEach((f, i) => {
+      const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: ['files', i, field], message })
+      if ((f.source !== undefined) !== pushed) issue('source', 'every file of a request has a source, or none has')
+      if (f.folderPath !== undefined && !f.source) issue('folderPath', 'only a file with a source takes a folderPath')
+      if (f.folderPath !== undefined && body.folderId != null) issue('folderPath', 'folderId and folderPath cannot be used together')
+      if (!f.source) return
+      const id = JSON.stringify([f.source.sourceId.toLowerCase(), f.source.externalId])
+      if (seen.has(id)) issue('source', 'ids must differ within one request')
+      seen.add(id)
+    })
+  })
 export type KnowledgeUploadBody = z.infer<typeof KnowledgeUploadBody>
 
 export const KnowledgeUpload = z.strictObject({
   fileId: Id,
-  /** The object to complete with `objects.complete` once the bytes are sent. */
+  /** The object to complete once the bytes are sent: `objects.complete` for a person, `specs.knowledge.completeUpload` for a token. */
   objectId: Id,
   version: z.number().int().min(1),
   url: z.string().max(8192),
@@ -325,8 +487,13 @@ export const KnowledgeUpload = z.strictObject({
 })
 export type KnowledgeUpload = z.infer<typeof KnowledgeUpload>
 
+/** SRC-1: `unchanged`: the file already holds these bytes, so nothing is sent and `uploads` has no entry for it. */
+export const KnowledgeUploadedFile = KnowledgeFile.extend({ unchanged: z.boolean() })
+export type KnowledgeUploadedFile = z.infer<typeof KnowledgeUploadedFile>
+
 export const KnowledgeUploadResult = z.strictObject({
-  files: z.array(KnowledgeFile).max(KNOWLEDGE_FILES_PER_REQUEST),
+  files: z.array(KnowledgeUploadedFile).max(KNOWLEDGE_FILES_PER_REQUEST),
+  /** One for each file whose bytes are wanted, in the order of `files`. */
   uploads: z.array(KnowledgeUpload).max(KNOWLEDGE_FILES_PER_REQUEST),
 })
 export type KnowledgeUploadResult = z.infer<typeof KnowledgeUploadResult>
@@ -460,6 +627,9 @@ const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
 const LinkParams = z.strictObject({ orgId: Id, linkId: Id })
 const VersionParams = z.strictObject({ orgId: Id, fileId: Id, version: z.coerce.number().int().min(1).max(1_000_000) })
 const FolderParams = z.strictObject({ orgId: Id, folderId: Id })
+const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
+/** SRC-1: what a push needs to see of the files (their names, states and sources, never their text) comes with either scope. */
+const SEE_SCOPES = ['knowledge:read', 'knowledge:write'] as const
 
 export const SPECS_KNOWLEDGE_ROUTES = {
   'specs.knowledge.org.list': defineRoute({
@@ -469,7 +639,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: OrgParams,
     query: KnowledgeListQuery,
     response: KnowledgeFilePage,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
     scope: 'org',
   }),
   'specs.knowledge.org.upload': defineRoute({
@@ -481,7 +652,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeUploadResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.org.createNote': defineRoute({
@@ -493,7 +665,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFileResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
     maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES,
   }),
@@ -504,7 +677,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: ProjectParams,
     query: KnowledgeListQuery,
     response: KnowledgeFilePage,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
     scope: 'org',
   }),
   'specs.knowledge.project.upload': defineRoute({
@@ -516,7 +690,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeUploadResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.project.createNote': defineRoute({
@@ -528,7 +703,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFileResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
     maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES,
   }),
@@ -539,7 +715,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: ProjectParams,
     query: KnowledgeSearchQuery,
     response: KnowledgeSearchResult,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:read'],
     scope: 'org',
   }),
   'specs.knowledge.get': defineRoute({
@@ -548,7 +725,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId',
     params: FileParams,
     response: KnowledgeFileDetail,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
     scope: 'org',
   }),
   'specs.knowledge.update': defineRoute({
@@ -558,7 +736,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: FileParams,
     body: KnowledgeUpdateBody,
     response: KnowledgeFileResult,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.delete': defineRoute({
@@ -568,7 +747,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: FileParams,
     response: z.undefined(),
     status: 204,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.retry': defineRoute({
@@ -579,7 +759,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFileResult,
     status: 202,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.download': defineRoute({
@@ -588,7 +769,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download',
     params: VersionParams,
     response: { kind: 'redirect' },
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:read'],
     scope: 'org',
   }),
   /**
@@ -639,7 +821,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge-folders',
     params: OrgParams,
     response: KnowledgeFolderList,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
     scope: 'org',
   }),
   'specs.knowledge.org.folders.create': defineRoute({
@@ -651,7 +834,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFolderResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.project.folders.list': defineRoute({
@@ -660,7 +844,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders',
     params: ProjectParams,
     response: KnowledgeFolderList,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
     scope: 'org',
   }),
   'specs.knowledge.project.folders.create': defineRoute({
@@ -672,7 +857,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeFolderResult,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   /** KB-2: rename a folder, or move it under another folder of the same place (409 `tree_invalid`: a cycle, or past five levels). */
@@ -683,7 +869,8 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: FolderParams,
     body: KnowledgeFolderUpdateBody,
     response: KnowledgeFolderResult,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   /** KB-2: delete an empty folder (409 `folder_not_empty` while it holds a file, a note or a folder). */
@@ -694,7 +881,112 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: FolderParams,
     response: z.undefined(),
     status: 204,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.completeUpload': defineRoute({
+    id: 'specs.knowledge.completeUpload',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete',
+    params: VersionParams,
+    response: ObjectCompleted,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.knowledge.org.sources.list': defineRoute({
+    id: 'specs.knowledge.org.sources.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources',
+    params: OrgParams,
+    response: KnowledgeSourceList,
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
+    scope: 'org',
+  }),
+  'specs.knowledge.org.sources.create': defineRoute({
+    id: 'specs.knowledge.org.sources.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources',
+    params: OrgParams,
+    body: KnowledgeSourceBody,
+    response: KnowledgeSourceResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.project.sources.list': defineRoute({
+    id: 'specs.knowledge.project.sources.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources',
+    params: ProjectParams,
+    response: KnowledgeSourceList,
+    auth: 'session_or_token',
+    scopes: SEE_SCOPES,
+    scope: 'org',
+  }),
+  'specs.knowledge.project.sources.create': defineRoute({
+    id: 'specs.knowledge.project.sources.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources',
+    params: ProjectParams,
+    body: KnowledgeSourceBody,
+    response: KnowledgeSourceResult,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.update': defineRoute({
+    id: 'specs.knowledge.sources.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
+    params: SourceParams,
+    body: KnowledgeSourceBody,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.delete': defineRoute({
+    id: 'specs.knowledge.sources.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
+    params: SourceParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.seen': defineRoute({
+    id: 'specs.knowledge.sources.seen',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen',
+    params: SourceParams,
+    body: KnowledgeSeenBody,
+    response: KnowledgeSeenResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+    // KNOWLEDGE_SEEN_MAX_IDS ids of KNOWLEDGE_EXTERNAL_ID_MAX_CHARS ASCII characters
+    maxBodyBytes: 6 * 1024 * 1024,
+  }),
+  'specs.knowledge.sources.deleteFile': defineRoute({
+    id: 'specs.knowledge.sources.deleteFile',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/files',
+    params: SourceParams,
+    query: z.strictObject({ externalId: KnowledgeExternalId }),
+    response: z.undefined(),
+    status: 204,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
     scope: 'org',
   }),
   'specs.knowledge.links.workItem.list': defineRoute({

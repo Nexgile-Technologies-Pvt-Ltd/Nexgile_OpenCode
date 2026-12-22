@@ -2434,6 +2434,31 @@ export const AUDIT_ACTIONS = {
     description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
+  'specs.knowledge.source_created': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code }),
+    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files. Its name is not recorded.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api' },
+  },
+  'specs.knowledge.source_renamed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-1: a source of knowledge files was renamed (neither name is recorded).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_checked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: Count, returned: Count }),
+    description: 'SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', withdrawn: 2, returned: 0 },
+  },
+  'specs.knowledge.source_deleted': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
+    description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
   'specs.knowledge.link_added': {
     targetType: 'knowledge_link',
     details: z.strictObject({ file_id: Uuid, target_type: z.enum(['work_item', 'document']), target_id: Uuid }),

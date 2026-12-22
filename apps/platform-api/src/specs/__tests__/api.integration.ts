@@ -144,6 +144,8 @@ interface Scene {
   knowledgeFileId: string | null
   /** SAG-02 M3: that note linked to the design document, when asked for one. */
   knowledgeLinkId: string | null
+  /** SRC-1: the source of the scene's file (`knowledge: 'sourced'`), which names it `original-1`. */
+  knowledgeSourceId: string | null
   /** DOC-3: a design category of the project, when asked for one. */
   categoryId: string | null
   /** KB-3: the document of a second note of the project, written in the editor, with the note. */
@@ -164,7 +166,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -229,6 +231,7 @@ async function scene(
         prototypeId: null as string | null,
         knowledgeFileId: null as string | null,
         knowledgeLinkId: null as string | null,
+        knowledgeSourceId: null as string | null,
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
       }
@@ -266,6 +269,12 @@ async function scene(
     const linkId = Bun.randomUUIDv7()
     await w.t.admin`insert into knowledge_links (id, org_id, file_id, target_type, target_id, created_by) values (${linkId}, ${A}, ${result.knowledgeFileId}, 'document', ${made.designId}, ${P.owner.userId})`
     result = { ...result, knowledgeLinkId: linkId }
+  }
+  if (opts.knowledge === 'sourced') {
+    const sourceId = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, 'api', 'Handbook', ${P.owner.userId})`
+    await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
+    result = { ...result, knowledgeSourceId: sourceId }
   }
   // SPJ-2: archived by its owner through the service (what the restore route takes)
   if (opts.archived) await w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, owner, made.projectId), { userId: P.owner.userId })
@@ -394,7 +403,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked'; archived?: boolean; libraryCopy?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced'; archived?: boolean; libraryCopy?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -851,6 +860,36 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.knowledge.folders.update': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'PATCH', `${org()}/knowledge-folders/${await aProjectFolder(s)}`, { name: `matrix-${nextKey()}` }) },
   'specs.knowledge.folders.delete': { action: 'workItem.write', ok: 204, call: async (s, who) => api(who, 'DELETE', `${org()}/knowledge-folders/${await aProjectFolder(s)}`) },
+  // SRC-1: sources are read where their files are read and changed by those who change those files (tokens, their own
+  // role, limits and the specs.knowledge_sources switch: src/knowledge/__tests__/knowledge-sources.integration.ts)
+  'specs.knowledge.org.sources.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/knowledge-sources`) },
+  'specs.knowledge.org.sources.create': { action: 'org.manage', ok: 201, call: (_s, who) => api(who, 'POST', `${org()}/knowledge-sources`, { name: `matrix-${nextKey()}` }) },
+  'specs.knowledge.project.sources.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge-sources`) },
+  'specs.knowledge.project.sources.create': {
+    action: 'workItem.write',
+    ok: 201,
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/knowledge-sources`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.sources.update': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'PATCH', `${org()}/knowledge-sources/${s.knowledgeSourceId}`, { name: `matrix-${nextKey()}` }),
+  },
+  'specs.knowledge.sources.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: 'sourced' }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}`) },
+  'specs.knowledge.sources.seen': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/seen`, { externalIds: [] }),
+  },
+  'specs.knowledge.sources.deleteFile': {
+    action: 'workItem.write',
+    ok: 204,
+    fresh: { knowledge: 'sourced' },
+    call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}/files?externalId=original-1`),
+  },
+  'specs.knowledge.completeUpload': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/complete`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
   // member lists the documents shared with them
   'specs.shares.list': { action: 'members.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/shares`) },

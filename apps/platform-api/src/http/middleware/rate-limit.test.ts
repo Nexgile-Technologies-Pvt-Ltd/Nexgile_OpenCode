@@ -61,6 +61,15 @@ describe('rate limits', () => {
     expect((await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })).status).toBe(429)
   })
 
+  test("a rule for people in the app (callers: 'session') does not count another caller", async () => {
+    const t = app({ rules: [{ key: 'ip', limit: 3, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 60, callers: 'session' }] })
+    for (let i = 1; i <= 3; i++) {
+      const res = await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })
+      expect([res.status, res.headers.get('ratelimit-limit'), res.headers.get('ratelimit-remaining')]).toEqual([200, '3', String(3 - i)])
+    }
+    expect((await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })).status).toBe(429)
+  })
+
   test('a limit of 1 allows exactly one request', async () => {
     const t = app({ rules: { key: 'ip', limit: 1, windowSeconds: 1 } })
     expect((await t.request('/api/v1/limited')).status).toBe(200)
