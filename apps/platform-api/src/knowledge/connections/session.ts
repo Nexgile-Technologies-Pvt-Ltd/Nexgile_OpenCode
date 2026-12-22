@@ -32,13 +32,21 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
-export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'maxRedirects' | 'signal'>
+export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'maxRedirects' | 'signal'> & {
+  /** An address that carries its own right, such as an upload's: the token is not sent to it. */
+  unsigned?: boolean
+}
 
 export interface ConnectionSession {
   readonly kind: KnowledgeConnectionKind
   readonly config: ConnectionConfig
   /** Signs in where that is a call of its own; throws the problem. `request` does it when it is needed. */
   signIn(): Promise<void>
+  /**
+   * SharePoint, once it signed in: the app's permissions, which Entra ID writes into the token (`roles`). Null when the
+   * token does not say, and for Confluence, whose tokens do not tell.
+   */
+  granted(): string[] | null
   /**
    * The answer to a path below Graph's `/v1.0` or Confluence's base address, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
@@ -153,6 +161,14 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   }
 
   let token: { value: string; until: number } | null = null
+  const tokenSays = (): string[] | null => {
+    try {
+      const { roles } = JSON.parse(Buffer.from(token!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown }
+      return roles === undefined ? [] : Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string' && /^[\w.:-]{1,100}$/.test(r)).slice(0, 50) : null
+    } catch {
+      return null
+    }
+  }
   /** Confluence Cloud: where the site's API is. */
   let gateway: string | null = config.cloudId ? `https://${ATLASSIAN_API_HOST}/ex/confluence/${config.cloudId}/wiki` : null
 
@@ -195,7 +211,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
 
   /** What Confluence's 401 means: Cloud says it also when the token is good and has not the scope. */
   const confluenceRefused = (res: SafeResponse): ConnectionProblem =>
-    kind === 'confluence_cloud' && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token has not every scope that is needed.') : new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+    kind === 'confluence_cloud' && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', 'Confluence refused the token.')
 
   return {
     kind,
@@ -204,9 +220,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (kind === 'sharepoint') await microsoftToken(true)
       else if (kind === 'confluence_cloud') await findGateway()
     },
-    async request(path, init = {}) {
+    granted: tokenSays,
+    async request(path, { unsigned = false, ...init } = {}) {
       const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : kind === 'confluence_cloud' ? await findGateway() : config.address!
       const address = path.startsWith('/') ? `${base}${path}` : path
+      if (unsigned) return send(address, init, null)
       let res = await send(address, init, kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : confluenceHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
       if (kind === 'sharepoint' && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)

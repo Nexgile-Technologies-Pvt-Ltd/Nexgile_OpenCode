@@ -458,6 +458,8 @@ describe('the parts of the page', () => {
       externalId: 'leave.md',
       url: 'https://docs.example.test/leave',
       state: 'current',
+      connectionName: null,
+      disconnected: false,
       version: '7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
       ...overrides,
@@ -489,6 +491,21 @@ describe('the parts of the page', () => {
       expect(textOf(html)).toContain('No longer at the source')
       expect(textOf(html)).toContain('This copy stays until someone deletes it.')
       for (const part of ['data-knowledge-preview-toggle', 'data-knowledge-versions-toggle', 'data-knowledge-delete', 'data-knowledge-original']) expect(html).toContain(part)
+    })
+
+    test('SRC-2: one that came through a connection names it; once that is removed it says so, and the copy stays', () => {
+      expect(row()).not.toContain('data-knowledge-source-connection')
+      const html = row({ kind: 'sharepoint', connectionName: `Company <b>SharePoint</b>` })
+      expect(html).toContain('Read through Company &lt;b&gt;SharePoint&lt;/b&gt;')
+      expect(html).not.toContain('data-knowledge-source-disconnected')
+      const gone = row({ kind: 'sharepoint', disconnected: true })
+      expect(textOf(gone)).toContain('No longer connected')
+      expect(textOf(gone)).toContain('This copy stays until someone deletes it.')
+      expect(textOf(gone)).not.toContain('To rename or replace it, change the original.')
+      expect(gone).not.toContain('data-knowledge-source-connection')
+      for (const part of ['data-knowledge-preview-toggle', 'data-knowledge-delete', 'data-knowledge-original']) expect(gone).toContain(part)
+      // to a person who may not change files the state is said too
+      expect(row({ disconnected: true }, { canManage: false })).toContain('data-knowledge-source-disconnected')
     })
 
     test('a kind of source this page does not know reads by its name', () => {

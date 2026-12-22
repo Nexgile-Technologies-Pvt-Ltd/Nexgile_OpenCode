@@ -500,6 +500,11 @@
  * answers and bodies, `KNOWLEDGE_CONNECTION_LIMITS`, the reasons a connection does not work, the audit actions and the
  * kill switch's key), which the organisation's Connections page reads, add 5,192 bytes minified and 1,174 gzip (498,140
  * and 115,383 on Linux before them; 503,332 and 116,557 with them). The budget holds.
+ *
+ * SRC-2.3 (2026-12-22): the rights we ask a document system's administrator for (`KNOWLEDGE_CONNECTION_RIGHTS`), what a
+ * connection's answer says is missing or too much, and the connection's name at a file's source, which the Connections
+ * page and a project's Knowledge page read, add 647 bytes minified and 202 gzip (512,792 and 118,716 on Linux before
+ * them; 513,439 and 118,918 with them). The budget holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -7,14 +7,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { checkConnection, sitePath } from './check.ts'
 import { developmentRules, FAKE_DOCUMENT_HOSTS } from './development.ts'
-import { confluenceAddressOf, ConnectionProblem, KNOWLEDGE_CONNECTION_RIGHTS, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { confluenceAddressOf, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 import { openSession, readCertificate, userAgentOf } from './session.ts'
 
 const PUBLIC = ['93.184.215.14']
@@ -179,7 +179,8 @@ describe('SharePoint', () => {
     expect(await checked('sharepoint', configs.sharepoint(refs), SECRET)).toEqual({ problem: null, places: [[refs[0], 'Handbook', 'read'], [refs[1], null, 'none'], [refs[2], 'Empty', 'read'], [refs[3], null, 'none']] })
     expect(server.seen.filter((r) => r.host === 'login.microsoftonline.com')).toHaveLength(1)
     expect(new Set(server.seen.map((r) => r.userAgent))).toEqual(new Set(['ISV|Nexgile|Specs/1.2.3']))
-    expect(server.seen.every((r) => r.method === (r.host === 'login.microsoftonline.com' ? 'POST' : 'GET'))).toBe(true)
+    // the only write is the one that is refused: asked for each site that can be read
+    expect(server.seen.filter((r) => r.method !== 'GET' && r.host !== 'login.microsoftonline.com').map((r) => [r.method, r.path.split('/drive/')[1]!.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '…')])).toEqual([['POST', 'root:/nexgile-check-….txt:/createUploadSession'], ['POST', 'root:/nexgile-check-….txt:/createUploadSession']])
   })
 
   test('no place that can be read, and none at all', async () => {
@@ -237,6 +238,94 @@ describe('SharePoint', () => {
   test('a site is asked for by its address as Microsoft documents it', () => {
     expect(sitePath('https://contoso.sharepoint.com')).toBe('/sites/contoso.sharepoint.com')
     expect(sitePath('https://contoso.sharepoint.com/sites/a%20b')).toBe('/sites/contoso.sharepoint.com:/sites/a%20b')
+  })
+})
+
+describe('what is missing, and what is too much', () => {
+  const rights = async (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential) => {
+    const { missingRights, excessRights, places, problem: why } = await checkConnection(session(kind, config, credential))
+    return { missing: missingRights, excess: excessRights, writable: places.filter((p) => p.writable).map((p) => p.name), problem: why }
+  }
+  const site = (path: string) => `https://fabrikam.sharepoint.com${path}`
+  const app = (permissions: string[]) => {
+    const clientId = crypto.randomUUID()
+    graph.app({ clientId, secret: 'made-up-secret', permissions })
+    return clientId
+  }
+  const scoped = (name: string, scopes: string[], account = cloud.person('Scoped', `${name}@fabrikam.test`)) => {
+    cloud.token(name, { account, scopes })
+    return { token: name }
+  }
+  const all = [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud] as string[]
+
+  test('an app with exactly what is asked for: nothing', async () => {
+    expect(await rights('sharepoint', configs.sharepoint(), SECRET)).toEqual({ missing: [], excess: [], writable: [], problem: null })
+  })
+
+  test('SharePoint: each permission besides ours by its name, and every site it can write to', async () => {
+    const clientId = app(['Sites.Selected', 'Sites.ReadWrite.All', 'User.Read.All'])
+    const config = { ...configs.sharepoint([site('/sites/handbook'), site('/sites/people')]), clientId }
+    expect(await rights('sharepoint', config, SECRET)).toEqual({ missing: [], excess: ['Sites.ReadWrite.All', 'User.Read.All'], writable: ['Handbook', 'People'], problem: null })
+  })
+
+  test('SharePoint: a role that writes on one site only is found by the write that is tried, and what was allowed is cancelled without the token', async () => {
+    const clientId = app(['Sites.Selected'])
+    graph.site('/sites/handbook', 'Handbook').grant(clientId, 'read')
+    graph.site('/sites/people', 'People').grant(clientId, 'write')
+    const before = graph.site('/sites/people', 'People').library('Documents').fileIds().length
+    expect(await rights('sharepoint', { ...configs.sharepoint([site('/sites/handbook'), site('/sites/people')]), clientId }, SECRET)).toEqual({ missing: [], excess: [], writable: ['People'], problem: null })
+    const upload = server.seen.filter((r) => r.path.includes('uploadSession'))
+    expect(upload.map((r) => [r.method, r.host, r.signIn])).toEqual([['DELETE', 'fabrikam.sharepoint.com', 'none']])
+    expect(graph.site('/sites/people', 'People').library('Documents').fileIds().length).toBe(before)
+  })
+
+  test('SharePoint: without its permission no site is asked for and it is named; with a stronger one instead it works and both are named', async () => {
+    const without = app([])
+    graph.site('/sites/handbook', 'Handbook').grant(without, 'read')
+    server.forget()
+    expect(await rights('sharepoint', { ...configs.sharepoint(), clientId: without }, SECRET)).toEqual({ missing: ['Sites.Selected'], excess: [], writable: [], problem: 'rights_missing' })
+    expect(server.seen.filter((r) => r.host === 'graph.microsoft.com')).toEqual([])
+    expect(await rights('sharepoint', { ...configs.sharepoint(), clientId: app(['Sites.Read.All']) }, SECRET)).toEqual({ missing: ['Sites.Selected'], excess: ['Sites.Read.All'], writable: [], problem: null })
+  })
+
+  test('Confluence Cloud: every scope that is asked for is tried, and each one that is missing is named', async () => {
+    for (const left of all) expect([left, await rights('confluence_cloud', configs.confluence_cloud(), scoped(`without-${left.replaceAll(/[^a-z]/g, '-')}`, all.filter((r) => r !== left)))]).toEqual([left, { missing: [left], excess: [], writable: [], problem: 'rights_missing' }])
+    expect((await rights('confluence_cloud', configs.confluence_cloud(), scoped('none-at-all', ['read:user:confluence']))).missing).toEqual(all)
+  })
+
+  test('Confluence Cloud: the places are not called closed when it is the token that cannot look', async () => {
+    const found = await checkConnection(session('confluence_cloud', configs.confluence_cloud(), scoped('no-spaces', all.slice(1))))
+    expect(found.places.map((p) => p.access)).toEqual(['unknown'])
+  })
+
+  test('Confluence Cloud: a token that may write pages, whether its account may or not; no page is made', async () => {
+    const pages = cloud.pageCount()
+    for (const editor of [true, false]) {
+      const account = cloud.person('Writer', `writer-${editor}@fabrikam.test`, { editor })
+      expect(await rights('confluence_cloud', configs.confluence_cloud(), scoped(`writes-${editor}`, [...all, 'write:page:confluence'], account))).toEqual({ missing: [], excess: ['write:page:confluence'], writable: [], problem: null })
+    }
+    expect(cloud.pageCount()).toBe(pages)
+  })
+
+  test('Confluence Data Center: an account that may write in a space; no page is made', async () => {
+    const pages = own.pageCount()
+    own.token('writes', { account: own.person('Writer', 'writer@fabrikam.test', { editor: true }) })
+    expect(await rights('confluence_datacenter', configs.confluence_datacenter(['SHOP', 'TEAM']), { token: 'writes' })).toEqual({ missing: [], excess: [], writable: ['Shop handbook'], problem: null })
+    expect(await rights('confluence_datacenter', configs.confluence_datacenter(), TOKEN)).toEqual({ missing: [], excess: [], writable: [], problem: null })
+    expect(own.pageCount()).toBe(pages)
+  })
+
+  test('a token whose contents cannot be read says nothing; the write that is tried still does', async () => {
+    const clientId = app(['Sites.ReadWrite.All'])
+    const undo = server.fail({ host: 'login.microsoftonline.com', times: 1 }, { kind: 'status', status: 200, body: JSON.stringify({ access_token: 'opaque', expires_in: 3600 }), headers: { 'content-type': 'application/json' } })
+    const s = session('sharepoint', { ...configs.sharepoint(), clientId }, SECRET)
+    await s.signIn()
+    expect(s.granted()).toBeNull()
+    undo()
+    // Graph refuses the made-up token once; the session signs in again and finds the site writable
+    const found = await s.request('/sites/fabrikam.sharepoint.com:/sites/handbook')
+    expect(found.status).toBe(200)
+    expect(s.granted()).toEqual(['Sites.ReadWrite.All'])
   })
 })
 
@@ -311,7 +400,7 @@ describe('Confluence', () => {
   })
 
   test('a token without the scopes is not a wrong token', async () => {
-    expect(await problem(() => checked('confluence_cloud', configs.confluence_cloud(), { token: 'made-up-narrow' }))).toBe('rights_missing')
+    expect((await checked('confluence_cloud', configs.confluence_cloud(), { token: 'made-up-narrow' })).problem).toBe('rights_missing')
   })
 
   test('another program at the address, a site that does not exist, an address in a private network', async () => {

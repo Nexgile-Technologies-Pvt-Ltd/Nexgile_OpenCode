@@ -1,0 +1,187 @@
+/**
+ * Connections (SRC-2, #896): `/o/<slug>/settings/connections`, for Owners and Admins (`knowledge.connect`): the
+ * SharePoint and Confluence connections that knowledge is read through.
+ *
+ * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
+ *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
+ * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
+ * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
+ * - The list is read again after a change and when a dialog closes, so two Admins see each other's changes.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Cable, Plus } from 'lucide-react'
+import type { KnowledgeConnection } from '@nexgile/platform-client'
+import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { LoadFailed } from '../components/LoadFailed'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { ListEmpty } from '../components/SettingsList'
+import { SettingsLoading } from '../components/SettingsLoading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { usePagedList } from '../components/use-paged-list'
+import { reportSettingsProblem } from '../settings-crash'
+import { connectionProblem, type ConnectionProblem } from './connection-model'
+import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
+import { ConnectionCard, type CardAction } from './ConnectionParts'
+
+type Dialog = { kind: 'connect' } | { kind: 'edit' | 'credential' | 'remove'; connection: KnowledgeConnection }
+
+const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+
+export default function ConnectionsPage() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const enabled = useFlag('specs.knowledge_connections', org.orgId)
+  const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
+    items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
+    nextCursor: null,
+  }))
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [running, setRunning] = useState<{ id: string; action: CardAction } | null>(null)
+  const [problem, setProblem] = useState<{ id: string; problem: ConnectionProblem } | null>(null)
+  const taken = useMemo(() => snapshot.items.map(c => c.name), [snapshot.items])
+  const told = useRef<HTMLDivElement>(null)
+  const [removals, setRemovals] = useState(0)
+  const [ran, setRan] = useState<{ id: string } | null>(null)
+
+  // The button that opened the dialog went with its card: the words about it take the focus
+  useEffect(() => {
+    if (removals > 0) told.current?.focus()
+  }, [removals])
+
+  // A button that is disabled while it runs loses the focus, and Pause and Resume take each other's place
+  useEffect(() => {
+    if (ran && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-connection="${ran.id}"] button:enabled`)?.focus()
+  }, [ran])
+
+  function keep(connection: KnowledgeConnection, words: string) {
+    list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+    setNotice(words)
+  }
+
+  function open(next: Dialog) {
+    setNotice(null)
+    setProblem(null)
+    setDialog(next)
+  }
+
+  function close() {
+    setDialog(null)
+    void list.refresh()
+  }
+
+  async function run(connection: KnowledgeConnection, action: 'check' | 'pause' | 'resume') {
+    if (running) return
+    setNotice(null)
+    setProblem(null)
+    setRunning({ id: connection.id, action })
+    try {
+      const answer = await platform.call(`specs.knowledgeConnections.${action}`, { params: { orgId: org.orgId, connectionId: connection.id } })
+      const { state } = answer.connection
+      keep(
+        answer.connection,
+        action === 'pause'
+          ? t('web.settings.connections.pausedNotice', { name: connection.name })
+          : state === 'ok'
+            ? t(action === 'check' ? 'web.settings.connections.checkedOk' : 'web.settings.connections.resumedOk', { name: connection.name })
+            : t('web.settings.connections.checkedFailing', { name: connection.name }),
+      )
+    } catch (error) {
+      const found = connectionProblem(error)
+      if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
+      if (!found.silent) setProblem({ id: connection.id, problem: found })
+      if (found.gone) void list.refresh()
+    } finally {
+      setRunning(null)
+      setRan({ id: connection.id })
+    }
+  }
+
+  function act(connection: KnowledgeConnection, action: CardAction) {
+    if (action === 'edit' || action === 'credential' || action === 'remove') open({ kind: action, connection })
+    else void run(connection, action)
+  }
+
+  const orphan = problem && !snapshot.items.some(c => c.id === problem.id)
+  return (
+    <SettingsColumn>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.connections.title')}>{t('web.settings.connections.description')}</SettingsPageHeading>
+        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={!enabled} onClick={() => open({ kind: 'connect' })} data-connection-action="connect">
+          <Plus aria-hidden="true" className="size-4 shrink-0" />
+          {t('web.settings.connections.connectTitle')}
+        </PrimaryButton>
+      </div>
+      {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
+      {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
+      {orphan && <ProblemNotice problem={problem.problem} />}
+      {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
+      {snapshot.status === 'error' && snapshot.items.length === 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} />}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && (
+        <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t('web.settings.connections.emptyHint')}</ListEmpty>
+      )}
+      {snapshot.items.map(connection => (
+        <div key={connection.id} className="flex flex-col gap-2">
+          <ConnectionCard
+            connection={connection}
+            locale={i18n.language || 'en'}
+            now={Date.now()}
+            running={running?.id === connection.id ? running.action : null}
+            enabled={enabled}
+            onAction={action => act(connection, action)}
+          />
+          {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
+        </div>
+      ))}
+
+      {dialog?.kind === 'connect' && (
+        <ConnectDialog
+          taken={taken}
+          onClose={close}
+          onConnected={(connection) => {
+            close()
+            keep(connection, t(connection.state === 'ok' ? 'web.settings.connections.connected' : 'web.settings.connections.connectedFailing', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'edit' && (
+        <EditConnectionDialog
+          connection={dialog.connection}
+          taken={taken}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t('web.settings.connections.saved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'credential' && (
+        <CredentialDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t('web.settings.connections.credentialSaved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'remove' && (
+        <RemoveConnectionDialog
+          connection={dialog.connection}
+          onClose={close}
+          onRemoved={(copies) => {
+            const { connection } = dialog
+            close()
+            list.update(items => items.filter(c => c.id !== connection.id))
+            setRemovals(n => n + 1)
+            setNotice(t(connection.fileCount === 0 ? 'web.settings.connections.removed' : copies === 'keep' ? 'web.settings.connections.removedKept' : 'web.settings.connections.removedDeleted', { name: connection.name, count: connection.fileCount }))
+          }}
+        />
+      )}
+    </SettingsColumn>
+  )
+}

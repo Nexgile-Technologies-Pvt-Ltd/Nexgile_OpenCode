@@ -52,7 +52,7 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 }
 
 const t = (id: string) => en(`web.settings.${id}.title`)
-/** SAG-02's Knowledge and SAG-04's Automations come last (order 200 and 210); every member sees both. */
+/** SAG-02's Knowledge and SAG-04's Automations come last (order 200 and 210); every member sees both. SRC-2's Connections (205, `knowledge.connect`) is between them for owners and admins. */
 const SPECS_PAGES = () => [en('specs.knowledge.org.title'), en('specs.automations.org.title')]
 /** Editors and viewers: the read-only pages, Usage (its plan block), Activity (WEB-18), Knowledge and Automations. */
 const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity'].map(t), ...SPECS_PAGES()]
@@ -61,7 +61,7 @@ const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai', 'usage
  * (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on. Every
  * member sees AI (WEB-17), read only below admin, and SAG-02's Knowledge and SAG-04's Automations.
  */
-const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t), ...SPECS_PAGES()]
+const MANAGER_PAGES = () => [t('general'), en('web.privacy.org.title'), ...['members', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t), en('specs.knowledge.org.title'), t('connections'), en('specs.automations.org.title')]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {

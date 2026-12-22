@@ -251,6 +251,8 @@ describe('the story', () => {
       externalId: 'doc/7',
       url: 'https://docs.example.test/handbook/7',
       state: 'current',
+      connectionName: null,
+      disconnected: false,
       version: 'v7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
     })

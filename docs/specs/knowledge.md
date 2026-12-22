@@ -125,6 +125,32 @@ described; none can in this release. For these files:
   ([limits.md](../cloud/limits.md)).
 - A deleted file comes back when its original changes, or with the next sync that lists everything.
 
+### Connections to SharePoint and Confluence
+
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Nobody at Nexgile
+gets access by itself: your own IT makes an app or an account that only reads, chooses its sites or spaces, and can take
+it back at any time.
+
+1. **Connect a document system** says in one sentence what each right is for. **Open the guide** or **Copy its address**
+   and send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
+   account.
+2. Enter what they send you, and the sites or spaces. Nexgile signs in at once. What is refused is said at its field, and
+   nothing is stored then.
+3. When the app or account could do more than read, Nexgile names what is too much and asks before it stores it. It is
+   better to go back and ask your IT for one that only reads. If you connect anyway, the card keeps the warning.
+
+Each connection has a card: whether it works, each site or space with **Can be read** or **No access to site (name)**, when
+the sign-in ends (with a warning 30 days before), and how many files came through it. **Check now** looks again, **Change**
+is for the name and the places, and **Replace sign-in** takes a new secret, certificate or token, which must read what the
+old one read. **Pause** stops everything until **Resume**.
+
+**Remove** forgets the sign-in at once and asks what happens to the copies, with their number. **Keep the copies**: they
+stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
+versions within a few minutes.
+
+A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
+Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The

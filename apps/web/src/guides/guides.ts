@@ -1,0 +1,49 @@
+/**
+ * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md` and
+ * `connect-confluence.md`, which the app shows at `/guides/<name>` without signing in, so that a person can send the
+ * address to their IT. One text for the documentation and the app: the build reads the files (build/guides.ts).
+ *
+ * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks.
+ */
+import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { markdownProblems, parseMarkdown, type Block } from '../legal/markdown'
+
+/** Each guide's name in its address, and its file from the repository's root. */
+export const GUIDE_FILES = {
+  'connect-sharepoint': 'docs/specs/connect-sharepoint.md',
+  'connect-confluence': 'docs/specs/connect-confluence.md',
+} as const
+export type GuideId = keyof typeof GUIDE_FILES
+export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]
+
+/** The guide that explains a kind of connection. */
+export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId>> = {
+  sharepoint: 'connect-sharepoint',
+  confluence_cloud: 'connect-confluence',
+  confluence_datacenter: 'connect-confluence',
+}
+
+export interface Guide {
+  title: string
+  blocks: Block[]
+}
+export type GuidePages = Partial<Record<GuideId, Guide>>
+
+export const isGuide = (id: string | undefined): id is GuideId => id !== undefined && Object.hasOwn(GUIDE_FILES, id)
+
+export const guidePath = (id: GuideId): string => `/guides/${id}`
+
+const TITLE = /^# (.+)\n/
+
+export function readGuide(source: string): Guide | null {
+  const text = source.replace(/\r\n?/g, '\n')
+  const title = TITLE.exec(text)?.[1]?.trim()
+  return title ? { title, blocks: parseMarkdown(text.replace(TITLE, '')) } : null
+}
+
+/** Why a guide cannot be shown as it is written. */
+export function guideProblems(source: string): string[] {
+  const text = source.replace(/\r\n?/g, '\n')
+  // the title's line stays as an empty one: the numbers in the problems are the file's
+  return TITLE.test(text) ? markdownProblems(text.replace(TITLE, '\n'), { code: true }) : ['no title: the first line must be "# …"']
+}

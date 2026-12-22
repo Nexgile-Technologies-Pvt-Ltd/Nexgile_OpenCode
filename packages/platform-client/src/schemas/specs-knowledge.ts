@@ -479,6 +479,10 @@ export const KnowledgeFileSource = z.strictObject({
   url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
   /** `withdrawn`: the last full run did not name it; the copy here stays. */
   state: z.enum(['current', 'withdrawn']),
+  /** SRC-2: the connection it came through; null for a script's file, and once the connection is removed. */
+  connectionName: z.string().max(100).nullable(),
+  /** SRC-2: its connection was removed: the copy stays as it is. */
+  disconnected: z.boolean(),
   /** The original's version the current version holds, and when that was changed there. */
   version: z.string().max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).nullable(),
   modifiedAt: Timestamp.nullable(),

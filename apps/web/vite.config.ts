@@ -21,6 +21,7 @@ import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
+import { webGuides } from './build/guides'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
 
@@ -54,6 +55,8 @@ export default defineConfig(({ command }): UserConfig => ({
     notices.devPlugin(),
     // OPS-14: the legal pages' texts (src/legal/*.md), checked when the build starts
     webLegalDocuments(),
+    // SRC-2: the guides for a customer's administrators (docs/specs/connect-*.md), checked when the build starts
+    webGuides(),
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
   ],

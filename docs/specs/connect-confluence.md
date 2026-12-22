@@ -1,0 +1,119 @@
+# Connect Confluence to Nexgile Specs
+
+This page is for the person who runs your Confluence. A colleague asked you to let Nexgile Specs read pages in some of your
+spaces. You make one account that may only read the spaces you choose, and send your colleague its token. It takes about
+10 minutes. You do not need an account at Nexgile.
+
+The account belongs to you. You choose its spaces, and you can take the token back at any time.
+
+Do the steps for **Confluence Cloud** when your address ends in `.atlassian.net`, and the ones for
+**Confluence Data Center** when you run Confluence yourself.
+
+## What the account may do
+
+In every chosen space the account gets one right, and in no other space any:
+
+| Permission | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `View` | In each space you choose, for the account | It lets the account read the pages of this space and the files attached to them. It cannot change, add or delete anything. |
+
+### What the token of Confluence Cloud may do
+
+A token of Confluence Cloud also says which kinds of calls it is good for. These are all that Nexgile needs, and each only
+reads:
+
+| Permission | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `read:space:confluence` | Confluence Cloud, as a scope of the token | Finds the chosen spaces and their names. |
+| `read:page:confluence` | Confluence Cloud, as a scope of the token | Reads the pages: their titles, texts, versions and labels. |
+| `read:hierarchical-content:confluence` | Confluence Cloud, as a scope of the token | Reads which page is under which, so that the copies keep the same order. |
+| `read:label:confluence` | Confluence Cloud, as a scope of the token | Finds the pages with a label, when only these are wanted. |
+| `read:attachment:confluence` | Confluence Cloud, as a scope of the token | Reads the files that are attached to pages. |
+
+Nexgile asks for nothing else. Please do not add scopes that start with `write:` or `delete:`. When the account can do
+more than read, Nexgile shows a warning that names what is too much.
+
+## Confluence Cloud
+
+You need to be an administrator of your organisation at Atlassian.
+
+1. Open [Atlassian Administration](https://admin.atlassian.com), then **Directory**, **Service accounts**, and select
+   **Create a service account**. Name it `Nexgile Specs` and give it the role to use Confluence. A service account belongs to
+   no person, so it keeps working when somebody leaves.
+2. In Confluence, open each space you choose: **Space settings**, **Users**, **Add people**. Add the service account with
+   a role that may only view. Where your Confluence has no roles yet, tick **View** and nothing else in the permissions of
+   the space.
+3. Go back to the service account and select **Create credentials**, **API token**. Give it a name and the day it ends, at
+   most one year ahead.
+4. Choose the five scopes of the table above. They cannot be changed later: a token with other scopes is a new token.
+5. Select **Create** and copy the token. Atlassian shows it once.
+
+Atlassian describes this in
+[Manage API tokens for service accounts](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/).
+
+## Confluence Data Center
+
+You need to be a Confluence administrator. Personal access tokens exist from version 7.9 on.
+
+1. Make a user `nexgile-specs` that may use Confluence. Put it in no group that opens more than you want.
+2. In each space you choose, open **Space tools**, **Permissions**, and give this user **View** and nothing else.
+3. Sign in as this user. Select the picture at the top right, then **Settings**, **Personal access tokens**,
+   **Create token**. Give it a name and the number of days until it ends.
+4. Copy the token. Confluence shows it once.
+
+A token of Data Center has no scopes: it may do whatever its user may. That is why the user must only read.
+
+Nexgile must reach your Confluence over the internet with HTTPS and a certificate that browsers trust. An address inside
+your own network does not work, and Nexgile refuses it.
+
+Atlassian describes the tokens in
+[Using personal access tokens](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+
+## Send your colleague three things
+
+1. The address of your Confluence, such as `https://contoso.atlassian.net` or `https://wiki.contoso.com`.
+2. The token and the day it ends. Send it the way your company sends passwords, not in an email or a chat.
+3. The keys of the spaces you opened, such as `HANDBOOK`. The key is in the address of a space.
+
+Your colleague enters them in Nexgile under **Settings, Connections**. Nexgile tries them at once and says what does not
+work, for example that it has no access to one of the spaces.
+
+## What the check does
+
+When a connection is made, and each time somebody presses **Check now**, Nexgile
+
+- signs in with the token,
+- reads the name of each chosen space and one of its pages,
+- with Confluence Cloud, makes one small call for each scope, so that it can name one that is missing,
+- asks to make a page without a title, which Confluence never does, to find out from the answer whether the account could
+  write. No page is made. You may see this request in your logs.
+
+## What Nexgile keeps, and for how long
+
+- **The token.** Encrypted with a key of your organisation. The app never shows it again, also not to your colleague;
+  the service uses it only to sign in. It is deleted when the connection is removed.
+- **The address, and the names and keys of the chosen spaces**, until the connection is removed.
+- **Copies of the pages that your colleagues choose in these spaces**, with their attached files, titles, addresses,
+  versions and labels, until somebody deletes them or removes the connection with its copies.
+- Backups hold what was deleted for 35 days more.
+
+**Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
+Nexgile when they were copied to its shared knowledge. Who may open a page in Confluence is not taken over. So choose only
+spaces whose pages all of these people may read, and keep the account out of restricted pages.
+
+## How to stop it
+
+Any one of these is enough, and none of them needs Nexgile:
+
+- **One space:** take the account out of the space.
+- **All spaces:** revoke the token, or switch the account off. With Confluence Cloud a revoked token can still work for up
+  to 10 minutes.
+
+In Nexgile, an Owner or Admin can pause the connection or remove it. When they remove it, Nexgile asks whether the copies
+stay or are deleted too.
+
+## For your firewall and your logs
+
+- With Confluence Cloud, Nexgile calls your `.atlassian.net` address, `api.atlassian.com` and `api.media.atlassian.com`.
+  With Data Center it calls only your own address. All calls use HTTPS.
+- Its requests carry a `User-Agent` that starts with `ISV|Nexgile|Specs/`.

@@ -129,6 +129,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All`. */
+const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+$/)).max(50)
 /** SRC-2: the kinds of connection to a document system. */
 const ConnectionKind = z.enum(KNOWLEDGE_CONNECTION_KINDS)
 /** DSI-6: kinds of personal data and how many of each. */
@@ -2980,9 +2982,9 @@ export const AUDIT_ACTIONS = {
   // (nor a key named so, which the audit writer would replace with [REDACTED]).
   'specs.knowledge.connection_created': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count }),
-    description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet.",
-    sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1 },
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
+    description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet. `excess_rights` (the document system's own names) and `writable` places say what the credential could do besides reading, which the person accepted.",
+    sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1, excess_rights: ['Sites.ReadWrite.All'], writable: 2 },
   },
   'specs.knowledge.connection_updated': {
     targetType: 'knowledge_connection',
@@ -2992,15 +2994,15 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.connection_checked': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, result: Code, places: Count, closed: Count }),
-    description: 'SRC-2: a person had a connection checked. `result` is `ok` or why it does not work; `closed` of its `places` could not be read.',
-    sample: { kind: 'confluence_cloud', result: 'ok', places: 2, closed: 0 },
+    details: z.strictObject({ kind: ConnectionKind, result: Code, places: Count, closed: Count, excess_rights: RightNames.optional(), writable: Count.optional() }),
+    description: 'SRC-2: a person had a connection checked. `result` is `ok` or why it does not work; `closed` of its `places` could not be read. `excess_rights` and `writable` places say what its credential could do besides reading; absent when the check did not get that far.',
+    sample: { kind: 'confluence_cloud', result: 'ok', places: 2, closed: 0, excess_rights: [], writable: 0 },
   },
   'specs.knowledge.connection_credential_changed': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
-    description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone.',
-    sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null },
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
+    description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone. `excess_rights` and `writable` as in `connection_created`.',
+    sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 },
   },
   'specs.knowledge.connection_paused': {
     targetType: 'knowledge_connection',

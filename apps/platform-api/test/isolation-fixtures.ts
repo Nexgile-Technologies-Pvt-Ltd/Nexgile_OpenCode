@@ -1737,7 +1737,7 @@ async function aDocumentConnection(ctx: TwoOrgContext): Promise<{ id: string; id
     async (tx) => {
       await insertDocumentConnection(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
         id, kind: 'sharepoint', name: made.name, credential: { secret: made.secret }, expiresAt: null, problem: null, checkedAt: new Date(ctx.world.clock.now), createdBy: ctx.members.A.owner.userId,
-        config: { tenant: made.tenant, clientId: made.clientId, credential: 'secret', places: [{ ref: made.site, id: null, name: 'A secret site', access: 'read' }] },
+        config: { tenant: made.tenant, clientId: made.clientId, credential: 'secret', places: [{ ref: made.site, id: null, name: 'A secret site', access: 'read', writable: false }] },
       })
       await tx.named('test.knowledge.connected')`update knowledge_sources set kind = 'sharepoint', connection_id = ${id} where id = ${s.sourceId} and org_id = ${tx.orgId}`
     },

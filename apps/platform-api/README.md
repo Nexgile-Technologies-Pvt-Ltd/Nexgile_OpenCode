@@ -3339,7 +3339,20 @@ anyone else gets 404, signed out 401.
     with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses.
   - *Rules* (`service.ts`): a connection and a new credential are tried before they are stored (`check.ts`: sign in, then
     one item of each place); a refusal answers 400 `validation_failed` with `details[0].path`, `message` and `reason`. A
-    new credential must read what the old one read. Pausing ends the open syncs of its sources (`connection_paused`).
+    new credential must read what the old one read.
+  - *What is missing and what is too much* (`check.ts`): `KNOWLEDGE_CONNECTION_RIGHTS` (`packages/platform-client`,
+    `schemas/knowledge-connections.ts`) is the one list of what we ask an administrator for. Microsoft's token names the
+    app's permissions (`session.granted()`); Atlassian's does not, so each scope gets one small call. A write that must
+    fail finds a role or an account that could do more: an upload that is asked for and cancelled, a page without a title.
+    An app or token that could write is stored only with `acceptExcessRights`; without it 409 `conflict` with
+    `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
+    `places[].writable`. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
+  - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
+    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`
+    or `connect-confluence.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
+    `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
+  - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
@@ -3351,7 +3364,7 @@ anyone else gets 404, signed out 401.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
-    `__tests__/knowledge-connections.integration.ts`.
+    `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
   `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:

@@ -32,6 +32,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/legal/terms', 'legal', { document: 'terms' }],
   ['/legal/subprocessors/confirm', 'subprocessorList', { action: 'confirm' }],
   ['/legal/subprocessors/unsubscribe', 'subprocessorList', { action: 'unsubscribe' }],
+  ['/guides/connect-sharepoint', 'guide', { guide: 'connect-sharepoint' }],
 ]
 
 describe('matchShellRoute', () => {

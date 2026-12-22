@@ -1,0 +1,203 @@
+/**
+ * SRC-2 (#896): what the Connections page draws (`../pages/ConnectionParts.tsx`), with the English strings: a card in each
+ * state with what the check found by name, the rights the form explains with the guide to send, the form's fields for each
+ * kind with their problems, the question about a credential that could do more than read, and the one about the copies.
+ * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
+ */
+import { describe, expect, test } from 'bun:test'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection } from '@nexgile/platform-client'
+import { render, textOf } from '../../specs/__tests__/fixtures'
+import { emptyForm, type ConnectionForm } from '../pages/connection-model'
+import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+
+const NOW = Date.parse('2026-12-22T12:00:00.000Z')
+const SITE = 'https://fabrikam.sharepoint.com/sites/handbook'
+const nothing = () => {}
+
+const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnection => ({
+  id: '00000000-0000-4000-8000-000000000c01',
+  kind: 'sharepoint',
+  name: 'Company handbook',
+  state: 'ok',
+  tenant: 'fabrikam.onmicrosoft.test',
+  clientId: '7c1d5f0e-0000-4000-a000-000000000001',
+  address: null,
+  credential: 'secret',
+  credentialExpiresAt: '2027-06-30T00:00:00.000Z',
+  places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }],
+  missingRights: [],
+  excessRights: [],
+  lastCheckedAt: '2026-12-22T11:58:00.000Z',
+  lastErrorCode: null,
+  sourceCount: 1,
+  fileCount: 12,
+  createdBy: '00000000-0000-4000-8000-000000000001',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+  ...over,
+})
+const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled onAction={nothing} {...props} />)
+/** Each button of a card: its action, whether it can be pressed, and its words. */
+const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [/data-connection-action="(\w+)"/.exec(attrs!)?.[1], !/\sdisabled=""/.test(attrs!), textOf(inner!)])
+const findings = (html: string) => [...html.matchAll(/data-connection-finding="(\w+)"/g)].map(([, name]) => name)
+
+describe('a connection', () => {
+  test('that works: its kind, address, sign-in with its end, places, files and the last check, and no finding', () => {
+    const html = card()
+    const text = textOf(html)
+    for (const part of ['Company handbook', 'SharePoint Online', 'fabrikam.onmicrosoft.test', 'Working', 'Secret, ends on', '2027', 'Handbook', SITE, 'Can be read', '12 files', 'Last check']) expect(text).toContain(part)
+    expect(findings(html)).toEqual([])
+    expect(buttons(html)).toEqual([['check', true, 'Check now'], ['edit', true, 'Change'], ['credential', true, 'Replace sign-in'], ['pause', true, 'Pause'], ['remove', true, 'Remove']])
+    // each button says of which connection it is
+    for (const action of ['Check now', 'Change', 'Replace sign-in', 'Pause', 'Remove']) expect(html).toContain(`aria-label="${action}: Company handbook"`)
+  })
+
+  test('a site it cannot read is named, beside the ones it can', () => {
+    const html = card({ places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }, { ref: 'https://fabrikam.sharepoint.com/sites/finance', name: 'Finance', access: 'none', writable: false }, { ref: 'https://fabrikam.sharepoint.com/sites/new', name: null, access: 'none', writable: false }, { ref: 'https://fabrikam.sharepoint.com/sites/later', name: null, access: 'unknown', writable: false }] })
+    const text = textOf(html)
+    expect(text).toContain('No access to site Finance')
+    expect(text).toContain('No access to site new')
+    expect(text).toContain('Not checked yet')
+    expect([...html.matchAll(/data-place-access="(\w+)"/g)].map(([, access]) => access)).toEqual(['read', 'none', 'none', 'unknown'])
+    expect(textOf(card({ kind: 'confluence_cloud', tenant: null, address: 'https://fabrikam.atlassian.net/wiki', places: [{ ref: 'TEAM', name: null, access: 'none', writable: false }] }))).toContain('No access to space TEAM')
+  })
+
+  test('that does not work says why, what is missing by name, and is not said by colour alone', () => {
+    const html = card({ state: 'failing', lastErrorCode: 'rights_missing', missingRights: ['Sites.Selected'], places: [{ ref: SITE, name: null, access: 'none', writable: false }] })
+    expect(findings(html)).toEqual(['problem', 'missing'])
+    expect(textOf(html)).toContain('Not working')
+    expect(textOf(html)).toContain('A right is missing: Sites.Selected. The guide says where your IT gives it.')
+    expect(textOf(card({ state: 'failing', lastErrorCode: 'credential_refused' }))).toContain('The sign-in was refused.')
+    // a stronger permission stands in for the one that is missing: it works, so this is a warning
+    const stronger = card({ missingRights: ['Sites.Selected'], excessRights: ['Sites.Read.All'] })
+    expect(findings(stronger)).toEqual(['missing', 'excess'])
+    expect(stronger.match(/<div class="([^"]*)" data-connection-finding="missing"/)![1]).toContain('bg-info-tint')
+    // a word of a newer service
+    expect(textOf(card({ state: 'failing', lastErrorCode: 'something_new' }))).toContain('It did not work. Try again in a few minutes.')
+  })
+
+  test('that could write names the rights and the places, as a warning', () => {
+    const html = card({ excessRights: ['Sites.ReadWrite.All', 'User.Read.All'], places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: true }] })
+    expect(findings(html)).toEqual(['excess'])
+    const text = textOf(html)
+    for (const part of ['This connection could do more than read', 'The app has rights Nexgile does not need: Sites.ReadWrite.All, User.Read.All.', 'The app can also change files in: Handbook.', 'Ask your IT to take this away all the same']) expect(text).toContain(part)
+    // a role on one site alone is enough
+    expect(textOf(card({ places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: true }] }))).toContain('The app can also change files in: Handbook.')
+    const wiki = { kind: 'confluence_datacenter' as const, tenant: null, clientId: null, address: 'https://wiki.fabrikam.test', credential: 'token' as const }
+    expect(textOf(card({ ...wiki, places: [{ ref: 'SHOP', name: 'Shop', access: 'read', writable: true }] }))).toContain('The account can also change pages in: Shop.')
+    expect(textOf(card({ ...wiki, kind: 'confluence_cloud', excessRights: ['write:page:confluence'] }))).toContain('The token has rights Nexgile does not need: write:page:confluence.')
+  })
+
+  test('that ends soon, has ended, is paused, was never checked, or has no place', () => {
+    const soon = card({ credentialExpiresAt: '2027-01-10T00:00:00.000Z' })
+    expect(findings(soon)).toEqual(['ends'])
+    const ended = card({ state: 'expired', lastErrorCode: 'credential_expired', credentialExpiresAt: '2026-12-20T00:00:00.000Z' })
+    expect(findings(ended)).toEqual(['problem'])
+    expect(textOf(ended)).toContain('Expired')
+    expect(textOf(ended)).toContain('Ask your IT for a new one.')
+    // while it is paused the last failure is not repeated; it can be resumed instead of checked and paused
+    const paused = card({ state: 'paused', lastErrorCode: 'unreachable' })
+    expect(findings(paused)).toEqual([])
+    expect(buttons(paused).map(([action]) => action)).toEqual(['resume', 'edit', 'credential', 'remove'])
+    const bare = textOf(card({ lastCheckedAt: null, credentialExpiresAt: null, places: [], fileCount: 1 }))
+    for (const part of ['Never', 'Nothing is chosen, so nothing is read.', '1 file']) expect(bare).toContain(part)
+    expect(bare).not.toContain('ends on')
+  })
+
+  test('while one of its actions runs the others wait; with the switch off only pausing and removing are left', () => {
+    expect(buttons(card({}, { running: 'check' }))).toEqual([['check', false, 'Checking…'], ['edit', false, 'Change'], ['credential', false, 'Replace sign-in'], ['pause', false, 'Pause'], ['remove', false, 'Remove']])
+    const usable = (html: string) => buttons(html).filter(([, on]) => on).map(([action]) => action)
+    expect(usable(card({}, { enabled: false }))).toEqual(['pause', 'remove'])
+    expect(usable(card({ state: 'paused' }, { enabled: false }))).toEqual(['remove'])
+  })
+
+  test('names that try to be markup are text', () => {
+    const html = card({ name: '<img src=x onerror=alert(1)>', places: [{ ref: 'https://fabrikam.sharepoint.com/sites/a', name: '<script>alert(1)</script>', access: 'none', writable: false }] })
+    expect(html).not.toMatch(/<img|<script/)
+    expect(textOf(html)).toContain('No access to site <script>alert(1)</script>')
+  })
+})
+
+describe('what the administrator gives', () => {
+  test('one sentence for each right of the kind, and no other right; the guide opens beside the app, and its address is copied', () => {
+    for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
+      const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
+      const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
+      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]])
+      for (const [, right, name, sentence] of rows) {
+        expect(name).toBe(right)
+        expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
+      }
+      expect(html).toContain(`href="/guides/${kind === 'sharepoint' ? 'connect-sharepoint' : 'connect-confluence'}" target="_blank" rel="noopener"`)
+      expect(textOf(html)).toContain('Send your IT the guide.')
+      expect(textOf(html)).toContain('Copy its address')
+    }
+  })
+})
+
+describe('the form', () => {
+  const props = (over: Partial<ConnectionForm>, more: Partial<FormFieldsProps> = {}): FormFieldsProps => ({ id: 'f', form: { ...emptyForm(), ...over }, problems: {}, busy: false, onChange: nothing, onLeave: nothing, ...more })
+  const all = (p: FormFieldsProps) => render(<><NameField {...p} /><AddressFields {...p} /><CredentialFields {...p} /><PlacesField {...p} /></>)
+  const fields = (html: string) => [...html.matchAll(/data-connection-field="(\w+)"/g)].map(([, field]) => field)
+
+  test('asks for what the kind needs, and for a certificate not when it ends', () => {
+    expect(fields(all(props({})))).toEqual(['name', 'tenant', 'clientId', 'secret', 'ends', 'places'])
+    expect(fields(all(props({ proof: 'certificate' })))).toEqual(['name', 'tenant', 'clientId', 'certificate', 'privateKey', 'places'])
+    for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
+    expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
+  })
+
+  test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
+    for (const p of [props({}), props({ kind: 'confluence_cloud' })]) {
+      const html = all(p)
+      const hidden = html.match(/<input[^>]*data-connection-field="(?:secret|token)"[^>]*>/)![0]
+      expect(hidden).toContain('type="password"')
+      expect(hidden.toLowerCase()).toContain('autocomplete="off"')
+      for (const field of fields(html)) {
+        expect(html).toContain(`for="f-${field}"`)
+        expect(html).toContain(`id="f-${field}-hint"`)
+      }
+    }
+  })
+
+  test("a field's problem is said beside it and tied to it", () => {
+    const html = all(props({ tenant: 'x' }, { problems: { tenant: { key: 'web.settings.connections.form.tenantInvalid' }, places: { key: 'web.settings.connections.form.siteInvalid', values: { place: '<b>x</b>' } } } }))
+    expect(textOf(html)).toContain('Enter the tenant’s ID or one of its domain names.')
+    expect(textOf(html)).toContain('<b>x</b> is not the address of a SharePoint site.')
+    for (const field of ['tenant', 'places']) {
+      const input = html.match(new RegExp(`<(?:input|textarea)[^>]*data-connection-field="${field}"[^>]*>`))![0]
+      expect(input).toContain('aria-invalid="true"')
+      expect(input).toContain(`f-${field}-error`)
+    }
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2)
+  })
+
+  test('nothing can be changed while it is sent', () => {
+    const html = all(props({ proof: 'certificate' }, { busy: true }))
+    for (const input of html.matchAll(/<(?:input|textarea|fieldset)[^>]*>/g)) if (!input[0].includes('type="radio"')) expect(input[0]).toContain('disabled=""')
+  })
+})
+
+describe('the questions', () => {
+  test('a credential that could do more: what it could do, and that going back is better', () => {
+    const html = render(<ExcessQuestion kind="sharepoint" excess={{ rights: ['Sites.ReadWrite.All'], places: ['Handbook', '<b>HR</b>'] }} />)
+    expect(html).toContain('role="alert"')
+    for (const part of ['Sites.ReadWrite.All', 'The app can also change files in: Handbook, <b>HR</b>.', 'It is better to go back and ask your IT for one that only reads.']) expect(textOf(html)).toContain(part)
+    // only what was found is said
+    expect(textOf(render(<ExcessQuestion kind="confluence_datacenter" excess={{ rights: [], places: ['Shop'] }} />))).not.toContain('rights Nexgile does not need')
+  })
+
+  test('removing asks what happens to the copies with their number, and picks nothing for the person', () => {
+    const html = render(<CopiesQuestion files={128} value={null} busy={false} onPick={nothing} />)
+    for (const part of ['What happens to the 128 files that were copied from it?', 'Keep the copies', '“No longer connected”', 'Delete 128 files', 'cannot be undone']) expect(textOf(html)).toContain(part)
+    expect(html.match(/type="radio"/g)).toHaveLength(2)
+    expect(html).not.toContain('checked=""')
+    expect(textOf(render(<CopiesQuestion files={1} value="keep" busy={false} onPick={nothing} />))).toContain('What happens to the 1 file that was copied from it?')
+    // without a copy there is no question
+    const none = render(<CopiesQuestion files={0} value="keep" busy={false} onPick={nothing} />)
+    expect(none).not.toContain('type="radio"')
+    expect(textOf(none)).toContain('No files came through this connection')
+  })
+})
