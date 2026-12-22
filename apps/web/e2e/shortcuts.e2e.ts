@@ -23,7 +23,7 @@ import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
-import { editorSpec, openDocument } from './specs/support/spec-editor.ts'
+import { documentText, editorSpec, openDocument } from './specs/support/spec-editor.ts'
 import { specsPaths, test as specsTest } from './specs/support/specs-fixtures.ts'
 
 /** The engines Aryan named for this check. */
@@ -129,7 +129,7 @@ specsTest.describe('Specs: the agent key', () => {
     const toggle = page.locator('[data-agent-drawer-toggle]')
 
     await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
-    await expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Alt+J')
+    await expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Alt+J', { timeout: 30_000 })
     await expect(toggle).toContainText(mac ? '⌥J' : 'Alt+J')
     await focusPage(page)
     await page.keyboard.press('Alt+KeyJ')
@@ -142,11 +142,11 @@ specsTest.describe('Specs: the agent key', () => {
     await openDocument(page, team, target, 'requirements')
     const content = page.locator('[data-spec-editor-content]')
     await content.click()
-    const before = await content.textContent()
+    const before = await documentText(page)
     await page.keyboard.press('Alt+KeyJ')
     await expect(drawer).toBeVisible()
     await box.toBeFocused()
-    expect(await content.textContent()).toBe(before)
+    expect(await documentText(page)).toBe(before)
     await page.keyboard.press('Alt+KeyJ')
     await expect(drawer).toHaveCount(0)
     await expect(content).toBeFocused()

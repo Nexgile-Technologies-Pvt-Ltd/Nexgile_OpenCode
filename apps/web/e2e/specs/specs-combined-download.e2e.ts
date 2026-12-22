@@ -272,20 +272,24 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   const refuse = (status: number, code: string, details?: unknown, headers: Record<string, string> = {}) =>
     page.route(combinedRoute, route => route.fulfill({ status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ error: { code, message: 'x', requestId: 'req_e2e', ...(details ? { details } : {}) } }) }), { times: 1 })
   const notice = page.locator('[data-combined-download-wrap="design"] [role="alert"]')
+  // what passes by itself (a limit, no connection) is said in a toast
+  const toast = page.locator('[data-sonner-toast]')
   await refuse(422, 'limit_reached', { limit: 'download_bytes', max: 52_428_800 })
   await download.click()
   await expect(notice).toHaveText(en('specs.repo.combined.tooLarge'))
   await expect(download).toBeEnabled()
   await refuse(429, 'rate_limited', undefined, { 'retry-after': '120' })
   await download.click()
-  await expect(notice).toHaveText(en('specs.project.errors.rateLimited', { seconds: 120 }))
+  await expect(toast).toContainText(en('specs.project.errors.rateLimited', { seconds: 120 }))
+  await expect(notice).toHaveCount(0)
   await page.route(combinedRoute, route => route.abort('internetdisconnected'))
   await download.click()
-  await expect(notice).toHaveText(en('specs.project.errors.offline'), { timeout: 20_000 })
+  await expect(toast.filter({ hasText: en('specs.project.errors.offline') })).toBeVisible({ timeout: 20_000 })
   await page.unroute(combinedRoute)
   // a success clears the sentence
   await saved(page, () => download.click())
   await expect(notice).toHaveCount(0)
+  await expect(toast).toHaveCount(0)
 
   // archived meanwhile: gone. The open page reads its list again on the project's events, and a 404 there puts the
   // page's own "not found" in the list's place, button and all; in Firefox that came before the click's answer (Cloud

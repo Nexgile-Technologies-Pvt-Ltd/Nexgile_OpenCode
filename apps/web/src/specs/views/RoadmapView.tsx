@@ -540,7 +540,9 @@ export function RoadmapView(props: RoadmapViewProps) {
         </div>
       </div>
       <div className="flex min-w-0 flex-col lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1">
+        {/* isolate: the axis and the lanes' names (z-10 to z-30) stay below the page's menus. Not on the region itself:
+            there it makes the browser paint the whole roadmap again for each tile that scrolls into view */}
+        <div className="isolate min-w-0 flex-1">
           <div
             ref={region}
             role="region"
@@ -550,7 +552,7 @@ export function RoadmapView(props: RoadmapViewProps) {
               const key = (e.target as HTMLElement).closest('[data-roadmap-bar]')?.getAttribute('data-roadmap-bar')
               setFocused(key ? (items.find((i) => i.key === key)?.id ?? null) : null)
             }}
-            className="relative isolate min-w-0 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="relative min-w-0 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             style={{ height, maxHeight: '70vh' }}
             data-roadmap-region=""
           >

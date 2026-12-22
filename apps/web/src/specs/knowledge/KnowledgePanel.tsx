@@ -988,15 +988,15 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
 
       <SpecsProblemNotice problem={actionProblem} />
 
-      <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row' : 'flex min-w-0 flex-col rounded-lg border border-border bg-background md:flex-row'} data-knowledge-browser="">
+      <div className={orgSettings ? 'flex min-w-0 flex-col gap-6 xl:flex-row xl:flex-wrap' : 'flex min-w-0 flex-col rounded-lg border border-border bg-background md:flex-row'} data-knowledge-browser="">
         {showFolders && (
-          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:w-88 xl:shrink-0 [&_input]:min-w-0` : 'gap-3 rounded-t-lg border-b border-border bg-sunken p-3 md:w-56 md:shrink-0 md:rounded-e-none md:rounded-s-lg md:border-e md:border-b-0 lg:w-64'}`} data-knowledge-folders="">
+          <section aria-labelledby={`${id}-folders`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:w-88 xl:max-w-full xl:shrink-0 [&_input]:min-w-0` : 'gap-3 rounded-t-lg border-b border-border bg-sunken p-3 md:w-56 md:shrink-0 md:rounded-e-none md:rounded-s-lg md:border-e md:border-b-0 lg:w-64'}`} data-knowledge-folders="">
             {orgSettings && canManage ? (
               <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} renderTree={renderFolderBrowser} />
             ) : renderFolderBrowser()}
           </section>
         )}
-        <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:flex-1` : 'flex-1 gap-3 p-3 sm:p-4'}`}>
+        <section aria-labelledby={`${id}-files`} className={`flex min-w-0 flex-col ${orgSettings ? `${browserSectionStyle} xl:flex-1 xl:basis-88` : 'flex-1 gap-3 p-3 sm:p-4'}`}>
           <h2 id={`${id}-files`} className={`flex min-w-0 items-center gap-3 text-label-lg font-semibold ${browserHeadingStyle}`}>
             {orgSettings && <Files aria-hidden="true" className={iconStyle} />}
             <span className="min-w-0 break-words">

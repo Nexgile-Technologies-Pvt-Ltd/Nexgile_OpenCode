@@ -93,6 +93,8 @@ test('an Editor files three interviews in a new folder; a Viewer sees it live; a
   const select = editor.locator('[data-knowledge-file-move-to]')
   await expect(select).toBeFocused()
   await select.selectOption({ label: 'Interviews' })
+  // Cancel, then Move
+  await editor.keyboard.press('Tab')
   await editor.keyboard.press('Tab')
   await expect(editor.locator('[data-knowledge-file-move-save]')).toBeFocused()
   await editor.keyboard.press('Enter')

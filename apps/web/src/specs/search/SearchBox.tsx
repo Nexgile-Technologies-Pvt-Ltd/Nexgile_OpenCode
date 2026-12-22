@@ -8,7 +8,7 @@
  * are text with `<mark>` (`Snippet.tsx`). A search stopped at 3 s says `specs.search.errors.timeout`; PostgreSQL down
  * says `specs.project.errors.unavailable`.
  */
-import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search } from 'lucide-react'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
@@ -153,6 +153,12 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
   )
 }
 
+/**
+ * What a box with the cursor in it held when its page was replaced. A project's page draws one box while the project
+ * loads and another once it is there: the second one, drawn in the same step, goes on where the person was typing.
+ */
+let handedOver: { value: string; open: boolean } | null = null
+
 /** The box, with its search. */
 export function SearchBox({ client = platform }: { client?: SpecsClient }) {
   const org = useCurrentOrg()
@@ -165,6 +171,29 @@ export function SearchBox({ client = platform }: { client?: SpecsClient }) {
   const state = useSpecsSearch(org.orgId, query, { limit: BOX_RESULTS, client })
   const results = state.items.slice(0, BOX_RESULTS)
   const options = results.length + 1
+
+  const latest = useRef({ value, open })
+  latest.current = { value, open }
+  useLayoutEffect(() => {
+    const element = input.current
+    if (!element) return
+    if (handedOver) {
+      const { value: words, open: listOpen } = handedOver
+      handedOver = null
+      element.focus({ preventScroll: true })
+      setValue(words)
+      setOpen(listOpen)
+    }
+    return () => {
+      if (document.activeElement !== element) return
+      const mine = latest.current
+      handedOver = mine
+      // no box took its place in this step: the next one starts empty
+      queueMicrotask(() => {
+        if (handedOver === mine) handedOver = null
+      })
+    }
+  }, [])
 
   // Ctrl+Shift+F anywhere in Specs, before the editor sees it
   useEffect(() => {

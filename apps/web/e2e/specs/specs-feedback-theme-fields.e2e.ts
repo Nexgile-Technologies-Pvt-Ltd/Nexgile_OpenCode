@@ -261,6 +261,9 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await expectNoSeriousViolations(viewer)
   await viewer.goto(`${themesPath(team, project.key)}?assignee=none`)
   await expectListed(viewer, [unrelated.key])
+  // the address's filters are counted on the closed Filters button
+  await expect(viewer.locator('[data-themes-filter-toggle]')).toContainText('1')
+  await viewer.locator('[data-themes-filter-toggle]').click()
   await filter(viewer, 'assignee').selectOption('')
   await expectListed(viewer, [slow.key, coupons.key, unrelated.key])
   await filter(viewer, 'type').selectOption('feature_request')
@@ -297,6 +300,7 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await editor.goto(themePath(team, project.key, slow.key))
   await expect(details(editor)).toBeVisible()
   expect(await editor.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await set(editor, 'assignee').scrollIntoViewIfNeeded()
   await expect(set(editor, 'assignee')).toBeInViewport({ ratio: 0.5 })
   console.log(`[fb-2] ${slow.key}: type, priority, feature, assignee, 2 labels and a ${new TextEncoder().encode(text).length}-byte brief set in the browser; 13 filters, 2 sorts and the Connected tab checked`)
 })

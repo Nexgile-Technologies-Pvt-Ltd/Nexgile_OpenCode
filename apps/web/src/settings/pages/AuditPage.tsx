@@ -166,20 +166,20 @@ export default function AuditPage() {
         </div>
       ),
     },
-    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: true, className: 'max-lg:!hidden', cell: e => <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code> },
+    { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: 'lg', cell: e => <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code> },
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
-      className: 'text-caption max-lg:!hidden lg:w-[18%]',
-      wideOnly: true,
+      className: 'text-caption lg:w-[18%]',
+      wideOnly: 'lg',
       cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/60">—</span>),
     },
     { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge outcome={e.outcome} /> },
     {
       key: 'summary',
       header: t('web.settings.audit.column.details'),
-      wideOnly: true,
-      className: 'max-w-[18rem] text-caption max-lg:!hidden lg:w-[18%]',
+      wideOnly: 'lg',
+      className: 'max-w-[18rem] text-caption lg:w-[18%]',
       cell: e => <span className="line-clamp-2 break-all font-mono text-foreground/70" data-audit-summary="">{detailsPreview(e.details)}</span>,
     },
     {
@@ -203,7 +203,8 @@ export default function AuditPage() {
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.audit.title')}>{t('web.settings.audit.description')}</SettingsPageHeading>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+      {/* Two thirds and one third; with larger text each card keeps 18rem, so they go under each other */}
+      <div className="flex min-w-0 flex-col gap-6 xl:flex-row xl:flex-wrap xl:[&>*]:min-w-[min(100%,18rem)] xl:[&>*]:flex-1 xl:[&>*:first-child]:flex-2">
         <SettingsCard icon={ListFilter} id={`${id}-filters`} title={t('web.settings.audit.filters.title')}>
           <form noValidate onSubmit={apply} className="flex flex-col gap-3" data-audit-filters="">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">

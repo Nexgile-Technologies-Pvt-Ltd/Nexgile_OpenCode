@@ -343,7 +343,11 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await page.locator('[data-agent-drawer-toggle]').click()
     await expect(drawer(page)).toBeVisible()
     const tabs = drawer(page).locator('[data-chat-tabs]')
-    for (const c of [first, second, third]) await item(drawer(page), c.chat.id).click()
+    // each one is on the screen before the next is opened: a chat left before it loaded was not read
+    for (const [c, text] of [[first, 'First question'], [second, 'Second question'], [third, 'Third question']] as const) {
+      await item(drawer(page), c.chat.id).click()
+      await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText(text)
+    }
     await expect(tabs.locator('[data-chat-tab]')).toHaveCount(3)
     expect(await tabs.locator('[data-chat-tab]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chat-tab')))).toEqual([first.chat.id, second.chat.id, third.chat.id])
     await expect(tabs.locator(`[data-chat-tab="${third.chat.id}"] [data-chat-tab-open]`)).toHaveAttribute('aria-current', 'true')

@@ -524,6 +524,14 @@ Three checks keep CI covering the repository as it grows. They run in plain
   put such logic in a Bun script (as `scripts/run-isolated-tests.ts`,
   `scripts/typecheck-pages-worker.ts` and `scripts/run-python.ts` do).
 
+### Guard tests before a push
+
+`bun run test:guards` runs the tests that read the whole repository (`scripts/run-guard-tests.ts` lists them, each with
+what it keeps in step): the lists of tables, personal data, audit events, storage classes, kill switches, limits and
+notifications, the OpenAPI and MCP snapshots, the wording rules for strings, the size of the English strings, and the
+rules for scripts and workflows. A new table, route, string or switch turns one of them red although the tests of its
+own module pass. They take about 20 seconds. Run them before every push to `main`.
+
 ## Security scans (`security.yml`)
 
 OPS-05 (#481) step 2. Every job fails when its tool reports a finding **and

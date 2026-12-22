@@ -24,9 +24,20 @@ export interface SettingsColumn<T> {
   key: string
   header: ReactNode
   cell(row: T): ReactNode
-  /** The header and cells of this column hide below 768 px (they are repeated in the first column there). */
-  wideOnly?: boolean
+  /**
+   * The header and cells of this column hide below 768 px (`true`), 1024 px (`lg`) or 1280 px (`xl`). Hide a column
+   * with this, not with `className`: that is on the cells alone, and a screen reader would still read out the header
+   * of a column without cells.
+   */
+  wideOnly?: boolean | 'lg' | 'xl'
+  /** On the cells, not on the header. */
   className?: string
+}
+
+/** `!`: the pages that lay a row out as a grid on narrow screens set the cells' display too. */
+function hiddenBelow(wideOnly: SettingsColumn<unknown>['wideOnly']): string {
+  if (!wideOnly) return ''
+  return wideOnly === 'xl' ? 'max-xl:!hidden' : wideOnly === 'lg' ? 'max-lg:!hidden' : 'max-md:!hidden'
 }
 
 export interface SettingsTableProps<T> {
@@ -134,7 +145,7 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
             <thead className="bg-foreground/[0.03] text-foreground/70">
               <tr>
                 {columns.map(column => (
-                  <th key={column.key} scope="col" className={`px-3 py-2 font-medium ${column.wideOnly ? 'hidden md:table-cell' : ''}`}>{column.header}</th>
+                  <th key={column.key} scope="col" className={`px-3 py-2 font-medium ${hiddenBelow(column.wideOnly)}`}>{column.header}</th>
                 ))}
               </tr>
             </thead>
@@ -197,7 +208,7 @@ function SettingsRowView<T>({ row, rowKey, index, focusable, columns, rowLabel, 
       className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       {columns.map(column => (
-        <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
+        <td key={column.key} className={`px-3 py-2 ${hiddenBelow(column.wideOnly)} ${column.className ?? ''}`}>{column.cell(row)}</td>
       ))}
     </tr>
   )

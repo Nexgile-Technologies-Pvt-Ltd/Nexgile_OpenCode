@@ -239,7 +239,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await page.route('**/writing-standard', route => (route.request().method() === 'PUT' ? route.abort('internetdisconnected') : route.fallback()))
   await idStyle(page, 'stable').check()
   await save(page).click()
-  await expect(section(page).locator('[data-specs-problem]')).toBeVisible()
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('specs.project.errors.offline') })).toBeVisible()
   await expect(idStyle(page, 'stable')).toBeChecked()
   await expect(save(page)).toBeEnabled()
   await page.unroute('**/writing-standard')

@@ -90,7 +90,7 @@ export default function ApiTokensPage() {
 
   const serviceColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
-    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, className: 'max-xl:!hidden', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: 'xl', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
     { key: 'role', header: t('web.settings.apiTokens.role'), cell: token => <span className="rounded-full bg-accent-tint px-2 py-1 text-caption font-medium text-accent" data-org-token-role={token.role ?? ''}>{token.role ? t(TOKEN_ROLE_KEYS[token.role]) : '—'}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
     { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
@@ -112,7 +112,7 @@ export default function ApiTokensPage() {
   const personalColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
     { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}</span> },
-    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: true, className: 'max-xl:!hidden', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
+    { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: 'xl', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
     { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
     { key: 'revoke', header: <span className="sr-only">{t('web.apiTokens.list.actions')}</span>, cell: revokeCell },
