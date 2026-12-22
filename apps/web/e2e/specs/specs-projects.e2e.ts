@@ -270,7 +270,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle' })).toBeVisible()
   const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
   expect(waiting).toBe('Waiting for requirements.md approval')
-  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(waiting)
+  // the page tells a document nobody wrote yet from one that waits for approval; the list below does not
+  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
   await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
   await editor.page.locator('[data-breadcrumb-project]').click()
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')

@@ -4,9 +4,10 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
+import type { Spec, SpecApprovals, SpecPhase, SpecPhaseApproval, SpecPhaseStatus } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
@@ -128,6 +129,18 @@ export function statusWords(approvals: SpecApprovals): Words {
   const file = SPEC_DOC_FILE_NAMES[approvals.currentPhase]
   const current = approvals.phases.find((p) => p.phase === approvals.currentPhase)
   return { key: current && unwritten(current) ? 'specs.approvals.bar.starter' : 'specs.approvals.bar.waiting', values: { file } }
+}
+
+/**
+ * The phase in the spec page's header, in the bar's words: they tell a document nobody wrote yet from one that waits for
+ * approval. Null while the approvals are read, so that the line never says one and then the other. Without them (they
+ * could not be read, or nothing is left to approve) the spec's own words.
+ */
+export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { status: 'loading' | 'error' } | { status: 'ready'; value: SpecApprovals } | null): Words | null {
+  if (approvals?.status === 'ready' && approvals.value.gated) return statusWords(approvals.value)
+  const phase = phaseOf(spec)
+  const reading = !approvals || approvals.status === 'loading'
+  return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec)
 }
 
 /** A spec's work items, canceled ones left out. */

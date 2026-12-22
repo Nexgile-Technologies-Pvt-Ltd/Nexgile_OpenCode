@@ -10,7 +10,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, historyOf, statusWords, stepsOf, stepWords } from '../model'
+import { approvalProblem, approveRevision, headerPhaseWords, historyOf, statusWords, stepsOf, stepWords } from '../model'
 import { alsoReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -183,6 +183,19 @@ describe('the workflow bar', () => {
     expect(html).not.toContain('data-step-action')
     expect(html).not.toContain('data-approval-policy-open')
     expect(statusWords(value)).toEqual({ key: 'specs.approvals.bar.noGates' })
+  })
+
+  test('the page\'s phase line: nothing while the approvals are read, then the bar\'s words; without them the spec\'s own', () => {
+    const value = approvals({ phases: [phase('requirements', { state: 'current', starter: true }), phase('design'), phase('tasks')] })
+    const spec = { workflow: value.workflow }
+    const file = { file: 'requirements.md' }
+    expect(headerPhaseWords(spec, null)).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'loading' })).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'ready', value })).toEqual({ key: 'specs.approvals.bar.starter', values: file })
+    expect(headerPhaseWords(spec, { status: 'ready', value: approvals() })).toEqual({ key: 'specs.approvals.bar.waiting', values: file })
+    expect(headerPhaseWords(spec, { status: 'error' })).toEqual({ key: 'specs.project.phaseWaiting', values: file })
+    // a Quick spec has nothing to wait for
+    expect(headerPhaseWords({ workflow: { ...value.workflow, flow: 'quick' } }, null)).toEqual({ key: 'specs.project.noGates' })
   })
 
   test('Design-First and Bugfix: the steps follow the flow (C21)', () => {
