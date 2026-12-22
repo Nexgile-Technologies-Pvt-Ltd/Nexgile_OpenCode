@@ -2,7 +2,7 @@
  * What a drift check run says on GitHub when it compared nothing (SAG-06 steps 3, 5, 6 and 12): a cancelled check, a
  * skipped one, and the `neutral` ones that could not run. The text is English (GitHub shows it outside the app) and
  * holds no pull request text, path or evidence: only the reason, its code and the link to the project in Nexgile.
- * The verdict's own summary is `summary.ts`.
+ * The verdict's own summary is `summary.ts`, an urgent fix's is `urgent.ts`.
  */
 
 export interface CheckOutput {
@@ -26,15 +26,16 @@ const COULD_NOT_RUN = 'The drift check could not run'
  * What a completed check did, for `drift_checks_total{outcome}` and the "could not run" alert
  * (`infra/observability/alerts/specs-drift.yaml`): `verdict` (an agent compared), `could_not_run` (the job failed or
  * agent drafting is off), `limited` (the hourly, cost or jobs limit), `off` (the kill switch, or nobody to attribute
- * it to), `cancelled` (a newer commit).
+ * it to), `urgent` (IMP-5: an urgent fix, whose spec is owed), `cancelled` (a newer commit).
  */
-export type DriftOutcome = 'verdict' | 'could_not_run' | 'limited' | 'off' | 'cancelled'
+export type DriftOutcome = 'verdict' | 'could_not_run' | 'limited' | 'off' | 'urgent' | 'cancelled'
 
 export function outcomeOf(reason: string | null, cancelled: boolean): DriftOutcome {
   if (cancelled) return 'cancelled'
   if (reason === null) return 'verdict'
   if (reason === 'hourly_limit' || reason === 'cost_limit' || reason === 'jobs_limit') return 'limited'
   if (reason === 'turned_off' || reason === 'responsible_missing') return 'off'
+  if (reason === 'urgent_fix' || reason === 'urgent_blocked') return 'urgent'
   return 'could_not_run'
 }
 

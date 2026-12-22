@@ -9,7 +9,7 @@
  */
 
 import { basename, dirname, join, resolve } from 'node:path'
-import { getCodebaseIndex, type CodebaseSearchHit } from '@nexgile/shared/codebase-index'
+import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
 import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
 import type { ContextIgnore } from './ignore'
 
@@ -35,15 +35,15 @@ const FENCE_LANGUAGE: Record<string, string> = {
   py: 'python', pyi: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin',
   cs: 'csharp', swift: 'swift', scala: 'scala', dart: 'dart', rb: 'ruby', php: 'php',
   c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', m: 'objectivec', mm: 'objectivec',
-  sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell', sql: 'sql',
+  sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell',
   graphql: 'graphql', gql: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
   less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
   md: 'markdown', mdx: 'mdx', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', ex: 'elixir', exs: 'elixir',
 }
 
 function fenceLanguage(path: string): string {
-  const dot = path.lastIndexOf('.')
-  return dot >= 0 ? FENCE_LANGUAGE[path.slice(dot + 1).toLowerCase()] ?? '' : ''
+  const extension = fileExtension(path)
+  return FENCE_LANGUAGE[extension] ?? (extension === 'sql' || isDatabaseCode(path) ? 'sql' : '')
 }
 
 /** A fence longer than any backtick run inside the code. */
@@ -56,7 +56,9 @@ function fenceFor(text: string): string {
 function formatHit(hit: CodebaseSearchHit): string {
   const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).join(', ')})` : ''
   const fence = fenceFor(hit.text)
-  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+  // Oracle keeps a package's specification and body apart: the half that was not found is named
+  const related = (hit.related ?? []).map(r => `The ${r.half === 'body' ? 'body' : 'specification'} of ${r.name}: ${r.path}:${r.line}\n`).join('')
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
 }
 
 function plural(count: number, word: string): string {
@@ -101,7 +103,10 @@ export async function resolveCodebaseContext(
   const result = ignore
     ? {
         ...searched,
-        hits: searched.hits.filter(hit => !excludedFromIndex(ignore, folder, hit.path)).slice(0, maxHits),
+        hits: searched.hits
+          .filter(hit => !excludedFromIndex(ignore, folder, hit.path))
+          .slice(0, maxHits)
+          .map(hit => (hit.related ? { ...hit, related: hit.related.filter(r => !excludedFromIndex(ignore, folder, r.path)) } : hit)),
         otherFiles: searched.otherFiles.filter(file => !excludedFromIndex(ignore, folder, file)),
       }
     : searched
@@ -140,6 +145,12 @@ export function codebaseStatus(folder: string | undefined): ChatContextStatus {
   }
 }
 
+/** What a suggested symbol is: `function`, `package body`, `trigger on employees`, `procedure in payroll_api`. */
+function kindOf(symbol: CodebaseSymbolMatch): string {
+  const half = symbol.half === 'body' ? ' body' : symbol.half === 'spec' && symbol.kind === 'package' ? ' specification' : ''
+  return `${symbol.kind}${half}${symbol.of ? ` ${symbol.kind === 'trigger' ? 'on' : 'in'} ${symbol.of}` : ''}`
+}
+
 /** Symbols from the index matching what was typed after `#codebase`. */
 export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20, ignore?: ContextIgnore): Promise<ChatContextArgumentSuggestion[]> {
   if (!folder || !query.trim()) return []
@@ -150,6 +161,6 @@ export async function suggestCodebaseArguments(folder: string | undefined, query
   return symbols.map(symbol => ({
     value: symbol.name,
     label: symbol.name,
-    detail: `${symbol.kind} · ${symbol.path}:${symbol.line}`,
+    detail: `${kindOf(symbol)} · ${symbol.path}:${symbol.line}`,
   }))
 }

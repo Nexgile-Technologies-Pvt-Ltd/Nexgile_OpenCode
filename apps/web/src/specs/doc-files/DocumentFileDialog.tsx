@@ -1,13 +1,13 @@
 /**
- * **Download as Word** (SGN-3): what goes into the file beside the accepted text (nothing is ticked at first), then the
- * file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
+ * **Download as Word or PDF** (SGN-3): which of the two, and what goes into the file beside the accepted text (nothing is
+ * ticked at first), then the file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
  * dialog does not stop it, and a page's file tells the person when it is ready.
  *
  * `DocumentFileDialogHost` stands once in the Specs area and opens for `openFileDialog`.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type CombinedDownloadModule, type DocumentFilePart, type PlatformClient, type SpecDocumentFile } from '@nexgile/platform-client'
+import { createIdempotencyKey, DOCUMENT_FILE_FORMATS, type CombinedDownloadModule, type DocumentFileFormat, type DocumentFilePart, type PlatformClient, type SpecDocumentFile } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
@@ -19,11 +19,14 @@ import { useDocumentFile } from './useDocumentFile'
 
 type FileClient = Pick<PlatformClient, 'call'>
 
-const PART_KEYS: Record<DocumentFilePart, { label: string; hint: string }> = {
-  comments: { label: 'specs.docFiles.include.comments', hint: 'specs.docFiles.include.commentsHint' },
-  suggestions: { label: 'specs.docFiles.include.suggestions', hint: 'specs.docFiles.include.suggestionsHint' },
-  approvals: { label: 'specs.docFiles.include.approvals', hint: 'specs.docFiles.include.approvalsHint' },
-  sources: { label: 'specs.docFiles.include.sources', hint: 'specs.docFiles.include.sourcesHint' },
+const FORMAT_KEYS: Record<DocumentFileFormat, string> = { docx: 'specs.docFiles.format.docx', pdf: 'specs.docFiles.format.pdf' }
+
+/** Comments and suggestions are Word's own there; a PDF shows them. */
+const PART_KEYS: Record<DocumentFilePart, { label: string; hint: Record<DocumentFileFormat, string> }> = {
+  comments: { label: 'specs.docFiles.include.comments', hint: { docx: 'specs.docFiles.include.commentsHint', pdf: 'specs.docFiles.include.commentsHintPdf' } },
+  suggestions: { label: 'specs.docFiles.include.suggestions', hint: { docx: 'specs.docFiles.include.suggestionsHint', pdf: 'specs.docFiles.include.suggestionsHintPdf' } },
+  approvals: { label: 'specs.docFiles.include.approvals', hint: { docx: 'specs.docFiles.include.approvalsHint', pdf: 'specs.docFiles.include.approvalsHint' } },
+  sources: { label: 'specs.docFiles.include.sources', hint: { docx: 'specs.docFiles.include.sourcesHint', pdf: 'specs.docFiles.include.sourcesHint' } },
 }
 
 const MODULE_KEYS: Record<CombinedDownloadModule, string> = {
@@ -49,27 +52,38 @@ function startDownload(href: string): void {
 
 export interface FileChoicesProps {
   target: FileTarget
+  format: DocumentFileFormat
   include: ReadonlySet<DocumentFilePart>
   module: CombinedDownloadModule | undefined
   disabled: boolean
+  onFormat(format: DocumentFileFormat): void
   onInclude(part: DocumentFilePart, on: boolean): void
   onModule(module: CombinedDownloadModule): void
 }
 
 /** What goes into the file (unit tests render it with `react-dom/server`). */
-export function FileChoices({ target, include, module, disabled, onInclude, onModule }: FileChoicesProps) {
+export function FileChoices({ target, format, include, module, disabled, onFormat, onInclude, onModule }: FileChoicesProps) {
   const { t } = useTranslation()
   const id = useId()
   const parts = partsFor(target)
   const modules = target.of === 'page' ? target.modules : []
   return (
     <>
+      <fieldset disabled={disabled} className="flex flex-col gap-1 text-label-sm">
+        <legend className="mb-1 font-medium">{t('specs.docFiles.format.label')}</legend>
+        {DOCUMENT_FILE_FORMATS.map((f) => (
+          <label key={f} className="flex items-center gap-2">
+            <input type="radio" className="size-4 shrink-0 accent-accent-solid" name={`${id}-format`} checked={format === f} onChange={() => onFormat(f)} data-document-file-format={f} />
+            {t(FORMAT_KEYS[f])}
+          </label>
+        ))}
+      </fieldset>
       {modules.length > 1 && (
         <fieldset disabled={disabled} className="flex flex-col gap-1 text-label-sm">
           <legend className="mb-1 font-medium">{t('specs.docFiles.which')}</legend>
           {modules.map((m) => (
             <label key={m} className="flex items-center gap-2">
-              <input type="radio" name={`${id}-module`} checked={module === m} onChange={() => onModule(m)} data-document-file-module={m} />
+              <input type="radio" className="size-4 shrink-0 accent-accent-solid" name={`${id}-module`} checked={module === m} onChange={() => onModule(m)} data-document-file-module={m} />
               {t(MODULE_KEYS[m])}
             </label>
           ))}
@@ -90,7 +104,7 @@ export function FileChoices({ target, include, module, disabled, onInclude, onMo
             />
             <span className="flex min-w-0 flex-col">
               <span id={`${id}-${part}`}>{t(PART_KEYS[part].label)}</span>
-              <span id={`${id}-${part}-hint`} className="text-foreground/70">{t(PART_KEYS[part].hint)}</span>
+              <span id={`${id}-${part}-hint`} className="text-foreground/70">{t(PART_KEYS[part].hint[format])}</span>
             </span>
           </label>
         ))}
@@ -111,6 +125,7 @@ export interface DocumentFileDialogProps {
 
 export function DocumentFileDialog({ orgId, target, onClose, client = platform, download = startDownload }: DocumentFileDialogProps) {
   const { t } = useTranslation()
+  const [format, setFormat] = useState<DocumentFileFormat>('docx')
   const [include, setInclude] = useState<ReadonlySet<DocumentFilePart>>(new Set())
   const [module, setModule] = useState(target.of === 'page' ? target.modules[0] : undefined)
   const [asking, setAsking] = useState(false)
@@ -134,7 +149,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     if (tooMany) return
     setAsking(true)
     try {
-      setAsked(await askForFile(client, orgId, target, { include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}) }, key.current))
+      setAsked(await askForFile(client, orgId, target, { format, include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}) }, key.current))
     } catch (error) {
       setAsked(null)
       setRefusal(fileProblem(error))
@@ -186,7 +201,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
         )
       }
     >
-      <FileChoices target={target} include={include} module={module} disabled={locked} onInclude={toggle} onModule={setModule} />
+      <FileChoices target={target} format={format} include={include} module={module} disabled={locked} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page'} />}
     </SettingsDialog>

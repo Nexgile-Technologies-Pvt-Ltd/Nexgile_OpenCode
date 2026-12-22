@@ -112,6 +112,9 @@ feature the spec did not change gets no suggestion.
   AI connection, and counts toward the organisation's daily agent cost and job limits. More in
   [agent-jobs.md](agent-jobs.md#feature-updates-when-a-spec-is-finished).
 
+An [urgent fix](urgent-fixes.md) has no spec to finish. Once its pull request is merged, the agent suggests the changes
+of the features from the merged code.
+
 ### Not updated automatically
 
 When the agent did not update a feature, the Changes tab says **Not updated automatically** and why. The finish is

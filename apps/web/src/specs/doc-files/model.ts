@@ -1,5 +1,5 @@
 /**
- * SGN-3 in the web app, without React: what a Word file can be made of and what may go into it, the requests, the
+ * SGN-3 in the web app, without React: what a Word file or a PDF can be made of and what may go into it, the requests, the
  * sentences of a refusal, and which page asks for the dialog.
  *
  * A button calls `openFileDialog`; the area's `DocumentFileDialogHost` opens it. A request carries a number that grows,
@@ -11,6 +11,7 @@ import {
   DOCUMENT_FILE_PARTS,
   type CombinedDownloadModule,
   type DocumentFileFailure,
+  type DocumentFileFormat,
   type DocumentFilePart,
   type PlatformClient,
   type SpecDocumentFile,
@@ -55,8 +56,8 @@ export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
 }
 
 /** Asks for the file; throws the client's error. */
-export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, target: FileTarget, choice: { include: readonly DocumentFilePart[]; module?: CombinedDownloadModule }, idempotencyKey: string): Promise<SpecDocumentFile> {
-  const options = { format: 'docx' as const, include: [...choice.include], timeZone: browserTimeZone() ?? 'UTC' }
+export function askForFile(client: Pick<PlatformClient, 'call'>, orgId: string, target: FileTarget, choice: { format: DocumentFileFormat; include: readonly DocumentFilePart[]; module?: CombinedDownloadModule }, idempotencyKey: string): Promise<SpecDocumentFile> {
+  const options = { format: choice.format, include: [...choice.include], timeZone: browserTimeZone() ?? 'UTC' }
   if (target.of === 'document') return client.call('specs.documentFiles.createForDocument', { params: { orgId, documentId: target.documentId }, body: options }, { idempotencyKey })
   const of = target.of === 'spec' ? { specId: target.specId } : { module: choice.module ?? target.modules[0], ...(target.specIds ? { specIds: [...target.specIds] } : {}) }
   return client.call('specs.documentFiles.create', { params: { orgId, projectId: target.projectId }, body: { ...options, of } }, { idempotencyKey })
@@ -75,13 +76,17 @@ export function fileProblem(error: unknown): SpecsProblem {
   return combinedProblem(error)
 }
 
-/** Why a file could not be made. */
-export const FAILURE_KEYS: Record<DocumentFileFailure, string> = {
+const FAILURE_KEYS: Record<DocumentFileFailure, string> = {
   gone: 'specs.docFiles.failed.gone',
   too_large: 'specs.docFiles.failed.tooLarge',
   timeout: 'specs.docFiles.failed.timeout',
+  no_font: 'specs.docFiles.failed.noFont',
   failed: 'specs.docFiles.failed.failed',
 }
+
+/** Why a file could not be made. A PDF holds less than a Word file, so its sentence names that way out. */
+export const failureKey = ({ format, failure }: Pick<SpecDocumentFile, 'format' | 'failure'>): string =>
+  failure === 'too_large' && format === 'pdf' ? 'specs.docFiles.failed.tooLargePdf' : FAILURE_KEYS[failure ?? 'failed']
 
 export const isFinished = (file: Pick<SpecDocumentFile, 'status'>): boolean => file.status === 'ready' || file.status === 'failed'
 

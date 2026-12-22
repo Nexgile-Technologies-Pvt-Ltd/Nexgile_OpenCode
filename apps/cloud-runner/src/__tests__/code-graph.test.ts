@@ -181,3 +181,64 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     expect(runner.graphs.status({ path: billing.path }).state).toBe('ready')
   })
 })
+
+describe.skipIf(!found.ok)('an Oracle repository in a workspace, read by the engine itself (CIX-4)', () => {
+  const FILES: Record<string, string> = {
+    'hr/employees.tab': 'CREATE TABLE hr.employees (employee_id NUMBER, salary NUMBER);\n',
+    'hr/payroll_api.pks': 'CREATE OR REPLACE PACKAGE hr.payroll_api AS\n  PROCEDURE raise_salary(p_id NUMBER);\n  FUNCTION net_salary(p_id NUMBER) RETURN NUMBER;\nEND payroll_api;\n/\n',
+    'hr/payroll_api.pkb': `CREATE OR REPLACE PACKAGE BODY hr.payroll_api AS
+  PROCEDURE raise_salary(p_id NUMBER) IS
+  BEGIN
+    UPDATE hr.employees SET salary = salary * 1.1 WHERE employee_id = p_id;
+  END;
+  FUNCTION net_salary(p_id NUMBER) RETURN NUMBER IS
+    v NUMBER;
+  BEGIN
+    SELECT salary INTO v FROM hr.employees WHERE employee_id = p_id;
+    RETURN v;
+  END;
+END payroll_api;
+/
+`,
+    'hr/hire_api.pkg': 'CREATE OR REPLACE PACKAGE BODY hr.hire_api AS\n  PROCEDURE hire(p_id NUMBER) IS\n  BEGIN\n    INSERT INTO employees (employee_id) VALUES (p_id);\n  END;\nEND;\n/\n',
+    'hr/employees_bi.trg': "CREATE OR REPLACE TRIGGER hr.employees_bi BEFORE INSERT ON hr.employees FOR EACH ROW\nBEGIN\n  INSERT INTO hr.audit_log (what) VALUES ('hired');\nEND;\n/\n",
+    'hr/fire.prc': 'CREATE OR REPLACE PROCEDURE hr.fire(p_id NUMBER) AS\nBEGIN\n  DELETE FROM employees WHERE employee_id = p_id;\nEND;\n/\n',
+  }
+
+  it('answers who writes a table with the packages, whatever ending their files have', async () => {
+    const workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-oracle-')))
+    const quiet = setLogWriters({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} })
+    const root: CodeIndexRoot = { repository: 'acme-dev/ledger', path: codeIndexPath(workspace, 'acme-dev/ledger'), defaultBranch: 'main', mountPath: join(workspace, 'acme-dev/ledger') }
+    mkdirSync(join(root.mountPath, '.git'), { recursive: true })
+    for (const [path, text] of Object.entries(FILES)) {
+      for (const folder of [root.path, root.mountPath]) {
+        mkdirSync(join(folder, 'hr'), { recursive: true })
+        writeFileSync(join(folder, path), text)
+      }
+    }
+    writeFileSync(join(root.path, '.git'), `gitdir: ${join(root.mountPath, '.git', 'worktrees', 'index')}\n`)
+    const runner = startRunnerCodeGraphs({
+      workspaceRoot: workspace,
+      roots: () => [root],
+      commitOf: () => 'c1',
+      isEnabled: () => true,
+      runtime: found,
+      overrides: { minFreeBytes: 0, launcher: null, firstBuildWaitMs: 60_000, limits: () => ({ maxRssMb: 1500, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: { NXGRAPH_PARSE_WORKERS: '1' } }), shouldPause: () => false, mustStop: () => false },
+    })!
+    try {
+      runner.indexed(root, 'c1')
+      const callers = (symbol: string) => answerCodeGraph(getCodeGraphAccess()!, { folder: root.mountPath, tool: 'nxgraph_callers', args: { symbol }, workspaceRootPath: workspace })
+      const table = await callers('EMPLOYEES')
+      expect(table).toContain('- RAISE_SALARY (method) - hr/payroll_api.pkb:4 — via writes, in PAYROLL_API')
+      expect(table).toContain('- NET_SALARY (method) - hr/payroll_api.pkb:9 — via reads, in PAYROLL_API')
+      expect(table).toContain('- HIRE (method) - hr/hire_api.pkg:4 — via writes, in HIRE_API')
+      expect(table).toContain('- FIRE (function) - hr/fire.prc:3 — via writes')
+      expect(table).toContain('EMPLOYEES_BI')
+      expect(await callers('audit_log')).toContain('- EMPLOYEES_BI (function) - hr/employees_bi.trg:3 — via writes')
+    } finally {
+      await runner.dispose()
+      quiet()
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  }, 90_000)
+})

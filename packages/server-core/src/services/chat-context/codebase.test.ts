@@ -14,6 +14,8 @@ import {
   resolveChatContext,
   suggestChatContextArguments,
 } from './index'
+import { resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
+import type { ContextIgnore } from './ignore'
 
 let base: string
 let project: string
@@ -45,6 +47,43 @@ beforeAll(() => {
 afterAll(() => {
   disposeAllCodebaseIndexes()
   rmSync(base, { recursive: true, force: true })
+})
+
+describe('#codebase in an Oracle repository (CIX-4)', () => {
+  let oracle: string
+  beforeAll(() => {
+    oracle = join(base, 'ledger')
+    mkdirSync(join(oracle, 'hr'), { recursive: true })
+    writeFileSync(join(oracle, 'hr', 'pay_api.pks'), 'CREATE OR REPLACE PACKAGE hr.pay_api AS\n  PROCEDURE settle_overtime(p NUMBER);\nEND;\n/\n')
+    writeFileSync(join(oracle, 'hr', 'pay_api.pkb'), 'CREATE OR REPLACE PACKAGE BODY hr.pay_api AS\n  PROCEDURE settle_overtime(p NUMBER) IS\n  BEGIN NULL; END;\nEND;\n/\n')
+    writeFileSync(join(oracle, 'hr', 'hours_bi.trg'), 'CREATE OR REPLACE TRIGGER hr.hours_bi BEFORE INSERT ON hr.overtime_hours FOR EACH ROW\nBEGIN NULL; END;\n/\n')
+  })
+
+  it('shows a specification and its body as related, and a trigger with its table', async () => {
+    const { body } = await resolveCodebaseContext('settle_overtime', undefined, oracle)
+    expect(body).toContain('### hr/pay_api.pkb:1-5 (pay_api, settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
+    expect(body).toContain('### hr/pay_api.pks:1-4 (pay_api, settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
+    expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (hours_bi on overtime_hours)\n```sql')
+  })
+
+  it('does not name a half that the ignore rules hide', async () => {
+    const ignore: ContextIgnore = {
+      active: true,
+      check: path => (path.endsWith('.pkb') ? { relativePath: 'hr/pay_api.pkb', pattern: '*.pkb', source: 'global' } : null),
+      checkRead(path) { return this.check(path, false) },
+      withRoot() { return this },
+    }
+    const { body } = await resolveCodebaseContext('settle_overtime', undefined, oracle, { ignore })
+    expect(body).toContain('hr/pay_api.pks')
+    expect(body).not.toContain('pay_api.pkb')
+  })
+
+  it('suggests them with what they are', async () => {
+    const all = async (query: string) => (await suggestCodebaseArguments(oracle, query)).map(s => `${s.value}: ${s.detail}`)
+    expect(await all('settle')).toEqual(['settle_overtime: procedure in pay_api · hr/pay_api.pkb:2', 'settle_overtime: procedure in pay_api · hr/pay_api.pks:2'])
+    expect((await all('pay_api')).slice(0, 2)).toEqual(['pay_api: package body · hr/pay_api.pkb:1', 'pay_api: package specification · hr/pay_api.pks:1'])
+    expect(await all('overtime_hours')).toEqual(['hours_bi: trigger on overtime_hours · hr/hours_bi.trg:1'])
+  })
 })
 
 describe('#codebase', () => {

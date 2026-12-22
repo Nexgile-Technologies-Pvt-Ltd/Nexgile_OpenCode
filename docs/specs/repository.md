@@ -275,7 +275,8 @@ Anyone who can read the project can download it (every role), also while exports
 project or one of another organisation answers 404. One file holds at most 200 specs, 2,000 documents and 50 MB
 ("Filter the list first"), and a person may download 60 such files an hour. Each download is recorded in the project's
 activity and the audit log (`specs.repo.combined_downloaded`: the page, how many documents and the file's size, never
-the text). **Download as Word** beside it makes a [Word file](word-and-pdf.md) of the same documents.
+the text). **Download as Word or PDF** beside it makes a
+[Word file or a PDF](word-and-pdf.md) of the same documents.
 
 ## In the web app
 

@@ -13,7 +13,8 @@
  * - `statusProposals`: open proposals of **Check against code** (SAG-08), for people who may change work items;
  * - `blockedItems`: work items assigned to this person whose status is Blocked (SPC-10);
  * - `automationCalls` (AUTO-3): calls of the project's automations that wait for a person (a tool set to Confirm,
- *   AUTO-1.2), for the people who may decide them: the run's run-as person, and the project's Admins and Owners.
+ *   AUTO-1.2), for the people who may decide them: the run's run-as person, and the project's Admins and Owners;
+ * - `urgentFixes` (IMP-5): urgent fixes whose spec is owed since before today, for people who may change work items.
  *
  * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
  * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
@@ -144,6 +145,19 @@ export const ProjectHomeAutomationCall = z.strictObject({
 })
 export type ProjectHomeAutomationCall = z.infer<typeof ProjectHomeAutomationCall>
 
+/** IMP-5: an urgent fix whose spec is overdue (the link opens the fix). */
+export const ProjectHomeUrgentFix = z.strictObject({
+  fixId: Id,
+  text: z.string().max(300),
+  /** The key of the bug made for it; null once it is deleted. */
+  workItemKey: z.string().max(40).nullable(),
+  /** Who owes the spec; null when their account is gone. */
+  ownerName: z.string().max(200).nullable(),
+  /** `YYYY-MM-DD`. */
+  dueOn: z.iso.date(),
+})
+export type ProjectHomeUrgentFix = z.infer<typeof ProjectHomeUrgentFix>
+
 export const ProjectHomeBlockedItem = z.strictObject({
   workItemId: Id,
   key: z.string().max(40),
@@ -209,6 +223,7 @@ export const ProjectHome = z.strictObject({
     statusProposals: list(ProjectHomeStatusProposal),
     blockedItems: list(ProjectHomeBlockedItem),
     automationCalls: list(ProjectHomeAutomationCall),
+    urgentFixes: list(ProjectHomeUrgentFix),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),

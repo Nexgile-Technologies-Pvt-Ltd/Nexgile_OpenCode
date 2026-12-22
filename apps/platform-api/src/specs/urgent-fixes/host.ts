@@ -1,0 +1,123 @@
+/**
+ * What an urgent fix reads of its pull request at the repository's host (IMP-5): its state, labels and author, and after
+ * the merge the changed files with their differences. GitHub with an installation token of the `spec_pr_sync` set (pull
+ * requests read), GitLab with the connection's token, whatever its scope. Titles, descriptions and differences go into
+ * the agent's prompt and are never stored or logged.
+ */
+import type { UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
+import type { AppDeps } from '../../http/deps.ts'
+import { RetryJobAt } from '../../jobs/registry.ts'
+import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
+import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, type GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
+import { gitlabHost } from '../repo-sync/routes.ts'
+import type { PullRequestState } from './store.ts'
+
+/** Files read of one pull request: three pages of 100, as the drift check reads. */
+export const URGENT_FIX_MAX_FILES = 300
+
+export interface UrgentFixHost {
+  github: { client: GitHubClient; tokens: Pick<InstallationTokenService, 'installationToken'> | null }
+  gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<GitLabHostClient, 'driftMergeRequest' | 'listMergeRequestFiles'>) | null
+}
+
+export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps) })
+
+/** The repository as a read needs it (`repositories`). */
+export interface HostRepository {
+  id: string
+  installationId: string
+  fullName: string
+  provider: 'github' | 'gitlab'
+}
+
+export interface HostPullRequest {
+  number: number
+  state: PullRequestState
+  mergedAt: Date | null
+  headSha: string
+  title: string
+  body: string
+  labels: string[]
+  author: { id: string; login: string } | null
+}
+
+/** Why a pull request cannot be read: it is not there, or the host does not let Nexgile read it. */
+export type HostRefusal = 'pull_request_gone' | 'access_lost'
+
+const text = (v: unknown): string => (typeof v === 'string' ? v : '')
+const dateOf = (v: unknown): Date | null => {
+  const at = typeof v === 'string' ? new Date(v) : null
+  return at && !Number.isNaN(at.getTime()) ? at : null
+}
+const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((l) => (typeof l === 'string' ? l : text((l as { name?: unknown } | null)?.name))).filter(Boolean)
+
+/** GitHub's `GET /repos/{owner}/{repo}/pulls/{n}`, the fields read here; null when it is not one. */
+export function pullRequestOfGitHub(raw: unknown): HostPullRequest | null {
+  const p = raw as Record<string, any> | null
+  if (!p || typeof p !== 'object' || typeof p.number !== 'number' || typeof p.head?.sha !== 'string') return null
+  const mergedAt = dateOf(p.merged_at)
+  return {
+    number: p.number,
+    state: p.merged === true || mergedAt ? 'merged' : p.state === 'closed' ? 'closed' : 'open',
+    mergedAt,
+    headSha: p.head.sha.toLowerCase(),
+    title: text(p.title),
+    body: text(p.body),
+    labels: labelsOf(p.labels),
+    author: p.user && (typeof p.user.id === 'number' || typeof p.user.id === 'string') && typeof p.user.login === 'string' ? { id: String(p.user.id), login: p.user.login } : null,
+  }
+}
+
+/** Runs one read; a rate limit waits for its reset, a refusal is a value, anything else (the host is down) is tried again by the job. */
+async function reading<T>(read: () => Promise<T>): Promise<T | HostRefusal> {
+  try {
+    return await read()
+  } catch (err) {
+    if (err instanceof GitHubNotFoundError || (err instanceof GitLabHostRequestError && err.status === 404)) return 'pull_request_gone'
+    if (err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof GitLabAccessError) return 'access_lost'
+    if (err instanceof GitLabHostRequestError && err.status === 403) return 'access_lost'
+    if (err instanceof GitHubRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitHub rate limit')
+    if (err instanceof GitLabHostRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitLab rate limit')
+    throw err
+  }
+}
+
+async function githubGet(host: UrgentFixHost, orgId: string, repo: HostRepository, endpoint: string, rest: string, query?: Record<string, number>): Promise<unknown> {
+  const tokens = host.github.tokens
+  if (!tokens) throw new GitHubInstallationUnavailableError('removed')
+  const { token } = await tokens.installationToken({ orgId, installationId: repo.installationId, repositoryIds: [repo.id], permissionSet: 'spec_pr_sync', purpose: 'platform' })
+  const [owner, name] = repo.fullName.split('/') as [string, string]
+  const res = await host.github.client.request<unknown>({ endpoint, path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${rest}`, ...(query ? { query } : {}), auth: { kind: 'token', token } })
+  return res.data
+}
+
+export function readPullRequest(host: UrgentFixHost, orgId: string, repo: HostRepository, number: number): Promise<HostPullRequest | HostRefusal> {
+  return reading(async () => {
+    if (repo.provider === 'github') return pullRequestOfGitHub(await githubGet(host, orgId, repo, 'urgent_fixes.pull_request', String(number))) ?? 'pull_request_gone'
+    if (!host.gitlab) return 'access_lost'
+    const mr = await host.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).driftMergeRequest(number)
+    if (!mr) return 'pull_request_gone'
+    // `locked` is an open merge request in the middle of a merge
+    return { number: mr.iid, state: mr.state === 'opened' || mr.state === 'locked' ? 'open' : mr.state, mergedAt: mr.mergedAt, headSha: mr.sha, title: mr.title, body: mr.description, labels: mr.labels, author: mr.author }
+  })
+}
+
+/** The changed files, at most `URGENT_FIX_MAX_FILES`, each with its difference when the host gives one. */
+export function readChangedFiles(host: UrgentFixHost, orgId: string, repo: HostRepository, number: number): Promise<{ files: UrgentFixFile[]; more: boolean } | HostRefusal> {
+  return reading(async () => {
+    if (repo.provider === 'gitlab') {
+      if (!host.gitlab) return 'access_lost'
+      const { files, truncated } = await host.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).listMergeRequestFiles(number, URGENT_FIX_MAX_FILES)
+      return { files, more: truncated }
+    }
+    const files: UrgentFixFile[] = []
+    for (let page = 1; files.length < URGENT_FIX_MAX_FILES; page++) {
+      const data = await githubGet(host, orgId, repo, 'urgent_fixes.pull_request_files', `${number}/files`, { per_page: 100, page })
+      const list = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : []
+      for (const f of list) if (typeof f.filename === 'string') files.push({ path: f.filename, removed: f.status === 'removed', patch: typeof f.patch === 'string' ? f.patch : null })
+      if (list.length < 100) return { files, more: false }
+    }
+    return { files, more: true }
+  })
+}

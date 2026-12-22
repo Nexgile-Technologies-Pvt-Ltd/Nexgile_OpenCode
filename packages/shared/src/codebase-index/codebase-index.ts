@@ -20,9 +20,10 @@ import { join } from 'node:path'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { chunkLines } from './chunker.ts'
 import { LeftOutCounter, type LeftOut } from './file-rules.ts'
-import { contentReportOf, NO_CODE_RULES, saysGenerated, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
-import { extractSymbols, type CodeSymbol, type SymbolKind } from './symbols.ts'
-import { pathTerms, queryIdentifiers, queryTerms, tokenize } from './tokenize.ts'
+import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
+import { isEncodedFile, readableLines } from './sql-symbols.ts'
+import { extractSymbols, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
+import { pathTerms, queryIdentifiers, queryTerms, stem, tokenize } from './tokenize.ts'
 import {
   DEFAULT_WALK_LIMITS,
   IgnoreRules,
@@ -34,7 +35,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say). */
-const INDEX_FORMAT_VERSION = 2
+const INDEX_FORMAT_VERSION = 3
 const BM25_K1 = 1.2
 const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
@@ -42,6 +43,8 @@ const MAX_LINE_CHARS = 300
 const STALE_CHECK_MS = 30_000
 /** Once the watcher has started, the tree is checked once more after this long (`startWatching`). */
 const WATCH_CATCH_UP_MS = 1_000
+/** Most other halves of a package named with a hit: a repository can keep one for each release. */
+const MAX_RELATED = 3
 const TEST_PATH_RE = /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec|e2e)\.[a-z]+$/i
 
 export type CodebaseIndexState = 'idle' | 'indexing' | 'ready' | 'error'
@@ -61,6 +64,14 @@ export interface CodebaseIndexStatus {
   error?: string
 }
 
+/** The other half of the package or type that a hit is in: Oracle keeps the specification and the body apart. */
+export interface RelatedHalf {
+  name: string
+  half: 'spec' | 'body'
+  path: string
+  line: number
+}
+
 export interface CodebaseSearchHit {
   /** Relative to the index root, forward slashes. */
   path: string
@@ -70,6 +81,8 @@ export interface CodebaseSearchHit {
   /** Symbols defined in this chunk. */
   symbols: string[]
   text: string
+  /** Where the hit's package or type has its other half, when the index has it. */
+  related?: RelatedHalf[]
 }
 
 export interface CodebaseSearchResult {
@@ -91,6 +104,9 @@ export interface CodebaseSymbolMatch {
   kind: SymbolKind
   path: string
   line: number
+  /** The table of a trigger, the package of a procedure (`CodeSymbol.of`). */
+  of?: string
+  half?: 'spec' | 'body'
 }
 
 /** A file of the folder's repository, as Git lists it (`git ls-tree -r -l`; no submodule, no symbolic link). */
@@ -145,6 +161,8 @@ interface FoundContent {
   mtimeMs: number
 }
 
+type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema'>]
+
 interface PersistedIndex {
   version: number
   root: string
@@ -156,7 +174,7 @@ interface PersistedIndex {
     p: string
     s: number
     m: number
-    y: Array<[string, SymbolKind, number]>
+    y: PersistedSymbol[]
     c: Array<[number, number, number, number[], number[]]>
   }>
 }
@@ -168,6 +186,17 @@ const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve
 /** File name of a root's persisted index inside the cache folder. */
 export function indexCacheFileName(root: string): string {
   return `${createHash('sha1').update(root).digest('hex').slice(0, 20)}.json`
+}
+
+/** What identifies a package or type whatever its half: its kind and its name, in no case. */
+const halfKey = (symbol: CodeSymbol): string => `${symbol.kind}:${symbol.name.toLowerCase()}`
+
+/** How many folders two paths share from the root. */
+function sharedFolders(a: string, b: string): number {
+  const [one, two] = [a.split('/'), b.split('/')]
+  let n = 0
+  while (n < one.length - 1 && n < two.length - 1 && one[n] === two[n]) n++
+  return n
 }
 
 function lowerBound(array: Uint32Array, value: number): number {
@@ -203,6 +232,8 @@ export class CodebaseIndex {
   private readonly files = new Map<string, FileData>()
   /** Files whose content says that they are generated or no text. The index takes a generated one when it counts. */
   private readonly found = new Map<string, FoundContent>()
+  /** The files that hold a half of a package or type, by `halfKey`. */
+  private readonly halves = new Map<string, Set<FileData>>()
   private chunkCount = 0
   private totalChunkLength = 0
   private symbolCount = 0
@@ -328,7 +359,8 @@ export class CodebaseIndex {
       }
       // Counted by everything but its content, and still not in the index: that content, the file limit, or a checkout
       // larger than Git's blob (LFS)
-      counter.add(this.found.get(file.path)?.reason ?? (this.truncated ? 'over_limit' : 'too_large'), null)
+      const content = this.found.get(file.path)?.reason
+      counter.add(content ?? (this.truncated ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : null)
     }
     return counter.result()
   }
@@ -377,12 +409,21 @@ export class CodebaseIndex {
       for (const symbol of file.symbols) {
         if (symbol.kind === 'heading') continue
         const name = symbol.name.toLowerCase()
+        const of = symbol.of?.toLowerCase()
         let score = 0
         if (!needle) score = 1
         else if (name === needle) score = 4
         else if (name.startsWith(needle)) score = 3
         else if (name.includes(needle)) score = 2
-        if (score > 0) scored.push({ match: { name: symbol.name, kind: symbol.kind, path: file.rel, line: symbol.line }, score })
+        // `payroll.net_salary`; and a trigger by its table
+        else if (of !== undefined && symbol.kind !== 'trigger' && `${of}.${name}`.startsWith(needle)) score = `${of}.${name}` === needle ? 4 : 2
+        else if (of !== undefined && symbol.kind === 'trigger' && of.startsWith(needle)) score = of === needle ? 2.5 : 1.5
+        if (score > 0) {
+          scored.push({
+            match: { name: symbol.name, kind: symbol.kind, path: file.rel, line: symbol.line, ...(symbol.of ? { of: symbol.of } : {}), ...(symbol.half ? { half: symbol.half } : {}) },
+            score,
+          })
+        }
       }
     }
     scored.sort((a, b) => b.score - a.score || a.match.name.length - b.match.name.length || a.match.path.localeCompare(b.match.path))
@@ -479,9 +520,13 @@ export class CodebaseIndex {
     return existing !== undefined && existing.size === file.size && existing.mtimeMs === file.mtimeMs
   }
 
-  /** Whether a file with this content is indexed all the same: a generated one that someone said counts. */
+  /**
+   * Whether a file with this content is indexed all the same: a generated one that someone said counts. Saying so does
+   * not make encoded code readable: that counts only with the rules off, as every readable type then does.
+   */
   private takes(rel: string, content: ContentReason): boolean {
-    return content === 'generated' && this.rules?.asksHeader(rel) === false
+    if (content !== 'generated') return false
+    return isEncodedBy(rel, content) ? this.codeRules.off === true : this.rules?.asksHeader(rel) === false
   }
 
   private startWatching(walkedDirs: string[]): void {
@@ -613,7 +658,9 @@ export class CodebaseIndex {
       return
     }
     const lines = looksLikeText(buffer) ? buffer.toString('utf8').split(/\r?\n/) : null
-    const content: ContentReason | null = lines === null ? 'binary' : saysGenerated(file.rel, lines) ? 'generated' : null
+    const database = isDatabaseCode(file.rel)
+    const generated = lines !== null && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
+    const content: ContentReason | null = lines === null ? 'binary' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs })
     else this.found.delete(file.rel)
     if (lines === null || (content && !this.takes(file.rel, content))) {
@@ -622,13 +669,14 @@ export class CodebaseIndex {
     }
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
     const symbols = extractSymbols(file.rel, lines)
+    const readable = database ? readableLines(lines) : lines
     const chunks: ChunkData[] = []
     for (const range of chunkLines(lines.length, symbols)) {
       const counts = new Map<number, number>()
       let length = 0
       for (let i = range.start - 1; i < range.end; i++) {
-        const line = lines[i]!
-        if (line.length > 2000) continue // minified or data lines
+        const line = readable[i]
+        if (line == null || line.length > 2000) continue // encoded, minified or data lines
         for (const term of tokenize(line)) {
           const id = this.termId(term)
           counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -659,6 +707,13 @@ export class CodebaseIndex {
   private addFile(data: FileData): void {
     this.files.set(data.rel, data)
     this.symbolCount += data.symbols.length
+    for (const symbol of data.symbols) {
+      if (!symbol.half) continue
+      const key = halfKey(symbol)
+      const held = this.halves.get(key)
+      if (held) held.add(data)
+      else this.halves.set(key, new Set([data]))
+    }
     for (const chunk of data.chunks) {
       this.chunkCount++
       this.totalChunkLength += chunk.length
@@ -671,6 +726,12 @@ export class CodebaseIndex {
     if (!data) return
     this.files.delete(rel)
     this.symbolCount -= data.symbols.length
+    for (const symbol of data.symbols) {
+      if (!symbol.half) continue
+      const held = this.halves.get(halfKey(symbol))
+      held?.delete(data)
+      if (held?.size === 0) this.halves.delete(halfKey(symbol))
+    }
     for (const chunk of data.chunks) {
       this.chunkCount--
       this.totalChunkLength -= chunk.length
@@ -724,6 +785,11 @@ export class CodebaseIndex {
           const name = symbol.name.toLowerCase()
           if (identifiers.has(name)) score += 15
           else if (termSet.has(name)) score += 2 * this.idf(this.termIds.get(name)!)
+          // a question about a table is one about its triggers too
+          if (symbol.kind !== 'trigger' || symbol.of === undefined) continue
+          const table = symbol.of.toLowerCase()
+          if (identifiers.has(table)) score += 8
+          else if (termSet.has(stem(table))) score += this.idf(this.termIds.get(stem(table))!)
         }
         if (score <= 0) continue
         // Path matches ("the mention parser" → src/mentions/…)
@@ -740,7 +806,7 @@ export class CodebaseIndex {
 
     const hits: CodebaseSearchHit[] = []
     const perFile = new Map<string, number>()
-    const fileLines = new Map<string, string[] | null>()
+    const fileLines = new Map<string, readonly (string | null)[] | null>()
     let chars = 0
     let consumed = 0
     for (const candidate of candidates) {
@@ -751,7 +817,8 @@ export class CodebaseIndex {
       let lines = fileLines.get(candidate.file.rel)
       if (lines === undefined) {
         try {
-          lines = (await readFile(join(this.root, candidate.file.rel), 'utf8')).split(/\r?\n/)
+          const read = (await readFile(join(this.root, candidate.file.rel), 'utf8')).split(/\r?\n/)
+          lines = isDatabaseCode(candidate.file.rel) ? readableLines(read) : read
         } catch {
           lines = null
         }
@@ -760,6 +827,7 @@ export class CodebaseIndex {
       if (!lines) continue
       const end = Math.min(candidate.chunk.end, lines.length)
       const slice = lines.slice(candidate.chunk.start - 1, end)
+        .filter(line => line !== null)
         .map(line => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line))
       let text = slice.join('\n')
       const budget = maxChars - chars
@@ -769,6 +837,7 @@ export class CodebaseIndex {
       }
       chars += text.length
       perFile.set(candidate.file.rel, count + 1)
+      const related = this.relatedHalves(candidate.file, candidate.chunk)
       hits.push({
         path: candidate.file.rel,
         startLine: candidate.chunk.start,
@@ -776,8 +845,9 @@ export class CodebaseIndex {
         score: Math.round(candidate.score * 100) / 100,
         symbols: candidate.file.symbols
           .filter(s => s.line >= candidate.chunk.start && s.line <= candidate.chunk.end && s.kind !== 'heading')
-          .map(s => s.name),
+          .map(s => (s.kind === 'trigger' && s.of ? `${s.name} on ${s.of}` : s.name)),
         text,
+        ...(related.length > 0 ? { related } : {}),
       })
     }
     // Keep each file's chunks in line order, files in order of their best hit
@@ -795,6 +865,43 @@ export class CodebaseIndex {
       otherFiles.push(candidate.file.rel)
     }
     return { hits, otherFiles, terms }
+  }
+
+  /**
+   * Where the packages and types that `chunk` shows have their other half. The nearest one: of the same schema where both
+   * halves name one, then in the same file, then by the folders the paths share; several only where they are equally near.
+   */
+  private relatedHalves(file: FileData, chunk: ChunkData): RelatedHalf[] {
+    if (this.halves.size === 0) return []
+    const shown: CodeSymbol[] = []
+    for (let i = file.symbols.length - 1; i >= 0; i--) {
+      const symbol = file.symbols[i]!
+      if (symbol.line > chunk.end) continue
+      // a procedure or function of a unit; the unit itself is above it
+      if (symbol.of !== undefined && symbol.kind !== 'trigger') continue
+      if (symbol.half) shown.push(symbol)
+      if (symbol.line <= chunk.start) break
+    }
+    const out: RelatedHalf[] = []
+    for (const own of shown.reverse()) {
+      const found: Array<{ at: RelatedHalf; near: number }> = []
+      for (const other of this.halves.get(halfKey(own)) ?? []) {
+        for (const symbol of other.symbols) {
+          if (!symbol.half || symbol.half === own.half || halfKey(symbol) !== halfKey(own)) continue
+          // already in the hit's own text
+          if (other === file && symbol.line >= chunk.start && symbol.line <= chunk.end) continue
+          const [a, b] = [own.schema?.toLowerCase(), symbol.schema?.toLowerCase()]
+          if (a !== undefined && b !== undefined && a !== b) continue
+          const near = (a !== undefined && a === b ? 10_000 : 0) + (other === file ? 5_000 : sharedFolders(file.rel, other.rel))
+          found.push({ at: { name: symbol.name, half: symbol.half, path: other.rel, line: symbol.line }, near })
+        }
+      }
+      const nearest = Math.max(0, ...found.map(f => f.near))
+      for (const { at } of found.filter(f => f.near === nearest).sort((x, y) => (x.at.path < y.at.path ? -1 : x.at.path > y.at.path ? 1 : x.at.line - y.at.line))) {
+        if (out.length < MAX_RELATED && !out.some(o => o.path === at.path && o.line === at.line)) out.push(at)
+      }
+    }
+    return out
   }
 
   // ==========================================================================
@@ -840,7 +947,10 @@ export class CodebaseIndex {
         p: file.rel,
         s: file.size,
         m: file.mtimeMs,
-        y: file.symbols.map(s => [s.name, s.kind, s.line] as [string, SymbolKind, number]),
+        y: file.symbols.map((s): PersistedSymbol => {
+          const { name, kind, line, ...more } = s
+          return Object.keys(more).length > 0 ? [name, kind, line, more] : [name, kind, line]
+        }),
         c: file.chunks.map(chunk => {
           // Remapped ids must stay sorted for binary search
           const pairs = [...chunk.termIds].map((id, i) => [mapId(id), chunk.tfs[i]!] as const).sort((a, b) => a[0] - b[0])
@@ -874,7 +984,7 @@ export class CodebaseIndex {
         rel: file.p,
         size: file.s,
         mtimeMs: file.m,
-        symbols: file.y.map(([name, kind, line]) => ({ name, kind, line })),
+        symbols: file.y.map(([name, kind, line, more]) => ({ name, kind, line, ...more })),
         chunks: file.c.map(([start, end, length, ids, tfs]) => {
           const pairs = ids.map((id, i) => [idMap[id]!, tfs[i]!] as const).sort((a, b) => a[0] - b[0])
           return {

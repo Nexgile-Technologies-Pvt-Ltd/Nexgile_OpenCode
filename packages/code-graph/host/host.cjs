@@ -162,7 +162,7 @@ function useOneWorker() {
 }
 
 async function build(request) {
-  const { root, store, engineId, maxRssMb = 0, maxFiles = 0, timeoutMs = 0, niceness = 10, env = {}, commit = null, force = false } = request
+  const { root, store, engineId, maxRssMb = 0, maxFiles = 0, timeoutMs = 0, niceness = 10, env = {}, endings = {}, commit = null, force = false } = request
   if (typeof root !== 'string' || !path.isAbsolute(root) || typeof store !== 'string' || !path.isAbsolute(store) || !engineId) {
     throw fail('bad_request', 'root, store and engineId are needed')
   }
@@ -175,7 +175,8 @@ async function build(request) {
   const startedAt = Date.now()
   new Worker(__filename, { workerData: { watch: true, maxRssMb, timeoutMs, parentPid: process.ppid } }).unref()
 
-  const { NxGraph, unsafeRoot } = engine()
+  const { root: folder, NxGraph, unsafeRoot } = engine()
+  tellEndings(folder, endings)
   const unsafe = unsafeRoot(root)
   if (unsafe) throw fail('unsafe_folder', `Not a project folder: ${unsafe}`)
   fs.mkdirSync(store, { recursive: true })
@@ -271,6 +272,26 @@ async function build(request) {
   }
 }
 
+/**
+ * Has the engine read more file endings than it knows, as if each repository's `nxgraph.json` named them. The engine asks
+ * for that file's list whenever it looks at a path, so this is the one place to add to it; the repository's own words win.
+ * A Salesforce project has `.tab` files of its own, which the engine reads by their folder: there the ending is not told.
+ */
+function tellEndings(folder, endings) {
+  if (Object.keys(endings).length === 0) return
+  const settings = require(path.join(folder, 'dist', 'project-config.js'))
+  const own = settings.loadExtensionOverrides
+  const told = new Map()
+  settings.loadExtensionOverrides = root => {
+    if (!told.has(root)) {
+      const { '.tab': tab, ...rest } = endings
+      const salesforce = ['sfdx-project.json', 'package.xml', 'src/package.xml', 'manifest/package.xml'].some(name => fs.existsSync(path.join(root, name)))
+      told.set(root, tab === undefined || salesforce ? rest : { ...rest, '.tab': tab })
+    }
+    return { ...told.get(root), ...own(root) }
+  }
+}
+
 /** Folds the write-ahead log in, leaves WAL mode and checks the file, so a reader opens one plain file. */
 function finishDatabase(file) {
   const { DatabaseSync } = require('node:sqlite')
@@ -357,6 +378,13 @@ function dataLinks(findAllSymbols) {
     return { name: written.size === 1 ? refs[0].name : symbol, nodes: [], refs }
   }
 
+  /** The package, class or program that `node` is a part of; null for one that stands alone in its file. */
+  const wholeOf = (graph, node) => {
+    const [link] = graph.getIncomingEdgesTo([node.id], ['contains'])
+    const whole = link ? graph.getNode(link.source) : null
+    return whole && whole.kind !== 'file' ? whole : null
+  }
+
   /** One row for each piece of code and what it uses: `node` or, when it is not declared here, `name`. */
   const linksOf = ({ graph, db }, { nodes, refs }, direction) => {
     const own = new Set(nodes.map(node => node.id))
@@ -370,8 +398,8 @@ function dataLinks(findAllSymbols) {
       const links = [...graph.getIncomingEdgesTo([...own], DATA_LINKS), ...refs]
       for (const { source, kind, line } of links) {
         const node = graph.getNode(source)
-        // Shown where it reads, not where it starts
-        if (node) add(node.id, { node, line: line || node.startLine }, kind)
+        // Shown where it reads, not where it starts, and with the package or program it is a part of
+        if (node) add(node.id, { node, line: line || node.startLine, from: wholeOf(graph, node) }, kind)
       }
       return [...rows.values()]
     }

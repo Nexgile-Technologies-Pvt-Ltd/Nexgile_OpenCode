@@ -1,5 +1,5 @@
 /**
- * A Word file someone asked for, `/o/:orgSlug/specs/:KEY/files/:fileId` (SGN-3), where the notification leads: being made,
+ * A Word file or a PDF someone asked for, `/o/:orgSlug/specs/:KEY/files/:fileId` (SGN-3), where the notification leads: being made,
  * ready to download, or why it could not be made. Only that person has the page; a file that is gone after its seven
  * days says so.
  */

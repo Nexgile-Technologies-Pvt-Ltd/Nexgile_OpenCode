@@ -31,6 +31,7 @@ import { registerKnowledgeResolvers } from '../../src/knowledge/authz.ts'
 import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
 import { registerFindingResolver } from '../../src/specs/finding-access.ts'
+import { registerUrgentFixResolver } from '../../src/specs/urgent-fixes/routes.ts'
 import { registerTestsResolvers } from '../../src/testing/authz.ts'
 import { registerReleasesResolvers } from '../../src/specs/releases/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
@@ -144,6 +145,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerVersionResolver(workspaces.grants)
   // IMP-10: the security_finding resolver (the people on a finding's list)
   registerFindingResolver(workspaces.grants)
+  registerUrgentFixResolver(workspaces.grants)
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)

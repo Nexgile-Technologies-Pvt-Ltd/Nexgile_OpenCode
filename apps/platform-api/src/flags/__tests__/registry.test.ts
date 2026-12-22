@@ -77,6 +77,16 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      // IMP-5: urgent fixes
+      'specs.urgentFixes.list': 'specs.urgent_fixes',
+      'specs.urgentFixes.create': 'specs.urgent_fixes',
+      'specs.urgentFixes.export': 'specs.urgent_fixes',
+      'specs.urgentFixes.settings': 'specs.urgent_fixes',
+      'specs.urgentFixes.get': 'specs.urgent_fixes',
+      'specs.urgentFixes.update': 'specs.urgent_fixes',
+      'specs.urgentFixes.draft': 'specs.urgent_fixes',
+      'specs.urgentFixes.close': 'specs.urgent_fixes',
+      'specs.urgentFixes.reopen': 'specs.urgent_fixes',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',

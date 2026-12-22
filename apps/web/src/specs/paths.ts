@@ -20,7 +20,8 @@
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
- *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2)
+ *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2),
+ *                                        urgent-fixes (IMP-5)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
@@ -51,13 +52,15 @@
  *   '<KEY>/tests/runs/<runId>'           a test run, with its table's filters and the open execution in `?…` (TST-3)
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
- *   '<KEY>/files/<id>'                   a Word file the person asked for (SGN-3)
+ *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
+ *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -68,7 +71,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -139,7 +142,7 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
-  /** SGN-3: a Word file the person asked for. */
+  /** SGN-3: a Word file or a PDF the person asked for. */
   | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
@@ -147,6 +150,9 @@ export type SpecsRoute =
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** IMP-5: the project's urgent fixes, and one by its id. */
+  | { page: 'urgentFixes'; key: string }
+  | { page: 'urgentFix'; key: string; fixId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -292,6 +298,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
     return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'urgent-fixes') {
+    if (third === undefined) return { page: 'urgentFixes', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'urgentFix', key, fixId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'feedback') {
     if (third === undefined) return { page: 'feedback', key }
     if (third === 'themes') {
@@ -390,7 +400,7 @@ export function productPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/product`
 }
 
-/** SGN-3: a Word file the person asked for, by its id. */
+/** SGN-3: a Word file or a PDF the person asked for, by its id. */
 export function documentFilePath(orgSlug: string, key: string, fileId: string): string {
   return `${projectPath(orgSlug, key)}/files/${enc(fileId)}`
 }
@@ -508,6 +518,21 @@ export function releaseComparePath(orgSlug: string, key: string, releaseId: stri
 
 /** Whether `value` can be a security finding's id (a UUID). */
 export function isSecurityFindingId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** IMP-5: the project's urgent fixes, with the list's filter when given (`?show=overdue`, `urgent/model.ts`). */
+export function urgentFixesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/urgent-fixes${search}`
+}
+
+/** IMP-5: an urgent fix, by its id: the address the emails use too. */
+export function urgentFixPath(orgSlug: string, key: string, fixId: string): string {
+  return `${urgentFixesPath(orgSlug, key)}/${enc(fixId)}`
+}
+
+/** Whether `value` can be an urgent fix's id (a UUID). */
+export function isUrgentFixId(value: string): boolean {
   return UUID.test(value)
 }
 

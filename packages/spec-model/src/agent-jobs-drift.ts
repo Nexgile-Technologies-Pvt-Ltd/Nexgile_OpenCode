@@ -9,6 +9,8 @@
  * SAG-01's prompts wrap them. The runner puts the changed files where the prompt holds `{{DIFF_STAT}}`.
  */
 import { escapeUntrustedData, SPEC_AGENT_DIFF_STAT_PLACEHOLDER, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { EARS_LANGUAGES } from './ears-languages.ts';
+import { writingLanguageOf } from './writing-language.ts';
 
 export type DriftItemVerdict = 'matches' | 'partial' | 'differs' | 'not_addressed';
 export const DRIFT_ITEM_VERDICTS: readonly DriftItemVerdict[] = ['matches', 'partial', 'differs', 'not_addressed'] as const;
@@ -54,6 +56,17 @@ const cut = (s: string, max: number): string => {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('')}…`;
 };
 
+/** LNG-3: the language a section of each document is written in, when one is not English. */
+function documentLanguagesLine(documents: readonly SpecAgentDocument[]): string[] {
+  const parts = documents.map((d) => ({ kind: d.target, markdown: d.markdown }));
+  const named = parts.flatMap((d) => {
+    const file = (DOCUMENT_FILE as Record<string, string | undefined>)[d.kind];
+    const language = writingLanguageOf(d, parts, 'en');
+    return file && language !== 'en' ? [`${file} is in ${EARS_LANGUAGES[language].englishName}`] : [];
+  });
+  return named.length > 0 ? [`${named.join(', ')}: write a section of it in its language, with the headings and the keywords of criteria it uses.`] : [];
+}
+
 /** The prompt of a `drift_check` job; it holds `{{DIFF_STAT}}` (inside its data tag) for the runner's changed files. */
 export function buildDriftCheckPrompt(opts: { pr: { number: number; title: string; body: string }; items: DriftItem[]; documents: SpecAgentDocument[] }): string {
   const items = opts.items.slice(0, DRIFT_MAX_ITEMS);
@@ -76,6 +89,7 @@ export function buildDriftCheckPrompt(opts: { pr: { number: number; title: strin
     'Give the file and line, and what in them shows it, as evidence.',
     'When the code is right and the spec is out of date, propose a spec update: an existing heading of requirements.md, bugfix.md or design.md, and the whole section under it rewritten (the heading line first, down to the next heading of the same level).',
     'Name a heading of level 2 or deeper that appears once in that document (a requirement\'s own heading, not a repeated one such as "Acceptance Criteria"). Never propose a heading that is not in the document.',
+    ...documentLanguagesLine(opts.documents),
     'List changed files that no linked item and no requirement covers under `unexpected`.',
     '',
     '## Data',

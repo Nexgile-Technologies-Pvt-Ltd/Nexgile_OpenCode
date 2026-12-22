@@ -81,6 +81,8 @@ describe.skipIf(!found.ok)('CodeGraphs', () => {
     try {
       const path = project('app')
       await graphs.ask({ path }, path, 'nxgraph_explore', { query: 'x' })
+      // and tells it the endings of PL/SQL and SQL the engine does not know (CIX-4)
+      expect(builds(path)[0].endings).toMatchObject({ '.pkg': 'plsql', '.vw': 'plsql', '.tab': 'plsql' })
       expect(builds(path)[0]).toMatchObject({ secret: null, gitHooks: process.platform === 'win32' ? 'NUL' : '/dev/null' })
     } finally {
       if (before === undefined) delete process.env.ANTHROPIC_API_KEY

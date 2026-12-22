@@ -30,6 +30,11 @@ export interface BuildRequest {
   niceness?: number
   /** The engine's settings (`NXGRAPH_*` only). */
   env?: Record<string, string>
+  /**
+   * File endings the engine does not know by itself, each with its dot, and its name of the language to read them as
+   * (`graphEndings` of the code index's table). What the repository's own `nxgraph.json` says of an ending wins.
+   */
+  endings?: Record<string, string>
 }
 
 /** `graph.json`: the published graph of a store. */

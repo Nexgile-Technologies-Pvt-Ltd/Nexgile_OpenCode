@@ -118,6 +118,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
@@ -341,6 +342,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerTestsResolvers()
   // IMP-10: a security finding resolves for the people on its list only (idempotent)
   registerFindingResolver()
+  // IMP-5: an urgent fix resolves to its project (idempotent)
+  registerUrgentFixResolver()
   // SCP-4: a project's releases and a release resolve to releases.read, releases.write and releases.delete
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
@@ -540,6 +543,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // IMP-5: the draft of a merged urgent fix (both roles), and the pull requests that carry its label (where the
+    // hosts' webhook jobs run)
+    const stopUrgentFixes = startUrgentFixes(urgentFixesEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
+    deps.lifecycle.onShutdown('specs.urgent_fixes', async () => stopUrgentFixes())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
@@ -616,6 +623,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestAgentJobs(registry)
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
+    // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
+    registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)

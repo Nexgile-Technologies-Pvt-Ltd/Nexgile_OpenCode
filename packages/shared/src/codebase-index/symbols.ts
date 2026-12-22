@@ -4,7 +4,10 @@
  * Line-based patterns per language family: no parser, no network, fast enough to run on every
  * save. They find the definitions people ask about (functions, classes, interfaces, types,
  * methods, headings), which the index uses to boost matches and to chunk files at definitions.
+ * The statements of a database span lines: sql-symbols.ts reads those.
  */
+import { fileTypeOf } from './file-types.ts'
+import { sqlSymbols, withPackagesAndTriggers } from './sql-symbols.ts'
 
 export type SymbolKind =
   | 'function'
@@ -16,12 +19,21 @@ export type SymbolKind =
   | 'variable'
   | 'module'
   | 'heading'
+  | 'package'
+  | 'procedure'
+  | 'trigger'
 
 export interface CodeSymbol {
   name: string
   kind: SymbolKind
   /** 1-based line of the definition. */
   line: number
+  /** What it belongs to: the table or view of a trigger, the package or type of a procedure or function in it. */
+  of?: string
+  /** Which half of a package or type it is: Oracle keeps the specification and the body apart, often in two files. */
+  half?: 'spec' | 'body'
+  /** The schema such a half is written with, where it is. */
+  schema?: string
 }
 
 interface Rule {
@@ -143,15 +155,25 @@ export function fileExtension(relPath: string): string {
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
 }
 
+/**
+ * Whether `relPath` is a file of a database that sql-symbols.ts reads whole: PL/SQL and the endings of SQL other than
+ * `.sql`, whose results are kept as they have always been.
+ */
+export function isDatabaseCode(relPath: string): boolean {
+  const ext = fileExtension(relPath)
+  const language = ext === 'sql' ? undefined : fileTypeOf('', ext)?.language
+  return language === 'SQL' || language === 'PL/SQL'
+}
+
 /** Whether symbol extraction knows this file's language. */
 export function hasSymbolRules(relPath: string): boolean {
-  return fileExtension(relPath) in RULES_BY_EXTENSION
+  return fileExtension(relPath) in RULES_BY_EXTENSION || isDatabaseCode(relPath)
 }
 
 /** Definitions in a file, in line order. Lines inside fenced code blocks of Markdown are skipped. */
 export function extractSymbols(relPath: string, lines: readonly string[]): CodeSymbol[] {
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
-  if (!rules) return []
+  if (!rules) return isDatabaseCode(relPath) ? sqlSymbols(lines) : []
   const isMarkdown = rules === MARKDOWN_RULES
   const symbols: CodeSymbol[] = []
   let inFence = false
@@ -172,5 +194,5 @@ export function extractSymbols(relPath: string, lines: readonly string[]): CodeS
       break
     }
   }
-  return symbols
+  return rules === SQL_RULES ? withPackagesAndTriggers(symbols, lines) : symbols
 }

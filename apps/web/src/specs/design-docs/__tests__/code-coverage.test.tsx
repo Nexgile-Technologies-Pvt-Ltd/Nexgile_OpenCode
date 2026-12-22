@@ -125,6 +125,10 @@ describe('the Code coverage panel', () => {
     expect(few).toContain('1 lock file of a package manager')
     expect(few).not.toContain('Many files of this repository')
     expect(few).not.toContain('data-left-out-more')
+    // what Oracle encoded is said as that, not as a folder of generated files (CIX-4)
+    const encoded = view({ repositories: [{ ...REPO, leftOut: { files: 3, manyUnknown: false, groups: [{ reason: 'generated', label: 'wrapped', files: 3 }] } }] })
+    expect(encoded).toContain('3 encoded by Oracle (wrapped PL/SQL, not readable)')
+    expect(encoded).toContain('aria-label="Show files: 3 encoded by Oracle (wrapped PL/SQL, not readable)"')
     // everything is counted: nothing is said
     expect(view({})).not.toContain('not counted')
   })

@@ -11,6 +11,7 @@ import { DiagramDrawer, DIAGRAM_LIMITS } from '../diagrams.ts'
 import { acceptedComments } from '../maker.ts'
 import { inMakerFolder, MakerFailed, runMaker } from '../run-maker.ts'
 import { fileWords, translator } from '../../specs/doc-files/words.ts'
+import { pdfFile } from './pdf-files.ts'
 import { wordFile } from './word-files.ts'
 
 const scripts = await mkdtemp(join(tmpdir(), 'maker-test-'))
@@ -43,6 +44,17 @@ describe('the process', () => {
       await Bun.write(join(folder, 'd0.json'), JSON.stringify({ text: { markdown: '# Hello\n\nworld' }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
       expect(await runMaker<unknown>(folder, 'make')).toEqual({ ok: { headings: 1, comments: 0 } })
       expect(wordFile(await Bun.file(join(folder, 'out')).bytes()).text).toContain('world')
+    }))
+
+  test('makes a PDF of the same folder, and says when it has no font for the letters', () =>
+    inMakerFolder(async (folder) => {
+      await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), format: 'pdf' }))
+      const write = (markdown: string) => Bun.write(join(folder, 'd0.json'), JSON.stringify({ text: { markdown }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+      await write('# Hello\n\nworld')
+      expect(await runMaker<unknown>(folder, 'make')).toEqual({ ok: { headings: 1, comments: 0 } })
+      expect((await pdfFile(await Bun.file(join(folder, 'out')).bytes())).text).toContain('world')
+      await write('# Hello\n\nสวัสดี')
+      expect(await runMaker<unknown>(folder, 'make')).toEqual({ refused: 'no_font' })
     }))
 
   test('knows no secret of the service: only PATH and its folder', () =>

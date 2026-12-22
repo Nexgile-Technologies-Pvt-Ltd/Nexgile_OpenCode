@@ -33,6 +33,8 @@ export interface Pull {
   head: string
   base: string
   draft: boolean
+  /** IMP-5: its labels, by name. */
+  labels: string[]
   state: 'open' | 'closed'
   merged: boolean
   author: string
@@ -389,7 +391,7 @@ export class FakeState {
     const id = this.id()
     const p: Pull = {
       repo: repo.fullName, number, id, nodeId: `PR_fake${id}`, title: input.title, body: input.body ?? '', head, base,
-      draft: !!input.draft, state: 'open', merged: false, author: input.author, createdAt: now, updatedAt: now,
+      draft: !!input.draft, labels: [], state: 'open', merged: false, author: input.author, createdAt: now, updatedAt: now,
       closedAt: null, mergedAt: null, mergeCommitSha: null, frozenHeadSha: null, frozenBaseSha: null, autoMerge: null,
       comments: [], reviews: [], reviewComments: [],
     }

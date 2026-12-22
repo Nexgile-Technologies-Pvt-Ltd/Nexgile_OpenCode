@@ -13,15 +13,17 @@
  *   which `{{title}}`, `{{project}}`, `{{version}}`, `{{state}}`, `{{date}}` and `{{label}}` are filled in;
  * - properties by which a returned file is recognised: `nexgile.document.<n>` holds a document's id and its revision.
  */
-import { Document, Packer, Paragraph, patchDocument, PatchType, TextRun } from 'docx'
+import { Document, Packer, Paragraph, patchDocument, TextRun } from 'docx'
 import { estimatePageNumbers } from 'docx/layout'
 import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate } from 'fflate'
-import { headingsOfTree, inlineText, type TreeBlock } from '@nexgile/spec-editor'
-import type { DocFileHead, DocFileItem } from './content.ts'
-import { A4, WordBody, type WordComment, type WordDocumentInput } from './word-body.ts'
+import type { TreeBlock } from '@nexgile/spec-editor'
+import type { DocFileHead } from './content.ts'
+import { appendixHeadings, hasTitle, headingsOf, levelShift, type FileHeading, type FileItem } from './items.ts'
+import { A4, textWidthOf } from './page-layout.ts'
+import { WordBody, type WordComment } from './word-body.ts'
 import { WordLists } from './word-lists.ts'
 import { builtInStyles, contentsStyle, stylesOfTemplate, type WordStyles } from './word-styles.ts'
-import { MEDIA_TYPES, readTemplate, type Edge, type WordTemplate } from './word-template.ts'
+import { filledTemplate, MEDIA_TYPES, type Edge } from './word-template.ts'
 import type { Picture } from './pictures.ts'
 import { isRightToLeft } from './scripts.ts'
 import { xmlText } from './xml-text.ts'
@@ -29,27 +31,11 @@ import { xmlText } from './xml-text.ts'
 /** The property that names a document of the file, by its number from 1. */
 export const documentProperty = (n: number) => `nexgile.document.${n}`
 
-/** A document of the file (`DocFileItem`), with how to read it. */
-export interface WordItem extends Pick<DocFileItem, 'id' | 'group' | 'title' | 'revision' | 'line'> {
-  /** Its blocks: read once for the contents and once for the text, so the file never holds every document. */
-  blocks: () => Promise<readonly TreeBlock[]>
-  /** What goes with them. */
-  parts: (blocks: readonly TreeBlock[]) => Promise<Pick<WordDocumentInput, 'comments' | 'changes' | 'pictures' | 'diagrams' | 'links' | 'videos'>>
-}
-
 export interface WordResult {
   bytes: Uint8Array
   headings: number
   comments: number
 }
-
-interface Entry {
-  level: number
-  text: string
-}
-
-/** Whether a document begins with its own title, so it needs none added. */
-const hasTitle = (blocks: readonly TreeBlock[]) => blocks[0]?.type === 'heading' && blocks[0].level === 1 && inlineText(blocks[0].inline).trim() !== ''
 
 const xmlDeclaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -73,19 +59,6 @@ class Relationships {
   }
 
   xml = () => this.rows.join('')
-}
-
-/** The template's header and footer with this file's words in them. */
-async function filledTemplate(head: DocFileHead, stored: Uint8Array): Promise<WordTemplate> {
-  const values = { title: head.title, project: head.project, version: head.version, state: head.state, date: head.date, label: head.label ?? '' }
-  const file = await patchDocument({
-    outputType: 'uint8array',
-    data: stored,
-    patches: Object.fromEntries(Object.entries(values).map(([name, text]) => [name, { type: PatchType.PARAGRAPH, children: [new TextRun(text)] }])),
-    keepOriginalStyles: true,
-    trimPlaceholders: true,
-  })
-  return readTemplate(file)
 }
 
 const run = (text: string) => `<w:r>${isRightToLeft(text) ? '<w:rPr><w:rtl/></w:rPr>' : ''}<w:t xml:space="preserve">${xmlText(text)}</w:t></w:r>`
@@ -113,7 +86,7 @@ function builtInEdge(kind: 'header' | 'footer', head: DocFileHead, styles: WordS
  * The contents: Word's own field, with an entry for every heading, so it is complete before Word updates it. `pages` are
  * their page numbers as far as they are known; null writes the entries without a place for one.
  */
-function contentsXml(heading: string, entries: readonly Entry[], styles: WordStyles, textWidth: number, pages: readonly string[] | null): string {
+function contentsXml(heading: string, entries: readonly FileHeading[], styles: WordStyles, textWidth: number, pages: readonly string[] | null): string {
   const deepest = Math.min(9, Math.max(1, ...entries.map((e) => e.level)))
   const begin = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-${deepest}" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
   const lines = entries.map((e, i) => {
@@ -131,7 +104,7 @@ function contentsXml(heading: string, entries: readonly Entry[], styles: WordSty
 }
 
 /** The package without its body: the library's, with the comments and the properties. */
-async function packageOf(head: DocFileHead, items: readonly WordItem[], comments: readonly WordComment[], evenAndOdd: boolean): Promise<Record<string, Uint8Array>> {
+async function packageOf(head: DocFileHead, items: readonly FileItem[], comments: readonly WordComment[], evenAndOdd: boolean): Promise<Record<string, Uint8Array>> {
   const document = new Document({
     title: head.title,
     subject: head.project,
@@ -213,11 +186,11 @@ async function pagesOf(file: Uint8Array, entries: number): Promise<string[]> {
 }
 
 /** Makes the file; `items` are read one after the other. */
-export async function makeWord(head: DocFileHead, items: readonly WordItem[], template: Uint8Array | null): Promise<WordResult> {
+export async function makeWord(head: DocFileHead, items: readonly FileItem[], template: Uint8Array | null): Promise<WordResult> {
   const own = template ? await filledTemplate(head, template) : null
   const styles = own?.stylesXml ? stylesOfTemplate(own.stylesXml, own.styles) : builtInStyles(head.language)
   const page = own?.page ?? A4
-  const textWidth = page.width - page.margins.left - page.margins.right - page.margins.gutter
+  const textWidth = textWidthOf(page)
   const lists = new WordLists(own?.lists)
   const links = new Relationships('nxLink')
 
@@ -231,19 +204,11 @@ export async function makeWord(head: DocFileHead, items: readonly WordItem[], te
   const body = new WordBody({ ids: styles.ids, page, words: head.words, lists, link: (href) => links.add('hyperlink', href, true), picture: addPicture })
 
   // what stands above the documents needs every heading: they are read once for that
-  const entries: Entry[] = []
-  const shift = items.some((item) => item.group !== null) ? 1 : 0
+  const entries: FileHeading[] = []
+  const shift = levelShift(items)
   const only = items.length === 1 ? await items[0]!.blocks() : null
-  for (const item of items) {
-    const blocks = only ?? (await item.blocks())
-    if (item.group !== null) entries.push({ level: 1, text: item.group })
-    if (!hasTitle(blocks)) entries.push({ level: 1 + shift, text: item.title })
-    for (const h of headingsOfTree(blocks)) entries.push({ level: h.level + shift, text: inlineText(h.inline).replace(/\s+/g, ' ').trim() })
-  }
-  for (const appendix of head.appendices) {
-    entries.push({ level: 1, text: appendix.title })
-    for (const group of appendix.groups) if (group.title !== null) entries.push({ level: 2, text: group.title })
-  }
+  for (const item of items) entries.push(...headingsOf(item, only ?? (await item.blocks()), shift))
+  entries.push(...appendixHeadings(head))
   body.knowDocuments(items.map((item) => item.id))
 
   // the header and the footer: the template's own, or ours where it has none
@@ -279,7 +244,7 @@ export async function makeWord(head: DocFileHead, items: readonly WordItem[], te
     if (item.group !== null) write(body.plain(item.group, 'heading1', { pageBreakBefore: true }))
     // a document without any block still takes the comments on it
     const shown: readonly TreeBlock[] = blocks.length === 0 && document.comments.length > 0 ? [{ type: 'paragraph', place: 0, inline: [] }] : blocks
-    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift }, { title: hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: item.group === null && !items[i - 1]?.group }))
+    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift }, { title: hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: item.group === null }))
   }
   for (const appendix of head.appendices) write(body.appendix(appendix.title, appendix.groups))
   write(`${body.lastSection()}</w:body></w:document>`)

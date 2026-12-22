@@ -4,9 +4,10 @@
  *
  * | Route (no auth)                                            | Changes                         | Webhook sent                         |
  * |------------------------------------------------------------|---------------------------------|--------------------------------------|
- * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist) | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
+ * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
@@ -158,6 +159,8 @@ export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state
   }
 }
 
+const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string' && l !== '') : [])
+
 async function send(ctx: DevPullsContext, event: string, payload: unknown, number: number): Promise<Response> {
   const res = await ctx.sendWebhook(event, payload)
   const text = await res.text().catch(() => '')
@@ -180,6 +183,7 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
     ensureHeadBranch(s, repo.fullName, head, base)
     const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author: ctx.author })
+    p.labels = labelsOf(body.labels)
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
   }
   const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
@@ -194,6 +198,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     p.draft = false
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'ready_for_review', b, ctx.author), p.number)
+  }
+  if (what === 'labels') {
+    const before = p.labels
+    p.labels = labelsOf(body.labels)
+    p.updatedAt = s.iso()
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, before.some((l) => !p.labels.includes(l)) ? 'unlabeled' : 'labeled', b, ctx.author), p.number)
   }
   if (what === 'checks') {
     const conclusion = body.conclusion
