@@ -323,7 +323,7 @@ jobs:
     services:
       postgres:
         # The image infra/compose.yaml pins, for the migrations-forward check
-        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
         env:
           POSTGRES_USER: nexgile
           POSTGRES_PASSWORD: nexgile-dev

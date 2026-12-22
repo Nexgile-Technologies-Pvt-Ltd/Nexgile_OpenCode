@@ -27,6 +27,7 @@ import {
   createDbObserver,
   MigrationsMissingError,
   registerDatabaseReadiness,
+  reportVectorSupport,
   startDbServerSampler,
 } from './database.ts'
 import { createHandlers } from './handlers.ts'
@@ -244,6 +245,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     if (options.migrationCheck !== false) {
       const { unknown } = await checkStartupMigrations(db)
       if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
+      await reportVectorSupport(db, logger)
     }
   } catch (err) {
     if (ownDb) await db.close()

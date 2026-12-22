@@ -16,6 +16,7 @@ src/jobs.ts                   enqueue, schedule, claim, extendLock, complete, fa
 src/rate-limit-store.ts       PostgresRateLimitStore (fixed windows) for platform-api's RateLimitStore
 src/audit-writer.ts           insert-only AuditWriter
 src/roles.ts                  assertAppRole: the staging and production role check
+src/vector.ts                 whether the database has pgvector, and what is missing (search by meaning)
 src/testing.ts                createTestDatabase(), twoOrgFixture(), startTcpProxy(); CLI: --drop-all
 src/__tests__/*.test.ts       unit tests (no database)
 test/*.integration.ts         database tests, run by `bun run test:platform`
@@ -23,7 +24,7 @@ test/*.integration.ts         database tests, run by `bun run test:platform`
 
 ```bash
 docker run --name nexgile-pg -e POSTGRES_USER=nexgile -e POSTGRES_PASSWORD=nexgile-dev -e POSTGRES_DB=nexgile \
-  -p 127.0.0.1:5442:5432 -d postgres:16
+  -p 127.0.0.1:5442:5432 -d pgvector/pgvector:1.0.0-pg16-trixie
 DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile bun run db:migrate   # from the repository root
 DATABASE_URL=… bun packages/db/src/migrate.ts status
 DATABASE_URL=… bun run --cwd packages/db migrate:check                                 # verify: RLS and grants lint

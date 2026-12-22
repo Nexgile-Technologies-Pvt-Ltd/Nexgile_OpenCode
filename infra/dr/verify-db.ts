@@ -210,6 +210,20 @@ async function checkSmoke(endpoint: string, options: SmokeOptions, repoRoot: str
   return { name, ok: false, detail: `platform-api did not answer /readyz 200 (last status ${status ?? 'none'}, exit ${proc.exitCode}): ${last}` }
 }
 
+/**
+ * The extensions of the restored database (LNG-1.1): citext always, and every one the source has. pgvector is reported
+ * and not required: without it everything but search by meaning works (docs/cloud/database.md).
+ */
+async function checkExtensions(sql: SQL, source: SQL | null): Promise<CheckResult> {
+  const read = async (on: SQL) => new Map(((await on`select extname as name, extversion as version from pg_extension order by extname`) as Array<{ name: string; version: string }>).map((e) => [e.name, e.version]))
+  const here = await read(sql)
+  const there = source ? await read(source) : new Map([['citext', '']])
+  const missing = [...there.keys()].filter((e) => !here.has(e))
+  const have = [...here].filter(([e]) => e !== 'plpgsql').map(([e, version]) => `${e} ${version}`).join(', ')
+  if (missing.length > 0) return { name: 'extensions', ok: false, detail: `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing (has ${have || 'none'})` }
+  return { name: 'extensions', ok: true, detail: `${have}${here.has('vector') ? '' : '; no pgvector, so search by meaning stays off'}` }
+}
+
 export async function verifyDatabase(options: VerifyOptions): Promise<{ ok: boolean; checks: CheckResult[] }> {
   const repoRoot = options.repoRoot ?? REPO_ROOT
   const list = options.tables ?? readTablesList()
@@ -237,6 +251,7 @@ export async function verifyDatabase(options: VerifyOptions): Promise<{ ok: bool
     checks.push(empty.length > 0 ? { name: 'rows', ok: false, detail: `no rows in ${empty.join(', ')}` } : { name: 'rows', ok: true, detail: `${listed.filter((t) => !list[t]!.optional).length} required tables have rows; ${[...counts.values()].reduce((a, b) => a + b, 0)} rows in all` })
 
     checks.push(await checkForeignKeys(sql))
+    checks.push(await checkExtensions(sql, source))
 
     if (source) {
       const off: string[] = []

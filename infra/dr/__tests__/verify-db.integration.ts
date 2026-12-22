@@ -74,7 +74,7 @@ describe('a good restore passes every check', () => {
     const t = await restoredCopy()
     const r = await verifyDatabase({ endpoint: t.url, source: t.url, tables: fixtureList(), smoke: false })
     const c = byName(r.checks)
-    expect(r.checks.map((x) => x.name)).toEqual(['migrations', 'tables', 'rows', 'foreign keys', 'row counts'])
+    expect(r.checks.map((x) => x.name)).toEqual(['migrations', 'tables', 'rows', 'foreign keys', 'extensions', 'row counts'])
     expect(r.ok).toBe(true)
     const files = releaseMigrations(undefined)
     expect(c.migrations!.detail).toBe(`latest applied ${String(files.at(-1)!.id).padStart(4, '0')}_${files.at(-1)!.name} is the release's newest; ${files.length} files unchanged`)
@@ -112,6 +112,22 @@ describe('each broken restore fails its check, and only that one', () => {
     // The fixture list wants organisations: emptied, that is the one problem
     await admin(t, (sql) => sql`truncate organizations cascade`)
     expect(byName((await verifyDatabase({ endpoint: t.url, tables: fixtureList(), smoke: false })).checks).rows).toEqual({ name: 'rows', ok: false, detail: 'no rows in organizations' })
+  })
+
+  // LNG-1.1: the server of a restore needs pgvector when the source has it; alone, a missing one is only reported
+  test('an extension the source has and the restored copy does not', async () => {
+    const source = await restoredCopy()
+    const t = await restoredCopy()
+    const extensions = async (withSource: boolean) => byName((await verifyDatabase({ endpoint: t.url, ...(withSource ? { source: source.url } : {}), tables: fixtureList(), smoke: false })).checks).extensions!
+    const whole = await extensions(true)
+    expect(whole.ok).toBe(true)
+    expect(whole.detail).toMatch(/^citext [\d.]+/)
+    const hasVector = / vector [\d.]+$/.test(whole.detail)
+    if (hasVector) {
+      await admin(t, (sql) => sql`drop extension vector cascade`)
+      expect(await extensions(true)).toEqual({ name: 'extensions', ok: false, detail: expect.stringMatching(/^vector is missing \(has citext [\d.]+\)$/) })
+    }
+    expect(await extensions(false)).toEqual({ name: 'extensions', ok: true, detail: expect.stringMatching(/^citext [\d.]+; no pgvector, so search by meaning stays off$/) })
   })
 
   test('rows whose parent row is gone, with a two-column key and a null key that is not an orphan', async () => {

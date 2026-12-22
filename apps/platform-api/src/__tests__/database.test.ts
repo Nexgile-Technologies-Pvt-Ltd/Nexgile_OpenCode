@@ -1,8 +1,8 @@
 /** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '@nexgile/db'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
-import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, SLOW_QUERY_MS } from '../database.ts'
+import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, SLOW_QUERY_MS } from '../database.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import { createCapturingLogger, createLogger } from '../observability/logger.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
@@ -114,6 +114,37 @@ describe('the database readiness check', () => {
     const res = await app.request('/readyz')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ status: 'ready', checks: { database: 'ok' } })
+  })
+})
+
+describe('pgvector at startup (LNG-1.1)', () => {
+  const started = async (row: { created: string | null; offered: string | null } | Error) => {
+    const lines: Array<{ level: string; msg: string; fields: Record<string, unknown> }> = []
+    const log = (level: string) => (msg: string, fields?: Record<string, unknown>) => void lines.push({ level, msg, fields: fields ?? {} })
+    const tasks: string[] = []
+    const system = (async (task: string, fn: (tx: unknown) => Promise<unknown>) => {
+      tasks.push(task)
+      return fn({ sql: async () => (row instanceof Error ? Promise.reject(row) : [row]) })
+    }) as unknown as Db['system']
+    await reportVectorSupport({ ...fakeDb(), system }, { info: log('info'), warn: log('warn') })
+    expect(tasks).toEqual(['migrations'])
+    expect(lines).toHaveLength(1)
+    return lines[0]!
+  }
+
+  test('a database with it: one info line with the version', async () => {
+    expect(await started({ created: '0.8.7', offered: '1.0.0' })).toEqual({ level: 'info', msg: 'The database has pgvector', fields: { event: 'vector_ready', vector_version: '0.8.7' } })
+  })
+
+  test('one without it: a warning that names the step and the guide, and the start goes on', async () => {
+    const line = await started({ created: null, offered: '0.8.7' })
+    expect(line).toMatchObject({ level: 'warn', fields: { event: 'vector_missing', vector_state: 'not_created', vector_version: '0.8.7' } })
+    expect(line.msg).toContain('run CREATE EXTENSION vector in it (docs/cloud/database.md, "Search by meaning")')
+    expect((await started({ created: null, offered: null })).msg).toContain('install pgvector 0.8.0 or later')
+  })
+
+  test('a failed look is a warning as well, never an error of the start', async () => {
+    expect(await started(new Error('no connection'))).toMatchObject({ level: 'warn', fields: { event: 'vector_unknown' } })
   })
 })
 

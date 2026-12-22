@@ -5,7 +5,7 @@
  * Always: the script holds no password, stops on the first error, gives no
  * role BYPASSRLS (D7 in ADR 0007: nexgile_migrator and nexgile_system see
  * every row through 0049_platform_roles_policy.sql instead), never makes a
- * superuser, and creates citext for the migrations.
+ * superuser, creates citext for the migrations, and creates pgvector where the server lets it (LNG-1.1).
  *
  * Against a real server only when NEXGILE_BOOTSTRAP_ROLES_DB_URL names the
  * superuser of a disposable PostgreSQL 16 server (the test creates and drops
@@ -69,6 +69,15 @@ describe('infra/db/bootstrap-roles.sql (static)', () => {
     expect(sql.indexOf("SELECT 'CREATE EXTENSION citext'")).toBeGreaterThan(sql.indexOf('\\connect :"dbname"'))
     expect(sql.indexOf('\\connect :"dbname"')).toBeGreaterThan(0)
   })
+
+  it('creates pgvector there too, only 0.8 or later, and a refusal does not stop the script', () => {
+    const block = /DO \$vector\$[\s\S]*?\$vector\$;/.exec(sql)?.[0] ?? ''
+    expect(sql.indexOf(block)).toBeGreaterThan(sql.indexOf('\\connect :"dbname"'))
+    expect(block).toContain('CREATE EXTENSION vector;')
+    expect(block).toContain('>= ARRAY[0, 8]')
+    expect(block).toMatch(/EXCEPTION WHEN OTHERS THEN/)
+    expect(sql).toContain('AS search_by_meaning;')
+  })
 })
 
 const URL = process.env.NEXGILE_BOOTSTRAP_ROLES_DB_URL
@@ -100,6 +109,11 @@ const bun = (args: string[], env: Record<string, string>) =>
 const ROLES = "'nexgile_app', 'nexgile_migrator', 'nexgile_system', 'nexgile_backup'"
 // rolname, rolsuper, rolbypassrls, rolreplication, rolcanlogin
 const EXPECTED = ['nexgile_app|f|f|f|t', 'nexgile_backup|f|f|f|t', 'nexgile_migrator|f|f|f|t', 'nexgile_system|f|f|f|t'].join('\n')
+/** The script's output: the roles, then what came of pgvector (LNG-1.1), which depends on the server and on who asks. */
+const report = (stdout: string) => {
+  const lines = stdout.trim().split('\n')
+  return { roles: lines.slice(0, -1).join('\n'), meaning: lines.at(-1)! }
+}
 const LIMITED = 'nexgile_test_limited_admin'
 const LIMITED_PASSWORD = 'test-only-not-a-secret'
 const limitedUrl = (db = 'postgres') => {
@@ -128,13 +142,26 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     dropAll()
     const run = runScript()
     expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: '' })
-    expect(run.stdout.trim()).toBe(EXPECTED)
+    expect(report(run.stdout).roles).toBe(EXPECTED)
+  })
+
+  it('creates pgvector when the server has 0.8 or later, and says what is missing when it does not', () => {
+    const offered = query(`select default_version from pg_available_extensions where name = 'vector'`)
+    const created = query(`select extversion from pg_extension where extname = 'vector'`, urlFor('postgres', TEST_DB))
+    const { meaning } = report(runScript().stdout)
+    if (offered && !/^0\.[0-7]\./.test(offered)) {
+      expect(created).toBe(offered)
+      expect(meaning).toBe(`pgvector ${offered}`)
+    } else {
+      expect(created).toBe('')
+      expect(meaning).toBe(`off, no pgvector 0.8.0 or later: ${offered ? `the server offers only ${offered}` : 'the server does not have it'} (docs/cloud/database.md, "Search by meaning")`)
+    }
   })
 
   it('runs again without changes and without errors', () => {
     const run = runScript()
     expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: '' })
-    expect(run.stdout.trim()).toBe(EXPECTED)
+    expect(report(run.stdout).roles).toBe(EXPECTED)
   })
 
   it('resets attributes someone changed by hand, when run as a superuser', () => {
@@ -191,8 +218,10 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     query(`create role ${LIMITED} login createrole createdb password '${LIMITED_PASSWORD}'`)
     const run = runScript(limitedUrl())
     expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: '' })
-    expect(run.stdout.trim()).toBe(EXPECTED)
+    expect(report(run.stdout).roles).toBe(EXPECTED)
     expect(query(`select count(*) from pg_extension where extname = 'citext'`, urlFor('postgres', TEST_DB))).toBe('1')
+    // pgvector is not a trusted extension: this admin may not create it, and the script goes on and says so
+    if (query(`select 1 from pg_available_extensions where name = 'vector'`)) expect(report(run.stdout).meaning).toMatch(/^off, no pgvector 0\.8\.0 or later: (permission denied to create extension "vector"|the server offers only )/)
     const again = runScript(limitedUrl())
     expect({ status: again.status, stderr: again.stderr }).toEqual({ status: 0, stderr: '' })
   })

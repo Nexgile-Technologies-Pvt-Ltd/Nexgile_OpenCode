@@ -124,7 +124,7 @@ minutes on the worker role, once per period across instances (PLT-02), when `BAC
 
 ## The daily dump
 
-`infra/dr/dump-job.ts`, in its own image `infra/Dockerfile.backup` (PostgreSQL 16's image by the local stack's digest,
+`infra/dr/dump-job.ts`, in its own image `infra/Dockerfile.backup` (the official PostgreSQL 16 image by digest,
 the Bun binary of the other images, and the job bundled into one file; no server, so its `HEALTHCHECK` follows a
 heartbeat the job writes every 10 s). It runs once a day, at 02:00 UTC, as OpenTofu's `scheduled-job`, and:
 
@@ -233,6 +233,7 @@ is a count, a name or the smoke start, never customer content.
 | `migrations` | the latest applied migration (`schema_migrations`) is the newest file in `packages/db/migrations/` of the release (`--release <sha>`, read with git; the working copy by default), and every applied file is unchanged |
 | `tables` | every table of `infra/dr/tables.json` exists, and every table in the database is listed there |
 | `rows` | every table the list does not mark `optional` has rows |
+| `extensions` | the database has `citext`, and with `--source` every extension the source has; a missing pgvector alone is only reported ([database.md](database.md#backups-and-restores)) |
 | `foreign keys` | no row points at a row that is not there (one `not exists` per foreign key, multi-column keys included) |
 | `row counts` | with `--source`: every table's count is within 1% of the source's, except the tables marked `"counts": false` |
 | `smoke` | platform-api, started against the restored database with `PLATFORM_ROLE=api` on ports 4198 and 4199 and the environment of `--smoke-env` (default `infra/.env.local`), answers `GET /readyz` with 200; refused when a port is taken |

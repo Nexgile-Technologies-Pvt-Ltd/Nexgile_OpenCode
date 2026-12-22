@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createDb, type CreateDbOptions } from './connect.ts'
 import type { Db } from './db.ts'
 import { MIGRATIONS_DIR, readMigrationFiles, runMigrations } from './migrate.ts'
+import { readVectorSupport } from './vector.ts'
 import { isPostgresUrl, withCredentials } from './url.ts'
 
 export const TEMPLATE_LOCK_ID = 727002
@@ -84,7 +85,8 @@ export async function createTestDatabase(options: TestDatabaseOptions = {}): Pro
     try {
       await conn`select pg_advisory_lock(${TEMPLATE_LOCK_ID})`
       if (migrate) {
-        const tpl = templateName(dir)
+        // a template made before pgvector was installed on the server would lack it
+        const tpl = `${templateName(dir)}${(await readVectorSupport(conn)).state === 'not_installed' ? '' : '_v'}`
         const exists = (await conn`select 1 from pg_database where datname = ${tpl}`).length > 0
         if (!exists) {
           await conn.unsafe(`create database "${tpl}"`)

@@ -341,6 +341,11 @@ export function apiWatchCommand(bun: string, repoRoot: string): string[] {
   ]
 }
 
+/** The migration runner's note that the server lacks pgvector (packages/db/src/vector.ts), or null when it has it. */
+export function vectorNote(output: string): string | null {
+  return output.split('\n').find(line => line.startsWith('note: search by meaning stays off')) ?? null
+}
+
 /** The lines of `migrate.ts status` that matter here: what this checkout has and the database does not, and the reverse. */
 export function readMigrationStatus(output: string): { pending: string[]; changed: string[] } {
   const pending: string[] = []
@@ -856,6 +861,9 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     const migrated = run(BUN, ['packages/db/src/migrate.ts', 'up'], { cwd: paths.repoRoot, env: apiEnv })
     if (migrated.code !== 0) return fail(`the migrations failed: ${migrated.out.split('\n').slice(-3).join(' ')}`)
     io.out('migrations applied')
+    // LNG-1.1: this server may lack pgvector; the migration runner then ends with a note of what to do
+    const note = vectorNote(migrated.out)
+    if (note) io.out(note)
     try {
       tokens = await seed(paths, db.url, null, apiEnv, io.out)
     } catch (e) {

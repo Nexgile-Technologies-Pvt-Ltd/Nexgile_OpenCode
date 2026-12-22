@@ -13,9 +13,9 @@ set -euo pipefail
 
 IMAGE="${NEXGILE_IMAGE_API:-nexgile/platform-api:dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PG_IMAGE="$(sed -n 's/^ *image: *\(postgres:16@sha256:[0-9a-f]\{64\}\).*/\1/p' "$ROOT/infra/compose.yaml" | head -n 1)"
+PG_IMAGE="$(sed -n 's/^ *image: *\(pgvector\/pgvector:[0-9.]*-pg16[a-z-]*@sha256:[0-9a-f]\{64\}\).*/\1/p' "$ROOT/infra/compose.yaml" | head -n 1)"
 if [ -z "$PG_IMAGE" ]; then
-  echo "error: infra/compose.yaml names no postgres:16@sha256:<digest> image" >&2
+  echo "error: infra/compose.yaml names no pgvector/pgvector:<version>-pg16@sha256:<digest> image" >&2
   exit 1
 fi
 

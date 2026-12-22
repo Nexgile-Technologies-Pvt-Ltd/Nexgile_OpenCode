@@ -3,8 +3,9 @@
 # first private subnet (public access off), encrypted with the data key through
 # its own managed identity, TLS 1.2 or later required, point-in-time recovery,
 # a zone-redundant standby when ha is set, and a delete lock when
-# deletion_protection is set. The migrations' citext extension is allowed in
-# azure.extensions (infra/db/bootstrap-roles.sql creates it).
+# deletion_protection is set. The migrations' citext extension and pgvector
+# (search by meaning) are allowed in azure.extensions
+# (infra/db/bootstrap-roles.sql creates them).
 #
 # Who may connect: allowed_from lists application security groups (Azure's
 # security groups); the private tier's network security group gets one inbound
@@ -135,7 +136,7 @@ resource "azurerm_postgresql_flexible_server" "this" {
 
 resource "azurerm_postgresql_flexible_server_configuration" "this" {
   for_each = {
-    "azure.extensions"           = "CITEXT"
+    "azure.extensions"           = "CITEXT,VECTOR"
     "require_secure_transport"   = "on"
     "ssl_min_protocol_version"   = "TLSv1.2"
     "log_checkpoints"            = "on"

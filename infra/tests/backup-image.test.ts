@@ -43,11 +43,12 @@ describe(FILE, () => {
     expect(noticeDockerfileProblems(text, 'apps/platform-api')).toEqual([])
   })
 
-  test('PostgreSQL 16 by the local stack\'s digest, the same Bun as the other images, the job bundled, the base entrypoint dropped', () => {
+  test('the official PostgreSQL 16 by digest, the major version the databases run, the same Bun as the other images, the job bundled, the base entrypoint dropped', () => {
     const from = parseDockerfile(text).filter((i) => i.keyword === 'FROM').map((i) => i.args.split(' ')[0]!)
-    const compose = readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8')
-    const postgres = /image: (postgres:16@sha256:[0-9a-f]{64})/.exec(compose)![1]!
-    expect(from.at(-1)).toBe(postgres)
+    expect(from.at(-1)).toMatch(/^postgres:16@sha256:[0-9a-f]{64}$/)
+    // pg_dump must be of the server's major version: the local stack's and staging's are 16 as well
+    expect(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8')).toMatch(/image: pgvector\/pgvector:[\d.]+-pg16-/)
+    expect(readFileSync(join(ROOT, 'infra/fly/staging/db/Dockerfile'), 'utf8')).toMatch(/^FROM postgres:16\.\d+@sha256:/m)
     const bun = (file: string) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/oven\/bun:[\w.-]+@sha256:[0-9a-f]{64}/g)].map((m) => m[0])
     expect(new Set([...bun(FILE), ...bun('infra/Dockerfile.api')]).size).toBe(1)
     expect(text).toContain('RUN bun build /app/infra/dr/dump-job.ts --target=bun --outfile=/out/dump-job.js')
@@ -80,6 +81,30 @@ describe(FILE, () => {
 
   test('in infra/images.json, so cloud-ci.yml builds it and holds it to the release rules and its budget', () => {
     expect(readImageList().find((i) => i.name === 'backup')).toMatchObject({ dockerfile: 'infra/Dockerfile.backup', imageEnv: 'NEXGILE_IMAGE_BACKUP', defaultImage: 'nexgile/backup:dev' })
+  })
+})
+
+// LNG-1.1 (#945): search by meaning needs the extension pgvector on the server, wherever the database comes from
+describe('pgvector in the database images', () => {
+  const compose = readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8')
+  const staging = readFileSync(join(ROOT, 'infra/fly/staging/db/Dockerfile'), 'utf8')
+  const image = /image: (pgvector\/pgvector:[\d.]+-pg16-trixie@sha256:[0-9a-f]{64})/.exec(compose)?.[1]
+
+  test('the local stack runs an image with it, and a restore of the local stack runs the same one', () => {
+    expect(image).toBeString()
+    // the server of a point-in-time restore is started from the image of the stack's running container
+    expect(readFileSync(join(ROOT, 'infra/dr/providers/local-pitr.ts'), 'utf8')).toContain('{{.Config.Image}}')
+  })
+
+  test("staging's server is the official image with the extension's files of that same image, and nothing is installed", () => {
+    const steps = parseDockerfile(staging)
+    expect(steps.filter((i) => i.keyword === 'FROM').map((i) => i.args)).toEqual([`${image} AS pgvector`, expect.stringMatching(/^postgres:16\.\d+@sha256:[0-9a-f]{64}$/)])
+    const copied = steps.filter((i) => i.keyword === 'COPY' && i.args.startsWith('--from=pgvector')).map((i) => i.args)
+    expect(copied).toHaveLength(2)
+    expect(copied[0]).toContain('/usr/lib/postgresql/16/lib/vector.so')
+    expect(copied[1]).toContain('vector.control')
+    expect(copied[1]).toContain('vector--*.sql')
+    expect(staging).not.toContain('apt-get')
   })
 })
 
