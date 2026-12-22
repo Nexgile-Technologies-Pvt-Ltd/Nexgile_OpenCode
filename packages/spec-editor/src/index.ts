@@ -15,6 +15,7 @@ export {
   documentByteLimit,
   isSpecDocumentKind,
   kindHasFrontMatter,
+  kindHasLanguageOnly,
   utf8Length,
   type SpecDocumentKind,
 } from './kinds.ts'

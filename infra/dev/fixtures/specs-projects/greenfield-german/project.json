@@ -1,0 +1,7 @@
+{
+  "name": "Kasse",
+  "key": "KAS",
+  "description": "The checkout of a shop whose documents are in German: the spec bezahlen, and a note in English.",
+  "kind": "greenfield",
+  "language": "de"
+}

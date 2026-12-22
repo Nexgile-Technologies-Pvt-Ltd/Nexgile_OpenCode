@@ -17,6 +17,8 @@
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { isAbsolute, join, relative, sep } from 'path';
+import { parseEarsStatement } from '@nexgile/spec-model/ears';
+import { criterionLanguage, englishRequirementHeading, isTranslatedCriteriaLabel, isTranslatedHeading, translatedUserStory, type SpecHeadingId } from '@nexgile/spec-model/ears-languages';
 import type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
 
 export type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
@@ -44,10 +46,20 @@ export interface ParsedRequirement {
 }
 
 const HEADING = /^(#{2,4})\s+(.*)$/;
+/** Sections of a German or French document that hold no criteria. */
+const TRANSLATED_SECTIONS: readonly SpecHeadingId[] = ['document', 'introduction', 'terminology', 'requirements', 'current', 'unchanged', 'rootCause'];
 const LIST_ITEM = /^\s*(?:(\d+)[.)]|[-*+])\s+(.*)$/;
+
+/** The language of a criterion written in German or French (LNG-3), or null: read as English. */
+function translatedLanguage(text: string): 'de' | 'fr' | null {
+  const language = criterionLanguage(text);
+  return language === 'en' ? null : language;
+}
 
 /** Classify an acceptance criterion by its EARS pattern. */
 export function classifyEars(text: string): EarsKind {
+  const language = translatedLanguage(text);
+  if (language) return parseEarsStatement(text, language)?.pattern ?? 'other';
   const t = text.replace(/\*\*/g, '').trim().toUpperCase();
   const hasShall = /\bSHALL\b/.test(t);
   const starts = (word: string) => new RegExp(`^${word}\\b`).test(t);
@@ -85,8 +97,10 @@ export function parseRequirements(markdown: string): ParsedRequirement[] {
     const heading = HEADING.exec(line);
     if (heading) {
       const level = heading[1]!.length;
-      const title = heading[2]!.replace(/\*\*/g, '').trim();
-      if (/acceptance criteria|expected behaviou?r|criteria/i.test(title) && current) {
+      const written = heading[2]!.replace(/\*\*/g, '').trim();
+      // `Anforderung 2: Titel` is read as `Requirement 2: Titel` (LNG-3)
+      const title = englishRequirementHeading(written);
+      if ((/acceptance criteria|expected behaviou?r|criteria/i.test(title) || isTranslatedHeading('criteria', title) || isTranslatedHeading('expected', title)) && current) {
         inCriteria = true;
         continue;
       }
@@ -97,7 +111,7 @@ export function parseRequirements(markdown: string): ParsedRequirement[] {
         continue;
       }
       flush();
-      if (/^(requirements?( document)?|introduction|overview|glossary|summary|context|background|current behaviou?r|steps to reproduce)$/i.test(title)) {
+      if (/^(requirements?( document)?|introduction|overview|glossary|summary|context|background|current behaviou?r|steps to reproduce)$/i.test(title) || TRANSLATED_SECTIONS.some((id) => isTranslatedHeading(id, title))) {
         inCriteria = false;
         continue;
       }
@@ -112,9 +126,13 @@ export function parseRequirements(markdown: string): ParsedRequirement[] {
     if (!current) continue;
     const req: ParsedRequirement = current;
 
-    const story = /^\s*\*\*user story:?\*\*:?\s*(.*)$/i.exec(line);
-    if (story) {
-      req.userStory = story[1]!.trim();
+    const story = /^\s*\*\*user story:?\*\*:?\s*(.*)$/i.exec(line)?.[1] ?? translatedUserStory(line);
+    if (story !== null) {
+      req.userStory = story.trim();
+      continue;
+    }
+    if (isTranslatedCriteriaLabel(line)) {
+      inCriteria = true;
       continue;
     }
 
@@ -193,6 +211,8 @@ export function splitEars(text: string): EarsParts {
 
 /** Restate an EARS criterion as a property: "For every …, … holds". */
 export function criterionToProperty(text: string, kind: EarsKind): string {
+  // a German or French sentence is not taken apart into an English one: the property is the criterion itself
+  if (translatedLanguage(text)) kind = 'other';
   const { condition, subject, response } = splitEars(text);
   switch (kind) {
     case 'event':

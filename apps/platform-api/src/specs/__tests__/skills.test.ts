@@ -121,11 +121,11 @@ describe('the summary of a skill', () => {
       // the team's own skill
       expect(skillSummary(row('# Test phase plan\n'))).toMatchObject({ sourceVersion: null, newerVersion: null })
       // the shipped writing rules: a copy at the shipped version has nothing newer; GRN-9 raised the requirements
-      // rules to version 2, SSK-2.2 (their rules line) to 3 and the text review (#663) to 4, so a copy at 1 is offered 4
+      // rules to version 2, SSK-2.2 (their rules line) to 3, the text review (#663) to 4 and LNG-3 (German and French) to 5, so a copy at 1 is offered 5
       for (const rules of WRITING_RULES) expect(skillSummary(row(rules.markdown, { skillSource: rules.source, skillSourceVersion: rules.version }))).toMatchObject({ sourceVersion: rules.version, newerVersion: null })
       const requirements = WRITING_RULES.find((rules) => rules.source === 'writing-rules/requirements')!
-      expect(requirements.version).toBe(4)
-      expect(skillSummary(row(requirements.markdown, { skillSource: requirements.source, skillSourceVersion: 1 }))).toMatchObject({ sourceVersion: 1, newerVersion: 4 })
+      expect(requirements.version).toBe(5)
+      expect(skillSummary(row(requirements.markdown, { skillSource: requirements.source, skillSourceVersion: 1 }))).toMatchObject({ sourceVersion: 1, newerVersion: 5 })
     } finally {
       useCatalogueForTests(null)
     }

@@ -3,7 +3,7 @@
  * key under `specs.editor.status.*`, plus the reason a document is read-only. Also the label colours of other
  * people's carets and the paste limits. Pure, so it is tested without a browser.
  */
-import { documentByteLimit, SPECS_MAX_DOCUMENT_BYTES, utf8Length, type CollabReadOnlyReason, type CollabStatus, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasLanguageOnly, SPECS_MAX_DOCUMENT_BYTES, utf8Length, type CollabReadOnlyReason, type CollabStatus, type SpecDocumentKind } from '@nexgile/spec-editor'
 
 export type StatusTone = 'neutral' | 'busy' | 'warning' | 'danger'
 
@@ -120,6 +120,12 @@ export function pasteRefusal(pastedText: string, documentBytes: number, maxBytes
   if (bytes > PASTE_MAX_BYTES) return 'pasteTooLarge'
   if (documentBytes + bytes > maxBytes) return 'pasteTooLarge'
   return null
+}
+
+/** Where the front matter of a document of `kind` is changed, said when somebody types into it. */
+export function frontMatterRefusalKey(kind: SpecDocumentKind): string {
+  if (kind === 'skill') return 'specs.skills.usePanel'
+  return kindHasLanguageOnly(kind) ? 'specs.productDocs.checks.language.usePanel' : 'specs.productDocs.frontMatter.usePanel'
 }
 
 /** The sentence of a refused paste in a document of `kind` (it names that document's limit). */

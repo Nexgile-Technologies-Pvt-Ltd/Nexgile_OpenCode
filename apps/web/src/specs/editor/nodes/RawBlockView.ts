@@ -10,16 +10,19 @@ import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import type { Translate } from './SpecTaskItemView'
 
 /**
- * `skill-front-matter`: a skill's front matter (SSK-1), changed in the Skill tab. `frozen-front-matter`: one in a
+ * `skill-front-matter`: a skill's front matter (SSK-1), changed in the Skill tab; `language-front-matter`: that of a
+ * requirements document or a bug report (LNG-3), which says its language, changed in the Checks tab.
+ `frozen-front-matter`: one in a
  * release (SCP-4), which nobody changes.
  */
-export type TextBlockKind = 'raw-block' | 'front-matter' | 'skill-front-matter' | 'frozen-front-matter'
+export type TextBlockKind = 'raw-block' | 'front-matter' | 'skill-front-matter' | 'frozen-front-matter' | 'language-front-matter'
 
 export const TEXT_BLOCK_LABELS: Record<TextBlockKind, string> = {
   'raw-block': 'specs.editor.rawBlock.label',
   'front-matter': 'specs.editor.frontMatter.label',
   'skill-front-matter': 'specs.skills.frontMatterLabel',
   'frozen-front-matter': 'specs.releases.view.frontMatter',
+  'language-front-matter': 'specs.productDocs.checks.language.frontMatterLabel',
 }
 
 export function createTextBlockView(kind: TextBlockKind, node: ProseMirrorNode, view: EditorView, t: Translate): NodeView {

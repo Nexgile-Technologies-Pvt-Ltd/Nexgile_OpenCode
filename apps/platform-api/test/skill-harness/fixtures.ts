@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { specLanguageOf, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
@@ -252,6 +253,8 @@ export interface SkillFixture {
   kind: 'greenfield' | 'brownfield'
   /** `<owner>/<name>` of its connected repository (a brownfield project), else null. */
   repository: string | null
+  /** LNG-3: the language of its documents (the project's writing standard; `language` of project.json, absent: English). */
+  language: SpecLanguage
   /** GRN-1.2: made with the starter set of product and steering documents (`specs.projectDocs.starterSet`). */
   starterSet: boolean
   /**
@@ -351,6 +354,9 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
   if (kind !== 'greenfield' && kind !== 'brownfield') throw new Error(`${folder}/project.json: kind is greenfield or brownfield`)
   const repository = typeof project.repository === 'string' ? `${FIXTURE_REPOSITORY_OWNER}/${project.repository}` : null
   if ((kind === 'brownfield') !== (repository !== null)) throw new Error(`${folder}/project.json: a brownfield project names its repository, a greenfield one none`)
+
+  const language = project.language === undefined ? 'en' : typeof project.language === 'string' ? specLanguageOf(project.language) : null
+  if (language === null) throw new Error(`${folder}/project.json: language is a language of the documents, such as de, or absent`)
 
   const documents: FixtureDocument[] = []
   const comments: FixtureComment[] = []
@@ -607,6 +613,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     description,
     kind,
     repository,
+    language,
     starterSet: project.starterSet === true,
     repositoryId: repository ? fixtureId(folder, 'repository') : null,
     projectId: fixtureId(folder, 'project'),

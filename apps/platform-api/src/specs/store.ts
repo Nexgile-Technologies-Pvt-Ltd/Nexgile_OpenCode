@@ -438,8 +438,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const templateTypes = kinds.map((kind) => specTemplateType(kind, input.type, workflow.designLevel, starter))
   const templates = await projectTemplateTexts(tx, projectId, templateTypes)
   // GRN-9: the requirements follow the project's writing standard (stable IDs, Terminology, Behaviour and rules)
-  // (RPL-2: and the tasks a data migration starts with, which cite them)
-  const standard = kinds.includes('requirements') ? await projectWritingStandard(tx, projectId) : undefined
+  // (RPL-2: and the tasks a data migration starts with, which cite them); LNG-3: every document its language
+  const standard = kinds.some((kind) => input.markdown?.[kind] === undefined) ? await projectWritingStandard(tx, projectId) : undefined
   for (const [index, kind] of kinds.entries()) {
     const template = input.markdown?.[kind] === undefined ? templates.get(templateTypes[index]!) : undefined
     // refused before the text is built: a template of many placeholders and a long name would make megabytes
@@ -448,7 +448,11 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     }
     const markdown =
       input.markdown?.[kind] ??
-      buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, { ...((kind === 'requirements' || starter) && standard ? { standard } : {}), ...(starter ? { starter } : {}) })
+      buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, {
+        ...(standard?.language ? { language: standard.language } : {}),
+        ...((kind === 'requirements' || starter) && standard ? { standard } : {}),
+        ...(starter ? { starter } : {}),
+      })
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)

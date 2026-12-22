@@ -18,6 +18,7 @@ import {
   type SpecType,
 } from '@nexgile/spec-model/types';
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents';
+import { writtenLanguage } from '@nexgile/spec-model/ears-languages';
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names';
 import { approvePhase, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows';
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
@@ -58,10 +59,13 @@ function countTaskProgress(markdown: string): SpecTaskProgress {
   return { done, total };
 }
 
-/** First paragraph after the first heading (skipping placeholders in angle brackets). */
+/**
+ * First paragraph after the first heading (skipping placeholders in angle brackets, and LNG-3's front matter with the
+ * document's language).
+ */
 function extractDescription(markdown: string): string | undefined {
   const paragraph: string[] = [];
-  for (const raw of markdown.split(/\r?\n/)) {
+  for (const raw of markdown.split(/\r?\n/).slice(writtenLanguage(markdown)?.endLine ?? 0)) {
     const line = raw.trim();
     if (line.startsWith('#') || line.startsWith('<!--')) {
       if (paragraph.length > 0) break;

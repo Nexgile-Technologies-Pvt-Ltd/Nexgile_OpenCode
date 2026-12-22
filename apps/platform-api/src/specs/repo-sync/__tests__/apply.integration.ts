@@ -14,6 +14,8 @@
  *   its name is locked (`name_locked`, the exported-document check main.ts registers).
  * - SPC-09: a system design document is exported to its own path only; another project imports it as a system design
  *   document (no steering document), and after its front matter loses `kind` the import keeps it one (`kind_from_export`).
+ * - LNG-3: a German spec, its requirements with their front matter (`language: de`), comes back from the repository byte
+ *   for byte, also into another project whose documents are in English, and an edit made there comes back into it.
  * - A merged pull request of a branch this service did not create changes no sync state.
  * - An apply that stops at a file keeps the files before it, and applying again continues; an applied or discarded
  *   import is 409; an export running is 409 `export_running`; 10 previews an hour.
@@ -22,6 +24,8 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { parseRequirementsMd } from '@nexgile/spec-model/ears'
+import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -34,6 +38,7 @@ import { createCategory } from '../../design-docs/categories.ts'
 import { registryBlocksOfMarkdown } from '../../design-docs/registry.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { putWritingStandard } from '../../templates.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
 import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
@@ -482,6 +487,45 @@ describe('links that name their repository (RPO-1)', () => {
     const copies = (await w.t.admin`
       select d.id, d.markdown from spec_documents d where d.project_id = ${other.projectId} and d.deleted_at is null and d.markdown like ${'%octo-org/api//%'} order by d.kind`) as Array<{ id: string; markdown: string }>
     expect(copies.map((c) => c.markdown.includes(line))).toEqual([true, true])
+  })
+})
+
+describe('a German spec (LNG-3)', () => {
+  test('is exported and imported into another project unchanged, with the line that says its language; an edit in the repository comes back', async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const made = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await putWritingStandard(tx, sctx, actor, m.projectId, { ...DEFAULT_REQUIREMENTS_STANDARD, language: 'de' })
+        return createSpec(tx, sctx, actor, m.projectId, { name: 'Kasse', type: 'feature', flow: 'requirements-first' })
+      },
+      { userId: P.owner.userId },
+    )
+    const id = Object.fromEntries(made.documents.map((d) => [d.kind, d.id]))
+    const criterion = '1. WENN der Kunde „Bezahlen“ drückt, MUSS die Kasse die Bestellnummer größer als 0 anzeigen 🧾'
+    const requirements = await edit(id.requirements!, (md) => `${md.slice(0, md.indexOf('#### Akzeptanzkriterien'))}#### Akzeptanzkriterien\n\n${criterion}\n`)
+    expect(requirements).toStartWith('---\nlanguage: de\n---\n\n# Anforderungsdokument: Kasse\n')
+    const texts = { requirements, design: await markdownOf(id.design!), tasks: await markdownOf(id.tasks!) }
+    const path = (kind: string) => `.nexgile/specs/kasse/${kind}.md`
+    await exportAndMerge(m)
+    for (const [kind, text] of Object.entries(texts)) expect(host.fileAt('main', path(kind))).toBe(text)
+
+    // another project, whose documents are in English: the same bytes, still a German document
+    const other = await newProject()
+    const read = await preview(other)
+    expect(read.files.filter((f) => f.path.startsWith('.nexgile/specs/kasse/') && f.path.endsWith('.md')).map((f) => [f.path, f.status])).toEqual(['design', 'requirements', 'tasks'].map((kind) => [path(kind), 'new']))
+    await apply(read.id)
+    const copies = (await w.t.admin`select d.id, d.kind, d.markdown from spec_documents d join specs s on s.id = d.spec_id where s.project_id = ${other.projectId} and s.slug = 'kasse'`) as Array<{ id: string; kind: string; markdown: string }>
+    expect(Object.fromEntries(copies.map((d) => [d.kind, d.markdown]))).toEqual(texts)
+    expect(parseRequirementsMd(requirements)).toMatchObject({ language: 'de', requirements: [{ id: '1', criteria: [{ id: '1.1' }] }] })
+
+    // a second import of the same files changes nothing; an edit there comes into the document
+    expect((await preview(m)).files.filter((f) => f.path.startsWith('.nexgile/specs/kasse/')).every((f) => f.status === 'unchanged')).toBe(true)
+    const edited = requirements.replace('MUSS die Kasse die Bestellnummer größer als 0 anzeigen', 'MUSS die Kasse die Bestellnummer anzeigen')
+    host.push('main', { [path('requirements')]: edited })
+    await apply((await preview(m)).id)
+    expect(await until(() => markdownOf(id.requirements!), (md) => md === edited, 'the repository\'s edit')).toBe(edited)
   })
 })
 

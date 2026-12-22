@@ -51,7 +51,11 @@ Before you plan, read the team's rules, then what the item points to:
   above. The team writes it with the Specs agent's built-in skill of the same name. When the project has none, use
   this skill's defaults and say so in `context.md`.
 - **Spec documents**: `read_spec_document` with the `id` of each of `spec.documents` (requirements, design, tasks).
-  While an answer says `truncated`, read on from `offset` plus the length of `markdown`.
+  While an answer says `truncated`, read on from `offset` plus the length of `markdown`. A document can be in German or
+  French (`language: de` or `language: fr` at its top): its criteria then say WENN … MUSS … DARF NICHT, or QUAND … DOIT
+  … NE DOIT PAS, for WHEN … SHALL … SHALL NOT, under headings in that language. The ids (2.3, AC-CHK-003.2) are the
+  same in every language: cite those. Write what you suggest for a document in its language, and code, commits and pull
+  requests as the repository does.
 - **The item's context**: what people linked to the item in `context`. A document: `read_spec_document` with its `id`,
   and the part under its `heading` first when it names one. A knowledge file: `read_knowledge_file` with its `id`. A
   feedback item or theme: its `title`, `key` and `status`, as background for why the work is wanted.

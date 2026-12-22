@@ -263,8 +263,8 @@ describe('validateUpdate refuses, with the reason', () => {
     expect(() => A.applyUpdate(A.createDoc(), new Uint8Array(0))).toThrow()
   })
 
-  it('a node of another kind: unknown_node (front matter outside steering)', () => {
-    for (const kind of ['requirements', 'tasks', 'design'] as const) {
+  it('a node of another kind: unknown_node (front matter in a design or a task list)', () => {
+    for (const kind of ['tasks', 'design'] as const) {
       const doc = new Y.Doc()
       const update = updateOf(doc, () => doc.getXmlFragment(SPEC_COLLAB_FIELD).insert(0, [new Y.XmlElement('frontMatter')]))
       expect(A.validateUpdate(update, kind)).toEqual({ ok: false, reason: 'unknown_node', name: 'frontMatter' })

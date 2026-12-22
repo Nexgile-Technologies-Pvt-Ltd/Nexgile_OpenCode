@@ -7,30 +7,31 @@
  */
 import { createElement } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { ChecksPanel } from './ChecksPanel'
 import { criteriaPlaceAt } from './ears-insert'
-import { knownIdStyle, loadIdStyle, warmIdStyle } from './id-style'
+import { knownStandard, loadStandard, warmStandard } from './id-style'
 import { insertEarsVisible, openInsertEars } from './InsertEarsMenu'
-import { insertRequirement, requirementIdsOf, requirementPlace } from './requirement-insert'
+import { insertRequirement, languageOfDocument, requirementIdsOf, requirementPlace } from './requirement-insert'
 import { CHECKED_KINDS } from './runner'
 
 /**
- * GRN-9: Insert requirement. A document with requirements keeps their form; one without any follows the project's
- * writing standard (`id-style.ts`: read when the action shows, so the insert does not wait; numbered when it cannot be
- * read). Only a press before that first read ends waits for it.
+ * GRN-9: Insert requirement. A document with requirements keeps their form (and LNG-3: its language); one without any
+ * follows the project's writing standard (`id-style.ts`: read when the action shows, so the insert does not wait;
+ * numbered and English when it cannot be read). Only a press before that first read ends waits for it.
  */
 async function insertRequirementFor(ctx: SpecDocumentContext, editor: Editor): Promise<void> {
-  let style: RequirementIdStyle = 'numbered'
+  const known = knownStandard(ctx.projectId)
+  let standard = known
   if (requirementIdsOf(editor.state.doc).length === 0) {
-    const known = knownIdStyle(ctx.projectId)
-    style = known ?? (await loadIdStyle(ctx.orgId, ctx.projectId))
+    standard ??= await loadStandard(ctx.orgId, ctx.projectId)
     // read again for the next press, in case the standard changed elsewhere
-    if (known !== undefined) void loadIdStyle(ctx.orgId, ctx.projectId)
+    if (known !== undefined) void loadStandard(ctx.orgId, ctx.projectId)
   }
   if (editor.isDestroyed || !editor.isEditable) return
-  editor.view.dispatch(insertRequirement(editor.state, requirementPlace(editor.state.doc, style)))
+  const { doc } = editor.state
+  const language = languageOfDocument(doc, standard?.language)
+  editor.view.dispatch(insertRequirement(editor.state, requirementPlace(doc, standard?.requirementIds, language), language))
   editor.view.focus()
 }
 
@@ -56,7 +57,7 @@ if (typeof window !== 'undefined') {
     placement: 'toolbar',
     visible: (ctx) => {
       if (!insertEarsVisible(ctx)) return false
-      warmIdStyle(ctx.orgId, ctx.projectId)
+      warmStandard(ctx.orgId, ctx.projectId)
       return true
     },
     run: (ctx) => {

@@ -231,7 +231,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
       .then(() => 200, (err: { status?: number }) => err.status)
     expect(refused).toBe(403)
   }
-  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: false })
+  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en' })
 
   // a save the network drops: said, the choice kept, and a retry saves it
   await openTemplates(page, team, 'RGT')
@@ -257,7 +257,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await save(second).click()
   await expect(second.getByText(en('specs.project.writingStandard.saved'))).toBeVisible()
   // the second tab sent the whole standard it showed: numbered, without Terminology (it never saw that change)
-  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: false })
+  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en' })
   await page.reload()
   await expect(idStyle(page, 'numbered')).toBeChecked()
   await expect(sectionBox(page, 'terminology')).not.toBeChecked()
@@ -276,7 +276,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await page.keyboard.press('Enter')
   await expect(idStyle(page, 'numbered')).toBeChecked()
   await expect(idStyle(page, 'numbered')).toBeFocused()
-  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: true })
+  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: true, language: 'en' })
 
   // 320 px: the section fits, and axe passes
   await page.setViewportSize({ width: 320, height: 800 })

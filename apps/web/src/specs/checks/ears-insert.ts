@@ -11,11 +11,15 @@
  * Criteria written with their ID first (`- AC-CHK-003.2: …`, `- 3.2 …`) count too, so the next free number is never
  * one already written; when such a bulleted list is the requirement's only list, a stable requirement's new criterion
  * goes at its end, its ID written first like the others.
+ *
+ * LNG-3: in a German or French document the headings are in its language (`Anforderung 3`, `Critères d'acceptation`),
+ * and the criterion is written with that language's pattern.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
 import { renderEars, type EarsPatternId } from '@nexgile/spec-model/ears'
+import { englishRequirementHeading, isTranslatedHeading, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { criterionIdFor, isStableRequirementId, parseStableCriterionId, STABLE_CRITERION_ID_SOURCE, STABLE_REQUIREMENT_ID_SOURCE } from '@nexgile/spec-model/requirement-ids'
 
 /**
@@ -26,14 +30,14 @@ const REQUIREMENT_HEADING = new RegExp(
   `^(?:Requirement\\s+(\\d+(?:\\.\\d+)?)(?:\\s*[:.\\-–—]?\\s*.*)?|(\\d+(?:\\.\\d+)?)[.)]?\\s+.+|(?:Requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]).*)$`,
   'i',
 )
-const CRITERIA_HEADING = /^acceptance criteria\s*$/i
+const isCriteriaHeading = (text: string) => /^acceptance criteria\s*$/i.test(text) || isTranslatedHeading('criteria', text)
 /** A criterion written with its ID first, as the grammar reads one (`2.3 WHEN …`, `AC-CHK-002.3: WHEN …`). */
 const WRITTEN_ID = new RegExp(`^(?:(\\d+)\\.(\\d+)|(${STABLE_CRITERION_ID_SOURCE}))[.):]?\\s`, 'i')
 
 /** The ID of a requirement heading's text (`2`, `REQ-CHK-002`), or null when it is not one. */
 export function requirementIdOfHeading(text: string): string | null {
-  const t = text.trim()
-  if (CRITERIA_HEADING.test(t)) return null
+  if (isCriteriaHeading(text.trim())) return null
+  const t = englishRequirementHeading(text.trim())
   const m = REQUIREMENT_HEADING.exec(t)
   if (!m) return null
   return m[1] ?? m[2] ?? m[3]!.toUpperCase()
@@ -130,7 +134,7 @@ export function criteriaPlaceAt(state: EditorState, pos = state.selection.from):
       break
     }
   }
-  const criteria = blocks.slice(start + 1, end).findIndex((b) => headingLevel(b.node) > 0 && CRITERIA_HEADING.test(b.node.textContent.trim()))
+  const criteria = blocks.slice(start + 1, end).findIndex((b) => headingLevel(b.node) > 0 && isCriteriaHeading(b.node.textContent.trim()))
   if (criteria === -1) return null
   const heading = start + 1 + criteria
   // the list: the first ordered list after the heading, before any other heading; GRN-9: the numbers of criteria
@@ -186,9 +190,9 @@ export function criterionItemText(place: Pick<CriteriaPlace, 'writtenIds' | 'cri
   return place.writtenIds ? `${place.criterionId}: ${text}` : text
 }
 
-/** The criterion's text: the pattern with the fields given, other placeholders as they are. */
-export function earsCriterionText(pattern: EarsPatternId, fields: EarsFields = {}): string {
-  return renderEars(pattern, fields)
+/** The criterion's text: the pattern of the document's language with the fields given, other placeholders as they are. */
+export function earsCriterionText(pattern: EarsPatternId, fields: EarsFields = {}, language: SpecLanguage = 'en'): string {
+  return renderEars(pattern, fields, language)
 }
 
 /** The transaction that inserts the criterion at `place`, with the cursor at its end. */

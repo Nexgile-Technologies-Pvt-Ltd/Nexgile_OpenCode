@@ -4,7 +4,8 @@
  * Moved word for word from `packages/shared/src/specs/storage.ts` (FND-06).
  *
  * DOC-5: a project may keep its own template of each document (`templates.ts`); given one, the starter document is
- * that template with its placeholders filled in, else the built-in text below.
+ * that template with its placeholders filled in, else the built-in text below. LNG-3: that text is in the language of
+ * the project's documents (`starter-texts.ts`), with the same sections in each.
  */
 
 import type { SpecDocKind, SpecType } from './types.ts';
@@ -13,7 +14,9 @@ import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplat
 import { buildDataMigrationDesign, buildDataMigrationRequirements, buildDataMigrationTasks } from './data-migration-template.ts';
 import { buildDesignTemplate, type DesignLevel } from './flows.ts';
 import { renderTemplate } from './template-render.ts';
-import type { RequirementsStandard } from './requirement-ids.ts';
+import { labelled, type SpecLanguage } from './ears-languages.ts';
+import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
+import { STARTER_TEXTS } from './starter-texts.ts';
 
 /**
  * RPL-2: a template a new feature spec can start from instead of the usual one, chosen when it is created. It changes
@@ -28,6 +31,8 @@ export interface StarterOptions {
   standard?: RequirementsStandard;
   /** The prefix of stable IDs (and of a template's `{{prefix}}`); absent: made from the title. */
   idPrefix?: string;
+  /** LNG-3: the language of the project's documents; absent: the standard's, else English. */
+  language?: SpecLanguage;
   /** RPL-2: the template the spec starts from (a feature spec only); absent: the usual one. */
   starter?: SpecStarter;
 }
@@ -49,52 +54,42 @@ export function buildStarterDocument(
 ): string {
   if (template !== undefined) return renderTemplate(template, { title, description, ...(options.idPrefix ? { prefix: options.idPrefix } : {}) });
   const intro = description?.trim() || '';
+  const language = options.language ?? options.standard?.language ?? 'en';
+  const names = {
+    ...(options.standard || language !== 'en' ? { standard: { ...(options.standard ?? DEFAULT_REQUIREMENTS_STANDARD), language } } : {}),
+    ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
+  };
   if (options.starter === 'data_migration' && type === 'feature') {
-    const names = { ...(options.standard ? { standard: options.standard } : {}), ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}) };
     if (kind === 'requirements') return buildDataMigrationRequirements({ featureName: title, introduction: intro || undefined, ...names });
-    if (kind === 'design') return buildDataMigrationDesign(title);
+    if (kind === 'design') return buildDataMigrationDesign(title, language);
     if (kind === 'tasks') return buildDataMigrationTasks(title, names);
   }
   // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
-  if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
+  if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel, language);
   // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)
-  if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title);
-  if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate();
+  if (type === 'bugfix' && kind === 'design') return buildBugfixDesignTemplate(title, language);
+  if (type === 'bugfix' && kind === 'tasks') return buildBugfixTasksTemplate(language);
+  const texts = STARTER_TEXTS[language];
   switch (kind) {
     case 'requirements':
       // EARS layout (E5-3): user stories with WHEN/IF/WHILE … THE system SHALL … criteria
-      return buildRequirementsTemplate({
-        featureName: title,
-        introduction: intro || undefined,
-        ...(options.standard ? { standard: options.standard } : {}),
-        ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
-      });
+      return buildRequirementsTemplate({ featureName: title, introduction: intro || undefined, ...names });
     case 'bugfix':
       // Current / Expected / Unchanged Behaviour and Root Cause (E5-5)
-      return buildBugfixTemplate({ title, report: intro || undefined });
+      return buildBugfixTemplate({ title, report: intro || undefined }, language);
     case 'design':
-      return [
-        `# Design Document: ${title}`,
-        '',
-        '## Overview',
-        '',
-        '## Architecture',
-        '',
-        '## Components and Interfaces',
-        '',
-        '## Data Models',
-        '',
-        '## Error Handling',
-        '',
-        '## Testing Strategy',
-        '',
-      ].join('\n');
+      return [`# ${labelled(language, texts.design.title, title)}`, '', ...texts.design.sections.flatMap((heading) => [`## ${heading}`, ''])].join('\n');
     case 'tasks':
-      return [
-        `# Implementation Plan: ${title}`,
-        '',
-        '<!-- Numbered checkbox tasks with sub-tasks and requirement references, e.g. "- [ ] 1. Set up …" then "  - [ ] 1.1 …" and "_Requirements: 1.1_" -->',
-        '',
-      ].join('\n');
+      return [`# ${labelled(language, texts.tasks.title, title)}`, '', texts.tasks.note, ''].join('\n');
   }
+}
+
+/**
+ * A new document with nothing but its title, as the starter text writes it in the project's language (LNG-3): for text
+ * an agent adds below, so that the starter's placeholders are not left over it.
+ */
+export function starterTitleOnly(kind: SpecDocKind, title: string, type: SpecType, language: SpecLanguage): string {
+  const text = buildStarterDocument(kind, title, undefined, type, undefined, undefined, { language });
+  // with the front matter that says the language, where the document has it
+  return `${text.slice(0, text.indexOf('\n', text.search(/^# /m)))}\n`;
 }

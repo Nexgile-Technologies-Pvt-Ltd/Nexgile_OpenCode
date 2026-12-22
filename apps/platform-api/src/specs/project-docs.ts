@@ -47,6 +47,7 @@ import {
   steeringPromptChars,
 } from '@nexgile/spec-model/project-docs'
 import { MAX_FEATURES_PER_PROJECT, newFeatureMarkdown } from '@nexgile/spec-model/features'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { MAX_SKILL_BYTES, MAX_SKILLS_PER_PROJECT, newSkillMarkdown, SkillFrontMatterInvalid, withSkillFrontMatter, type SkillCategory } from '@nexgile/spec-model/skills'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { designTemplateType, renderedTemplateBytes, starterTemplateType, type TemplateType } from '@nexgile/spec-model/templates'
@@ -63,7 +64,7 @@ import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
-import { projectTemplateText, projectTemplateTexts } from './templates.ts'
+import { projectTemplateText, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { refuseProtectedSkill } from './writing-rules.ts'
 
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
@@ -293,9 +294,9 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 }
 
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
-function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef): string {
+function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage): string {
   // DOC-3: a decision's day, and a category's starting text
-  if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}) })
+  if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
   if (input.kind === 'skill') return skillMarkdownOf(input)
   if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
   return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
@@ -326,16 +327,16 @@ function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
  * the project's own template of the document's type (DOC-5), else the built-in text; `category`: a category document's
  * category (DOC-3), whose starting text it starts with.
  */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined } = {}): Promise<ProjectDocRow | null> {
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined; language?: SpecLanguage | undefined } = {}): Promise<ProjectDocRow | null> {
   const design = input.kind === 'system_design' ? input : null
-  const { projectTemplate, category } = from
+  const { projectTemplate, category, language } = from
   // refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes
   if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
     throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   }
   // an upload's size is checked before its front matter is read
   if (input.kind === 'skill' && input.markdown !== undefined && utf8Bytes(input.markdown) > MAX_SKILL_BYTES) throw limitReached(ctx, 'document_bytes', MAX_SKILL_BYTES)
-  const markdown = markdownOf(input, at, projectTemplate, category)
+  const markdown = markdownOf(input, at, projectTemplate, category, language)
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
@@ -405,9 +406,11 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const templateType = templateTypeOf(input)
   const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
+  // LNG-3: a system design document starts in the language of the project's documents
+  const language = input.kind === 'system_design' && projectTemplate === undefined ? (await projectWritingStandard(tx, projectId)).language : undefined
   let doc: ProjectDocRow | null
   try {
-    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category })
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language })
   } catch (err) {
     // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
     if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)

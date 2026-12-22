@@ -15,6 +15,8 @@
  */
 import { EARS_PROMPT_GUIDE } from './ears.ts';
 import { BUGFIX_PROMPT_GUIDE } from './bugfix.ts';
+import { labelled, type SpecLanguage } from './ears-languages.ts';
+import { STARTER_TEXTS } from './starter-texts.ts';
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind, type SpecType } from './types.ts';
 
 export type SpecFlow = 'requirements-first' | 'design-first' | 'bugfix' | 'quick';
@@ -206,72 +208,9 @@ export function gateBlockReason(specName: string, state: SpecWorkflowState, doc:
 // Design templates (KR-68)
 // ---------------------------------------------------------------------------
 
-export function buildDesignTemplate(featureName: string, level: DesignLevel = 'high-level'): string {
-  const hld = [
-    `# Design Document: ${featureName}`,
-    '',
-    '_Level: High-Level Design_',
-    '',
-    '## Overview',
-    '',
-    '<What is being built and the approach in a few sentences.>',
-    '',
-    '## Architecture',
-    '',
-    '<Main parts and how they fit together. A mermaid diagram helps.>',
-    '',
-    '## Components',
-    '',
-    '<Each component: responsibility and what it talks to.>',
-    '',
-    '## Data Flow',
-    '',
-    '<How data moves through the system for the main scenarios.>',
-    '',
-    '## Key Decisions',
-    '',
-    '<Choices made, alternatives and trade-offs.>',
-    '',
-    '## Risks and Non-Functional Requirements',
-    '',
-    '<Performance, security, scalability and how they are met.>',
-    '',
-  ];
-  const lld = [
-    `# Design Document: ${featureName}`,
-    '',
-    '_Level: Low-Level Design_',
-    '',
-    '## Overview',
-    '',
-    '<What is being built and the approach in a few sentences.>',
-    '',
-    '## Modules and Files',
-    '',
-    '<Every file to add or change, and what changes in it.>',
-    '',
-    '## Interfaces',
-    '',
-    '<Function, class, API and event signatures with their types.>',
-    '',
-    '## Data Models',
-    '',
-    '<Types, schemas, tables and their fields.>',
-    '',
-    '## Algorithms and Logic',
-    '',
-    '<Step-by-step logic for the non-trivial parts.>',
-    '',
-    '## Error Handling',
-    '',
-    '<Each failure, how it is detected and what the user sees.>',
-    '',
-    '## Testing Strategy',
-    '',
-    '<Unit, integration and end-to-end tests to write.>',
-    '',
-  ];
-  return (level === 'low-level' ? lld : hld).join('\n');
+export function buildDesignTemplate(featureName: string, level: DesignLevel = 'high-level', language: SpecLanguage = 'en'): string {
+  const { title, [level]: design } = STARTER_TEXTS[language].design;
+  return [`# ${labelled(language, title, featureName)}`, '', design.level, '', ...design.sections.flatMap(([heading, hint]) => [`## ${heading}`, '', hint, ''])].join('\n');
 }
 
 /** How design.md is written at each level (the desktop phase prompts and SAG-01's agent jobs). */
@@ -290,6 +229,18 @@ export const TASKS_PROMPT_GUIDE = [
   '- Mark tasks that are nice-to-have (extra tests, docs) as optional with "- [ ]*".',
   '- Each task is a coding step an agent can finish and verify on its own; include writing tests. Do not include deployment or user acceptance testing.',
 ].join('\n');
+
+/**
+ * LNG-3: the title and the sections a design (`fix`: a bug's) or a task list has in another language than English, as
+ * a line below its guide; '' in English, whose guides name them. The keys of `tasks.md` are the same in every language.
+ */
+export function translatedSectionsGuide(target: 'design' | 'tasks', language: SpecLanguage, options: { level?: DesignLevel; fix?: boolean } = {}): string {
+  if (language === 'en') return '';
+  const { design, fixDesign, tasks } = STARTER_TEXTS[language];
+  if (target === 'tasks') return `\nIts title is "# ${tasks.title}".`;
+  const sections = options.fix ? [...fixDesign.sections.map(([heading]) => heading), fixDesign.testPlan] : design[options.level ?? 'high-level'].sections.map(([heading]) => heading);
+  return `\nIts title is "# ${options.fix ? fixDesign.title : design.title}", its sections, in that order: ${sections.map((heading) => `"## ${heading}"`).join(', ')}.`;
+}
 
 export interface PhasePromptInput {
   specName: string;

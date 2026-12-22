@@ -41,4 +41,42 @@ describe('EARS in specs', () => {
     expect(ctx).toContain('<ears_check issues="1">');
     expect(ctx).toContain('Criterion 1.1 uses "should"');
   });
+
+  it('LNG-3: an exported German spec is read as any other: its description, its criteria, its tasks and the check in the context', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('fs');
+    const { tmpdir } = await import('os');
+    const { join } = await import('path');
+    const { listSpecs, loadSpec } = await import('../storage.ts');
+    const { formatSpecContext } = await import('../mentions.ts');
+    const { buildStarterDocument } = await import('@nexgile/spec-model/starter-documents');
+    const { validateBugfixMd } = await import('@nexgile/spec-model/bugfix');
+    const root = mkdtempSync(join(tmpdir(), 'german-spec-'));
+    const write = (slug: string, files: Record<string, string>) => {
+      const dir = join(root, '.nexgile/specs', slug);
+      mkdirSync(dir, { recursive: true });
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    };
+    const starter = (kind: 'requirements' | 'design' | 'tasks' | 'bugfix', description?: string) => buildStarterDocument(kind, 'Kasse', description, kind === 'bugfix' ? 'bugfix' : 'feature', undefined, undefined, { language: 'de' });
+    try {
+      write('kasse', {
+        'requirements.md': starter('requirements', 'Kunden bezahlen an der Kasse.').replace(/^1\. .*$/m, '1. Die Kasse sollte schnell sein'),
+        'design.md': starter('design'),
+        'tasks.md': '# Umsetzungsplan: Kasse\n\n- [x] 1. Zahlung anzeigen\n  - _Requirements: 1.1_\n- [ ] 2. Beleg senden\n',
+      });
+      write('fehler', { 'bugfix.md': starter('bugfix', 'Die Summe fehlt.') });
+      expect(listSpecs(root).map((s) => [s.name, s.type, s.description, s.taskProgress])).toEqual([
+        ['fehler', 'bugfix', 'Die Summe fehlt.', { done: 0, total: 0 }],
+        ['kasse', 'feature', 'Kunden bezahlen an der Kasse.', { done: 1, total: 2 }],
+      ]);
+      const spec = loadSpec(root, 'kasse')!;
+      const parsed = parseRequirementsMd(spec.contents.requirements!);
+      expect([parsed.language, parsed.requirements[0]!.criteria.map((c) => c.ears !== null)]).toEqual(['de', [false, true, true]]);
+      expect(formatSpecContext(spec)).toContain('Criterion 1.1 uses "sollte"');
+// the same findings as in English, each naming the German section
+      const findings = (markdown: string) => validateBugfixMd(markdown).map((issue) => issue.message.replace(/^"[^"]*"/, ''));
+      expect(findings(loadSpec(root, 'fehler')!.contents.bugfix!)).toEqual(findings(buildStarterDocument('bugfix', 'Kasse', 'Die Summe fehlt.', 'bugfix')));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

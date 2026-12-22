@@ -2919,6 +2919,15 @@ and per organisation (partial unique indexes), forced row-level security with th
   (`requirementsPromptGuide`, `agent-jobs/document-kinds.ts`). An archived project answers 404. A save that changes
   nothing writes nothing; otherwise `specs.writing_standard.updated` (activity and audit, the keys changed and the
   new values) and the log line `specs.writing_standard.updated`.
+- **Language of documents** (LNG-3, #951): `language` of the same setting (`en`, `de`, `fr`; absent: `en`; a save
+  without it keeps the one stored). `createSpec`, `createProjectDoc` (system design documents) and
+  `createProposedDocument` pass it to the starting texts (`@nexgile/spec-model/starter-texts`), which begin a
+  requirements document or a bug report with `language: de` as front matter. It is only the default for a document
+  that shows no language of its own: `writingLanguageOf` (`@nexgile/spec-model/writing-language`) decides for the agent
+  jobs (`agent-jobs/document-kinds.ts`, `kinds/analyze.ts`) and the chat (`agent-chat/turns.ts`,
+  `agentChatLanguageLines`), `documentLanguage` for the checks (`checks/handlers.ts`, whose cache key holds it). While
+  the project and the document are in English, no prompt says a word of it. `planSuggestions` keeps the document's front
+  matter whatever an agent answers (`keepLanguageFrontMatter`).
 - **Organisation templates** are copied by `createProject`, in its transaction, as the new project's own rows
   (`copyOrgTemplates`); later changes to the organisation's leave the copies as they are.
 - **Limits.** 256 KB of Markdown a template, 16 KB for `work-item` (`WORK_ITEM_LIMITS.sectionBytes`): 422
@@ -2933,8 +2942,11 @@ organisations, save and reset, sizes, a new spec, product and design document an
 existing ones unchanged, organisation templates copied into new projects only), the route matrix of
 `src/specs/__tests__/api.integration.ts`, `src/specs/__tests__/writing-standard.integration.ts` (GRN-9: the
 default, stable IDs and both sections in a new spec, a save that changes nothing, `{{prefix}}`, every role, an
-archived project, the agent's guide), and the web app's `src/specs/templates/__tests__/`,
-`e2e/specs/specs-templates.e2e.ts` and `e2e/specs/specs-writing-standard.e2e.ts`.
+archived project, the agent's guide; LNG-3: the language), `agent-jobs/__tests__/jobs.integration.ts` and
+`checks.integration.ts` (Draft, Refine and the analysis in German), `repo-sync/__tests__/apply.integration.ts` (a German
+spec out and in again), `test/skill-harness/german.test.ts`, and the web app's `src/specs/templates/__tests__/`,
+`e2e/specs/specs-templates.e2e.ts`, `e2e/specs/specs-writing-standard.e2e.ts` and
+`e2e/specs/specs-criteria-language.e2e.ts`.
 
 ## Knowledge files
 

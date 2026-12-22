@@ -727,6 +727,19 @@ export function specLanguageOf(value: string): SpecLanguage | null {
 
 const LANGUAGE_LINE = /^language[ \t]*:[ \t]*(?:"([^"]*)"|'([^']*)'|([^#]*?))[ \t]*(?:#.*)?$/i;
 const FRONT_MATTER_FENCE = /^---[ \t]*$/;
+/**
+ * The front matter a requirements document or a bug report starts with, so that every reader of the file (the export,
+ * the desktop app, a coding agent) knows its language. English needs none: a document without one is as it always was.
+ */
+export function languageFrontMatter(language: SpecLanguage): string {
+  return language === DEFAULT_SPEC_LANGUAGE ? '' : `---\nlanguage: ${language}\n---\n\n`;
+}
+
+/** What stands for the system where a sentence has no name for it: `system`, `das System`, `le système`. */
+export function systemWord(language: SpecLanguage): string {
+  return EARS_LANGUAGES[language].parts.system.slice(1, -1);
+}
+
 /** The lines of front matter looked at for a language. */
 const FRONT_MATTER_LINES = 200;
 
@@ -761,6 +774,15 @@ export function writtenLanguage(markdown: string): WrittenLanguage | null {
     from = next + 1;
   }
   return null;
+}
+
+/** The text of a document's front matter (without its fences; '' for none) that says `language`, its other lines kept. */
+export function frontMatterWithLanguage(frontMatter: string, language: SpecLanguage): string {
+  const lines = frontMatter === '' ? [] : frontMatter.split('\n');
+  const at = lines.findIndex((line) => LANGUAGE_LINE.test(line.replace(/\r$/, '')));
+  if (at === -1) return [`language: ${language}`, ...lines].join('\n');
+  lines[at] = `language: ${language}`;
+  return lines.join('\n');
 }
 
 /** The criteria of one place that are written in another language than their document. */

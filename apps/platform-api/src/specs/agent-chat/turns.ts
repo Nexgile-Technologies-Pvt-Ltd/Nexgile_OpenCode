@@ -53,9 +53,11 @@ import {
   type AgentChatPromptDocument,
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
+  agentChatLanguageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
@@ -79,6 +81,7 @@ import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
@@ -514,6 +517,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const mayRead = allowed.includes('document.read')
       const allTerms = mayRead ? await termLines([question.text, ...textsIn(context), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? ''), ...messages.slice(-10).map((m) => m.text)], documentId) : []
       const newTerms = mayRead && before ? await termLines([question.text, ...(contextNow ?? []), ...textsIn(refs.references), ...files.attachments.map((a) => a.text ?? '')], contextNow ? documentId : null) : allTerms
+      // LNG-3: the language of the project's documents, and of the one the question is about, when one is not English
+      const language = (await projectWritingStandard(tx, project.id)).language
+      const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
         base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings },
@@ -525,8 +531,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         wireframes,
         terms: termsOn,
         messages,
-        skill: (withTools) => [...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

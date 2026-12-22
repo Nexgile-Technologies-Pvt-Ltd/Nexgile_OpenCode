@@ -43,7 +43,7 @@ import { columnResizing, columnResizingPluginKey, TableView } from '@tiptap/pm/t
 import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
-import { documentByteLimit, kindHasFrontMatter, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
@@ -136,7 +136,7 @@ export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?
         })
       case N.frontMatter:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
-          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : 'front-matter', node, view, t),
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView(frozen ? 'frozen-front-matter' : kind === 'skill' ? 'skill-front-matter' : kindHasLanguageOnly(kind) ? 'language-front-matter' : 'front-matter', node, view, t),
         })
       case N.image:
         if (!attachments) return extension

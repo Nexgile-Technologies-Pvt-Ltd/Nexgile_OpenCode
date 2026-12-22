@@ -9,6 +9,8 @@
  * DSI-4: a word the project's terms say not to use has **Replace** for people who may suggest: the agreed word becomes a
  * suggestion in its place, which someone accepts or rejects like any other.
  *
+ * LNG-3: a requirements document or a bug report has its language above the findings (`DocumentLanguage.tsx`).
+ *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
  * wrong lines). The desktop's panels (`EarsCheck`, `RequirementsAnalysis`, `BugfixCheck`) are not imported: their
  * lists are ported here, with their strings under `specs.productDocs.checks.*` where the desktop has none.
@@ -22,6 +24,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { findingsAt, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
+import { DocumentLanguage } from './DocumentLanguage'
 import { TraceabilityPanel } from './TraceabilityPanel'
 
 export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
@@ -58,7 +61,7 @@ function fileName(file: ShownFinding['file']): string {
   return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
 }
 
-export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'allowed'>> }) {
+export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'allowed' | 'mode' | 'editor'>> }) {
   const { t } = useTranslation()
   const view = useSpecChecksView(ctx.documentId)
   const groups = checksGroups(view)
@@ -78,6 +81,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
           {view.status === 'ready' ? (count === 0 ? t('specs.productDocs.checks.none') : t('specs.productDocs.checks.count', { count })) : t('specs.productDocs.checks.running')}
         </p>
       )}
+      {view.status !== 'unavailable' && <DocumentLanguage ctx={ctx} view={view} />}
       {groups.map((group) => (
         <section key={group.source} aria-labelledby={`checks-group-${group.source}`} data-checks-group={group.source}>
           <h3 id={`checks-group-${group.source}`} className="mb-1 text-label-sm font-medium">

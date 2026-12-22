@@ -9,6 +9,8 @@
 import { MAX_STEERING_FILE_BYTES } from './steering/front-matter.ts';
 import type { SteeringInclusion } from './steering/types.ts';
 import { renderTemplate } from './template-render.ts';
+import type { SpecLanguage } from './ears-languages.ts';
+import { TRANSLATED_DESIGN_TEMPLATES } from './project-doc-texts.ts';
 
 /** The kinds of product and steering document (system design documents, SPC-09, are below). */
 export type ProjectDocKind = 'product' | 'steering';
@@ -175,7 +177,8 @@ export function isDesignScope(value: unknown): value is DesignScope {
 /** The front matter `kind` of a system design document, which SPC-13's import reads to tell it from a steering file. */
 export const SYSTEM_DESIGN_FRONT_MATTER_KIND = 'system-design';
 
-interface DesignSection {
+/** A section of a system design document's starting text. */
+export interface DesignSection {
   heading: string;
   /** The Markdown under the heading. */
   body: string;
@@ -189,7 +192,13 @@ export const TODAY_PLACEHOLDER = '{{today}}';
 /** Characters of a category's starting text (DOC-3). */
 export const DESIGN_CATEGORY_TEXT_CHARS = 20_000;
 
-const DESIGN_TEMPLATES: Readonly<Record<TemplateDesignScope, { intro: string; sections: readonly DesignSection[] }>> = {
+/** A scope's starting text: a line under the title, then its sections. */
+export interface DesignTemplate {
+  intro: string;
+  sections: readonly DesignSection[];
+}
+
+const DESIGN_TEMPLATES: Readonly<Record<TemplateDesignScope, DesignTemplate>> = {
   overview: {
     intro: '_The whole system at a glance: who uses it, the services it is made of, and where its data lives._',
     sections: [
@@ -242,9 +251,12 @@ const DESIGN_TEMPLATES: Readonly<Record<TemplateDesignScope, { intro: string; se
   },
 };
 
+/** The starting text of a scope in a language (LNG-3: German and French in `project-doc-texts.ts`). */
+const designTemplateOf = (scope: TemplateDesignScope, language: SpecLanguage): DesignTemplate => (language === 'en' ? DESIGN_TEMPLATES : TRANSLATED_DESIGN_TEMPLATES[language])[scope];
+
 /** The second-level headings of a scope's template, in order (none for a category: its text is the project's). */
-export function designTemplateSections(scope: DesignScope): readonly string[] {
-  return scope === 'category' ? [] : DESIGN_TEMPLATES[scope].sections.map((s) => s.heading);
+export function designTemplateSections(scope: DesignScope, language: SpecLanguage = 'en'): readonly string[] {
+  return scope === 'category' ? [] : designTemplateOf(scope, language).sections.map((s) => s.heading);
 }
 
 export interface NewDesignDocOptions {
@@ -254,6 +266,8 @@ export interface NewDesignDocOptions {
   category?: { name: string; startingText: string };
   /** DOC-5: the project's own template of the scope (not for a category). */
   projectTemplate?: string;
+  /** LNG-3: the language of the project's documents, for a scope without a template of the project's own (default: English). */
+  language?: SpecLanguage;
 }
 
 /**
@@ -277,11 +291,15 @@ export function newDesignDocMarkdown(scope: DesignScope, title: string, options:
     const text = renderTemplate(options.projectTemplate, { title: heading });
     return scope === 'decision' ? text.split(TODAY_PLACEHOLDER).join(today) : text;
   }
-  const template = DESIGN_TEMPLATES[scope];
+  const template = designTemplateOf(scope, options.language ?? 'en');
   const parts = [`---\ninclusion: manual\nkind: ${SYSTEM_DESIGN_FRONT_MATTER_KIND}\nscope: ${scope}\n---\n`, `# ${heading}\n`, `${template.intro}\n`];
   for (const s of template.sections) parts.push(`## ${s.heading}\n`, `${s.body.replace(TODAY_PLACEHOLDER, today)}\n`);
   return parts.join('\n');
 }
+
+/** The headings of a decision's status and date, in each language (`Status` is German too, `Date` French). */
+const STATUS_HEADINGS: ReadonlySet<string> = new Set(['status', 'statut']);
+const DATE_HEADINGS: ReadonlySet<string> = new Set(['date', 'datum']);
 
 /** Characters of a decision's status as the decision log shows it. */
 export const DECISION_STATUS_CHARS = 40;
@@ -289,7 +307,8 @@ export const DECISION_STATUS_CHARS = 40;
 /**
  * What the decision log shows of a decision (DOC-3): the first line of its `## Status` section (emphasis removed; a
  * line in italics alone is a template's hint, not a status) and the date of its `## Date` section when that is a
- * real day written `YYYY-MM-DD`. Sections in code fences do not count. Null for what the document does not say.
+ * real day written `YYYY-MM-DD`. LNG-3: the headings are read in German and French too (`Datum`, `Statut`). Sections in
+ * code fences do not count. Null for what the document does not say.
  */
 export function decisionFieldsOf(markdown: string): { status: string | null; date: string | null } {
   const lines = markdown.slice(0, 256 * 1024).split(/\r?\n/);
@@ -312,7 +331,7 @@ export function decisionFieldsOf(markdown: string): { status: string | null; dat
     }
     const text = line.trim();
     if (!text || section === null) continue;
-    if (section === 'status' && status === null) {
+    if (STATUS_HEADINGS.has(section) && status === null) {
       if (/^_[^_].*_$/.test(text) || /^\*[^*].*\*$/.test(text)) {
         section = null;
         continue;
@@ -320,7 +339,7 @@ export function decisionFieldsOf(markdown: string): { status: string | null; dat
       const plain = text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
       if (plain) status = plain.length > DECISION_STATUS_CHARS ? `${plain.slice(0, DECISION_STATUS_CHARS - 1)}…` : plain;
       section = null;
-    } else if (section === 'date' && date === null) {
+    } else if (DATE_HEADINGS.has(section) && date === null) {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.replace(/[*_`]/g, ''));
       if (m) {
         const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));

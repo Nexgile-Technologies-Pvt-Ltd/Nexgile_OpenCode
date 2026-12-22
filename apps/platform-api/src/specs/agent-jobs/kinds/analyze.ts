@@ -24,7 +24,9 @@ import {
   type RequirementsAnalysis,
 } from '@nexgile/spec-model'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { authorizeSpecs } from '../../authz.ts'
+import { projectWritingStandard } from '../../templates.ts'
 import { planSuggestions, textBlocks } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, readSpec, readSpecDocument, writeBlockSuggestions } from '../document-kinds.ts'
 import { invalid, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
@@ -40,6 +42,8 @@ interface AnalyzeContext {
   documentId: string
   criterionIds: string[]
   requirementIds: string[]
+  /** LNG-3: the document's language, which the rewrites are read in. */
+  language?: SpecLanguage
 }
 
 /** The report the request stores: `analyzeRequirements`'s numbers and findings (at most 1,000, each cut to its limits). */
@@ -134,7 +138,7 @@ export const analyzeKind: AgentJobKind = {
       documentId: doc.id,
       target: kind,
       baseVersions: [{ documentId: doc.id, revision: doc.revision }],
-      result: fitReport(deterministicReport(analyzeRequirements(doc.markdown))),
+      result: fitReport(deterministicReport(analyzeRequirements(doc.markdown, { language: (await projectWritingStandard(tx, input.projectId)).language }))),
     }
   },
 
@@ -144,7 +148,8 @@ export const analyzeKind: AgentJobKind = {
     const kind = documentKindOf(spec.type)
     const doc = await readSpecDocument(tx, spec.id, kind)
     if (!doc || doc.id !== job.documentId) throw new AgentJobTargetGone('document_deleted')
-    const parsed = parseRequirementsMd(doc.markdown)
+    // LNG-3: read in its own language, or the project's when it does not show one
+    const parsed = parseRequirementsMd(doc.markdown, { language: (await projectWritingStandard(tx, job.projectId)).language })
     const criterionIds = parsed.requirements.flatMap((r) => r.criteria.map((c) => c.id))
     const requirementIds = parsed.requirements.map((r) => r.id)
     const prompt = buildAnalyzeRequirementsJobPrompt({
@@ -155,13 +160,13 @@ export const analyzeKind: AgentJobKind = {
       documentKind: kind,
       criterionIds,
     })
-    const context: AnalyzeContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, criterionIds, requirementIds }
+    const context: AnalyzeContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, criterionIds, requirementIds, ...(parsed.language ? { language: parsed.language } : {}) }
     return { prompt, context }
   },
 
   async onResult(env: AgentJobsEnv, job: AgentJobRow, result, raw) {
     const context = raw as AnalyzeContext
-    const findings = parseAnalyzeRequirementsJobReply(result.reply, { criterionIds: new Set(context.criterionIds), requirementIds: new Set(context.requirementIds) })
+    const findings = parseAnalyzeRequirementsJobReply(result.reply, { criterionIds: new Set(context.criterionIds), requirementIds: new Set(context.requirementIds), ...(context.language ? { language: context.language } : {}) })
     if (!findings) return { error: 'no_verdict', detail: 'no_findings_block' }
     let outcome: Awaited<ReturnType<typeof writeBlockSuggestions>>['outcome'] = { suggestionCount: 0, skippedCount: 0 }
     const { findings: analyzed } = await rewritesToSuggestions(context.base, context.editorKind, findings, async (plan) => {

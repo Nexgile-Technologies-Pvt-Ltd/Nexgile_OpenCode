@@ -15,7 +15,9 @@
  */
 import { formatRequirementsAnalysis, type FindingCategory, type FindingSeverity, type RequirementsAnalysis } from './analyze.ts';
 import { escapeUntrustedData, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
-import { EARS_PROMPT_GUIDE, isEarsStatement, parseRequirementsMd } from './ears.ts';
+import { isEarsStatement, parseRequirementsMd, requirementsPromptGuide } from './ears.ts';
+import { EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
+import { DEFAULT_REQUIREMENTS_STANDARD } from './requirement-ids.ts';
 import { parseImplementedVerdict, type SyncFilesVerdict } from './sync.ts';
 
 // ---------------------------------------------------------------------------
@@ -73,6 +75,8 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
   criterionIds?: readonly string[];
 }): string {
   const file = opts.documentKind === 'bugfix' ? 'bugfix.md' : 'requirements.md';
+  // LNG-3: the document's language
+  const language = opts.analysis.language ?? 'en';
   const lines: string[] = [
     '# Specs agent job: analyze requirements',
     '',
@@ -92,8 +96,9 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     '',
     '## EARS',
     '',
-    EARS_PROMPT_GUIDE,
+    requirementsPromptGuide({ ...DEFAULT_REQUIREMENTS_STANDARD, language }),
     '',
+    ...(language === 'en' ? [] : [`The document is in ${EARS_LANGUAGES[language].englishName}: write each rewrite and each message in it.`, '']),
     '## Repository',
     '',
   ];
@@ -171,9 +176,10 @@ function cleanRewrite(value: string): string {
  * The findings of an `analyze_requirements` answer, or null when it holds no `{"findings": [...]}` block (the job then
  * ends `no_verdict`). A finding with no message or an unknown category is dropped. An id the document does not have
  * is dropped from the finding (the finding stays, listed without a fix); a rewrite is kept only when it is EARS, at
- * most 2,000 characters, and its criterion is known (`rewriteDropped` says why otherwise).
+ * most 2,000 characters, and its criterion is known (`rewriteDropped` says why otherwise). LNG-3: `language` is the
+ * document's, which a rewrite is read in (default: English).
  */
-export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string> }): AnalyzeJobFinding[] | null {
+export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string>; language?: SpecLanguage }): AnalyzeJobFinding[] | null {
   const raw = lastJsonObject(text, 'findings');
   if (!raw || !Array.isArray(raw.findings)) return null;
   const out: AnalyzeJobFinding[] = [];
@@ -203,7 +209,7 @@ export function parseAnalyzeRequirementsJobReply(text: string, known: { criterio
       if (criterionId === undefined) finding.rewriteDropped = 'no_criterion';
       else if (!knownCriterion) finding.rewriteDropped = 'unknown_criterion';
       else if (rewrite.length > ANALYZE_JOB_REWRITE_MAX_CHARS) finding.rewriteDropped = 'too_long';
-      else if (!isEarsStatement(rewrite)) finding.rewriteDropped = 'not_ears';
+      else if (!isEarsStatement(rewrite, known.language)) finding.rewriteDropped = 'not_ears';
       else finding.rewrite = rewrite;
     }
     out.push(finding);
@@ -237,7 +243,7 @@ export function applyCriterionRewrites(markdown: string, rewrites: ReadonlyMap<s
     // The parser's continuation lines: indented, and neither a criterion nor a user story
     for (let i = line + 1; i < lines.length; i++) {
       const next = lines[i]!;
-      if (!CONTINUATION_LINE.test(next) || CRITERION_LINE.test(next) || STORY_LINE.test(next)) break;
+      if (!CONTINUATION_LINE.test(next) || CRITERION_LINE.test(next) || STORY_LINE.test(next) || translatedUserStory(next) !== null) break;
       drop.add(i);
     }
     applied.push(id);

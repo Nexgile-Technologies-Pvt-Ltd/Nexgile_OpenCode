@@ -10,12 +10,13 @@
  * external content (`<untrusted_artifact_content>`, `<untrusted_scanner_output>`).
  */
 
-import { BUGFIX_PROMPT_GUIDE } from './bugfix.ts';
+import { bugfixPromptGuide } from './bugfix.ts';
 import { requirementsPromptGuide } from './ears.ts';
+import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { SOURCE_QUOTE_MAX_CHARS } from './quote-find.ts';
 import { parseRuleChanges, RULE_CHANGES_LANGUAGE, RULE_CHANGES_MAX, RULE_CHANGES_PROMPT_RULES, type DraftedRuleChange } from './feature-rules.ts';
-import type { RequirementsStandard } from './requirement-ids.ts';
-import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, type DesignLevel, type SpecFlow } from './flows.ts';
+import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
+import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
@@ -184,6 +185,12 @@ export interface SpecAgentJobPromptInput {
   /** GRN-9: the project's writing standard for requirements; absent: the default. */
   requirementsStandard?: RequirementsStandard;
   /**
+   * LNG-3: the language the document is written in (`writingLanguageOf`), given when it or the project's is not English.
+   * The guide then has its headings and keywords, and the answer is in it whatever the sources are in. Absent: English,
+   * and nothing is said about the language, as before.
+   */
+  language?: SpecLanguage;
+  /**
    * GRN-6.2: ask for a `guesses` block after the document: each place where the agent had to guess, which becomes a
    * comment on that passage (`parseSpecAgentGuesses`). Absent: the answer is the document alone, as before.
    */
@@ -318,14 +325,25 @@ const STEERING_GUIDE: Record<SpecAgentSteeringTarget, string> = {
 const STEERING_RULES =
   'Keep any front matter at the top exactly as it is (for example `inclusion: always`). Keep the document under about 150 lines. State only what you verified; do not invent features or commands.';
 
+/** LNG-3: what a prompt says about the language of the document it asks for. */
+export function documentLanguageLines(language: SpecLanguage): string[] {
+  const { name, englishName } = EARS_LANGUAGES[language];
+  return [
+    `Write all of it in ${englishName}${name === englishName ? '' : ` (${name})`}, also where a source, the code or the person's instruction is in another language. Quote a source in the language it is in.`,
+    'Leave as they are: IDs, file names, names in the code, front matter at the top (`language: …`), and the keys of a task list (`_Requirements: 1.1_`, `_Depends: 2_`).',
+    ...(language === 'en' ? [] : ["Where the team's writing rules or a skill name the English headings or keywords, use those of the guide above in their place."]),
+  ];
+}
+
 /** The writing guide of a target: the same guides the desktop Spec agent uses. */
-export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, designLevel?: DesignLevel, standard?: RequirementsStandard): string {
+export function specAgentGuideFor(target: SpecAgentTarget, specType: SpecType, designLevel?: DesignLevel, standard?: RequirementsStandard, language: SpecLanguage = 'en'): string {
+  const fix = specType === 'bugfix';
   switch (target) {
     // GRN-9: the project's writing standard (stable IDs, Terminology, Behaviour and rules); the default one's is EARS_PROMPT_GUIDE
-    case 'requirements': return requirementsPromptGuide(standard);
-    case 'bugfix': return BUGFIX_PROMPT_GUIDE;
-    case 'design': return specType === 'bugfix' ? BUGFIX_DESIGN_GUIDE : DESIGN_GUIDE[designLevel ?? 'high-level'];
-    case 'tasks': return specType === 'bugfix' ? `${TASKS_PROMPT_GUIDE}\n${BUGFIX_TASKS_GUIDE}` : TASKS_PROMPT_GUIDE;
+    case 'requirements': return requirementsPromptGuide({ ...(standard ?? DEFAULT_REQUIREMENTS_STANDARD), language });
+    case 'bugfix': return bugfixPromptGuide(language);
+    case 'design': return (fix ? BUGFIX_DESIGN_GUIDE : DESIGN_GUIDE[designLevel ?? 'high-level']) + translatedSectionsGuide('design', language, { fix, ...(designLevel ? { level: designLevel } : {}) });
+    case 'tasks': return (fix ? `${TASKS_PROMPT_GUIDE}\n${BUGFIX_TASKS_GUIDE}` : TASKS_PROMPT_GUIDE) + translatedSectionsGuide('tasks', language);
     default: return `${STEERING_GUIDE[target]}\n${STEERING_RULES}`;
   }
 }
@@ -523,7 +541,8 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.kind === 'refine' && !instruction) lines.push('The person gave no instruction: improve clarity, gaps, testability and consistency with the other documents.');
   lines.push('');
 
-  lines.push('## How to write it', '', specAgentGuideFor(input.target, input.specType, input.designLevel, input.requirementsStandard), '');
+  lines.push('## How to write it', '', specAgentGuideFor(input.target, input.specType, input.designLevel, input.requirementsStandard, input.language), '');
+  if (input.language) lines.push(...documentLanguageLines(input.language), '');
   lines.push(...writingRulesSection(input.writingRules ?? []));
   lines.push(...termsPromptLines(input.terms ?? []));
   if (!steering) {
