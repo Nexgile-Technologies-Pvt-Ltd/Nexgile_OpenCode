@@ -79,17 +79,48 @@ describe('a run', () => {
     expect((await files(id)).find((f) => f.external_id === 'doc-0007')).toMatchObject({ version: 2, versions: 2, source_version: 'v131' })
   })
 
+  /** Converts the version the file has now, as the worker does. */
+  async function convert(fileId: string): Promise<unknown> {
+    const [f] = (await w.t.admin`select v.version from knowledge_files f join knowledge_versions v on v.file_id = f.id where f.id = ${fileId} order by v.version desc limit 1`) as { version: number }[]
+    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
+    return ingest({ fileId, version: f!.version }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })
+  }
+  const search = (q: string) => w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/search?q=${q}`)
+
   test('its files are converted and found by a search with their source, as an uploaded file is', async () => {
     const m = new MemoryConnector().put({ id: 'rates', name: 'Travel rates.md', text: '# Travel\n\nThe zanzibar allowance is 40 euros a day.' })
     const id = await connected()
     await sync(id, { deps: depsWith([m]) })
     const [f] = await files(id)
-    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
-    expect(await ingest({ fileId: f!.id, version: 1 }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })).toBe('ready')
-    const found = await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/search?q=zanzibar`)
+    expect(await convert(f!.id)).toBe('ready')
+    const found = await search('zanzibar')
     expect(found.status).toBe(200)
     expect(found.text).toContain('Travel rates.md')
     expect(found.text).toContain('https://docs.example.test/rates')
+  })
+
+  test('an original that changed is found by its new words after the next run of the schedule, and not by its old ones', async () => {
+    const m = new MemoryConnector().put({ id: 'rates', name: 'Travel rates.md', text: '# Travel\n\nThe allowance for madagaskar is 40 euros a day.' })
+    const deps = depsWith([m])
+    const id = await connected()
+    await w.t.db.withOrg(A, (tx) => beginSyncing(tx, id, now()))
+    await drain(id, { deps })
+    const [f] = await files(id)
+    await convert(f!.id)
+    expect((await search('madagaskar')).text).toContain('Travel rates.md')
+
+    m.change('rates', { text: '# Travel\n\nThe allowance for mauritius is 55 euros a day.' })
+    const changedAt = w.clock.now
+    // the pass of the schedule that comes at most a minute after the source is due
+    const [due] = (await w.t.admin`select next_sync_at from knowledge_sources where id = ${id}`) as { next_sync_at: Date }[]
+    w.clock.now = due!.next_sync_at.getTime() + 60_000
+    expect((await startDueSyncs(deps, { db: w.t.db, now, log: log.logger })).started).toBe(1)
+    await drain(id, { deps })
+    expect(await convert(f!.id)).toBe('ready')
+    expect((await search('mauritius')).text).toContain('Travel rates.md')
+    expect((await search('madagaskar')).text).not.toContain('Travel rates.md')
+    // within the interval of an hour and 5 minutes: the clock stands still while a job runs, so this is what the waits take
+    expect(w.clock.now - changedAt).toBeLessThanOrEqual(65 * 60_000)
   })
 
   test('two originals of one name both come, and a file someone deleted by hand comes back with the next full listing only', async () => {
