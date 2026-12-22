@@ -105,7 +105,10 @@ export function sectionsOf(markdown: string): Section[] {
   return sections
 }
 
-/** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max`. */
+/** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
+const partsPair = (text: string, at: number) => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1))
+
+/** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max` (never inside a character). */
 function cutAt(text: string, from: number, max: number): number {
   const end = from + max
   if (end >= text.length) return text.length
@@ -115,14 +118,15 @@ function cutAt(text: string, from: number, max: number): number {
   if (sentence >= minimum) return from + sentence + 1
   const space = window.lastIndexOf(' ')
   if (space >= minimum) return from + space + 1
-  return end
+  return partsPair(text, end) ? end - 1 : end
 }
 
-/** The last `overlap` characters of `piece`, from a word start when there is one. */
+/** The last `overlap` characters of `piece`, from a word start when there is one (never from inside a character). */
 export function tailOf(piece: string, overlap: number): string {
   if (overlap <= 0 || piece.length === 0) return ''
   if (piece.length <= overlap) return piece
-  const tail = piece.slice(piece.length - overlap)
+  const start = piece.length - overlap
+  const tail = piece.slice(partsPair(piece, start) ? start + 1 : start)
   const space = tail.indexOf(' ')
   return space >= 0 && space < tail.length - 1 ? tail.slice(space + 1) : tail
 }

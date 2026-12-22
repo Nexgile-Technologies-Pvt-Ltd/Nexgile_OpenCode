@@ -86,6 +86,16 @@ describe('sizes and overlap', () => {
     expect(pieces.join('').replace(/\s/g, '').length).toBeGreaterThanOrEqual(4000)
   })
 
+  test('neither a cut nor the overlap parts a character of two code units', () => {
+    for (const lead of ['', 'a']) {
+      const pieces = splitSection(lead + '😀'.repeat(3000), 1500, 150)
+      expect(pieces.length).toBeGreaterThan(3)
+      for (const p of pieces) expect([p.length <= 1500, p.isWellFormed()]).toEqual([true, true])
+      const own = pieces.map((p, i) => (i === 0 ? p : p.split('\n\n').at(-1)!)).join('')
+      expect(own).toBe(lead + '😀'.repeat(3000))
+    }
+  })
+
   test('a short section is one piece, as it is', () => {
     expect(splitSection('  Just this.  ', 1500, 150)).toEqual(['Just this.'])
   })
