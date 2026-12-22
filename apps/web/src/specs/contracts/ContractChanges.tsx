@@ -67,13 +67,14 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
   )
   const file = contract.repository ? `${contract.repository.repositoryId}:${contract.repository.path}` : null
   const approved = contract.approved?.versionId ?? null
+  const baseText = base === 'repository' ? file : base === 'approved' ? approved : null
   useEffect(() => {
     if (base) void compare(base)
     return () => {
       round.current += 1
     }
     // a file or an approval that arrives while its base is chosen is compared with at once
-  }, [base, compare, base === 'repository' ? file : base === 'approved' ? approved : null])
+  }, [base, baseText, compare])
 
   const result = state.status === 'ready' ? state.result : null
   const named = versions.filter((v) => v.name !== null || v.kind !== 'auto')
