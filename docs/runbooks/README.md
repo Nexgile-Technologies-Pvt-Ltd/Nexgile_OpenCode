@@ -78,6 +78,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [jobs-dead.md](jobs-dead.md) | PLT-02 | `JobsDeadPrivacy` (page), `JobsDead` (ticket) (PLT-02) | page, ticket | 2026-12-10 |
 | [keys.md](keys.md) | PLT-09 | started by people: rotating the master key, a suspected key leak, decrypt failures (PLT-09) | at least SEV2 for a leak | 2026-12-03 |
 | [kill-switches.md](kill-switches.md) | OPS-16 | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket | 2026-12-03 |
+| [knowledge-sync.md](knowledge-sync.md) | SRC-5 | `SpecsKnowledgeSyncLate` (SRC-5); also a source that keeps failing, and the question before many files are marked as gone | ticket | 2026-12-22 |
 | [oauth.md](oauth.md) | HND-06 | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket | 2026-12-02 |
 | [object-storage-errors.md](object-storage-errors.md) | PLT-17 | `ObjectStorageErrors` (PLT-17) | page | 2026-12-10 |
 | [object-storage.md](object-storage.md) | PLT-17 | started by people: `storage.ts check` failures, stuck uploads, quota disputes, restoring an object version (PLT-17) | by the case | 2026-12-03 |

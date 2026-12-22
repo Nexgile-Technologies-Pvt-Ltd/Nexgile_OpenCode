@@ -3084,13 +3084,13 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
-- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
-  `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` to
+  `0173_knowledge_sync_waits_index.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
     `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
-    `unsupported_type` and `empty_file` for one original; `unauthorized` and `unavailable` for the source. Its signal
-    ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+    `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
+    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3108,6 +3108,23 @@ anyone else gets 404, signed out 401.
   - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
     interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
     new source at once. An original that failed is tried 3 times in a run and again by the next one.
+  - *Waiting*: after `throttled` no request goes to the source before `knowledge_sources.wait_until`: the time it named
+    (seconds or a date, at most 7 days), or 30 seconds doubled each time in a row up to an hour. The job ends well and its
+    next one has `runAt`, so waiting costs no attempt. Files that were asked for before the answer came are finished. A run
+    that only waited for 8 hours fails with `throttled`.
+  - *Starting again*: after `marker_expired` the run ends as `stopped`, the marker is cleared, and a `full` run starts in the
+    same transaction. It compares by the original's id, so unchanged files are not read again. A `full` run that gets it
+    fails.
+  - *Asking before a mass withdrawal* (`sync-withdrawal.ts`): when a run would mark more than 20 % of the source's files,
+    and at least 50, it marks none, sets `knowledge_files.source_missing` to `asked`, and ends as `stopped` with
+    `mass_withdrawal`, which counts as a good sync. The question has an id that changes with its files. An answer
+    (`knowledge.decide`: Owners and Admins) marks them as withdrawn or sets `kept`, which is not asked about again; a file
+    that the source names again leaves the question.
+  - *Health* (`sync-health.ts`): `failed_runs` counts failed runs in a row. The third one sends
+    `specs.knowledge_source.failing` to the organisation's Owners and Admins; a question sends
+    `specs.knowledge_source.withdrawal` to everyone who may answer. `knowledge_sync_late_seconds` is how late the worst
+    source is, every minute; `knowledge_sync_items_total`, `_bytes_total`, `_waits_total` and `_runs_total` have no label
+    that names anything. Runbook: [knowledge-sync.md](../../docs/runbooks/knowledge-sync.md).
   - *Fairness*: listing and copying share half of a worker's places (`places` of a job kind, `jobs/worker.ts`); copying
     waits while 20 files of the source wait for their conversion; `knowledge.ingest_synced` converts them after every
     waiting upload.
@@ -3115,12 +3132,18 @@ anyone else gets 404, signed out 401.
     minutes, 429 with `Retry-After`; while a run is open it answers that one) and `syncEveryMinutes` (15 to 1440) of
     `PATCH /knowledge-sources/:sourceId`; both `knowledge.manage`. 409 `conflict` with `details.reason`
     `source_not_synced` (a script's source) or `source_paused`. A source's `sync` in every answer says how often, when
-    next, when last, and the open or last run with its counts.
+    next, when last, and the open or last run with its counts; also until when the source asked us to wait, failed runs in a
+    row, how many originals were not copied, and the open question. `GET …/not-copied` lists those originals with their
+    reason (`knowledge.manage`); `POST …/retry` (**Try the failed ones again**) also takes what was left out, and shares
+    the 5 minutes of Sync now; `POST …/withdrawal` answers the question, with a session only (409 `withdrawal_answered`,
+    `withdrawal_changed`).
   - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
     the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
-    `specs.knowledge.source_synced` for a run that changed something, by the system, with counts; `source_sync_asked` and
-    `source_sync_set` for a person. Log events `knowledge.sync_*` with ids, counts and codes. Tests:
-    `__tests__/knowledge-sync.integration.ts`, `__tests__/sync-rules.test.ts`.
+    `specs.knowledge.source_synced` for a run that changed something and `source_withdrawal_asked` for one that asks, by
+    the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
+    events `knowledge.sync_*` with ids, counts and codes. Tests:
+    `__tests__/knowledge-sync.integration.ts`, `__tests__/knowledge-sync-waits.integration.ts`,
+    `__tests__/sync-rules.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and

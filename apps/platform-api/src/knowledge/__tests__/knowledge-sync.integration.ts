@@ -23,192 +23,28 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Db, OrgTx } from '@nexgile/db'
 import { KnowledgeSourceList, KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
-import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { Lifecycle } from '../../lifecycle.ts'
-import { createCapturingLogger } from '../../observability/logger.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
 import { startWorker } from '../../jobs/worker.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
-import { ConnectorError, ConnectorRegistry } from '../connectors/connector.ts'
+import { ConnectorError } from '../connectors/connector.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import { deleteFile, usageOf } from '../files.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
-import { SYNC_COPY_JOB, SYNC_INGEST_JOB, SYNC_LIST_JOB } from '../queue.ts'
-import { beginSyncing, createSyncHandlers, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type StepOutcome, type SyncDeps, type SyncOptions } from '../sync.ts'
+import { SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
+import { beginSyncing, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type SyncDeps } from '../sync.ts'
 import { nextSyncAt } from '../sync-rules.ts'
-import { MemoryConnector, type Original } from './memory-connector.ts'
+import { MemoryConnector } from './memory-connector.ts'
+import { A, B, clearSources, connected, conversions, converted, depsWith, drain, everything, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
-let w: OrgsWorld
-let c: TwoOrgContext
-let A = ''
-let B = ''
-let project = ''
-const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
-const log = createCapturingLogger()
-let n = 0
-
-beforeAll(async () => {
-  w = await orgsWorld()
-  c = await twoOrgs(w, 'ksync')
-  A = c.orgA.id
-  B = c.orgB.id
-  P.owner = c.members.A.owner
-  P.admin = c.members.A.admin
-  P.editor = c.members.A.editor
-  P.viewer = c.members.A.viewer
-  P.outsider = c.members.B.owner
-  const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
-  const owner = { userId: P.owner.userId, source: 'person' as const }
-  project = await w.t.db.withOrg(
-    A,
-    async (tx) => {
-      const a = await createProject(tx, sctx, owner, { name: 'Sync', key: 'SYN', description: 'SRC-5', visibility: 'private' })
-      await putMember(tx, sctx, owner, a.id, P.editor.userId, 'editor')
-      await putMember(tx, sctx, owner, a.id, P.viewer.userId, 'viewer')
-      return a.id
-    },
-    { userId: P.owner.userId },
-  )
-}, 120_000)
-
+beforeAll(() => openSyncWorld('ksync'), 120_000)
 afterAll(async () => {
   await w?.close()
 })
-
-// Each test starts without sources, and without files whose names a new one could meet
-beforeEach(async () => {
-  await w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id, folder_id = null where org_id in (${A}, ${B}) and status <> 'deleted'`
-  await w.t.admin`delete from knowledge_sources where org_id in (${A}, ${B})`
-})
-
-const now = () => new Date(w.clock.now)
-
-/** A connected source as SRC-2 and SRC-3 will make one: a row whose kind is a connector's. */
-async function connected(opts: { orgId?: string; projectId?: string | null; kind?: string; name?: string } = {}): Promise<string> {
-  const id = Bun.randomUUIDv7()
-  const orgId = opts.orgId ?? A
-  await w.t.admin`
-    insert into knowledge_sources (id, org_id, project_id, kind, name) values (${id}, ${orgId}, ${opts.projectId === undefined && orgId === A ? project : (opts.projectId ?? null)}, ${opts.kind ?? 'memory'}, ${opts.name ?? `Library ${++n}`})`
-  return id
-}
-
-const depsWith = (connectors: MemoryConnector[], over: Partial<SyncDeps> = {}): SyncDeps => {
-  const registry = new ConnectorRegistry()
-  for (const m of connectors) registry.register(m)
-  return { connectors: registry, objects: w.deps.objects, keys: w.deps.keys, config: { ...DEFAULT_KNOWLEDGE_CONFIG }, enabled: () => true, audit: w.deps.auditSink, ...over }
-}
-
-type Job = { id: string; org_id: string; kind: string; payload: { runId: string; step: number }; run_at: Date; attempts: number }
-
-/** The oldest queued step of the source's run, or null. A step that stopped just after its commit is queued once more beside the next one. */
-async function nextJob(sourceId: string): Promise<Job | null> {
-  const rows = (await w.t.admin`
-    select j.id, j.org_id, j.kind, j.payload, j.run_at, j.attempts from jobs j join knowledge_sync_runs r on r.id = (j.payload->>'runId')::uuid
-    where j.kind in (${SYNC_LIST_JOB}, ${SYNC_COPY_JOB}) and j.status = 'queued' and r.source_id = ${sourceId} order by j.created_at`) as Job[]
-  expect(rows.length).toBeLessThanOrEqual(2)
-  return rows[0] ?? null
-}
-
-interface RunOptions {
-  deps: SyncDeps
-  options?: SyncOptions
-  db?: Db
-  signal?: AbortSignal
-  attempt?: number
-  maxAttempts?: number
-}
-
-/** Runs one job as PLT-02's worker does: `done` when the handler returns, one more attempt when it throws. */
-async function runJob(job: Job, o: RunOptions): Promise<StepOutcome | Error> {
-  const handlers = createSyncHandlers(o.deps, o.options)
-  const attempt = o.attempt ?? job.attempts + 1
-  const ctx = { orgId: job.org_id, db: o.db ?? w.t.db, log: log.logger, signal: o.signal ?? new AbortController().signal, now, jobId: job.id, attempt, maxAttempts: o.maxAttempts ?? 8 }
-  try {
-    const out = await (job.kind === SYNC_LIST_JOB ? handlers.list : handlers.copy)(job.payload, ctx)
-    await w.t.admin`update jobs set status = 'done', attempts = ${attempt} where id = ${job.id}`
-    return out
-  } catch (err) {
-    await w.t.admin`update jobs set attempts = ${attempt} where id = ${job.id}`
-    return err as Error
-  }
-}
-
-/** Runs the source's jobs until its run ended; the outcomes in order. */
-async function drain(sourceId: string, o: RunOptions, max = 200): Promise<Array<StepOutcome | Error>> {
-  const out: Array<StepOutcome | Error> = []
-  for (let i = 0; i < max; i++) {
-    const job = await nextJob(sourceId)
-    if (!job) return out
-    if (job.run_at.getTime() > w.clock.now) w.clock.now = job.run_at.getTime()
-    out.push(await runJob(job, o))
-  }
-  throw new Error('the run did not end')
-}
-
-const start = (sourceId: string, opts: { full?: boolean } = {}, orgId = A) => w.t.db.withOrg(orgId, (tx) => startSync(tx, sourceId, { now: now(), ...opts }))
-
-/** Starts a run and runs it to its end. */
-async function sync(sourceId: string, o: RunOptions, opts: { full?: boolean } = {}, orgId = A) {
-  expect(await start(sourceId, opts, orgId)).not.toBeNull()
-  const outcomes = await drain(sourceId, o)
-  return { outcomes, run: await lastRun(sourceId) }
-}
-
-async function lastRun(sourceId: string) {
-  const [r] = (await w.t.admin`
-    select kind, state, error_code, listed, added, changed, updated, unchanged, withdrawn, left_out, failed, bytes::int as bytes, page_marker is null as ended from knowledge_sync_runs
-    where source_id = ${sourceId} order by started_at desc, id desc limit 1`) as Array<Record<string, unknown>>
-  return r!
-}
-
-interface FileRow {
-  id: string
-  external_id: string
-  name: string
-  status: string
-  version: number
-  versions: number
-  source_state: string
-  source_url: string | null
-  source_version: string | null
-  folder: string | null
-  created_by: string | null
-}
-
-const files = async (sourceId: string) =>
-  (await w.t.admin`
-    select f.id, f.external_id, f.name, f.status, f.current_version as version, f.source_state, f.source_url, f.created_by, v.source_version,
-      (select count(*)::int from knowledge_versions x where x.file_id = f.id) as versions,
-      (select d.name from knowledge_folders d where d.id = f.folder_id) as folder
-    from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version = f.current_version
-    where f.source_id = ${sourceId} and f.status <> 'deleted' order by f.external_id`) as FileRow[]
-
-const items = async (sourceId: string) => (await w.t.admin`select external_id, state, error_code, attempts, again from knowledge_sync_items where source_id = ${sourceId} order by external_id`) as Array<{ external_id: string; state: string; error_code: string | null; attempts: number; again: boolean }>
-
-/** The conversions wait in the queue in these tests: this makes room for more, as if they had run. */
-const converted = (sourceId: string) => w.t.admin`update knowledge_files set status = 'ready' where source_id = ${sourceId} and status = 'processing'`
-
-const conversions = async (sourceId: string) =>
-  Number(((await w.t.admin`select count(*)::int as n from jobs j join knowledge_files f on f.id = (j.payload->>'fileId')::uuid where j.kind = ${SYNC_INGEST_JOB} and f.source_id = ${sourceId}`) as Array<{ n: number }>)[0]!.n)
-
-const originals = (count: number, over: (i: number) => Partial<Original> = () => ({})): Original[] =>
-  Array.from({ length: count }, (_, i) => ({ id: `doc-${String(i).padStart(4, '0')}`, name: `Chapter ${i}.md`, text: `# Chapter ${i}\n\nWhat chapter ${i} says.`, ...over(i) }))
-
-/** What a run may write anywhere but in its own rows, as one value. */
-const everything = async (sourceId: string) =>
-  JSON.stringify(
-    await w.t.admin`
-      select (select md5(coalesce(string_agg(f::text, ',' order by f.id), '')) from knowledge_files f where source_id = ${sourceId}) as files,
-        (select count(*)::int from knowledge_versions v join knowledge_files f on f.id = v.file_id where f.source_id = ${sourceId}) as versions,
-        (select count(*)::int from objects where org_id = ${A}) as objects, (select count(*)::int from audit_events where org_id = ${A}) as audit,
-        (select count(*)::int from spec_activity where org_id = ${A}) as activity`,
-  )
-
-const MANY = { convertingMax: 10_000 } satisfies SyncOptions
+beforeEach(clearSources)
 
 describe('a run', () => {
   test('a first sync copies everything page by page; the next one asks only for what changed, and one without changes writes nothing', async () => {
@@ -460,9 +296,10 @@ describe('one worker at a time', () => {
     const two = new MemoryConnector('two').put(...originals(30))
     let reading = 0
     let most = 0
+    let takes = 40
     const slow = async () => {
       most = Math.max(most, ++reading)
-      await Bun.sleep(40)
+      await Bun.sleep(takes)
       reading--
     }
     one.onRead = slow
@@ -474,6 +311,8 @@ describe('one worker at a time', () => {
     expect(one.mostReading).toBe(SYNC_COPIES_PER_SOURCE)
     one.forget()
     most = 0
+    // long beside what each read has around it, so that all places are in use at once also on a busy machine
+    takes = 200
     await one.change('doc-0000', { text: 'x' }).put(...originals(20, (i) => ({ text: `again ${i}` })))
     const places = conversionPlaces(() => 5)
     await Promise.all([sync(a, { deps, options: { ...MANY, places } }), sync(b, { deps, options: { ...MANY, places } })])
@@ -914,7 +753,7 @@ describe('the routes', () => {
   })
 
   test('a source a script keeps is not synced, and one a connection keeps is not renamed; a paused one waits', async () => {
-    const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`, { name: `By script ${++n}` })
+    const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`, { name: 'By a script' })
     const script = KnowledgeSourceResult.parse(made.body).source
     expect(script.sync).toBeNull()
     expect(code(await w.call(P.editor, 'POST', `${path(script.id)}/sync`))).toEqual([409, 'conflict', 'source_not_synced'])

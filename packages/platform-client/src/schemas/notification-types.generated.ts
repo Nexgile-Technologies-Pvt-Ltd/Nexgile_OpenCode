@@ -47,6 +47,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.phase.approval_outdated', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.phase.approval_outdated.title' },
   { type: 'specs.theme_case.returned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.returned.title' },
   { type: 'specs.theme_case.value_check', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.value_check.title' },
+  { type: 'specs.knowledge_source.failing', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.failing.title' },
+  { type: 'specs.knowledge_source.withdrawal', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.withdrawal.title' },
   { type: 'specs.work_item.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.assigned.title' },
   { type: 'specs.work_item.unassigned', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.unassigned.title' },
   { type: 'specs.work_item.blocked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.work_item.blocked.title' },

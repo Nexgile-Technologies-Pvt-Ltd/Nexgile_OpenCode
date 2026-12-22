@@ -287,6 +287,7 @@ async function scene(
     const sourceId = Bun.randomUUIDv7()
     const kind = opts.knowledge === 'sourced' ? 'api' : 'memory'
     await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId})`
+    if (opts.knowledge === 'connected') await w.t.admin`update knowledge_sources set withdrawal_id = id, withdrawal_asked_at = now() where id = ${sourceId}`
     await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
     result = { ...result, knowledgeSourceId: sourceId }
   }
@@ -925,6 +926,14 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 204,
     fresh: { knowledge: 'sourced' },
     call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}/files?externalId=original-1`),
+  },
+  'specs.knowledge.sources.notCopied': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'GET', `${org()}/knowledge-sources/${s.knowledgeSourceId}/not-copied`) },
+  'specs.knowledge.sources.retry': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/retry`) },
+  'specs.knowledge.sources.withdrawal': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: { knowledge: 'connected' },
+    call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/withdrawal`, { id: s.knowledgeSourceId, answer: 'keep' }),
   },
   'specs.knowledge.sources.sync': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/sync`) },
   'specs.knowledge.completeUpload': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/complete`) },
