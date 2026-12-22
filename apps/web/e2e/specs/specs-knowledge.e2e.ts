@@ -31,6 +31,7 @@
  *   reason; a Viewer sees the same without the note for people who change files. Axe on the list, at 320 px too.
  * - DRD-4: an exported Confluence page says what was left out of it; search shows a table row under its headings, and
  *   never the hidden text.
+ * - DRD-7: a presentation names its hidden slide; search finds a decision in the speaker notes and names the slide.
  * - DRD-10: an old text file names the encoding it was read in; search shows its accents, and a row of a CSV file under
  *   its headings.
  *
@@ -588,7 +589,7 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   const exported = row(page, 'confluence-export.html')
   await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
   await exported.locator('[data-knowledge-reading-toggle]').click()
-  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This web page has hidden text (1). It was left out.')
+  await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This file has hidden text (1). It was left out.')
   await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
   await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
@@ -599,6 +600,30 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   await expect(hit).toContainText('13,400 ISK | 21 |')
   await search(page, 'Assistant trips approved')
   await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
+})
+
+test('DRD-7: a presentation names its hidden slide, and search finds a decision in the speaker notes with its slide', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Slides demo', key: 'SLID' })
+  await page.goto(knowledgePath(team.orgSlug, project.key))
+  const files = ['slides-notes.pptx', 'slides-moved.pptx', 'roadmap.pptx']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
+  for (const f of files) await readyWithin(page, f)
+
+  const deck = row(page, 'slides-notes.pptx')
+  await expect(deck.locator('[data-knowledge-reading-note]')).toContainText('This presentation has hidden slides (1). And 1 more note.')
+  await deck.locator('[data-knowledge-reading-toggle]').click()
+  await expect(deck.locator('[data-knowledge-reading-item="hidden_slides"]')).toContainText('Where: slide 3.')
+  await expect(row(page, 'roadmap.pptx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await search(page, 'Legal agreed')
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' })
+  await expect(hit).toContainText('Slide 4: Refunds')
+  await expect(hit).toContainText('Decided on 3 March: 5 days, Legal agreed.')
+  await search(page, 'bank one day')
+  await expect(page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-moved.pptx' })).toContainText('Slide 3: Send the money')
 })
 
 test('DRD-10: an old text file names its encoding, and search shows its accents and the rows of a CSV file', async ({ page, browser, specsTeam }) => {

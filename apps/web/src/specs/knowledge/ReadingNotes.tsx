@@ -22,6 +22,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   comments: { said: 'specs.knowledge.reading.comments', todo: 'specs.knowledge.reading.commentsTodo' },
   hidden_sheets: { said: 'specs.knowledge.reading.hiddenSheets', todo: 'specs.knowledge.reading.hiddenSheetsTodo' },
   hidden_cells: { said: 'specs.knowledge.reading.hiddenCells', todo: 'specs.knowledge.reading.hiddenCellsTodo' },
+  hidden_slides: { said: 'specs.knowledge.reading.hiddenSlides', todo: 'specs.knowledge.reading.hiddenSlidesTodo' },
   hidden_text: { said: 'specs.knowledge.reading.hiddenText', todo: 'specs.knowledge.reading.hiddenTextTodo' },
   macros: { said: 'specs.knowledge.reading.macros', todo: 'specs.knowledge.reading.macrosTodo' },
   encoding_guessed: { said: 'specs.knowledge.reading.encodingGuessed', todo: 'specs.knowledge.reading.encodingGuessedTodo' },

@@ -367,7 +367,12 @@ describe('the parts of the page', () => {
       { code: 'macros', count: 2, places: ['jira (3 times)', 'drawio'] },
     ]
     const list = textOf(render(<ReadingNoteList id="notes" name="travel.html" report={report} />))
-    for (const text of ['This web page has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+    for (const text of ['This file has hidden text (2). It was left out.', 'only what a person sees on the page', 'This Confluence page has macros whose content is not in the file.', 'Where: jira (3 times), drawio.']) expect(list).toContain(text)
+  })
+
+  test('DRD-7: a presentation names its hidden slides', () => {
+    const list = textOf(render(<ReadingNoteList id="notes" name="plan.pptx" report={[{ code: 'hidden_slides', count: 2, places: ['slide 3', 'slide 7'] }]} />))
+    for (const text of ['This presentation has hidden slides (2).', 'marked as hidden', 'Where: slide 3, slide 7.']) expect(list).toContain(text)
   })
 
   test('DRD-10: a text file whose encoding was guessed names it, and says what to do when letters look wrong', () => {

@@ -232,6 +232,20 @@ describe('upload, ready hook and ingest', () => {
     ])
   }, 60_000)
 
+  test('DRD-7: a decision in the speaker notes is found, and the hit names its slide', async () => {
+    const deck = await upload('returns.pptx', fixture('slides-notes.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+    expect(await createIngestHandler(deps())({ fileId: deck.fileId, version: 1 }, jobCtx())).toBe('ready')
+    const hits = async (words: string) => (await search(words)).filter((h) => h.file_id === deck.fileId)
+    const [decision] = await hits('Legal agreed')
+    expect(decision!.heading_path).toEqual(['Slide 4: Refunds'])
+    expect(decision!.text).toContain('Speaker notes: Decided on 3 March: 5 days, Legal agreed.')
+    // last year's terms stand on a hidden slide, and the hit says so
+    expect((await hits('Refunds 30 days')).map((h) => h.heading_path.join())).toEqual(['Slide 3: Terms of last year (hidden slide)'])
+    const [row] = await hits('Spain')
+    expect(row!.text).toContain('| Country | Limit | Days |')
+    expect(row!.text).toContain('| Spain |  | 10 |')
+  }, 60_000)
+
   test('DRD-10: words of an old text file and of a CSV file are found with their accents', async () => {
     const reportOf = async (fileId: string) => (await t.admin`select reading_report from knowledge_versions where file_id = ${fileId}`)[0]?.reading_report
     const txt = await upload('returns.txt', fixture('returns-windows-1252.txt'), 'text/plain')

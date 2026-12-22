@@ -105,8 +105,8 @@ function findPart(bytes: Uint8Array, path: string): { method: number; packed: Ui
 
 const RELATIONSHIPS = ['http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://purl.oclc.org/ooxml/officeDocument/relationships']
 
-/** `r:id`, which names a relationship of the part. */
-export const relationshipId = (el: XmlElement): string => RELATIONSHIPS.map((ns) => el.getAttributeNS(ns, 'id')).find((id) => id) ?? ''
+/** `r:id`, which names a relationship of the part; SmartArt names four of them, `r:dm` that of its words. */
+export const relationshipId = (el: XmlElement, name = 'id'): string => RELATIONSHIPS.map((ns) => el.getAttributeNS(ns, name)).find((id) => id) ?? ''
 
 export interface Relationship {
   id: string

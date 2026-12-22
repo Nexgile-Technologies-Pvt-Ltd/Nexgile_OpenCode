@@ -241,6 +241,21 @@ the project's `Decision log` note.
   Word does not show is left out, and so are page numbers.
 - Headings, lists, links and footnotes are read as text. A picture is read as its description alone.
 
+## How a PowerPoint file is read
+
+- **Each slide is a section**, "Slide 4: Refunds", with its number and its title, in the order that PowerPoint shows. A
+  search hit names the slide it found.
+- **The boxes** of a slide are read from top to bottom and from left to right. Boxes that stand close together stay
+  together, so two columns are read one after the other. Lists keep their levels, tables their rows and columns, and the
+  boxes of a SmartArt graphic are read as a list.
+- **Speaker notes** follow their slide: `Speaker notes: Decided on 3 March: 5 days, Legal agreed.`
+- **Comments** come after them, with their replies: `[Comment 1: Is Spain right?] [Reply to comment 1: Yes]`. The names of
+  the people who wrote them are left out.
+- **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
+  A box that somebody hid on its slide is left out, and the file says so.
+- **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
+  fills in are left out. A picture is read as its description alone. Charts, and the arrows between boxes, are not read.
+
 ## How an Excel file is read
 
 - **Each value stays under its own heading.** A sheet is a section with its name, and its cells are tables. A blank cell
@@ -313,12 +328,13 @@ to a chat with the agent, show the same words.
 | --- | --- | --- |
 | No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| This file has struck-through text (3). | A Word file or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
+| This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
-| This file has comments (3). | A Word file has that many comments, or a workbook that many notes and comments on cells; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
+| This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
 | This workbook has hidden sheets (2). | Excel hides that many sheets; the note names them. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
 | This workbook has hidden rows or columns. | Excel hides them; the note names them for each sheet. | The same. |
-| This web page has hidden text (2). It was left out. | The page holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it on the page and upload the file again. |
+| This presentation has hidden slides (2). | PowerPoint leaves out that many slides when it is shown; the note has their numbers. | Nothing, when they may be read. If they are out of date, delete them and upload the file again. |
+| This file has hidden text (2). It was left out. | A web page or a slide holds that many parts that a person who opens it does not see. | Nothing, in most cases. If the text matters, show it there and upload the file again. |
 | This Confluence page has macros whose content is not in the file. | Confluence shows something there that it does not write into the page, such as tickets or a drawing; the note lists the macros by name. | Write what matters into the page as text, or upload a drawing as a file of its own. |
 | This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |

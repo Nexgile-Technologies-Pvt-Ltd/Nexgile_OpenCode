@@ -9,7 +9,7 @@
  * rate-limits.pdf, handbook-80-pages.pdf, scan-2-pages.pdf (two pictures of text), one-line-10-pages.pdf (text on the
  * first page only), pricing.xlsx (one sheet holding 4711), roadmap.pptx, regions.csv, glossary.html (with a script,
  * which the conversion drops) and notes.md; made with python-docx, reportlab, Pillow, openpyxl and python-pptx; word-*.docx by word-file.ts,
- * excel-*.xlsx by excel-file.ts.
+ * excel-*.xlsx by excel-file.ts, slides-*.pptx by powerpoint-file.ts.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'

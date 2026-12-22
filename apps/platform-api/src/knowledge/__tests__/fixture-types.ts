@@ -76,6 +76,23 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
   },
   { file: 'pricing.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', expect: ['## Pricing', '4711', 'Enterprise'] },
   { file: 'roadmap.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', expect: ['Roadmap', 'single sign-on for every plan', 'audit export to object storage'] },
+  {
+    file: 'slides-notes.pptx',
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    expect: [
+      'Slide footer: Internal, spring 2026\n\nBehind the slides: DRAFT\n\n## Slide 1: Returns',
+      '## Slide 2: Terms by country\n\n| Country | Limit | Days |\n| --- | --- | --- |\n| France | 100 | 14 |\n| Spain |  | 10 |\n\n[Comment 1: Is Spain right?] [Reply to comment 1: Yes, the shop there is new]',
+      '## Slide 3: Terms of last year (hidden slide)',
+      '## Slide 4: Refunds\n\n*   Refunds within 5 days\n\nSpeaker notes: Decided on 3 March: 5 days, Legal agreed.\n\nThe shop in Lyon asks for 7 days.',
+    ],
+    not: ['Click to edit', 'A footer of the notes'],
+    notes: [{ code: 'hidden_slides', count: 1, places: ['slide 3'] }, ['comments', 1]],
+  },
+  {
+    file: 'slides-moved.pptx',
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    expect: ['## Slide 1: Ask for a return\n\n*   In the app or by phone\n\n## Slide 2: Pack the parcel\n\n*   Label on top\n\n## Slide 3: Send the money\n\n*   Within 5 days\n\nSpeaker notes: The bank needs one day.'],
+  },
   { file: 'regions.csv', type: 'text/csv', expect: ['| Row | region | capital | launch |\n| --- | --- | --- | --- |\n| 2 | north | Oslo | 2027 |\n| 3 | south | Lisbon | 2028 |'] },
   {
     file: 'rates-semicolon.csv',

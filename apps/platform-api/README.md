@@ -2853,6 +2853,13 @@ anyone else gets 404, signed out 401.
   `convert/xlsx-values.ts` a number as its format shows it. Hidden sheets are read last (`hidden_sheets`), hidden rows and
   columns are marked (`hidden_cells`), and notes and threaded comments follow the table of their cell (`comments`).
   `__tests__/excel-file.ts` writes the made-up files of the tests.
+- **PowerPoint files** (`convert/pptx.ts`, DRD-7) are read from their XML, slide by slide in the order of
+  `ppt/presentation.xml`, with the number PowerPoint shows. `convert/pptx-text.ts` writes the text as HTML for
+  `convert/html-markdown.ts`, so lists, links and tables have the rules of a Word file; a box takes its place and its
+  bullets from the layout and the master where it has none. `convert/pptx-order.ts` puts the boxes in the order a person
+  reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
+  SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
+  (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is

@@ -22,10 +22,10 @@ describe('no_text', () => {
   })
 
   test("a deck's own slide headings are the converter's, not the file's text", () => {
-    expect(codes({ markdown: '## slide1 - rId7\n\n## slide12 - rId18\n', contentType: PPTX })).toEqual(['no_text'])
-    expect(codes({ markdown: '## slide1 - rId7\nRoadmap\n', contentType: PPTX })).toEqual([])
+    expect(codes({ markdown: '## Slide 1\n\n## Slide 12 (hidden slide)\n', contentType: PPTX })).toEqual(['no_text'])
+    expect(codes({ markdown: '## Slide 1: Roadmap\n', contentType: PPTX })).toEqual([])
     // the same words in a file somebody wrote are its text
-    expect(contentCharacters('## slide1 - rId7', 'text/markdown')).toBe(10)
+    expect(contentCharacters('## Slide 1', 'text/markdown')).toBe(6)
   })
 })
 
