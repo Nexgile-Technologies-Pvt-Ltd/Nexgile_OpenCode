@@ -37,6 +37,7 @@
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
+ * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17);
@@ -123,5 +124,6 @@ export * from './schemas/specs-sources.ts'
 export * from './schemas/specs-migration.ts'
 export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'
+export * from './schemas/specs-standards.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

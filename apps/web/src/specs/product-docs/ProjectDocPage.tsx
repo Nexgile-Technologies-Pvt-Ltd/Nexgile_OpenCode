@@ -35,6 +35,7 @@ import '../suggestions'
 import './index'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+import '../standards'
 // SPC-17: Insert image
 import '../editor/attachments'
 // EDT-4: Insert table

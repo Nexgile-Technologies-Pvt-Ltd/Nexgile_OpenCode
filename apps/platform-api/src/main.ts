@@ -67,6 +67,7 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerFindingResolver } from './specs/finding-access.ts'
@@ -501,6 +502,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // organisation loses their open approvals
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // DSI-2: a Design phase somebody asked to be reviewed is checked against the company's standards (both roles
+    // enqueue the subscriber's job in the change's transaction)
+    const stopStandards = startStandards(() => standardsSweepEnv(deps))
+    deps.lifecycle.onShutdown('specs.standards', async () => stopStandards())
     // SPC-09: after each new revision, the document's links are stored again (where the rooms are)
     const stopDesignDocs = startDesignDocs({ db, logger, now: deps.now })
     deps.lifecycle.onShutdown('specs.design_docs', async () => stopDesignDocs())
@@ -584,6 +589,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
+    // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
+    registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily

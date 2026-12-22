@@ -144,6 +144,12 @@ class Registry<T extends { id: string }> {
 
   list = (): readonly T[] => this.items
 
+  /** The same items as a new list: whoever reads it asks each `visible` again. */
+  refresh(): void {
+    this.items = [...this.items]
+    this.emit()
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -163,6 +169,11 @@ const suggestListeners = new Set<() => void>()
 
 export function registerSpecSidePanel(panel: SpecSidePanel): () => void {
   return sidePanels.register(panel)
+}
+
+/** A panel whose `visible` depends on something it reads (DSI-2) says that the answer is in: the tabs are drawn again. */
+export function refreshSpecSidePanels(): void {
+  sidePanels.refresh()
 }
 
 export function registerSpecDocumentAction(action: SpecDocumentAction): () => void {

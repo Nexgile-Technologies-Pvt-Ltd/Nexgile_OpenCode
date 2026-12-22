@@ -719,6 +719,28 @@ export const FLAGS = [
     enforcedIn: 'automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)',
   },
   {
+    key: 'specs.company_standards',
+    description:
+      "Checking designs against the company's standards (DSI-2): while off, no design is checked (by itself, for a review or with Check now), marked files are not read again, and settings, rules and exceptions cannot be changed or asked for (403 feature_disabled). Rules, results, exceptions and comments made before stay and are shown; an exception still counts until its day.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.standards.settings',
+        'specs.standards.add',
+        'specs.standards.update',
+        'specs.standards.updateRule',
+        'specs.standards.check',
+        'specs.standards.setKinds',
+        'specs.standards.ask',
+        'specs.standards.decide',
+      ],
+    },
+    enforcedIn: 'standards/sweep.ts (the round of every minute and the check of a requested review skip the organisation)',
+  },
+  {
     key: 'specs.knowledge_automations',
     description:
       'The Recommended automations Weekly decision log and Release notes each Friday (KB-5): while off, neither is listed, added (404) or updated, and the runs of automations added from them are skipped feature_disabled. The knowledge skills in a chat (KB-4), the notes and the suggestions already made are not affected.',

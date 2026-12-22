@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_REPO_ROUTES, SPECS_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -83,6 +83,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_MIGRATION_ROUTES),
       ...Object.keys(SPECS_APPROVAL_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_FINDING_ROUTES),
+      ...Object.keys(SPECS_STANDARDS_ROUTES),
       ...Object.keys(SPECS_HOME_ROUTES),
       // GRN-1.3: a guided workflow's progress
       ...Object.keys(SPECS_WORKFLOW_ROUTES),
@@ -289,7 +290,22 @@ describe('the specs module sources', () => {
         'specs.sources.list specs.document.read spec_document_shared',
         'specs.sources.remove specs.document.suggest spec_document_shared',
         'specs.sources.version specs.document.read spec_document_version',
-        'specs.statusProposals.accept specs.workItem.write spec_status_proposal',
+        'specs.standards.add org.update -',
+      'specs.standards.ask specs.document.edit spec_project',
+      'specs.standards.check specs.document.comment spec_document',
+      // whether the person owns the rule (decide), or may take the exception back (withdraw), is read with the row
+      'specs.standards.decide org.read -',
+      'specs.standards.design specs.document.read spec_document',
+      'specs.standards.get org.read -',
+      'specs.standards.overview org.read -',
+      'specs.standards.project specs.project.view spec_project',
+      'specs.standards.remove org.update -',
+      'specs.standards.setKinds specs.project.manage spec_project',
+      'specs.standards.settings org.update -',
+      'specs.standards.update org.update -',
+      'specs.standards.updateRule org.update -',
+      'specs.standards.withdraw org.read -',
+      'specs.statusProposals.accept specs.workItem.write spec_status_proposal',
         'specs.statusProposals.acceptAll specs.workItem.write spec_agent_job',
         'specs.statusProposals.list specs.project.view spec_agent_job',
         'specs.statusProposals.reject specs.workItem.write spec_status_proposal',

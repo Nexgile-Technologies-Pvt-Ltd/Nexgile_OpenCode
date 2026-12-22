@@ -107,6 +107,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.security_finding.reported':
     case 'specs.security_finding.shared':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', findingId: crypto.randomUUID() }
+    // a spec project the person may view is needed for them to get the last two: pass its id with --data '{"projectId":"…"}'
+    case 'specs.standards.exception_requested':
+    case 'specs.standards.exception_ending':
+      return { exceptionId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' }
+    case 'specs.standards.exception_decided':
+      return { exceptionId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31', decision: 'approved' }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

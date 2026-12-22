@@ -80,6 +80,7 @@ export const FLAG_KEYS = [
   'specs.terms',
   'specs.integration_sheets',
   'specs.architecture_standards',
+  'specs.company_standards',
   'specs.knowledge_automations',
   'specs.feedback_form',
   'specs.feedback_agent',

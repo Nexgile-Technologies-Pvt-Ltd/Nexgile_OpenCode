@@ -6,7 +6,7 @@ import { SEVERITY_KEYS, STATE_KEYS } from './model'
 const SEVERITY_TONES: Readonly<Record<SecurityFindingSeverity, string>> = {
   critical: 'border-destructive bg-destructive/15 font-semibold',
   high: 'border-destructive/50 bg-destructive/10',
-  medium: 'border-warning/50 bg-warning/10',
+  medium: 'border-info/50 bg-info-tint',
   low: 'border-border bg-foreground/[0.04]',
 }
 const STATE_MARKS: Readonly<Record<SecurityFindingState, string>> = { open: '●', fixed: '✓', dismissed: '⊘' }

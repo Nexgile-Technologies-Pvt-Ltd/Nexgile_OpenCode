@@ -111,6 +111,9 @@ Editors and above can ask people who may approve to review the current phase. Th
 by their settings). A phase can be asked about once every 10 minutes; the request closes when the phase is approved or
 reopened.
 
+A design whose review is requested is checked against the company's standards at once, when the organisation does that
+([standards.md](standards.md)). The Approve dialog says how many rules it breaks; approving never waits for the check.
+
 ## History
 
 Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The spec's

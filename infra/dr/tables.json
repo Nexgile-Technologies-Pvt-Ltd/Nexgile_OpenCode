@@ -64,7 +64,25 @@
   },
   "deletion_requests": {
     "optional": true
+  },  "design_standard_checks": {
+    "optional": true
   },
+  "design_standard_exceptions": {
+    "optional": true
+  },
+  "design_standard_results": {
+    "optional": true
+  },
+  "design_standard_rules": {
+    "optional": true
+  },
+  "design_standard_settings": {
+    "optional": true
+  },
+  "design_standards": {
+    "optional": true
+  },
+
   "drift_checks": {
     "optional": true
   },

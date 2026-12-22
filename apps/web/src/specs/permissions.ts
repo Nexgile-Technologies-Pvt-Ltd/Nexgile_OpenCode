@@ -59,6 +59,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.manage')) tabs.push('test-accounts')
   // IMP-10: everyone on the project reads who the security contacts are; its Owners change them (the tab says so)
   if (projectAllows(project, 'project.view')) tabs.push('security-contacts')
+  // DSI-2: every member reads the rules and exceptions; what they may change is in the answer
+  if (projectAllows(project, 'project.view')) tabs.push('standards')
   return tabs
 }
 

@@ -623,6 +623,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   for one organisation), then `set specs.architecture_standards --enabled true`; the next edit runs again. Docs:
   [automations.md](../specs/automations.md#architecture-standards-sync-5).
 
+### specs.company_standards
+
+- **When**: the checks of designs against the company's standards (DSI-2) misbehave: they report rules that a design
+  keeps, write too many comments, cost too much, or a standards file is read wrongly.
+- **What people see**: **Check now** and every change on the Standards page (settings, files, rules, owners) and in a
+  project's Standards settings (kinds, asking for and deciding an exception) answer 403 `feature_disabled`; no design
+  is checked by itself or for a review, and a changed standards file is not read again. **Keeps working**: the rules,
+  the last results on each design, comments already made, exceptions (one that was approved counts until its last
+  day), taking a file off the standards and taking an exception back. Approving a Design phase never waits for a check.
+- **For one organisation**: an Owner or Admin of it can turn **Check designs** off on its Standards page instead.
+- **Command and back on**: `kill specs.company_standards` (or `set specs.company_standards --deny-org <slug>` for one
+  organisation), then `set specs.company_standards --enabled true`; the designs and files that changed meanwhile are
+  taken up within a minute. Docs: [standards.md](../specs/standards.md).
+
 ### specs.knowledge_automations
 
 - **When**: the knowledge automations (KB-5) misbehave: **Weekly decision log** or **Release notes each Friday**

@@ -112,6 +112,15 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("DSI-2: an exception asked for opens the organisation's Standards page, where the rule's owner decides; a decided or ending one the project's Standards settings", () => {
+    const exception = { projectId: 'p', projectKey: 'NEX', exceptionId: '01a2273d-97a2-7000-9e62-918f72541cb0', ruleNumber: '3', until: '2027-03-31' }
+    expect(link('specs.standards.exception_requested', exception)).toBe('/o/acme-dev/specs/standards')
+    for (const type of ['specs.standards.exception_decided', 'specs.standards.exception_ending']) {
+      expect(link(type, exception)).toBe('/o/acme-dev/specs/NEX/settings/standards')
+      expect(link(type, { ...exception, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
     const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
     expect(link('specs.test_bug.assigned', bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')

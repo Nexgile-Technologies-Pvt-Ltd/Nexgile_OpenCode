@@ -47,6 +47,7 @@ import { SpecDocumentEditor } from './SpecDocumentEditor'
 import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+import '../standards'
 // SPC-17: Insert image
 import './attachments'
 // EDT-4: Insert table

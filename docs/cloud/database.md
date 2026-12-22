@@ -754,6 +754,16 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
+- `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
+  convention: `design_standard_settings` (whether an organisation checks its designs, what a day of checks may cost, its
+  kinds of project), `design_standards` (a knowledge file marked as Standards, its owner, and which state of the file was
+  read), `design_standard_rules` (its numbered rules: a rule keeps its row while its number stays in the file, new words
+  raise `revision`, and one that went gets `retired_at`), `design_standard_checks` (each check: which rules, the SHA-256
+  of the text, the agent job; one at a time for a design), `design_standard_results` (the last answer for each design and
+  rule, which counts while text and revision are the same) and `design_standard_exceptions` (a rule a project or one
+  design may break until a day; one request and one approved exception at a time for the same rule and place). Rows go
+  with the organisation, file, project and design; people are set to null once they are deleted. `spec_projects` gets
+  `standards_kinds`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

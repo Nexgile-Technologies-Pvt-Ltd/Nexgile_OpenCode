@@ -152,6 +152,18 @@ Every change and view writes its own audit row by ids; none writes activity, and
 The agent's tool is `src/mcp/tools/report-security-finding.ts`, with the kill switch `specs.security_findings`. Tests:
 `src/specs/__tests__/findings.integration.ts` and `finding-match.test.ts`.
 
+## Standards for designs
+
+The company's numbered rules, what each design does with them, and exceptions (DSI-2,
+[docs/specs/standards.md](../../docs/specs/standards.md)), in `src/standards/`: `rules.ts` reads the marked knowledge
+files and says who owns a rule, `checks.ts` finds the rules that are due for a design and asks about them with the agent
+job `standards_check`, `exceptions.ts` asks, decides and ends, `sweep.ts` is the job `specs.standards.sweep` (every
+minute) and the activity subscriber `standards.review` (a check when a design's review is requested), `routes.ts` has the
+14 `specs.standards.*` routes (a session only). Tables: migration `0173_design_standards.sql`. Limits:
+`STANDARDS_API_LIMITS` in `packages/platform-client/src/schemas/specs-standards.ts`, and `CHECK_MAX_USD` and
+`RUNNING_CHECKS_MAX` in `checks.ts`. Kill switch: `specs.company_standards`. Tests:
+`src/standards/__tests__/standards.integration.ts` and `test/skill-harness/standards.test.ts`.
+
 ## Document shares
 
 `src/specs/shares.ts` shares one document with a member of the organisation whose project role does not cover it

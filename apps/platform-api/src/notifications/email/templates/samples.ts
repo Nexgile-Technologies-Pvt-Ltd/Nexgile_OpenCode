@@ -77,6 +77,9 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'specs.security_finding.reported': { projectId: TEST_CASE.projectId, projectKey: 'NEX', findingId: '0195d8a4-6c1e-7a00-8000-0000000000f1' },
   'specs.security_finding.shared': { projectId: TEST_CASE.projectId, projectKey: 'NEX', findingId: '0195d8a4-6c1e-7a00-8000-0000000000f1' },
+  'specs.standards.exception_requested': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' },
+  'specs.standards.exception_decided': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31', decision: 'approved' },
+  'specs.standards.exception_ending': { exceptionId: '0195d8a4-6c1e-7a00-8000-0000000000f2', projectId: TEST_CASE.projectId, projectKey: 'NEX', ruleNumber: '3', until: '2027-03-31' },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {

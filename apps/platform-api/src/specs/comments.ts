@@ -813,6 +813,22 @@ export async function setThreadStatus(env: CommentsEnv, actor: CommentActor, org
   )
 }
 
+/** One more comment on a locked thread that says why the platform changes it; left out when the thread is full. */
+async function addNote(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, thread: ThreadRow & { specId: string | null }, note: string): Promise<void> {
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${thread.id}`
+  if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) return
+  const body = note.slice(0, COMMENT_LIMITS.bodyChars)
+  const commentId = Bun.randomUUIDv7()
+  await tx.named('specs.comments.insert')`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+    values (${commentId}, ${tx.orgId}, ${thread.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray([])}::uuid[], ${new Date(env.now())})`
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.replied', { thread, specId: thread.specId, comment: { id: commentId, source: actor.source, body, mentions: [] } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+}
+
 /**
  * SYNC-4: a suggestion that answers this thread was accepted (suggestions.ts, in the transaction that accepted it): the
  * thread gets `note` as a comment of the person who accepted it, naming the suggestion, and is resolved by them; its
@@ -833,21 +849,31 @@ export async function resolveAnsweredThread(
   const t = await readThread(tx, input.threadId)
   if (!t) return false
   const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
-  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id}`
-  if ((count[0]?.n ?? 0) < COMMENT_LIMITS.commentsPerThread) {
-    const body = input.note.slice(0, COMMENT_LIMITS.bodyChars)
-    const commentId = Bun.randomUUIDv7()
-    await tx.named('specs.comments.insert')`
-      insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-      values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray([])}::uuid[], ${new Date(env.now())})`
-    await recordSpecsEvent(tx, env.events, {
-      ...commentEvent('specs.comment.replied', { thread, specId: thread.specId, comment: { id: commentId, source: actor.source, body, mentions: [] } }),
-      ...eventActor(actor),
-      meta: actor.meta,
-    })
-  }
+  await addNote(env, tx, actor, thread, input.note)
   await setStatus(env, tx, actor, thread, 'resolved')
   if (t.createdBy) await notify(env, tx, actor, thread, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
+  return true
+}
+
+/**
+ * DSI-2: the opposite of `resolveAnsweredThread`: what a thread was resolved for no longer holds (the exception that
+ * covered a broken rule ended), so it is open again, with `note` as a comment that says so. False, and nothing written,
+ * when the thread is gone, on another document or open already.
+ */
+export async function reopenAnsweredThread(
+  env: Pick<CommentsEnv, 'events' | 'now'>,
+  tx: OrgTx,
+  actor: CommentActor,
+  input: { threadId: string; documentId: string; note: string },
+): Promise<boolean> {
+  const locked = await tx.named('specs.comments.lock_reopened')<{ id: string }>`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved' for update`
+  if (!locked[0]) return false
+  const t = await readThread(tx, input.threadId)
+  if (!t) return false
+  const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
+  await setStatus(env, tx, actor, thread, 'open')
+  await addNote(env, tx, actor, thread, input.note)
   return true
 }
 

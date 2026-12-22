@@ -475,6 +475,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.restore` (POST /api/v1/orgs/:orgId/specs/:specId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.add` (POST /api/v1/orgs/:orgId/standards) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/standard-exceptions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.check` (POST /api/v1/orgs/:orgId/documents/:documentId/standards/check) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.check` (POST /api/v1/orgs/:orgId/documents/:documentId/standards/check) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.decide` (POST /api/v1/orgs/:orgId/standard-exceptions/:exceptionId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.design` (GET /api/v1/orgs/:orgId/documents/:documentId/standards) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.get` (GET /api/v1/orgs/:orgId/standards) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.overview` (GET /api/v1/orgs/:orgId/standards/overview) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/standards) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.remove` (DELETE /api/v1/orgs/:orgId/standards/:standardId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.setKinds` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/standards/kinds) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.settings` (PUT /api/v1/orgs/:orgId/standards/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.update` (PATCH /api/v1/orgs/:orgId/standards/:standardId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.updateRule` (PATCH /api/v1/orgs/:orgId/standard-rules/:ruleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.standards.withdraw` (DELETE /api/v1/orgs/:orgId/standard-exceptions/:exceptionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.statusProposals.accept` (POST /api/v1/orgs/:orgId/status-proposals/:proposalId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
 | `specs.statusProposals.acceptAll` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/status-proposals/accept-all) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
 | `specs.statusProposals.list` (GET /api/v1/orgs/:orgId/agent-jobs/:jobId/status-proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-08 |
@@ -1076,6 +1091,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A security finding's title, description and places in the code | finding | 200 and 8,000 characters, 20 places | — | tool error `invalid_input`; nothing is reported | IMP-10 |
 | People who see one security finding | finding | 50 | — | 422 `limit_reached` (`details.limit`: `people_per_finding`) | IMP-10 |
 | Security contacts named | spec project | 20 | — | 400 `validation_failed` | IMP-10 |
+| Knowledge files marked as Standards | organisation | 10 | — | 422 `limit_reached` (`details.limit`: `standards_files`) | DSI-2 |
+| Rules read from a standards file, and the characters of one | file | 200 rules, 2,000 characters | — | the rules past it are not read, a longer one is cut; the file says so in Standards | DSI-2 |
+| Rules checked in one go | check | 60 | — | the rest are checked in the next one | DSI-2 |
+| Kinds of project an organisation names | organisation | 20 | — | 400 `validation_failed` naming the field | DSI-2 |
+| What the checks of designs may cost (finished ones, plus the cap of each running) | organisation | 5.00 USD unless an Owner or Admin sets another (0.10 to 1,000) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.standards.daily_cost`) for a person; a check by itself waits for the next day | DSI-2 |
+| Checks running | organisation | 2 | at once | a check by itself waits; one a person asks for is an agent job like others | DSI-2 |
+| Exceptions from standards, decided and ended ones too | spec project | 500 | — | 422 `limit_reached` (`details.limit`: `exceptions_per_project`) | DSI-2 |
+| How long an exception may last | exception | 730 days from the day it is asked for | — | 400 `validation_failed` naming the field | DSI-2 |
 | A search (`specs.search.query`, the MCP tool `search_specs`) | request | 200 characters, 50 results a page, 10 pages | — | 400 `validation_failed` | SPC-14 |
 | One search statement | request | 3 s | — | 503 `unavailable` with `Retry-After: 5` (`details.reason`: `search_timeout`) | SPC-14 |
 | Comments written (new threads and replies) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

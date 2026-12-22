@@ -63,6 +63,7 @@ import {
   SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
   SECURITY_FINDING_LIMITS,
+  STANDARDS_API_LIMITS,
   TEST_ACCOUNT_LIMITS,
   TEST_AGENT_EVIDENCE_PER_TURN,
   TEST_AGENT_LIMITS,
@@ -81,6 +82,7 @@ import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
+import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
@@ -107,6 +109,7 @@ import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stre
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
+import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
 import { CHAT_STREAMS_PER_PERSON } from '../../apps/platform-api/src/specs/agent-chat/events.ts'
 import { ATTACHMENT_TEXT_MAX_CHARS, UNSENT_RETENTION_DAYS } from '../../apps/platform-api/src/specs/agent-chat/attachments.ts'
 
@@ -803,6 +806,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...testAgentRows(c),
       ...testBugRows(),
       ...securityFindingRows(),
+      ...standardsRows(),
       {
         what: 'A search (`specs.search.query`, the MCP tool `search_specs`)',
         key: 'request',
@@ -1279,6 +1283,24 @@ function securityFindingRows(): Limit[] {
     { what: "A security finding's title, description and places in the code", key: 'finding', limit: `${num(f.titleChars)} and ${num(f.descriptionChars)} characters, ${num(f.evidence)} places`, window: '—', over: 'tool error `invalid_input`; nothing is reported', owner: 'IMP-10' },
     { what: 'People who see one security finding', key: 'finding', limit: num(f.people), window: '—', over: '422 `limit_reached` (`details.limit`: `people_per_finding`)', owner: 'IMP-10' },
     { what: 'Security contacts named', key: 'spec project', limit: num(f.contacts), window: '—', over: '400 `validation_failed`', owner: 'IMP-10' },
+  ]
+}
+
+/** DSI-2's standards: what a file and an organisation have, what the checks may cost, and exceptions. */
+function standardsRows(): Limit[] {
+  const L = STANDARDS_LIMITS
+  const A = STANDARDS_API_LIMITS
+  const invalid = '400 `validation_failed` naming the field'
+  const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: \`${limit}\`)`
+  return [
+    { what: 'Knowledge files marked as Standards', key: 'organisation', limit: num(A.files), window: '—', over: reached('standards_files'), owner: 'DSI-2' },
+    { what: 'Rules read from a standards file, and the characters of one', key: 'file', limit: `${num(L.rulesPerFile)} rules, ${num(L.ruleChars)} characters`, window: '—', over: 'the rules past it are not read, a longer one is cut; the file says so in Standards', owner: 'DSI-2' },
+    { what: 'Rules checked in one go', key: 'check', limit: num(L.rulesPerCheck), window: '—', over: 'the rest are checked in the next one', owner: 'DSI-2' },
+    { what: 'Kinds of project an organisation names', key: 'organisation', limit: num(A.kinds), window: '—', over: invalid, owner: 'DSI-2' },
+    { what: "What the checks of designs may cost (finished ones, plus the cap of each running)", key: 'organisation', limit: `5.00 USD unless an Owner or Admin sets another (${A.dailyCostMin.toFixed(2)} to ${num(A.dailyCostMax)})`, window: '1 day (UTC)', over: '402 `quota_exceeded` (`details.limitKey`: `specs.standards.daily_cost`) for a person; a check by itself waits for the next day', owner: 'DSI-2' },
+    { what: 'Checks running', key: 'organisation', limit: num(RUNNING_CHECKS_MAX), window: 'at once', over: 'a check by itself waits; one a person asks for is an agent job like others', owner: 'DSI-2' },
+    { what: 'Exceptions from standards, decided and ended ones too', key: 'spec project', limit: num(A.exceptionsPerProject), window: '—', over: reached('exceptions_per_project'), owner: 'DSI-2' },
+    { what: 'How long an exception may last', key: 'exception', limit: `${num(A.exceptionDays)} days from the day it is asked for`, window: '—', over: invalid, owner: 'DSI-2' },
   ]
 }
 

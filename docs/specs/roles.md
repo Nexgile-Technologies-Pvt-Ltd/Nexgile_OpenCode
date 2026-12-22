@@ -96,6 +96,13 @@ own list see it, and only while they have a role on the project. Commenters and 
 people, Editors and above make a work item from it, a Viewer reads it. Only an Owner of the project or of the
 organisation names the project's security contacts.
 
+## Standards
+
+The company's standards for designs (DSI-2, [standards.md](standards.md)): every member of the organisation reads the
+rules, and its Owners and Admins change them. In a project, whoever sees it reads its rules and exceptions, Commenters
+and above start a check, Editors and above ask for an exception, Admins and Owners say what kinds of project it is. An
+exception is approved by the **owner of the rule** only: no project role gives that, not even the project's Owner.
+
 ## Tests
 
 The Tests module (TST-1, [tests.md](tests.md)) has four actions of its own, given by the same project role (an
