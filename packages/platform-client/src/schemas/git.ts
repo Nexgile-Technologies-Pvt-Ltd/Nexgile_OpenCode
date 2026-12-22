@@ -45,6 +45,7 @@ export const GitConnection = z.strictObject({
   /** A GitLab webhook is set up (PLT-06 step 9). */
   webhook: z.boolean(),
 })
+export type GitConnection = z.infer<typeof GitConnection>
 
 /** How long an install the person started stays usable (step 4). */
 export const GIT_INSTALL_ATTEMPT_MINUTES = 15

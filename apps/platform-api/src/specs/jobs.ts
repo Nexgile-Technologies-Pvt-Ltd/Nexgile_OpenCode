@@ -17,6 +17,7 @@
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
+import { forgetTrees } from './design-docs/tree-store.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
 import { SPECS_RETENTION_DAYS } from './store.ts'
 
@@ -69,6 +70,8 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
           const projects = ids.projects.length
             ? await tx.named('specs.purge.projects')`delete from spec_projects where org_id = ${orgId} and id = any(${uuidArray(ids.projects)}::uuid[]) and archived_at <= ${cutoff} returning id`
             : []
+          // RPO-2.1: the kept lists of files of the repositories no other project is connected to
+          if (projects.length > 0) await forgetTrees(tx)
           const kept = ids.specs.length + ids.documents.length > 0 ? await keepHeldVersions(tx, ids, cutoff) : 0
           const specs = ids.specs.length
             ? await tx.named('specs.purge.specs')`delete from specs where org_id = ${orgId} and id = any(${uuidArray(ids.specs)}::uuid[]) and deleted_at <= ${cutoff} returning id`

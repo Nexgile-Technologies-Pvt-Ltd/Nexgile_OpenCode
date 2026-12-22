@@ -1086,12 +1086,19 @@ all under `/api/v1/orgs/:orgId`):
   own last success and last try in `spec_document_link_repository_checks` (`check.others` in the links route), a failed
   one does not stop the others, and the job tries again when any failure is worth it. A failure keeps the statuses and
   records `github_unavailable` (retried with backoff), `rate_limited` (retried at the reset), `installation_suspended`,
-  `installation_removed` or `repository_removed` (not retried) or `no_repository`. While `specs.repo_sync` is off for
+  `installation_removed` or `repository_removed` (not retried) or `no_repository`. RPO-2.1: a GitLab repository is checked
+  with its connection's token (`host_unavailable`, `access_refused`, `missing_scope`; `repo-sync/host-errors.ts` tells the
+  hosts' failures apart). GitLab lists files 100 at a time, so `design-docs/tree-store.ts` keeps the list of a commit in
+  `repository_trees` (migration 0183): read once, by the first caller (20 pages) and then the PLT-02 job
+  `specs.trees.read`, saved on the way, made from the last list and one comparison after a push, the two newest kept
+  (`reading_files` meanwhile). The path search, the coverage and the code folders read the same lists. Kill switch
+  `specs.gitlab_code`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
   route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
-  `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`; logs `specs.links.checked` and
-  `specs.links.check_failed` (document id, counts, commit, GitHub status: never paths); alert `SpecsLinkChecksFailing`,
-  runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
+  `specs_link_check_gitlab_calls_total{result}`, `specs_link_tree_cache_total{result}`,
+  `specs_links_status_total{status}`; logs `specs.links.checked`, `specs.links.check_failed`, `specs.links.check_waits`,
+  `specs.trees.read` and `specs.trees.failed` (ids, counts, commit, the host's status: never paths); alert
+  `SpecsLinkChecksFailing`, runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
 - **Rechecks on a push** (BRN-3.1, `design-docs/push-rechecks.ts`): the Git event bus subscriber
   `specs.links.pushes` (worker role) takes GitHub `push` deliveries to a repository's default branch (the branch the
   payload names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one

@@ -6,7 +6,7 @@
  * - PLT-05's install callback lands on `/o/<slug>/settings/git` with `?installed=1`, or `?error=<code>` (and
  *   `&account=` for `already_attached`): the page says so once, then takes the query out of the address.
  */
-import { GIT_INSTALL_ERRORS, roleAllows, type GitInstallation, type GitInstallError, type OrgRole } from '@nexgile/platform-client'
+import { GIT_INSTALL_ERRORS, roleAllows, type GitConnection, type GitInstallation, type GitInstallError, type OrgRole } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
@@ -106,4 +106,35 @@ export function gitProblem(error: unknown): SettingsProblem {
   if (found.key === 'web.settings.general.confirmMismatch') return { key: 'web.settings.git.confirmMismatch' }
   if (reasonOf(error) === 'installation_suspended') return { key: 'web.settings.git.suspendedRefused' }
   return found
+}
+
+// ── what a GitLab connection can do (RPO-2.1) ───────────────────────────────
+
+/** What a connection's row says of one thing Nexgile does: it works, or what it needs. */
+export interface ConnectionFunction {
+  /** The words of the thing. */
+  key: string
+  state: 'works' | 'scope' | 'webhook' | 'both' | 'token'
+  /** The scope a new token must have, for `scope` and `both`. */
+  scope?: string
+}
+
+/** Each thing with the scopes of which its token needs one (the first is the one to ask for), and whether it needs the webhook. */
+const GITLAB_FUNCTIONS: ReadonlyArray<{ key: string; scopes: readonly string[]; webhook?: true }> = [
+  { key: 'web.settings.git.functions.clone', scopes: ['read_repository', 'write_repository', 'api'] },
+  { key: 'web.settings.git.functions.push', scopes: ['write_repository', 'api'] },
+  { key: 'web.settings.git.functions.code', scopes: ['read_api', 'api'] },
+  { key: 'web.settings.git.functions.export', scopes: ['api'] },
+  { key: 'web.settings.git.functions.drift', scopes: ['api'], webhook: true },
+]
+
+/** What works with a GitLab connection's token and webhook, and what each other thing needs. */
+export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
+  return GITLAB_FUNCTIONS.map(({ key, scopes, webhook }) => {
+    if (connection.credentialState !== 'valid') return { key, state: 'token' }
+    const scope = scopes.some(s => connection.scopes.includes(s)) ? null : scopes[0]!
+    const hook = webhook === true && !connection.webhook
+    if (scope) return { key, state: hook ? 'both' : 'scope', scope }
+    return { key, state: hook ? 'webhook' : 'works' }
+  })
 }

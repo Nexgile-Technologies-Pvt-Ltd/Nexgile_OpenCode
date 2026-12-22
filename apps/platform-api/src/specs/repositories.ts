@@ -9,6 +9,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { enqueueLinkCheck } from './design-docs/jobs.ts'
 import { repositoryConnected, repositoryLeft } from './design-docs/store.ts'
+import { forgetTrees } from './design-docs/tree-store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, repositoryJson, specsContext, WRITES } from './http.ts'
 import { getRepository, listRepositories, type RepositoryView } from './reads.ts'
 import { connectRepository, disconnectRepository } from './store.ts'
@@ -49,6 +50,8 @@ export function repositoryHandlers(deps: AppDeps): Pick<Handlers<R>, RepositoryR
         // RPO-1: the links that name it stay readable, and say that it is not connected (a 404 below undoes this)
         await repositoryLeft(orgScope(ctx).tx, params.projectId, params.repositoryId)
         await disconnectRepository(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.repositoryId)
+        // RPO-2.1: the kept list of its files, unless another project is connected to it
+        await forgetTrees(orgScope(ctx).tx)
         return undefined
       },
     },

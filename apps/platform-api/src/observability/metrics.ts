@@ -431,6 +431,8 @@ export interface HttpMetrics {
   /** SPC-09: link checks (seconds, by result), their GitHub calls, the tree cache, and the statuses they gave. */
   specsLinkCheckSeconds: Histogram
   specsLinkCheckGithubCalls: Counter
+  /** RPO-2.1: the same for GitLab (the pages of a kept file list are not counted here). */
+  specsLinkCheckGitlabCalls: Counter
   specsLinkTreeCache: Counter
   specsLinkStatuses: Counter
   /** SAG-02: finished ingests of knowledge files by status (`ready`, `refused`, `failed`). */
@@ -669,6 +671,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsRepoConflicts: registry.counter('specs_repo_conflicts_total', 'Conflicting regions found by import previews (SPC-13).'),
     specsLinkCheckSeconds: registry.histogram('specs_link_check_duration_seconds', "Seconds to check one document's links against its repository, by result (ok, failed; SPC-09).", ['result'], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30]),
     specsLinkCheckGithubCalls: registry.counter('specs_link_check_github_calls_total', 'GitHub calls of link checks and the path picker, by result (ok, error, rate_limited; SPC-09).', ['result']),
+    specsLinkCheckGitlabCalls: registry.counter('specs_link_check_gitlab_calls_total', 'GitLab calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-2.1).', ['result']),
     specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
     knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),

@@ -6110,10 +6110,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "paused",
                       "not_supported",
                       "github_unavailable",
+                      "host_unavailable",
                       "rate_limited",
                       "installation_suspended",
                       "installation_removed",
                       "repository_removed",
+                      "access_refused",
+                      "missing_scope",
+                      "reading_files",
                     ],
                     "type": "string",
                   },
@@ -6181,7 +6185,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "boolean",
               },
               "fullName": {
-                "maxLength": 256,
+                "maxLength": 512,
                 "minLength": 1,
                 "type": "string",
               },
@@ -6288,6 +6292,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "type": "null",
                   },
                 ],
+              },
+              "provider": {
+                "enum": [
+                  "github",
+                  "gitlab",
+                  "generic",
+                ],
+                "type": "string",
               },
               "repositoryId": {
                 "format": "uuid",

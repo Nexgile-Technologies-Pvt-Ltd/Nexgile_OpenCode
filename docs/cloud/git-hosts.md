@@ -20,6 +20,7 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 - [Repositories, syncs and branches](#repositories-syncs-and-branches)
 - [Rotating and removing](#rotating-and-removing)
 - [Runners](#runners)
+- [What works with which scope](#what-works-with-which-scope)
 - [Webhooks](#webhooks)
 - [The daily validation](#the-daily-validation)
 - [Audit events, logs and metrics](#audit-events-logs-and-metrics)
@@ -269,6 +270,32 @@ A deploy between GitLab's commit and the job recording it can leave a `nexgile/s
 (or, on a reused branch, a commit its export does not know): the job runs again from its last recorded step, makes
 its commit on the next free branch name and opens a merge request from it. A `nexgile/specs/…` branch without a merge
 request can be deleted.
+
+## What works with which scope
+
+**Settings → Git** lists under a GitLab connection what works with its token and what each other thing needs
+(`gitlabFunctions` in `apps/web/src/settings/pages/git-model.ts`):
+
+| Function | The token needs one of | Webhook |
+|---|---|---|
+| Workspaces clone and pull | `read_repository`, `write_repository`, `api` | |
+| Workspaces push branches | `write_repository`, `api` | |
+| Specs check code links, count the coverage, search for files (RPO-2.1) | `read_api`, `api` | |
+| Specs are exported as merge requests | `api` | |
+| Drift checks on merge requests | `api` | needed |
+
+The code of a GitLab repository is read through the REST API, as GitHub's is
+([design documents](../specs/design-documents.md#checking-code-links)): the branch's head, its list of files
+(`GET /projects/:id/repository/tree`, 100 entries a call, kept for each commit in `repository_trees`), comparisons
+(`GET …/repository/compare`, `GET …/repository/merge_base`), and single files. A call GitLab refuses with 403
+`insufficient_scope` names the missing scope, a 429 waits for `Retry-After`, and a comparison that says
+`compare_timeout`, or that lists exactly as many files as GitLab's limit, counts as cut short and never as complete. The
+kill switch is `specs.gitlab_code`.
+
+On GitLab.com a token's bot has the limits of a user of the group's plan: 100 API calls a minute and 5,000 an hour on
+Free, more on the paid plans ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/), read on
+2026-12-22); a self-managed GitLab may have its own. The first list of a repository with 50,000 files takes 500 calls, one
+after another, so it takes 5 to 10 minutes there.
 
 ## Webhooks
 

@@ -16,6 +16,7 @@ import { CODE_RULE_LIMITS, type CodeCoverageError, type CodeRuleChoice, type Cod
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CODE_FOLDERS_ANCHOR } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -55,17 +56,21 @@ export function folderActions(f: CodeRuleFolder): Array<CodeRuleChoice | null> {
   return ruled && f.path !== '' && f.code > 0 ? ['count'] : []
 }
 
-/** Why the folders are not listed: a string's key; the ones GitHub may answer later offer to try again. */
+/** Why the folders are not listed: a string's key; the ones the Git host may answer later offer to try again. */
 export const FOLDERS_ERROR_KEYS: Record<CodeCoverageError, string> = {
   paused: 'specs.codeFolders.unread.paused',
   not_supported: 'specs.codeFolders.unread.notSupported',
-  github_unavailable: 'specs.codeFolders.unread.githubUnavailable',
-  rate_limited: 'specs.codeFolders.unread.githubUnavailable',
+  github_unavailable: 'specs.codeFolders.unread.hostUnavailable',
+  host_unavailable: 'specs.codeFolders.unread.hostUnavailable',
+  rate_limited: 'specs.codeFolders.unread.hostUnavailable',
   installation_suspended: 'specs.codeFolders.unread.installation',
   installation_removed: 'specs.codeFolders.unread.installation',
   repository_removed: 'specs.codeFolders.unread.repositoryRemoved',
+  access_refused: 'specs.codeFolders.unread.accessRefused',
+  missing_scope: 'specs.codeFolders.unread.missingScope',
+  reading_files: 'specs.codeFolders.unread.readingFiles',
 }
-const RETRYABLE: ReadonlySet<CodeCoverageError> = new Set(['github_unavailable', 'rate_limited'])
+const RETRYABLE: ReadonlySet<CodeCoverageError> = new Set(['github_unavailable', 'host_unavailable', 'rate_limited', 'reading_files'])
 
 /** The words of a refused choice: its own reasons, else the usual ones. */
 export function folderProblem(error: unknown): SpecsProblem {
@@ -76,6 +81,9 @@ export function folderProblem(error: unknown): SpecsProblem {
     if (reason === 'never_counted') return { key: 'specs.codeFolders.error.neverCounted' }
     if (reason === 'ignore_file') return { key: 'specs.codeFolders.error.ignoreFile' }
     if (reason === 'repository_removed') return { key: FOLDERS_ERROR_KEYS.repository_removed }
+    // GitLab's: the token is refused, or it may not read the repository
+    if (reason === 'gitlab_access_unavailable') return { key: 'specs.codeFolders.error.accessRefused' }
+    if (reason === 'missing_scope') return { key: 'specs.codeFolders.error.missingScope' }
   }
   if (code === 'validation_failed') return { key: 'specs.codeFolders.error.invalid' }
   if (code === 'limit_reached') return { key: 'specs.codeFolders.error.tooMany', values: { max: CODE_RULE_LIMITS.choices } }
@@ -161,6 +169,10 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
       round.current += 1
     }
   }, [load, openFirst])
+  // the pressed button is gone with its row's new state: the outcome takes the focus as soon as it is on the page
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
 
   async function choose(path: string, choice: CodeRuleChoice | null): Promise<boolean> {
     if (saving.current) return false
@@ -175,8 +187,6 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
       if (mine !== round.current) return true
       setState({ status: 'ready', rules })
       setNotice(t(ACTION_KEYS[choice ?? 'rules'].done, { folder: path }))
-      // the pressed button is gone with its row's new state: the outcome takes the focus
-      requestAnimationFrame(() => noticeRef.current?.focus())
       return true
     } catch (error) {
       if (mine === round.current) setProblem(folderProblem(error))
@@ -235,7 +245,7 @@ function RepositoryFolders({ orgId, projectId, repository, client, openFirst }: 
               {!rules.enabled && <Notice tone="info">{t('specs.codeFolders.off')}</Notice>}
               {rules.error && (
                 <div className="flex flex-col items-start gap-2" data-code-folders-error={rules.error}>
-                  <p className="text-label-sm">{t(FOLDERS_ERROR_KEYS[rules.error])}</p>
+                  <p className="text-label-sm">{t(FOLDERS_ERROR_KEYS[rules.error], { host: t(hostNameKey(rules.provider)) })}</p>
                   {RETRYABLE.has(rules.error) && <SecondaryButton onClick={() => void load()}>{t('specs.project.retry')}</SecondaryButton>}
                 </div>
               )}

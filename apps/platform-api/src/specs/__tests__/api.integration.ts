@@ -632,15 +632,16 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-documents`) },
   'specs.designDocs.links': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/links`) },
   'specs.designDocs.backlinks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/backlinks`) },
-  // they read GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
+  // it reads GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
   'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
-  'specs.designDocs.paths': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
+  // RPO-2.1: a GitLab repository needs no GitHub App, so the repository is looked for first: this project has none
+  'specs.designDocs.paths': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // RPO-1 missing links in the project's other repositories (the rest of its cases: src/specs/design-docs/__tests__/elsewhere.integration.ts)
-  'specs.designDocs.elsewhere': { action: 'document.suggest', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/links/elsewhere`) },
+  'specs.designDocs.elsewhere': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/links/elsewhere`) },
   // BRN-2 code coverage reads GitHub too, but answers 200 without it (each repository says why; this project has none)
   'specs.designDocs.coverage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage`) },
-  // CIX-1 names the files it does not count: like the path picker, it needs GitHub
-  'specs.designDocs.coverageLeftOut': { action: 'project.view', ok: 503, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage/left-out?repositoryId=${crypto.randomUUID()}&reason=binary`) },
+  // CIX-1 names the files it does not count: like the path picker, it looks for the repository first
+  'specs.designDocs.coverageLeftOut': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-coverage/left-out?repositoryId=${crypto.randomUUID()}&reason=binary`) },
   // CIX-5 the folders that are not counted: this project has no repository, so a caller the matrix allows gets 404 (the rest: code-rules.integration.ts)
   'specs.codeRules.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`) },
   'specs.codeRules.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`, { folder: 'vendor', choice: 'count' }) },

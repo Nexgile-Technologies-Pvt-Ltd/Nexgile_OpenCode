@@ -1,6 +1,6 @@
 ---
 owner: SPC-09
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 alerts: [SpecsLinkChecksFailing]
 ---
 # Code link checks failing
@@ -27,10 +27,17 @@ The links of a spec or project document that point into the repository (code lin
 - **What it reads.** With PLT-05's `spec_link_check` installation token (contents and metadata read, narrowed to the one
   repository), the job reads the default branch head, the recursive tree once per head commit (kept 10 minutes per
   instance), and each file a line anchor points at once per blob (only its line count is kept).
+- **GitLab** (RPO-2.1). With the connection's token (`read_api`), the job reads the head and the list of files. GitLab
+  gives 100 entries a call, so the list of a commit is kept in `repository_trees` (`tree-store.ts`): the first check reads
+  up to 20 pages or 8 seconds, then the job `specs.trees.read` (20 attempts) reads the rest, saves every 50 pages or 15
+  seconds, waits out a 429 or a `Retry-After`, and at the end queues a check of each document whose links point into the
+  repository. Meanwhile the checks record `reading_files` and are done: that is not a failed check. The next commit's
+  list comes from GitLab's comparison with the last one, unless GitLab cut it.
 - **What it records.** Each of the first 500 code links gets `ok`, `missing` or `unchecked`, with the commit it was
   read at; the document's row of `spec_document_link_checks` keeps the last success, the last try, and the error of a
   failed try (`github_unavailable`, `rate_limited`, `installation_suspended`, `installation_removed`,
-  `repository_removed`, `no_repository`) with GitHub's status code. Links that name another connected repository
+  `repository_removed`, `no_repository`; for GitLab also `host_unavailable`, `access_refused`, `missing_scope`,
+  `reading_files` and `not_supported`) with the host's status code. Links that name another connected repository
   (`#[[file:owner/name//path]]`, RPO-1) are checked in the same job, one repository after another; each has the same
   facts in its own row of `spec_document_link_repository_checks`, so one unreadable repository does not hide the others.
 - **Links found in another repository.** The Design page's "Check links that are missing here in the other
@@ -56,7 +63,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Checks by result: `sum by (result) (rate(specs_link_check_duration_seconds_count[5m]))`; failure share:
   `sum(rate(specs_link_check_duration_seconds_count{result="failed"}[30m])) / sum(rate(specs_link_check_duration_seconds_count[30m]))`.
 - GitHub calls by result: `sum by (result) (rate(specs_link_check_github_calls_total[5m]))` (`ok`, `error`,
-  `rate_limited`); tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
+  `rate_limited`), and the same for GitLab with `specs_link_check_gitlab_calls_total`; tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
 - Check time: `histogram_quantile(0.95, sum by (le) (rate(specs_link_check_duration_seconds_bucket{result="ok"}[15m])))`.
 - Statuses given: `sum by (status) (increase(specs_links_status_total[1h]))`.
 - Dead and failed jobs: `sum(increase(jobs_dead_total{kind="specs.links.check"}[1h]))` and `jobs_failed_total` with the
@@ -69,6 +76,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   (moved, deleted, suggestions and comments written), `"specs.links.follow_skipped"` (`reason`: `no_person`,
   `agent_off`, `nothing_known`, `document_gone`, `not_supported`) and `"specs.links.follow_failed"` (`github_status`).
 
+- Lists of files from GitLab: `| event = "specs.trees.read"` (`how`: `read`, `job` or `compared`; `duration_ms`) and
+  `"specs.trees.failed"` (`error`, `status`); a check that waits for one is `"specs.links.check_waits"`. The lists of an
+  organisation: `select repository_id, left(commit_sha, 12), state, entries, truncated, error, busy_until, updated_at from repository_trees where org_id = '<id>' order by updated_at desc`.
+
 ## First 5 minutes
 
 1. Is the kill switch off? `bun run admin flags list` and `bun run admin flags history specs.repo_sync`
@@ -76,7 +87,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
    are paused", by design; that does not fail checks.
 2. Group the `check_failed` lines by `error` and `github_status`. `github_unavailable` with 5xx or no status (timeouts)
    is GitHub; 401 or 403 is the App's key or the installation's permissions (contents and metadata read);
-   `rate_limited` is the installation's REST budget; `installation_suspended` or `installation_removed` is PLT-05's
+   `host_unavailable` is a GitLab: is it one address (that server) or gitlab.com? `access_refused` and `missing_scope`
+   are the connection's token (Settings, Git shows what it lacks); `rate_limited` is the installation's REST budget, or
+   GitLab's limit; `installation_suspended` or `installation_removed` is PLT-05's
    installation state.
 3. Which organisations and repositories? Join the failing documents to their check rows:
    `select org_id, repository_id, error, github_status, count(*) from spec_document_link_checks where attempted_at > now() - interval '1 hour' and error is not null group by 1, 2, 3, 4 order by 5 desc`.
@@ -98,6 +111,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Rate limited: checks wait for the reset by themselves. One organisation with many documents edited at once uses its
   installation's budget; each document is checked at most once a minute and a tree is read once per head commit, so
   the budget recovers within the hour. Tell the organisation's admin if it does not.
+- A list of files that does not get complete (`state` stays `reading`, `updated_at` is old): is its job dead
+  (`jobs_dead_total{kind="specs.trees.read"}`)? The next check or a read of the coverage goes on where it stopped. To
+  start it again from nothing, delete the row; it holds nothing that cannot be read again.
+- Reading GitLab does harm: `bun run admin flags kill specs.gitlab_code` stops it and leaves GitHub's checks on.
 - Suspended or removed installation: the organisation's admin unsuspends or reinstalls the App; then "Check again"
   on a document, or its next revision with a changed link, checks its links. Checks are not run on a timer, so a
   document nobody opens keeps its last status until then; that is expected.

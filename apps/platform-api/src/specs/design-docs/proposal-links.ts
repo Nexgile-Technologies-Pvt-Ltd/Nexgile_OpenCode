@@ -31,7 +31,7 @@ import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
-import { projectRepositories, type CoverageEnv } from './coverage.ts'
+import { projectRepositories, unreadable, type CoverageEnv } from './coverage.ts'
 import { defaultBranchTree, failureOf } from './link-check.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, resolveLink, type FoundLink } from './links.ts'
 import type { RepositoryTree } from './tree-cache.ts'
@@ -203,11 +203,9 @@ export async function designLinkProblems(env: OffBranchEnv, input: { orgId: stri
   const links = linksOf(input.markdown)
   if (links.length === 0) return null
   const repositories = await env.db.withOrg(orgId, (tx) => projectRepositories(tx, projectId), { name: 'specs.design_docs.proposal_links.repository' })
-  const readable = env.enabled(orgId) && env.githubConfigured
-
   /** A repository's tree; null when it cannot be read, or not for the person who asks. */
   const treeOf = async (repo: ConnectedRepository): Promise<RepositoryTree | null> => {
-    if (!readable || repo.provider !== 'github' || repo.removed) return null
+    if (unreadable(env, orgId, repo)) return null
     if (await repositoryNotRead(env.access, { orgId, userId, repositoryId: repo.gitRepositoryId })) return null
     const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
     try {

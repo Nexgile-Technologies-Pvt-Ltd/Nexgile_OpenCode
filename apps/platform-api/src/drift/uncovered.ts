@@ -20,7 +20,7 @@ import { DRIFT_UNCOVERED_LISTED_MAX } from '@nexgile/platform-client'
 import { isIndexedPath } from '@nexgile/shared/codebase-index/file-rules'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeOfChange, codeOfPaths, type ProjectRepository } from '../specs/design-docs/code-rules.ts'
-import { exclusionsOf, readProject, type CoverageExclusions } from '../specs/design-docs/coverage.ts'
+import { exclusionsOf, readProject, unreadable, type CoverageExclusions } from '../specs/design-docs/coverage.ts'
 import { defaultBranchTree } from '../specs/design-docs/link-check.ts'
 import type { DriftEnv } from './env.ts'
 
@@ -88,11 +88,11 @@ export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositor
 async function changedCode(env: DriftEnv, orgId: string, repo: ProjectRepository, changed: readonly ChangedFile[]): Promise<CoverageExclusions['code']> {
   if (!env.code) return undefined
   const paths = changed.filter((f) => !f.removed).map((f) => tidy(f.path)).filter((p) => p.length > 0)
-  // `specs.repo_sync` off: nothing is read of the branch, as for the coverage
-  if (repo.provider === 'github' && env.code.enabled(orgId)) {
+  // `specs.repo_sync` off, or a host that is not read: nothing is read of the branch, as for the coverage
+  if (!unreadable(env.code, orgId, repo)) {
     try {
       const host = env.code.host(orgId, repo)
-      const tree = await defaultBranchTree(env.code, host, { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true })
+      const tree = await defaultBranchTree(env.code, host, { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true, stale: true })
       return (await codeOfChange(env.code, orgId, host, repo, tree, paths)).of
     } catch (err) {
       env.logger.info('The default branch of a drift check could not be read', { event: 'drift.branch_unread', org_id: orgId, repository_id: repo.gitRepositoryId, error: err instanceof Error ? err.name : 'unknown' })

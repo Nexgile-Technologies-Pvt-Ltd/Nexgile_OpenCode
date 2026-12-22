@@ -7,24 +7,28 @@
  * status and is recorded beside the others (`spec_document_link_repository_checks`), which are checked all the same. The
  * job then tries again when any of them is worth it. A link into a repository the project is not connected to stays
  * `unchecked`, and no request is made for it. Through SPC-13's `GitHostClient`, with PLT-05's `spec_link_check` installation
- * token (contents and metadata read), the check asks for the default branch head, reads its recursive tree once per
- * head commit (tree-cache.ts, 10 minutes) and gives each of the document's first 500 code links (`linksChecked`) a
+ * token (contents and metadata read) or RPO-2.1's GitLab connection token, the check asks for the default branch head, has
+ * its recursive tree once per head commit (GitHub's in tree-cache.ts for 10 minutes, GitLab's, which comes in pages, in
+ * tree-store.ts) and gives each of the document's first 500 code links (`linksChecked`) a
  * status:
  *
  * - `ok`: the path is a file or folder of the tree (a line anchor within the file's lines);
  * - `missing`: it is not, or the anchor is past the last line (or on a folder);
- * - `unchecked`: the tree was truncated and does not list it, the anchor is on a file over 1 MB (never read), or the
+ * - `unchecked`: the tree was truncated and does not list it, the anchor is on a file over 1 MB (never read whole), or the
  *   link is past the 500th.
  *
- * `outside_repo` links were set when the links were stored and are never sent to GitHub; external links are never
+ * `outside_repo` links were set when the links were stored and are never sent to the host; external links are never
  * fetched. A line anchor reads the file once per blob (its lines are counted and the text dropped: never stored,
  * logged or returned). Statuses are written by `href`, so a rebuild of the links meanwhile keeps the statuses of the
  * links it kept.
  *
- * When the check cannot read GitHub, the links keep their last status and `spec_document_link_checks` records why:
+ * When the check cannot read the host, the links keep their last status and `spec_document_link_checks` records why:
  * `installation_suspended` or `installation_removed` (PLT-05's `GitHubInstallationUnavailableError`: no retry),
- * `repository_removed` (the repository or its default branch is gone: no retry), `rate_limited` (retried at GitHub's
- * reset time), `github_unavailable` (an error or timeout: the job retries with backoff, 5 attempts, then is dead), and
+ * `repository_removed` (the repository or its default branch is gone: no retry), `rate_limited` (retried at the host's
+ * reset time), `github_unavailable` or, for GitLab, `host_unavailable` (an error or timeout: the job retries with backoff,
+ * 5 attempts, then is dead), `access_refused` and `missing_scope` (GitLab refuses the connection's token, or it lacks
+ * `read_api`: no retry), `reading_files` (GitLab's list of files is still being read: the job that reads it queues the
+ * check again), `not_supported` (a repository of another host, or GitLab's while `specs.gitlab_code` is off), and
  * `no_repository` when the project has none connected.
  *
  * BRN-3 step 3: when links that were `ok` at an earlier commit are `missing` now, `follow` (moved-links.ts) is given
@@ -41,35 +45,49 @@ import { DESIGN_DOC_LIMITS, REPOSITORY_PATH_LIMITS, type DocumentLinkStatus, typ
 import { fuzzyFilter } from '@nexgile/shared/search'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { ApiError } from '../../http/errors.ts'
-import { GitHubError, GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
-import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { blobUpTo, type GitHostClient, type RepoRef } from '../repo-sync/git-host.ts'
+import { goneError, hostFailureOf } from '../repo-sync/host-errors.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { FollowInput } from './moved-links.ts'
 import { linkRepositoryOf } from './link-repository.ts'
 import { documentRepositoryOf } from './store.ts'
-import { countLines, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
+import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
+import { knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
 
 /** Files larger than this are not read for a line anchor (the anchor stays `unchecked`). */
 export const LINE_ANCHOR_MAX_BYTES = 1024 * 1024
 
-export type LinkCheckError = 'github_unavailable' | 'rate_limited' | 'installation_suspended' | 'installation_removed' | 'repository_removed' | 'no_repository'
+export type LinkCheckError =
+  | 'github_unavailable'
+  | 'host_unavailable'
+  | 'rate_limited'
+  | 'installation_suspended'
+  | 'installation_removed'
+  | 'repository_removed'
+  | 'access_refused'
+  | 'missing_scope'
+  | 'reading_files'
+  | 'not_supported'
+  | 'no_repository'
 
 export interface LinkCheckMetrics {
   duration?: { observe(labels: { result: string }, seconds: number): void }
   githubCalls?: { inc(labels: { result: string }): void }
+  gitlabCalls?: { inc(labels: { result: string }): void }
   treeCache?: { inc(labels: { result: string }): void }
   statuses?: { inc(labels: { status: string }, value?: number): void }
 }
 
 export interface LinkCheckEnv {
   db: Db
-  /** The Git host of a connected repository (GitHub with `spec_link_check` tokens; memory in unit tests). */
+  /** The Git host of a connected repository (GitHub with `spec_link_check` tokens, GitLab; memory in unit tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
   trees: TreeCache
   now: () => number
   logger: Logger
+  /** Whether repositories of this one's host are read for the organisation; every one when not given (unit tests). */
+  supported?: (orgId: string, repo: Pick<ConnectedRepository, 'provider'>) => boolean
   metrics?: LinkCheckMetrics
   /** BRN-3: follows up the links a push made `missing` (moved-links.ts' `followMissingLinks`); none in unit tests. */
   follow?: (input: FollowInput) => Promise<unknown>
@@ -78,32 +96,52 @@ export interface LinkCheckEnv {
 /** The trees of this instance (link checks and the path picker share them). */
 export const sharedTrees = new TreeCache()
 
+/** What `defaultBranchTree` needs: the instance's trees and, for a host that lists files in pages, the kept lists. */
+export type TreeEnv = Pick<LinkCheckEnv, 'trees' | 'metrics'> & Partial<TreeStoreEnv>
+
 /**
- * The tree of the repository's default branch head, read once per head commit (`trees`). With `cachedHead` (the
- * picker) the head the cache saw in the last 30 seconds is used. `call` wraps each GitHub call (metrics).
+ * The tree of the repository's default branch head, read once per head commit (`trees`; tree-store.ts for a host that
+ * lists files in pages). With `cachedHead` (the picker) the head the cache saw in the last 30 seconds is used. With
+ * `stale` the answer may be the tree of an earlier head while the host's list of the newest is being read, or the host
+ * does not answer: `commitSha` says which. `call` wraps each GitHub call (metrics).
  */
 export async function defaultBranchTree(
-  env: Pick<LinkCheckEnv, 'trees' | 'metrics'>,
+  env: TreeEnv,
   host: GitHostClient,
   ref: RepoRef,
   repo: ConnectedRepository,
-  opts: { cachedHead?: boolean; call?: <T>(fn: () => Promise<T>) => Promise<T> } = {},
+  opts: { cachedHead?: boolean; stale?: boolean; call?: <T>(fn: () => Promise<T>) => Promise<T> } = {},
 ): Promise<RepositoryTree> {
   const call = opts.call ?? (<T>(fn: () => Promise<T>) => fn())
   let head = opts.cachedHead ? env.trees.head(repo.id) : null
   if (!head) {
     head = await call(() => host.getBranchHead(ref, repo.defaultBranch ?? 'main'))
-    if (!head) throw new GitHubNotFoundError('repos.branch', 404, 'the default branch is gone')
+    if (!head) throw goneError(repo.provider, 'the default branch is gone')
     env.trees.putHead(repo.id, head)
   }
   let tree = env.trees.tree(repo.id, head.commitSha)
   env.metrics?.treeCache?.inc({ result: tree ? 'hit' : 'miss' })
   if (!tree) {
     const { treeSha, commitSha } = head
-    tree = treeOf(repo.id, commitSha, await call(() => host.readTreeListing(ref, treeSha)))
+    tree = host.readTreePage
+      ? await keptTree(env, host, ref, repo, commitSha, opts.stale ?? false)
+      : treeOf(repo.id, commitSha, await call(() => host.readTreeListing(ref, treeSha)))
     env.trees.putTree(tree)
   }
   return tree
+}
+
+/** The tree from the kept lists (tree-store.ts), through the instance's own. */
+async function keptTree(env: TreeEnv, host: GitHostClient, ref: RepoRef, repo: ConnectedRepository, head: string, stale: boolean): Promise<RepositoryTree> {
+  const { db, now, logger, limits } = env
+  if (!db || !now || !logger) throw new TypeError('a host that lists files in pages needs the kept lists (db, now and logger)')
+  const commitSha = await readyCommit({ db, now, logger, ...(limits ? { limits } : {}) }, { orgId: ref.orgId, repo, ref, host, commitSha: head, stale })
+  const known = env.trees.tree(repo.id, commitSha)
+  if (known) return known
+  const listing = await loadTree(db, { orgId: ref.orgId, gitRepositoryId: repo.gitRepositoryId, commitSha })
+  // two newer lists came in the moment between: the next try finds them
+  if (!listing) throw new TreeReadingError(0, null)
+  return treeOf(repo.id, commitSha, listing)
 }
 
 /**
@@ -159,9 +197,11 @@ export function linkStatus(link: CheckedLink, tree: RepositoryTree, lines: (blob
   const file = tree.files.get(link.targetPath)
   if (file) {
     if (link.lineFrom === null) return 'ok'
-    if (file.type !== 'blob' || file.size === null || file.size > LINE_ANCHOR_MAX_BYTES) return 'unchecked'
+    // a host that lists files in pages does not tell their sizes: such a file is read up to the limit
+    if (file.type !== 'blob' || !file.sha || (file.size !== null && file.size > LINE_ANCHOR_MAX_BYTES)) return 'unchecked'
     const count = lines(file.sha)
     if (count === undefined) return 'read'
+    if (count === LINES_UNKNOWN) return 'unchecked'
     return Math.max(link.lineFrom, link.lineTo ?? link.lineFrom) <= count ? 'ok' : 'missing'
   }
   if (tree.folders.has(link.targetPath)) return link.lineFrom === null ? 'ok' : 'missing'
@@ -254,35 +294,56 @@ async function record(tx: OrgTx, documentId: string, r: CheckRecord): Promise<vo
 
 /** The error a failure records, whether the job tries again, and when. */
 export function failureOf(err: unknown, now: number): { error: LinkCheckError; githubStatus: number | null; retry: 'no' | 'backoff' | Date } {
-  if (err instanceof GitHubInstallationUnavailableError) return { error: err.reason === 'suspended' ? 'installation_suspended' : 'installation_removed', githubStatus: null, retry: 'no' }
-  if (err instanceof GitHubRateLimitError) return { error: 'rate_limited', githubStatus: err.status, retry: new Date(Math.max(err.resetAt, now + 1000)) }
-  if (err instanceof GitHubNotFoundError) return { error: 'repository_removed', githubStatus: err.status, retry: 'no' }
-  // the App is not configured (503 github_app_not_configured), or PLT-05 refused the token: no retry helps
-  if (err instanceof ApiError || err instanceof GitHubTokenRefusedError) return { error: 'github_unavailable', githubStatus: null, retry: 'no' }
-  // a 5xx, timeout or no answer is tried again (so is anything that is not GitHub's answer); a 4xx is not
-  if (err instanceof GitHubError) return { error: 'github_unavailable', githubStatus: err.status, retry: isGitHubUnavailable(err) ? 'backoff' : 'no' }
-  return { error: 'github_unavailable', githubStatus: null, retry: 'backoff' }
+  // the list of files is still being read: the job that reads it queues the check again (tree-store.ts)
+  if (err instanceof TreeReadingError) return { error: 'reading_files', githubStatus: null, retry: 'no' }
+  if (err instanceof TreeFailedError) return { error: err.error as LinkCheckError, githubStatus: null, retry: 'no' }
+  const f = hostFailureOf(err)
+  // the App is not configured (503 github_app_not_configured): no retry helps; anything that is no host's answer is tried again
+  if (!f) return { error: 'github_unavailable', githubStatus: null, retry: err instanceof ApiError ? 'no' : 'backoff' }
+  const githubStatus = f.status
+  switch (f.kind) {
+    case 'suspended':
+      return { error: 'installation_suspended', githubStatus, retry: 'no' }
+    case 'removed':
+      return { error: 'installation_removed', githubStatus, retry: 'no' }
+    case 'gone':
+      return { error: 'repository_removed', githubStatus, retry: 'no' }
+    case 'access':
+      return { error: 'access_refused', githubStatus, retry: 'no' }
+    case 'scope':
+      return { error: 'missing_scope', githubStatus, retry: 'no' }
+    case 'rate_limited':
+      return { error: 'rate_limited', githubStatus, retry: new Date(Math.max(f.retryAt, now + 1000)) }
+    case 'unavailable':
+      // a 5xx, timeout or no answer is tried again; a 4xx or a refused token is not
+      return {
+        error: f.provider === 'github' ? 'github_unavailable' : 'host_unavailable',
+        githubStatus,
+        retry: !f.retry ? 'no' : f.retryAt !== null ? new Date(Math.max(f.retryAt, now + 1000)) : 'backoff',
+      }
+  }
 }
 
 /**
  * The statuses of the first 500 of `links` at the default branch head of `repo` (the rest are not in the map), and
  * the commit read: the tree once per head commit, and each file with a line anchor once per blob (its lines counted,
- * its text dropped). GitHub's errors are thrown.
+ * its text dropped). The host's errors are thrown.
  */
 export async function checkLinksAgainst(
-  env: Pick<LinkCheckEnv, 'trees' | 'metrics'>,
+  env: TreeEnv,
   host: GitHostClient,
   ref: RepoRef,
   repo: ConnectedRepository,
   links: readonly CheckedLink[],
 ): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree }> {
+  const calls = repo.provider === 'gitlab' ? env.metrics?.gitlabCalls : env.metrics?.githubCalls
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       const out = await fn()
-      env.metrics?.githubCalls?.inc({ result: 'ok' })
+      calls?.inc({ result: 'ok' })
       return out
     } catch (err) {
-      env.metrics?.githubCalls?.inc({ result: err instanceof GitHubRateLimitError ? 'rate_limited' : 'error' })
+      calls?.inc({ result: hostFailureOf(err)?.kind === 'rate_limited' ? 'rate_limited' : 'error' })
       throw err
     }
   }
@@ -290,8 +351,14 @@ export async function checkLinksAgainst(
   const checked = links.filter((l) => !l.past).slice(0, DESIGN_DOC_LIMITS.linksChecked)
   const lines = (sha: string) => env.trees.lineCount(sha)
   const toRead = new Set<string>()
-  for (const l of checked) if (linkStatus(l, tree, lines) === 'read') toRead.add(tree.files.get(l.targetPath)!.sha)
-  for (const sha of toRead) env.trees.putLineCount(sha, countLines(await call(() => host.readBlob(ref, sha))))
+  for (const l of checked) {
+    if (l.lineFrom !== null && tree.files.get(l.targetPath)?.sha === '') await call(() => knownBlob(host, ref, tree, l.targetPath))
+    if (linkStatus(l, tree, lines) === 'read') toRead.add(tree.files.get(l.targetPath)!.sha)
+  }
+  for (const sha of toRead) {
+    const bytes = await call(() => blobUpTo(host, ref, sha, LINE_ANCHOR_MAX_BYTES))
+    env.trees.putLineCount(sha, bytes ? countLines(bytes) : LINES_UNKNOWN)
+  }
   const statuses = new Map<string, DocumentLinkStatus>()
   for (const l of checked) statuses.set(l.href, linkStatus(l, tree, lines) as DocumentLinkStatus)
   return { commitSha: tree.commitSha, statuses, tree }
@@ -316,6 +383,7 @@ async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, 
     return { rows: [], commitSha: null, failure: { error: f.error, retry: f.retry, cause } }
   }
   if (!repo || repo.removed) return fail({ error: repo ? 'repository_removed' : 'no_repository', githubStatus: null, retry: 'no' })
+  if (env.supported && !env.supported(orgId, repo)) return fail({ error: 'not_supported', githubStatus: null, retry: 'no' })
 
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
@@ -326,7 +394,8 @@ async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, 
     ;({ commitSha, statuses, tree } = await checkLinksAgainst(env, host, ref, repo, group.links))
   } catch (err) {
     const f = failureOf(err, env.now())
-    env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
+    if (f.error === 'reading_files') env.logger.info("The links of a document wait for the list of the repository's files", { event: 'specs.links.check_waits', document_id: documentId, repository_id: repo.id })
+    else env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
     return fail(f, err)
   }
 
@@ -343,7 +412,7 @@ async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, 
         event: 'specs.links.follow_failed',
         document_id: documentId,
         error: err instanceof Error ? err.name : 'unknown',
-        github_status: err instanceof GitHubError ? err.status : null,
+        github_status: hostFailureOf(err)?.status ?? null,
       })
     }
   }
@@ -379,7 +448,7 @@ export async function checkDocumentLinks(
   env: LinkCheckEnv,
   orgId: string,
   documentId: string,
-  /** `retryAfterMs`: when the job tries again after a GitHub error (none on its last attempt). */
+  /** `retryAfterMs`: when the job tries again after an error of the host (none on its last attempt). */
   opts: { retryAfterMs?: number } = {},
 ): Promise<LinkCheckOutcome> {
   const started = performance.now()
@@ -428,10 +497,11 @@ export async function checkDocumentLinks(
   }
   const tried = failures.filter((f) => f.cause !== undefined)
   if (tried.length > 0) {
-    env.metrics?.duration?.observe({ result: 'failed' }, seconds)
+    // a check that waits for a list of files did not fail (the alert SpecsLinkChecksFailing counts failures)
+    if (tried.some((f) => f.error !== 'reading_files')) env.metrics?.duration?.observe({ result: 'failed' }, seconds)
     // the earliest rate limit first, then an error the job's backoff is for: every repository is read again then
     const dates = tried.flatMap((f) => (f.retry instanceof Date ? [f.retry] : [])).sort((a, b) => a.getTime() - b.getTime())
-    if (dates[0]) throw new RetryJobAt(dates[0], 'GitHub rate limit')
+    if (dates[0]) throw new RetryJobAt(dates[0], 'The Git host limits calls')
     const again = tried.find((f) => f.retry === 'backoff')
     if (again) throw again.cause
   }

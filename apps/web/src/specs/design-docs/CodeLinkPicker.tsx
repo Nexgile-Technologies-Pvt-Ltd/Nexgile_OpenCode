@@ -21,7 +21,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { codeOf } from '../../shell/errors'
+import { codeOf, reasonOf } from '../../shell/errors'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView } from './links-store'
@@ -151,6 +151,19 @@ export function pickerRepositories(items: readonly Pick<SpecProjectRepository, '
   return [...live.filter(r => r.id === own), ...live.filter(r => r.id !== own)]
 }
 
+/** The sentence of a search that failed. */
+export function searchErrorKey(error: unknown): string {
+  const code = codeOf(error)
+  if (code === 'feature_disabled') return 'specs.designDocs.picker.paused'
+  if (code === 'rate_limited') return 'specs.designDocs.picker.tooFast'
+  // RPO-2.1: a GitLab repository whose files are being read for the first time, and one whose host is not read
+  if (reasonOf(error) === 'reading_files') return 'specs.designDocs.picker.readingFiles'
+  if (reasonOf(error) === 'provider_not_supported') return 'specs.designDocs.picker.notSupported'
+  if (reasonOf(error) === 'missing_scope') return 'specs.designDocs.picker.missingScope'
+  if (reasonOf(error) === 'gitlab_access_unavailable') return 'specs.designDocs.picker.accessRefused'
+  return 'specs.designDocs.picker.failed'
+}
+
 /** RPO-1: which repository to search; nothing with one, which is the picker as it was. */
 export function RepositoryChoice({ id, repositories, own, value, onChange }: { id: string; repositories: ReadonlyArray<{ id: string; fullName: string }>; own: string | null; value: string | null; onChange(id: string): void }) {
   const { t } = useTranslation()
@@ -242,8 +255,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
         setErrorKey(null)
       } catch (error) {
         if (stale) return
-        const code = codeOf(error)
-        setErrorKey(code === 'feature_disabled' ? 'specs.designDocs.picker.paused' : code === 'rate_limited' ? 'specs.designDocs.picker.tooFast' : 'specs.designDocs.picker.failed')
+        setErrorKey(searchErrorKey(error))
         setState('error')
       }
     }, mode === 'code' ? PATH_SEARCH_DEBOUNCE_MS : 0)

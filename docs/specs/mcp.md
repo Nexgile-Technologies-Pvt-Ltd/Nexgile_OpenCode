@@ -1270,6 +1270,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-2.1):** `get_code_coverage` counts GitLab repositories too, also for `lastChanged`: `provider` names the host of a repository
+  that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
+  `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files
+  is still being read: ask again in some minutes).
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.

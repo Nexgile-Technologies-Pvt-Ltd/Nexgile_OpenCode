@@ -31,8 +31,8 @@ import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import type { SuggestionActor, SuggestionsEnv } from '../suggestions.ts'
-import { projectRepositories, type CoverageEnv } from './coverage.ts'
-import { defaultBranchTree, failureOf } from './link-check.ts'
+import { coverageErrorOf, hostIn, projectRepositories, unreadable, type CoverageEnv } from './coverage.ts'
+import { defaultBranchTree } from './link-check.ts'
 import { code, OWN_REPOSITORY, pathIn, rewriteLinks, suggestRewrite, unescape, type LinkRewriter } from './moved-links.ts'
 import { documentRepositorySql } from './link-repository.ts'
 import { documentFileOf } from './store.ts'
@@ -82,10 +82,11 @@ export function elsewhereRewriter(documentPath: string, found: ReadonlyMap<strin
  * what the Design page's note counts. Null when the project has no second repository, or no such link. A document whose
  * suggestions of an earlier press are pending is not counted.
  */
-export async function missingHere(tx: OrgTx, projectId: string): Promise<MissingHere | null> {
+export async function missingHere(tx: OrgTx, projectId: string, reads: { github: boolean; gitlab: boolean }): Promise<MissingHere | null> {
   const [row] = await tx.named('specs.design_docs.elsewhere.count')<{ repositories: number; links: number; documents: number }>`
     select (select count(*) from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-            where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null)::int as repositories,
+            where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
+              and ((r.provider = 'github' and ${reads.github}) or (r.provider = 'gitlab' and ${reads.gitlab})))::int as repositories,
            count(*)::int as links, count(distinct l.document_id)::int as documents
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null
@@ -149,15 +150,15 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
   const trees = new Map<string, RepositoryTree>()
   await Promise.all(
     repositories.map(async (repo: ConnectedRepository) => {
-      const unread = (error: LinksElsewhere['notRead'][number]['error']) => out.notRead.push({ fullName: repo.fullName, error })
-      if (repo.provider !== 'github') return void unread('not_supported')
-      if (repo.removed) return void unread('repository_removed')
+      const unread = (error: LinksElsewhere['notRead'][number]['error']) => out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error })
+      const why = unreadable(env, orgId, repo)
+      if (why) return void unread(why)
       try {
         trees.set(repo.id, await defaultBranchTree(env, env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true }))
       } catch (err) {
-        const f = failureOf(err, env.now())
+        const f = coverageErrorOf(err, env.now())
         env.logger.warn('A repository could not be read for the links that are missing elsewhere', { event: 'specs.links.elsewhere_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
-        unread(f.error === 'no_repository' ? 'repository_removed' : f.error)
+        unread(f.error)
       }
     }),
   )

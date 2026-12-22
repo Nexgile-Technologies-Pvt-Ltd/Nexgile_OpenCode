@@ -315,7 +315,7 @@ repository the folders left out on its default branch, each with the reason and 
   has them without a button, and a choice for one is refused with the reason.
 - At most 100 choices for a repository. They belong to the project: another project with the same repository has its
   own. Disconnecting the repository deletes them.
-- A repository that cannot be read (paused sync, GitHub not answering, a repository on GitLab) shows the project's
+- A repository that cannot be read (paused sync, its Git host not answering, a repository that is neither on GitHub nor on GitLab) shows the project's
   choices alone, and a choice is made by the folder's path.
 
 The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-rules`
