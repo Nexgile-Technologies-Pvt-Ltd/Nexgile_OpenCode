@@ -56,6 +56,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',
   'knowledge.manage': 'resource',
+  'knowledge.decide': 'resource',
   // SAG-05: a project's feedback follows the project role (src/feedback/authz.ts).
   'feedback.read': 'resource',
   'feedback.triage': 'resource',

@@ -475,6 +475,33 @@ export const KnowledgeSyncRun = z.strictObject({
 })
 export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
 
+/** SRC-5: files that are gone at the source and stay as they are until an Admin answers. */
+export const KnowledgeWithdrawal = z.strictObject({
+  /** Changes with the files it is about; the answer names it. */
+  id: Id,
+  files: SyncCount,
+  /** The source's files that are not withdrawn, these among them. */
+  of: SyncCount,
+  askedAt: Timestamp,
+})
+export type KnowledgeWithdrawal = z.infer<typeof KnowledgeWithdrawal>
+
+/** SRC-5: `withdraw`: mark the files as withdrawn (the copies stay). `keep`: they stay current, and are not asked about again. */
+export const KnowledgeWithdrawalBody = z.strictObject({ id: Id, answer: z.enum(['withdraw', 'keep']) })
+export type KnowledgeWithdrawalBody = z.infer<typeof KnowledgeWithdrawalBody>
+
+/** SRC-5: an original of a connected source that has no copy here, or an old one, and why. `state` and `reason` are open lists. */
+export const KnowledgeNotCopied = z.strictObject({
+  externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  folderPath: z.array(z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS),
+  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
+  /** `failed`: tried again by later runs or on request; `left_out`: it cannot be copied as it is. */
+  state: SourceWord,
+  reason: z.string().max(60),
+})
+export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
+
 /** SRC-5: the sync of a source a connection keeps. */
 export const KnowledgeSync = z.strictObject({
   everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
@@ -482,6 +509,14 @@ export const KnowledgeSync = z.strictObject({
   nextAt: Timestamp.nullable(),
   /** When a run last ended well. */
   syncedAt: Timestamp.nullable(),
+  /** Until when the source asked for no further request; null, or in the past, when it does not. */
+  waitUntil: Timestamp.nullable(),
+  /** Runs in a row that failed; 0 after one that ended well. */
+  failedRuns: SyncCount,
+  /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them). */
+  notCopied: SyncCount,
+  /** A run would have marked too many files as withdrawn at once, so it asks an Admin first; null when nothing is asked. */
+  withdrawal: KnowledgeWithdrawal.nullable(),
   /** The run that is open, or the last one; null before the first. */
   run: KnowledgeSyncRun.nullable(),
 })
@@ -1185,6 +1220,38 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeSourceResult,
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.notCopied': defineRoute({
+    id: 'specs.knowledge.sources.notCopied',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/not-copied',
+    params: SourceParams,
+    query: PageQuery,
+    response: Page(KnowledgeNotCopied),
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.retry': defineRoute({
+    id: 'specs.knowledge.sources.retry',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/retry',
+    params: SourceParams,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.withdrawal': defineRoute({
+    id: 'specs.knowledge.sources.withdrawal',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal',
+    params: SourceParams,
+    body: KnowledgeWithdrawalBody,
+    response: KnowledgeSourceResult,
+    // A person decides: no token may
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.sources.deleteFile': defineRoute({

@@ -17,6 +17,8 @@
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
+ * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
+ *   organisation's settings for a source of the organisation's own files;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -29,7 +31,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, projectPath, securityFindingPath, securityFindingsPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath } from './paths'
+import { automationPath, automationsPath, isAutomationId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, knowledgeNotePath, knowledgePath, orgKnowledgePath, projectPath, securityFindingPath, securityFindingsPath, specPath, specsHomePath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -44,8 +46,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
   }
   const key = payloadString(item, 'projectKey')
+  // SRC-5: a source of the organisation's own files names no project
+  if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`
   if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
   const home = projectPath(org.slug, key)
+  if (item.type.startsWith('specs.knowledge_source.')) return `${knowledgePath(org.slug, key)}#sources`
   if (item.type.startsWith('specs.work_item.')) {
     const itemKey = payloadString(item, 'itemKey')
     return itemKey && isItemKeyOf(key, itemKey) ? workItemPath(org.slug, key, itemKey) : home

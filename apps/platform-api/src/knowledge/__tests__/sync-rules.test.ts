@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { knowledgeFolderNameProblem, knowledgeNameProblem, KnowledgeExternalId } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { SourceItem } from '../connectors/connector.ts'
-import { askAgainIn, cleanId, cleanItem, cleanName, cleanPage, cleanVersion, itemProblem, listedDigest, nextSyncAt, sourceItemOf } from '../sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS } from '../sync-rules.ts'
 
 const MINUTE = 60_000
 const T0 = Date.UTC(2026, 11, 22, 10, 0, 0)
@@ -110,4 +110,49 @@ describe('what a source says', () => {
       ['b', 'withdraw', null],
     ])
   })
+})
+
+describe('waiting', () => {
+  const now = new Date(T0)
+  const at = (header: string | null) => {
+    const time = retryAfterAt(header, now)
+    return time ? time.getTime() - T0 : null
+  }
+
+  test('Retry-After is whole seconds or a date', () => {
+    expect(at('120')).toBe(120_000)
+    expect(at(' 1 ')).toBe(1_000)
+    expect(at('Tue, 22 Dec 2026 10:02:00 GMT')).toBe(120_000)
+    expect(at('Tuesday, 22-Dec-26 10:00:30 GMT')).toBe(30_000)
+  })
+
+  test('nothing, nonsense, zero and a time in the past name no time', () => {
+    for (const header of [null, '', 'soon', '-5', '1.5', '1e3', '0', '0x10', 'Tue, 22 Dec 2026 09:59:59 GMT', 'Tue, 99 Foo 2026 10:00:00 GMT', '2026-12-22', '\n']) expect([header, at(header)]).toEqual([header, null])
+  })
+
+  test('a time past a week counts as a week', () => {
+    for (const header of ['604801', '99999999999999999999999', 'Fri, 31 Dec 9999 23:59:59 GMT']) expect(at(header)).toBe(SYNC_WAIT_ASKED_MAX_MS)
+    expect(at('604800')).toBe(604_800_000)
+  })
+
+  test('without a time each wait in a row is twice the one before, from 30 seconds to 1 hour', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 500].map((count) => growingWaitMs(count) / 1000)).toEqual([30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600])
+    expect(growingWaitMs(0)).toBe(30_000)
+  })
+})
+
+test('a mass withdrawal: more than 20 % of the files, and at least 50', () => {
+  for (const [gone, files, asks] of [
+    [49, 49, false],
+    [50, 50, true],
+    [50, 249, true],
+    [50, 250, false],
+    [51, 250, true],
+    [400, 1200, true],
+    [200, 1000, false],
+    [201, 1000, true],
+    [0, 0, false],
+  ] as const) {
+    expect([gone, files, asksBeforeWithdrawal(gone, files)]).toEqual([gone, files, asks])
+  }
 })
