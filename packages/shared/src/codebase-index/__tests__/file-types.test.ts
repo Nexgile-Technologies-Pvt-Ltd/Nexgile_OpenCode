@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createRequire } from 'node:module'
-import { FILE_TYPES, fileTypeOf } from '../file-types.ts'
+import { FILE_TYPES, fileTypeOf, graphEndings } from '../file-types.ts'
 
 /** The engine's own list, from the installed package (`@nexgile-technologies-pvt-ltd/nxgraph`, packages/code-graph). */
 const { EXTENSION_MAP } = createRequire(import.meta.url)('../../../../../node_modules/@nexgile-technologies-pvt-ltd/nxgraph/dist/extraction/grammars.js') as {
@@ -23,9 +23,20 @@ describe('FILE_TYPES', () => {
   })
 
   test("the code graph's types are the engine's, extension by extension and by the engine's name", () => {
-    const table = Object.fromEntries(FILE_TYPES.filter(t => t.graph).flatMap(t => t.extensions.map(e => [`.${e}`, t.graph!] as const)))
+    const table = Object.fromEntries(FILE_TYPES.filter(t => t.graph && !t.graphTold).flatMap(t => t.extensions.map(e => [`.${e}`, t.graph!] as const)))
     expect(Object.keys(table).length).toBeGreaterThan(100)
     expect(table).toEqual({ ...EXTENSION_MAP })
+  })
+
+  test('the endings the build tells the engine are new to it, in a language it reads', () => {
+    const told = graphEndings()
+    expect(told).toMatchObject({ '.pkg': 'plsql', '.typ': 'plsql', '.vw': 'plsql', '.tsql': 'plsql' })
+    const languages = new Set(Object.values(EXTENSION_MAP))
+    for (const [ending, language] of Object.entries(told)) {
+      expect(ending in EXTENSION_MAP).toBe(false)
+      expect(languages.has(language)).toBe(true)
+    }
+    expect(FILE_TYPES.filter(t => t.graphTold && !t.graph)).toEqual([])
   })
 
   test('a type is found by its file name first, then by its extension', () => {

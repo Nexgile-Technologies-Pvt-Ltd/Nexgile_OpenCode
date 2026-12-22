@@ -27,6 +27,8 @@ export interface FileType {
   index: boolean
   /** The code graph engine reads it, under this name of the engine's; absent when it does not. */
   graph?: string
+  /** The engine does not know these endings by itself: the graph's build tells it (`graphEndings`). */
+  graphTold?: true
 }
 
 export const FILE_TYPES: readonly FileType[] = [
@@ -110,8 +112,12 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'SVG', group: 'page', extensions: ['svg'], index: true },
   // ── data ──────────────────────────────────────────────────────────────────
   { language: 'SQL', group: 'data', extensions: ['sql'], index: true, graph: 'sql' },
-  { language: 'SQL', group: 'data', extensions: ['ddl'], index: false, graph: 'sql' },
-  { language: 'PL/SQL', group: 'data', extensions: ['pks', 'pkb', 'pck', 'pls', 'plb', 'prc', 'fnc', 'trg', 'tps', 'tpb'], index: false, graph: 'plsql' },
+  { language: 'SQL', group: 'data', extensions: ['ddl'], index: true, graph: 'sql' },
+  // Exports of Oracle's tools (views, data changes, tables, synonyms) and the files of other databases. The engine's
+  // reader of PL/SQL takes them all, and says of a routine which tables it writes where its reader of SQL does not
+  { language: 'SQL', group: 'data', extensions: ['vw', 'dml', 'tab', 'syn', 'psql', 'pgsql', 'tsql', 'db2', 'hql'], index: true, graph: 'plsql', graphTold: true },
+  { language: 'PL/SQL', group: 'data', extensions: ['pks', 'pkb', 'pck', 'pls', 'plb', 'prc', 'fnc', 'trg', 'tps', 'tpb'], index: true, graph: 'plsql' },
+  { language: 'PL/SQL', group: 'data', extensions: ['pkg', 'typ'], index: true, graph: 'plsql', graphTold: true },
   { language: 'Prisma', group: 'data', extensions: ['prisma'], index: true },
   { language: 'XML', group: 'data', extensions: ['xml'], index: true, graph: 'xml' },
   { language: 'XML Schema', group: 'data', extensions: ['xsd'], index: true },
@@ -156,6 +162,11 @@ const BY_NAME = new Map<string, FileType>()
 for (const type of FILE_TYPES) {
   for (const e of type.extensions) BY_EXTENSION.set(e, type)
   for (const n of type.names ?? []) BY_NAME.set(n, type)
+}
+
+/** The endings the graph's build tells the engine, each with its dot and the engine's name of the language. */
+export function graphEndings(): Record<string, string> {
+  return Object.fromEntries(FILE_TYPES.filter(t => t.graph && t.graphTold).flatMap(t => t.extensions.map(e => [`.${e}`, t.graph!] as const)))
 }
 
 /** The type of a file by its base name in lower case and its extension (`fileExtension`); undefined when the table has none. */

@@ -217,8 +217,9 @@ END refund_api;
     ])
     // Not "No callers found", which reads as "nothing uses it"
     expect(table).toStartWith('**What reads, writes or runs refunds (2 found)**')
-    expect(table).toContain('- OPEN_REFUNDS (method) - refunds.sql:10 — via reads')
-    expect(table).toContain('- REQUEST_REFUND (method) - refunds.sql:5 — via writes')
+    // with the package each of them is in
+    expect(table).toContain('- OPEN_REFUNDS (method) - refunds.sql:10 — via reads, in REFUND_API')
+    expect(table).toContain('- REQUEST_REFUND (method) - refunds.sql:5 — via writes, in REFUND_API')
     expect(file).toContain('- STEP010 (function) - PAYJOB.jcl:3 — via writes')
     expect(file).toContain('- STEP020 (function) - PAYJOB.jcl:5 — via reads')
     expect(program).toContain('- STEP010 (function) - PAYJOB.jcl:2 — via executes')
@@ -247,7 +248,7 @@ END refund_api;
     expect(table).toMatch(/REQUEST_REFUND .*\[writes/)
     // What calls the code that reads it
     expect(table).toContain('NIGHTLY')
-    expect(undeclared).toContain('- READ-EMP (function) - PAYROLL.cbl:12 — via reads')
+    expect(undeclared).toContain('- READ-EMP (function) - PAYROLL.cbl:12 — via reads, in PAYROLL')
     expect(explore).toContain('INSERT INTO refunds')
     expect(explore).toContain('**What reads, writes or runs refunds (2 found)**')
     expect(explore).toContain('**What reads, writes or runs EMPLOYEE (1 found)**')
@@ -266,5 +267,52 @@ END refund_api;
     expect(qualified).toContain('- refunds (struct)')
     expect(undeclared).toContain('READ-EMP')
     expect(unknown).toContain('not found')
+  }, 60_000)
+})
+
+describe.skipIf(!hasNode)('file endings the engine is told (CIX-4)', () => {
+  let dir: string
+  const endings = { '.pkg': 'plsql', '.tab': 'plsql', '.vw': 'plsql' }
+  const files: Record<string, string> = {
+    'hr/employees.tab': 'CREATE TABLE hr.employees (id NUMBER);\n',
+    'hr/hire_api.pkg': 'CREATE OR REPLACE PACKAGE BODY hr.hire_api AS\n  PROCEDURE hire(p NUMBER) IS\n  BEGIN\n    INSERT INTO hr.employees (id) VALUES (p);\n  END;\nEND;\n/\n',
+    'hr/v_emp.vw': 'CREATE OR REPLACE VIEW hr.v_emp AS SELECT id FROM hr.employees;\n',
+  }
+  const project = (name: string, more: Record<string, string> = {}) => {
+    const root = join(dir, name)
+    for (const [path, text] of Object.entries({ ...files, ...more })) {
+      mkdirSync(join(root, path, '..'), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    return { root, store: join(dir, `${name}-store`) }
+  }
+  const read = async (p: { root: string; store: string }) => JSON.parse((await ask(p.store, p.root, [['files' as CodeGraphTool, {}]]))[0]!) as string[]
+
+  beforeAll(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-endings-')))
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('reads them, also in an update of a graph that was built without', async () => {
+    const p = project('oracle')
+    build(p)
+    expect(await read(p)).toEqual([])
+    const { last } = build({ ...p, endings })
+    expect(last).toMatchObject({ type: 'done', mode: 'update', changed: true })
+    expect(await read(p)).toEqual(Object.keys(files))
+    const [callers] = await ask(p.store, p.root, [['nxgraph_callers', { symbol: 'employees' }]])
+    expect(callers).toContain('- HIRE (method) - hr/hire_api.pkg:4 — via writes, in HIRE_API')
+    expect(callers).toContain('- v_emp (struct) - hr/v_emp.vw:1')
+  }, 60_000)
+
+  it('leaves the tabs of a Salesforce project to the engine, and the repository’s own words win', async () => {
+    const salesforce = project('salesforce', { 'sfdx-project.json': '{}' })
+    build({ ...salesforce, endings })
+    expect(await read(salesforce)).toEqual(['hr/hire_api.pkg', 'hr/v_emp.vw'])
+    const own = project('own', { 'nxgraph.json': '{ "extensions": { ".pkg": "xml" } }' })
+    build({ ...own, endings })
+    const [callers] = await ask(own.store, own.root, [['nxgraph_callers', { symbol: 'employees' }]])
+    expect(callers).not.toContain('HIRE')
+    expect(callers).toContain('v_emp')
   }, 60_000)
 })

@@ -27,13 +27,22 @@ part of the prompt about them is there. The built-in skill `code-graph` says whe
 Links that are no calls count too: a table or data file has what reads and writes it, a program has the job steps that run
 it, and `nxgraph_callees` of a program, package or step lists everything inside it reads, writes or runs. A table that the
 repository uses but does not declare is found as well. The engine has these links but keeps them out of its lists of
-callers, so the helper process adds them (`dataLinks` in `host.cjs`). A name in another case is found when the code has
+callers, so the helper process adds them (`dataLinks` in `host.cjs`), each with the package, class or program it is in:
+"RAISE_SALARY (method) - hr/payroll_api.pkb:4 — via writes, in PAYROLL_API". A name in another case is found when the code has
 only one spelling of it, and the answer says how it is spelled: SQL, PL/SQL and COBOL do not tell the cases apart.
 
 An answer is always a normal result. When there is no graph yet, or none can be built, it says so in a sentence and names
 the search and read tools instead: an error would teach the model to stop using the tool. The last line of an answer
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
 secrets, are left out of every answer.
+
+### Endings the engine does not know
+
+The engine reads files by their ending. The build tells it more of them (`endings` of the request, `graphEndings()` of the
+table of file types, CIX-4), as if the repository's `nxgraph.json` named them: `.pkg`, `.typ`, `.vw`, `.tab`, `.syn`,
+`.dml`, `.psql`, `.pgsql`, `.tsql`, `.db2` and `.hql`, all read as PL/SQL. What a repository's own `nxgraph.json` says of an
+ending wins. In a Salesforce project (`sfdx-project.json` or `package.xml`) `.tab` stays what it is there, a tab. A graph
+that was built before gets the files with its next update. Of a package that Oracle encoded, the graph knows the name only.
 
 ## Where a graph is built, and when
 

@@ -29,6 +29,8 @@ export interface CodeSnippet {
   startLine: number
   endLine: number
   text: string
+  /** CIX-4: the other half of the passage's Oracle package or type, as `body hr/pay.pkb:1`. */
+  related?: string[]
 }
 
 export type CodeSearchResult = 'hits' | 'empty' | 'asleep' | 'indexing' | 'disabled' | 'error'
@@ -46,6 +48,8 @@ export interface SearchCodeInput {
 }
 
 const PATH_MAX = 1_024
+/** Other halves of a hit's package that are kept (the runner names at most as many). */
+const RELATED_MAX = 3
 
 /** Searches the workspace's index of one repository; null when there is nothing to use (see the file's comment). */
 export async function searchCode(env: CodeIndexEnv, input: SearchCodeInput): Promise<CodeSnippet[] | null> {
@@ -112,7 +116,18 @@ export function snippetsOf(repository: string, answer: Partial<CodeIndexSearchRe
   for (const h of Array.isArray(answer?.hits) ? answer.hits : []) {
     if (!h || typeof h.path !== 'string' || !h.path || h.path.length > PATH_MAX || typeof h.text !== 'string') continue
     if (!Number.isInteger(h.startLine) || !Number.isInteger(h.endLine) || h.startLine < 1 || h.endLine < h.startLine) continue
-    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text) })
+    const related = relatedOf(h.related)
+    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}) })
+  }
+  return out
+}
+
+/** The other halves a hit names; malformed ones are dropped. */
+function relatedOf(raw: unknown): string[] {
+  const out: string[] = []
+  for (const r of Array.isArray(raw) ? raw.slice(0, RELATED_MAX) : []) {
+    if (!r || typeof r.path !== 'string' || !r.path || r.path.length > PATH_MAX || !Number.isInteger(r.line) || r.line < 1) continue
+    if (r.half === 'body' || r.half === 'spec') out.push(`${r.half === 'body' ? 'body' : 'specification'} ${r.path}:${r.line}`)
   }
   return out
 }

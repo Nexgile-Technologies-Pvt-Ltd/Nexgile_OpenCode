@@ -13,12 +13,17 @@
  * whose first lines say that protoc wrote it leaves the coverage once the workspace's runner has read it; **Count this
  * folder** in the project brings `vendor` into both, without a push.
  *
+ * CIX-4: an Oracle repository. The procedure at the end of a package body of 5,000 lines is what `#codebase` attaches, a
+ * package Oracle encoded is listed as encoded, and the agent's `nxgraph_callers` of a table names the package that
+ * writes it.
+ *
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
 import type { Page, TestInfo } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
-import { lastUserText } from '../../electron/e2e/support/fake-llm-server.ts'
+import { lastUserText, offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
+import { specsPaths } from './specs/support/specs-fixtures.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -170,6 +175,90 @@ test.describe('the code index of a workspace', () => {
     expect((await coverage()).files).toBe(5)
     await expect.poll(async () => (await indexed(ws.id)).fileCount, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe(5)
     await expect(leftOut.locator('[data-left-out-row="dependency:=vendor"]')).toHaveCount(0, { timeout: 60_000 })
+  })
+
+  test('CIX-4: an Oracle repository: a procedure deep in a package body is found, an encoded package is listed as encoded, the agent asks who writes a table', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const repository = installed.repositories[0]!
+    // a package body of 5,000 lines with the asked procedure near its end
+    const filler = Array.from({ length: 720 }, (_, i) => `  PROCEDURE step_${i}(p_id NUMBER) IS\n  BEGIN\n    IF p_id > ${i} THEN\n      log_line('step ${i}');\n    END IF;\n  END step_${i};\n`).join('\n')
+    const body = `CREATE OR REPLACE PACKAGE BODY hr.payroll_api AS\n\n${filler}\n  PROCEDURE raise_salary(p_id NUMBER) IS\n  BEGIN\n    UPDATE hr.employees SET salary = salary * 1.1 WHERE employee_id = p_id;\n  END raise_salary;\nEND payroll_api;\n/\n`
+    const at = body.slice(0, body.indexOf('PROCEDURE raise_salary')).split('\n').length
+    await fakeGithub.pushCommit(repository.fullName, {
+      'hr/employees.tab': 'CREATE TABLE hr.employees (employee_id NUMBER, salary NUMBER);\n',
+      'hr/payroll_api.pks': 'CREATE OR REPLACE PACKAGE hr.payroll_api AS\n  PROCEDURE raise_salary(p_id NUMBER);\nEND payroll_api;\n/\n',
+      'hr/payroll_api.pkb': body,
+      'hr/employees_bi.trg': "CREATE OR REPLACE TRIGGER hr.employees_bi BEFORE INSERT ON hr.employees FOR EACH ROW\nBEGIN\n  INSERT INTO hr.audit_log (what) VALUES ('hired');\nEND;\n/\n",
+      'hr/secret_rules.plb': 'CREATE OR REPLACE PACKAGE BODY hr.secret_rules wrapped\na000000\n1\nabcd\nabcd\nb\n5a 8e\nq3Zk0fJx7u2mB1cVd9LrTg==\n/\n',
+    }, 'An Oracle schema', { replace: true })
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Ledger', key: 'LED', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: repository.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    const ws = await createWorkspace(org, installed, 'ledger')
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    expect((await indexed()).fileCount).toBe(4)
+    // the coverage has the index's files, and the encoded package in neither
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(4)
+    expect((await coverage()).leftOut).toEqual({ ...(await indexed()).leftOut!, manyUnknown: false })
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, repository.fullName).locator('[data-left-out-row="generated:=wrapped"]')).toHaveText(en('specs.leftOut.encoded', { files: '1' }))
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-oracle.png')
+
+    // the project's Code coverage panel names the same file in the same words, by keyboard and at 320 px
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(`${specsPaths.project(org.slug, 'LED')}/design`)
+    const encoded = page.locator('[data-code-coverage] [data-left-out-row="generated:=wrapped"]')
+    await expect(encoded).toContainText(en('specs.leftOut.encoded', { files: '1' }))
+    await encoded.getByRole('button').focus()
+    await page.keyboard.press('Enter')
+    await expect(encoded.locator('[data-left-out-names="open"] li')).toHaveText(['hr/secret_rules.plb'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await testInfo.attach('coverage-oracle-320.png', { body: await page.locator('[data-code-coverage]').screenshot(), contentType: 'image/png' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    // a chat of the workspace: the model asks the code graph who uses the table
+    const model = await scriptedModel(requestBody => {
+      if (!lastUserText(requestBody).includes('CIX4_CALLERS')) return undefined
+      const callers = offeredToolName(requestBody, /nxgraph_callers$/)
+      if (!callers) return { content: 'No code graph tool.' }
+      const results = toolResultTexts(requestBody)
+      return results.length === 0 ? { toolCalls: [{ name: callers, arguments: { symbol: 'EMPLOYEES' } }] } : { content: 'CIX4 answered.' }
+    }, { reply: 'Hello.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('raise_salary CIX4_CALLERS')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    await expect(page.getByText('CIX4 answered.')).toBeVisible({ timeout: 180_000 })
+    // the agent's own requests carry tools; the one that names the chat does not
+    const asked = model.requests.map(r => r.body as { tools?: unknown[] }).filter(b => (b.tools?.length ?? 0) > 0 && lastUserText(b).includes('CIX4_CALLERS'))
+    // what #codebase attached: the procedure at its line of the body, and where its package's specification is
+    const attached = lastUserText(asked[0])
+    expect(body.split('\n').length).toBeGreaterThan(5_000)
+    const lines = /### hr\/payroll_api\.pkb:(\d+)-(\d+)[^\n]*raise_salary[^\n]*\nThe specification of payroll_api: hr\/payroll_api\.pks:1\n/i.exec(attached)
+    expect(lines, attached.slice(-3_000)).not.toBeNull()
+    expect(Number(lines![1])).toBeLessThanOrEqual(at)
+    expect(Number(lines![2])).toBeGreaterThanOrEqual(at + 2)
+    expect(attached).toContain('UPDATE hr.employees SET salary')
+    expect(attached).not.toContain('q3Zk0fJx7u2mB1cVd9LrTg')
+    // what the graph's tool answered
+    const answer = asked.flatMap(toolResultTexts).join('\n')
+    expect(answer).toContain(`RAISE_SALARY (method) - hr/payroll_api.pkb:${at + 2} — via writes, in PAYROLL_API`)
+    expect(answer).toContain('EMPLOYEES_BI')
   })
 
   test('an editor of the workspace reads the code index and is not offered Rebuild index', async ({ page, org, addMember, signInAs }) => {

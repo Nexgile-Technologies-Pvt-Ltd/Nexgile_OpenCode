@@ -18,7 +18,8 @@
  *  6. the file's name (`*.pb.go`, `*.min.js`: `classifyName`);
  *  7. its first five lines, for a comment that says that a generator wrote it (`saysGenerated`). Only the runner reads
  *     files; it reports what it found and `content` brings that to platform-api;
- *  8. its type, its size, and whether its content is text (file-rules.ts).
+ *  8. its type, its size, and whether its content is text (file-rules.ts) that a reader can use: what Oracle's `wrap`
+ *     encoded (CIX-4) is none, whatever a rule or a choice says. The runner reports it with the generated files.
  *
  * With `off` (the `specs.code_rules` kill switch) only 1, 2 and 8 hold, and of 6 what held before.
  *
@@ -27,7 +28,7 @@
 import { classifyName, INDEXED_FILE_MAX_BYTES, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
-import { fileExtension } from './symbols.ts'
+import { fileExtension, isDatabaseCode } from './symbols.ts'
 
 // ── the folders ─────────────────────────────────────────────────────────────
 
@@ -222,6 +223,15 @@ export function saysGenerated(path: string, lines: readonly string[]): boolean {
 /** The reasons that need a file's bytes or its checkout. */
 export const CONTENT_REASONS = ['generated', 'binary', 'too_large'] as const
 export type ContentReason = (typeof CONTENT_REASONS)[number]
+
+/** The label of the generated files that Oracle's `wrap` encoded (CIX-4); no generated folder has this name. */
+export const WRAPPED_LABEL = 'wrapped'
+
+/**
+ * Whether "generated", said of the content of the file at `path`, means encoded by Oracle: no header is asked of such a
+ * file (`hasGeneratedHeader`), so nothing else can have said it.
+ */
+export const isEncodedBy = (path: string, reason: ContentReason | undefined): boolean => reason === 'generated' && isDatabaseCode(path)
 
 /** What only the runner can see of a file; undefined when it has nothing to say. */
 export interface ContentFacts {
@@ -533,6 +543,7 @@ export class RepositoryRules {
     if (verdict === 'generated' && names === 'all' && classifyName(path, 'none') !== 'generated') return { verdict, label: null, cause: 'file_name' }
     if (verdict !== 'indexed') return { verdict, label: verdict === 'unknown_type' ? leftOutLabel(path, verdict) : null, cause: 'type' }
     const found = this.content?.reasonOf(path)
+    if (isEncodedBy(path, found)) return { verdict: 'generated', label: WRAPPED_LABEL, cause: 'type' }
     if ((size !== null && size > this.maxBytes) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
     return found === 'binary' ? { verdict: 'binary', label: null, cause: 'type' } : { verdict, label: null, cause: null }
   }

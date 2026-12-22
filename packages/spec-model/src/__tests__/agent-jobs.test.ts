@@ -332,6 +332,11 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(big.reduce((n, s) => n + s.text.length, 0)).toBeLessThanOrEqual(SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS);
     // none, or only empty ones: no code section
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [] })).not.toContain('<untrusted_code');
+    // CIX-4: a passage of an Oracle package names the half that is in another file
+    expect(p).not.toContain('other-half');
+    const oracle = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'hr/pay.pks', startLine: 1, endLine: 4, text: 'package pay', related: ['body hr/p"ay.pkb:1'] }] });
+    expect(oracle).toContain('<untrusted_code repository="acme/app" path="hr/pay.pks" lines="1-4" other-half="body hr/p&quot;ay.pkb:1">\npackage pay\n</untrusted_code>');
+    expect(oracle).toContain('An Oracle package keeps its specification and its body apart');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 
