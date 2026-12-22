@@ -305,7 +305,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   widen what the job may do. At most 60,000 characters together. Steering documents get none, and the kill switch
   `specs.skill_rules` leaves them out.
 - A draft or refine job also quotes up to five passages of the project's and the organisation's knowledge files that
-  the person who asked may read, files linked to the document first, and its suggestions cite them; the job keeps
+  the person who asked may read, files linked to the document first, and it names which sentence of which file each
+  requirement rests on: a source of the requirement, checked against the file ([sources.md](sources.md)). The job keeps
   which file versions it quoted ([knowledge.md](knowledge.md)). The passages are a start: with the Specs read tools the
   agent reads more of a file, or another file, when it needs to (`agent_jobs.knowledge_used` lists the quoted
   passages' versions only).
@@ -319,7 +320,8 @@ name the items and themes it was given; anything else in its answer is dropped a
   were. The agent reads the documents, work items and knowledge files whole with the Specs read tools (a passage,
   a feedback item and a theme are quoted in the prompt; without the tools, every source is quoted, 100,000
   characters in all, the longest cut). It is told to base the document on them and to cite each as `(Source: <name>,
-  <section>)`; each suggestion's note lists the sources it cites. An operator can turn picked sources off with
+  <section>)`, a knowledge file as a source of the requirement instead ([sources.md](sources.md)); each suggestion's
+  note lists the sources it cites. An operator can turn picked sources off with
   `specs.agent_job_sources` ([kill-switches.md](../runbooks/kill-switches.md)); the box then has no picker.
 - A draft or refine is asked to list where it had to guess, after the document, in a `guesses` block (one JSON line
   each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person

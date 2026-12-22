@@ -440,6 +440,11 @@
  * `specs.search_languages` flag), which the Knowledge page's language line reads, add 280 bytes minified and 120 gzip
  * (434,600 and 101,354 on Linux before them, with CIX-1; 434,880 and 101,474 with them). 425 KB minified and 100 KB
  * gzip hold.
+ *
+ * TRC-1.2 (2026-12-22): the sources a proposal names (`sourceCount` of a proposal, `sourcesLeft` of what was made of it)
+ * and two more reasons for a refused source, which the chat's card and the Sources section read, add 380 bytes minified
+ * and 75 gzip (434,903 and 101,482 on Linux before them, with DRD-4; 435,283 and 101,557 with them), past 425 KB by 83
+ * bytes. The budget is now 426 KB minified; 100 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -455,7 +460,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 425 * 1024, gzipBytes: 100 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 426 * 1024, gzipBytes: 100 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -477,7 +477,7 @@ token and its session allow, whatever the text says:
 
 | Tool | What it does | Why it is safe |
 |---|---|---|
-| `suggest_spec_change` | A pending suggestion in a document of the chat's project | Nothing in the document changes until a person accepts it; it carries **Spec agent**, the person who asked and the chat; at most 200 an answer, in at most 30 documents |
+| `suggest_spec_change` | A pending suggestion in a document of the chat's project | Nothing in the document changes until a person accepts it; it carries **Spec agent**, the person who asked and the chat; at most 200 an answer, in at most 30 documents; the sentence of a file it says it rests on is looked up in that file, and one that is not there refuses it ([sources.md](sources.md)) |
 | `comment_on_document` | A comment thread in a document of the chat's project | A comment changes no document; it mentions only members of the project (at most 5, the others stay plain names); at most 20 comments an answer |
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |

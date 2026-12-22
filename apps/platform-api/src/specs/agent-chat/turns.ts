@@ -57,6 +57,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -105,7 +106,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.security_findings', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -471,6 +472,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         repositories: facts.repositoryNames,
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
         knowledgeAvailable: knowledge,
+        // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
+        ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
         attachmentsAvailable,
         skills,
         writingRules,

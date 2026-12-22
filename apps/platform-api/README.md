@@ -393,6 +393,15 @@ automation, the MCP client and version, the token's id and name) come from the a
   `specs.document.suggest` for the person's own waiting suggestion. Reading checks the reader's right on what is named:
   without it only the place, the kind and the date are answered. The rows follow the text in `materializeInTx`
   (`src/specs/source-rows.ts`), and every version keeps the list of its time. Kill switch `specs.requirement_sources`.
+  An agent names sources with a suggestion (TRC-1.2): `sources` of `suggest_spec_change` and `propose_document`
+  (`src/mcp/tools/named-sources.ts`: one wrong source refuses the call, nothing is written) and the `sources` block of a
+  Draft or Refine (`parseSpecAgentNamedSources`; a wrong one is left out and counted in the log event
+  `specs.agent_job.sources`). `checkNamedSources` checks files and words as the person, `placeSources` finds the places
+  in the change that writes the suggestion's marks; the rows wait with the suggestion, and its decision activates or
+  deletes them in its transaction (`activateSourcesInTx`, `dropSourcesInTx`). The daily job `specs.sources.from_notes`
+  (`src/specs/sources-from-notes.ts`) links the files that notes of older suggestions cite. Prompts ask for sources only
+  where the person may read a knowledge file (`hasReadableKnowledge`). Tests: `requirement-sources.integration.ts`,
+  `suggestion-sources.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`, `test/mcp-agent-writes.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

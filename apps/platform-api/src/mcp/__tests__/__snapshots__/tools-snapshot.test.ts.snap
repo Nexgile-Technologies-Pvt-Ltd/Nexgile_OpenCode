@@ -7243,6 +7243,44 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "pattern": "^[A-Za-z0-9_-]+$",
           "type": "string",
         },
+        "sources": {
+          "description": "What your text rests on, when that is a knowledge file (or a file attached to this chat): one entry for each criterion, requirement or section and each passage. Each quote is looked for in the file: if one is not there, nothing is written and the answer says which. Never name a file you did not read.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "fileId": {
+                "description": "The knowledge file's id, or the id of a file attached to this chat",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "quote": {
+                "description": "The sentence of the file it rests on, copied word for word from what you read (a whole sentence or table row, at most 1000 characters)",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "section": {
+                "description": "The heading the words are under in the file",
+                "maxLength": 300,
+                "type": "string",
+              },
+            },
+            "required": [
+              "anchor",
+              "fileId",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
+        },
         "text": {
           "description": "The new text (insert and replace)",
           "maxLength": 20000,
@@ -7476,6 +7514,44 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "category",
           ],
           "type": "string",
+        },
+        "sources": {
+          "description": "What your text rests on, when that is a knowledge file (or a file attached to this chat): one entry for each criterion, requirement or section and each passage. Each quote is looked for in the file: if one is not there, nothing is written and the answer says which. Never name a file you did not read.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "fileId": {
+                "description": "The knowledge file's id, or the id of a file attached to this chat",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "quote": {
+                "description": "The sentence of the file it rests on, copied word for word from what you read (a whole sentence or table row, at most 1000 characters)",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "section": {
+                "description": "The heading the words are under in the file",
+                "maxLength": 300,
+                "type": "string",
+              },
+            },
+            "required": [
+              "anchor",
+              "fileId",
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
         },
         "specType": {
           "description": "spec only: feature (the default) or bugfix",

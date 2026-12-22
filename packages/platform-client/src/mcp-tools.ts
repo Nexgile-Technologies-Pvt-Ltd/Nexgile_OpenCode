@@ -39,6 +39,7 @@ import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-doc
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
+import { REQUIREMENT_SOURCE_LIMITS } from './schemas/specs-sources.ts'
 import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } from './schemas/specs-search.ts'
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
@@ -85,6 +86,8 @@ export const SPECS_MCP_LIMITS = {
   quoteExactChars: 2000,
   quoteContextChars: SUGGESTION_LIMITS.quoteContext,
   suggestionTextChars: 20_000,
+  /** TRC-1: the sources one suggestion or proposed document names. */
+  sourcesPerCall: AGENT_CHAT_LIMITS.sourcesPerDocument,
   /** SPC-05's limit of a comment (the issue's draft said 10,000; the comments service keeps 4,000). */
   commentChars: COMMENT_LIMITS.bodyChars,
   /** `list_document_comments` (AGT-2): threads a page holds. */
@@ -241,6 +244,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'rules_not_read',
   // GRN-7: a turn of the Specs agent that reads only (Plan first) called a tool that writes
   'insufficient_scope',
+  // TRC-1: a source named with a suggestion or a new document is not what it says (`details.sources`: which, and why)
+  'source_refused',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 
@@ -555,6 +560,33 @@ const AddCommentInput = z.strictObject({
 })
 
 /**
+ * TRC-1: what the text of a suggestion or a new document rests on: a place of the document, a file and the words of the
+ * file. The server looks for the words; one that is not there refuses the call and says which, so it can be corrected.
+ */
+const NamedSource = z.strictObject({
+  anchor: z
+    .string()
+    .trim()
+    .min(1)
+    .max(REQUIREMENT_SOURCE_LIMITS.anchorChars)
+    .refine(oneLine, { message: 'must not contain control characters' })
+    .describe('The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading'),
+  fileId: Id.describe("The knowledge file's id, or the id of a file attached to this chat"),
+  section: z.string().max(REQUIREMENT_SOURCE_LIMITS.labelChars).optional().describe('The heading the words are under in the file'),
+  quote: z
+    .string()
+    .max(REQUIREMENT_SOURCE_LIMITS.quoteChars * 4)
+    .describe('The sentence of the file it rests on, copied word for word from what you read (a whole sentence or table row, at most 1000 characters)'),
+})
+const NamedSources = z
+  .array(NamedSource)
+  .max(SPECS_MCP_LIMITS.sourcesPerCall)
+  .optional()
+  .describe(
+    'What your text rests on, when that is a knowledge file (or a file attached to this chat): one entry for each criterion, requirement or section and each passage. Each quote is looked for in the file: if one is not there, nothing is written and the answer says which. Never name a file you did not read.',
+  )
+
+/**
  * KB-4: `at: 'end'` adds the text as new blocks (paragraphs, list items, headings) after the document's last block,
  * without a quote: an insert at a quote stays inside the quoted text's block (a line break there is a soft one), so an
  * entry appended to a log is written this way.
@@ -581,11 +613,13 @@ const SuggestSpecChangeInput = z
     answersThread: Id.optional().describe(
       'The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it',
     ),
+    sources: NamedSources,
     requestId: RequestId.optional(),
   })
   .refine((v) => (v.at === undefined) === (v.quote !== undefined), { message: 'give either quote, or at: end' })
   .refine((v) => v.at === undefined || v.kind === 'insert', { message: 'at: end goes with kind insert', path: ['at'] })
   .refine((v) => v.at === undefined || (v.text !== undefined && v.text.trim().length > 0), { message: 'at: end needs the text to add', path: ['text'] })
+  .refine((v) => v.sources === undefined || v.kind !== 'delete', { message: 'a deletion has no sources', path: ['sources'] })
 
 /** A passage of a document, quoted: what a comment is anchored to (AGT-2). */
 const Quote = z.strictObject({
@@ -1077,6 +1111,7 @@ const ProposeDocumentInput = z.strictObject({
     .describe(
       "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
     ),
+  sources: NamedSources,
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })

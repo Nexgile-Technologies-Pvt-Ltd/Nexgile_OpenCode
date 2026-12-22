@@ -50,6 +50,7 @@ import { createPhase } from '../src/specs/work-items/views.ts'
 import { createTestRun } from '../src/testing/runs.ts'
 import { createTestCase } from '../src/testing/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
+import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -2898,5 +2899,86 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
     await withTurn(turn, async (c2) => {
       expect(codeOf(await call(c2, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' }))).toBe('forbidden')
     })
+  })
+})
+
+describe('TRC-1.2: the sources a suggestion or a proposed document names', () => {
+  const QUOTE = 'A sign-in link is sent at once, within 30 seconds at the latest.'
+  const THEIRS = 'These words are of a project the person is not in.'
+  const files = { mine: '', hidden: '' }
+  const source = (extra: Record<string, unknown> = {}) => ({ anchor: '1.1', fileId: files.mine, section: 'Sign-in', quote: QUOTE, ...extra })
+  const rows = (where: { suggestion: string }) => w.t.admin`select anchor, anchor_text as text, quote, file_version as version, source, activated_at is not null as active from requirement_sources where suggestion_id = ${where.suggestion}`
+
+  beforeAll(async () => {
+    const add = (projectId: string, name: string, text: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: f.people.owner.userId, chunks: [{ path: ['Handbook', 'Sign-in'], text }] })
+    files.mine = await add(f.project.id, 'Sign-in handbook.md', `General words. ${QUOTE}`)
+    const closed = await f.inA((tx) => createProject(tx, f.ctx, f.people.owner, { name: 'Closed project', key: 'NXC', description: 'TRC-1.2', visibility: 'private' }), f.people.owner.userId)
+    files.hidden = await add(closed.id, 'Hidden.md', THEIRS)
+  })
+
+  test('an invented quote, one too short, a file the person may not open and a place that is not there: nothing is written, the answer names each; the corrected call is taken', async () => {
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const before = await written()
+      const wrong = await call(c, 'suggest_spec_change', suggestArgs(requirementsId, { sources: [source(), source({ quote: 'Links are sent within 10 seconds, always.' }), source({ quote: 'link' }), source({ fileId: files.hidden, quote: THEIRS })] }))
+      expect(codeOf(wrong)).toBe('source_refused')
+      expect(wrong.structuredContent.details.sources).toEqual([{ index: 1, problem: 'quote_not_found' }, { index: 2, problem: 'quote_too_short' }, { index: 3, problem: 'not_found' }])
+      expect(messageOf(wrong)).toContain('Nothing was written: 3 sources were refused.')
+      expect(messageOf(wrong)).toContain('sources[1] (1.1, “Links are sent within 10 seconds, always.”): These words are not in the text of the file.')
+      const place = await call(c, 'suggest_spec_change', suggestArgs(requirementsId, { sources: [source({ anchor: '9.9' })] }))
+      expect([codeOf(place), place.structuredContent.details.sources]).toEqual(['source_refused', [{ index: 0, problem: 'anchor_not_found' }]])
+      // a second 1.1 beside the document's own: the source would stand at the wrong one
+      const twice = await call(c, 'suggest_spec_change', { document: requirementsId, kind: 'insert', at: 'end', text: '### Requirement 1: Again\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL send it once.', note: 'n', sources: [source()] })
+      expect([codeOf(twice), twice.structuredContent.details.sources]).toEqual(['source_refused', [{ index: 0, problem: 'anchor_repeated' }]])
+      // the text has no criterion 1.1 (its line is not under Acceptance Criteria), the document has one about something else
+      const theirs = await call(c, 'suggest_spec_change', { document: requirementsId, kind: 'insert', at: 'end', text: '### Requirement 7: Again\n\n1.1 THE SYSTEM SHALL send it once.', note: 'n', sources: [source()] })
+      expect([codeOf(theirs), theirs.structuredContent.details.sources]).toEqual(['source_refused', [{ index: 0, problem: 'anchor_unchanged' }]])
+      expect(messageOf(theirs)).toContain('Your text leaves this place as it was')
+      expect(codeOf(await call(c, 'suggest_spec_change', { document: requirementsId, kind: 'delete', quote: { exact: 'within a minute' }, note: 'n', sources: [source()] }))).toBe('invalid_input')
+      expect(await written()).toEqual(before)
+      expect((await w.t.admin`select 1 from requirement_sources`).length).toBe(0)
+
+      const right = await call(c, 'suggest_spec_change', suggestArgs(requirementsId, { sources: [source()] }))
+      expect(right.isError).toBeUndefined()
+      expect(right.content[0]!.text).toContain('It has its source, which counts once it is accepted.')
+      expect([...(await rows({ suggestion: right.structuredContent.suggestion.id }))]).toEqual([
+        { anchor: '1.1', text: 'WHEN a person asks for a link THE SYSTEM SHALL email one within 30 seconds', quote: QUOTE, version: 1, source: 'agent', active: false },
+      ])
+      // added at the end: the place is in the text that is added
+      const end = await call(c, 'suggest_spec_change', { document: requirementsId, kind: 'insert', at: 'end', text: '## Limits\n\nThirty seconds.', note: 'n', sources: [source({ anchor: '#limits' })] })
+      expect(end.isError ? end.structuredContent : null).toBeNull()
+      expect([...(await rows({ suggestion: end.structuredContent.suggestion.id }))].map((r) => [r.anchor, r.text])).toEqual([['#limits', 'Limits']])
+    })
+  })
+
+  test('propose_document keeps its sources with the proposal, and refuses one that is not in the file or not in its text; a note has none', async () => {
+    const turn = await turnOf(f.people.editor)
+    const markdown = '## Requirements\n\n### Requirement 1: Links\n\n#### Acceptance Criteria\n\n1. WHEN a person asks for a link THE SYSTEM SHALL send it within 30 seconds\n'
+    const proposal = (extra: Record<string, unknown> = {}) => ({ type: 'spec', title: 'Sign-in links', specType: 'feature', markdown, summary: 'Links', sources: [source()], ...extra })
+    await withTurn(turn, async (c) => {
+      expect(codeOf(await call(c, 'propose_document', proposal({ sources: [source({ quote: 'Links are sent within 10 seconds, always.' })] })))).toBe('source_refused')
+      expect(codeOf(await call(c, 'propose_document', proposal({ sources: [source({ anchor: '1.2' })] })))).toBe('source_refused')
+      expect(codeOf(await call(c, 'propose_document', { type: 'note', title: 'Links', markdown: 'Thirty seconds.', summary: 's', sources: [source()] }))).toBe('invalid_input')
+      const res = await call(c, 'propose_document', proposal())
+      expect(res.isError ? res.structuredContent : null).toBeNull()
+      expect(res.content[0]!.text).toContain('Its source goes with the suggestion that holds its place.')
+      const [stored] = await proposalsOf(turn.messageId)
+      expect(stored).toMatchObject({ sourceCount: 1, sources: [{ anchor: '1.1', anchorText: 'WHEN a person asks for a link THE SYSTEM SHALL send it within 30 seconds', fileId: files.mine, section: 'Sign-in', quote: QUOTE }] })
+    })
+  })
+
+  test('with the kill switch off, the text is taken without its sources, and the answer says so', async () => {
+    const turn = await turnOf(f.people.editor)
+    await setFlag('specs.requirement_sources', { enabled: false })
+    try {
+      await withTurn(turn, async (c) => {
+        const res = await call(c, 'suggest_spec_change', suggestArgs(requirementsId, { quote: { exact: 'each link once' }, text: 'each link one time', sources: [source({ quote: 'Links are sent within 10 seconds, always.' })] }))
+        expect(res.isError ? res.structuredContent : null).toBeNull()
+        expect(res.content[0]!.text).toContain('Its sources were not kept: sources of requirements are turned off for now.')
+        expect([...(await rows({ suggestion: res.structuredContent.suggestion.id }))]).toEqual([])
+      })
+    } finally {
+      await setFlag('specs.requirement_sources', null)
+    }
   })
 })

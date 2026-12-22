@@ -31,9 +31,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { deleteFile } from '../../../knowledge/files.ts'
 import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { INTERNAL_AGENT_CLIENT_ID, issueInternalAgentToken, revokeInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { listGrants } from '../../../modules/oauth/grants.ts'
@@ -47,7 +49,8 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem, updateWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
-import { addTurnProposal, type NewAgentChatProposal } from '../proposals.ts'
+import { addTurnProposal, type NewAgentChatProposal, type NewDocumentProposal } from '../proposals.ts'
+import { messageJson } from '../store.ts'
 import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
 import { finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
 
@@ -1118,7 +1121,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     return { chatId, messageId: s.messageId, message: done.message }
   }
 
-  const documentProposal = (over: Partial<Extract<NewAgentChatProposal, { kind: 'document' }>>): NewAgentChatProposal => ({
+  const documentProposal = (over: Partial<NewDocumentProposal>): NewDocumentProposal => ({
     kind: 'document',
     summary: 'A new document',
     documentType: 'product',
@@ -1191,6 +1194,28 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const again = await apply(P.editor, chatId, messageId, 'p1')
     expect([again.status, again.body.error.code]).toEqual([409, 'proposal_applied'])
     for (const who of [P.editor2, P.owner, P.outsider]) expect((await apply(who, chatId, messageId, 'p1')).status).toBe(404)
+  })
+
+  test('TRC-1.2: the sources of a proposal go with the suggestions of its sections, checked again as the person; what no longer holds is left out and counted', async () => {
+    const quote = 'Rows of the audit log are kept 400 days.'
+    const add = (name: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId, name, createdBy: P.owner.userId, chunks: [{ path: ['Retention'], text: quote }] })
+    const [here, gone] = [await add(`Retention ${Date.now().toString(36)}.md`), await add(`Old retention ${Date.now().toString(36)}.md`)]
+    const markdown = '## Overview\n\nEvery change is logged.\n\n## Storage\n\nRows are kept 400 days.\n'
+    const sources = [here, gone].map((fileId) => ({ anchor: '#storage', anchorText: 'Storage', fileId, section: 'Retention', quote }))
+    const { chatId, messageId, message } = await proposed(P.owner, [documentProposal({ documentType: 'spec', title: `Audit sources ${Date.now().toString(36)}`, specType: 'feature', flow: 'design-first', markdown, sources, sourceCount: 2 })])
+    // the person is told how many, never the words of a file (their rights on it may change)
+    for (const shown of [messageJson(message), (await detail(P.owner, chatId)).messages[1]!]) {
+      expect(shown.proposals[0]).toMatchObject({ sourceCount: 2 })
+      expect(JSON.stringify(shown)).not.toContain(quote)
+    }
+    await w.t.db.withOrg(A, (tx) => deleteFile(tx, gone), { userId: P.owner.userId })
+    const res = await apply(P.owner, chatId, messageId, 'p1')
+    expect([res.status, res.body.error ?? null]).toEqual([200, null])
+    expect(res.text).not.toContain(quote)
+    const applied = res.body.proposal.applied as AgentChatApplied
+    expect([applied.suggestionIds?.length, applied.sourcesLeft]).toEqual([2, 1])
+    const rows = (await w.t.admin`select anchor, file_id as file, quote, suggestion_id as suggestion, activated_at as active, created_by as by, source from requirement_sources where document_id = ${applied.created!.id}`) as Array<Record<string, unknown>>
+    expect([...rows]).toEqual([{ anchor: '#storage', file: here, quote, suggestion: applied.suggestionIds![1], active: null, by: P.owner.userId, source: 'agent' }])
   })
 
   test('a product and a system design document: created with their name and starter text, then the suggestions; a name taken since is 409 and the proposal stays open', async () => {

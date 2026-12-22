@@ -16,6 +16,7 @@
  *   there, unchanged and next to each other (else a person changed them while the agent worked: skipped). An insertion
  *   goes after the base block before it, after this job's own pending blocks there, so a split run keeps its order.
  */
+import type { SuggestedSources } from '../requirement-sources.ts'
 import { blockSuggestionOf, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 
 /** A ProseMirror document as SPC-15's adapter reads it. */
@@ -35,6 +36,8 @@ export interface PlannedSuggestion {
   markdown: string
   /** GRN-6.1: the suggestion's note (the citations of the person's sources in its text). */
   note?: string
+  /** TRC-1: what its text rests on, as the agent named it, checked (document-kinds.ts). */
+  sources?: SuggestedSources
 }
 
 export interface SuggestionPlan {

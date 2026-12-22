@@ -38,6 +38,10 @@
  * - On an approved document (`spec_documents.lock = 'approved'`) a decision asks the check registered with
  *   `registerLockedDecisionCheck` (SPC-07's `canDecideOnLocked`), in a transaction of its own that commits first;
  *   without one it is 409 `document_locked`.
+ * - TRC-1: a program may name sources with a suggestion (`sources`: files and the words its criteria rest on, checked by
+ *   requirement-sources.ts before). Each is placed in the text as it would be with the suggestion accepted and stored
+ *   with the record; accepting makes it count, and rejecting, withdrawing or outdating the suggestion deletes it, in
+ *   the same transaction as the decision (source-rows.ts).
  * - After every stored change (SPC-02's `onDocumentMaterialized` with `unchanged`, since marks alone leave the
  *   Markdown as it was), `suggestions.outdated` compares the document's pending records with the marks the live
  *   document holds: a record whose marks are gone becomes `outdated` (once its marks had been seen, or 10 minutes
@@ -76,6 +80,7 @@ import {
   type SuggestionInDoc,
   type SuggestionTargetReason,
 } from '@nexgile/spec-editor'
+import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -91,6 +96,8 @@ import { resolveAnsweredThread } from './comments.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
+import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
@@ -408,15 +415,34 @@ function targetError(err: unknown): never {
 
 /**
  * One server change of a suggestion. A change that was stored but whose Markdown copy is not written yet happened (the
- * copy follows), so its record is written too.
+ * copy follows), so its record is written too: `copied` is false then.
  */
-async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<void> {
+async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ copied: boolean }> {
   try {
     await (env.applyServerChange ?? applyServerChange)(orgId, documentId, source, mutate)
+    return { copied: true }
   } catch (err) {
     if (!(err instanceof ServerChangeStoredError)) throw err
     env.logger.warn('Suggestion change stored before its Markdown copy', { event: 'specs.suggestion.copy_pending', document_id: documentId, suggestion_ids: source.ref ? [source.ref] : [] })
+    return { copied: false }
   }
+}
+
+type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
+/** What the change that wrote a new suggestion's marks found. */
+type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSource[] }
+
+/** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. */
+function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string): PlacedSource[] {
+  if (!sources || sources.items.length === 0) return []
+  let text = ''
+  try {
+    text = textWithAccepted(doc, adapter, kind, [id])
+  } catch (err) {
+    // text that cannot be accepted has no places
+    if (!(err instanceof SpecSerializeError)) throw err
+  }
+  return placeSources(sources, adapter.toMarkdown(doc, kind), text, kind)
 }
 
 interface EventInput {
@@ -600,19 +626,25 @@ async function checkAnsweredThread(tx: OrgTx, documentId: string, threadId: stri
   if (rows[0].status !== 'open') throw invalid('body.answersThreadId', 'is a resolved thread: only an open thread can be answered')
 }
 
-/** Stores the record of a suggestion whose marks were written, with its activity and the deciders' notification. */
+/** A new suggestion's record, and what became of the sources named with it (in their order; one without a place is left out). */
+export interface MadeSuggestion {
+  row: SuggestionRow
+  sources: InsertedSource[]
+}
+
+/** Stores the record of a suggestion whose marks were written, with its sources, its activity and the deciders' notification. */
 async function storeCreated(
   env: SuggestionsEnv,
   actor: SuggestionActor,
   orgId: string,
   doc: DocumentInfo,
-  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined; answersThreadId?: string | undefined },
-): Promise<SuggestionRow> {
+  made: { id: string; anchor: SpecAnchor; s: SuggestionInDoc; kind: SuggestionKindName; note?: string | undefined; answersThreadId?: string | undefined; sources: readonly PlacedSource[] },
+): Promise<MadeSuggestion> {
   const { id, anchor, s } = made
   const documentId = doc.id
   const before = cutUtf8(s.deleted, SUGGESTION_LIMITS.displayBytes)
   const after = cutUtf8(s.inserted, SUGGESTION_LIMITS.displayBytes)
-  const row = await env.db.withOrg(
+  const out = await env.db.withOrg(
     orgId,
     async (tx) => {
       const now = new Date(env.now())
@@ -629,20 +661,27 @@ async function storeCreated(
         const link = await documentLink(tx, documentId)
         if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
       }
-      return created
+      const sources = await insertSources(tx, actor, doc, made.sources.map((source) => ({ ...source, suggestionId: id })), now)
+      await recordSourcesAdded(tx, env.events, actor, doc, sources.flatMap((source, i) => ('id' in source ? [{ id: source.id, kind: made.sources[i]!.checked.kind, proposed: true }] : [])))
+      return { row: created, sources }
     },
     { userId: actor.userId, name: 'specs.suggestions.create' },
   )
   env.metrics.created.inc({ source: actor.source })
-  return row
+  return out
 }
 
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  return (await makeSuggestion(env, actor, orgId, documentId, input)).row
+}
+
+/** `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked. */
+export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources): Promise<MadeSuggestion> {
   checkCreateInput(input)
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = Bun.randomUUIDv7()
-  let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
+  let made: WrittenMarks | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
       const range = resolveInputAnchor(adapter, live, kind, input.anchor)
@@ -662,7 +701,7 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
         targetError(err)
       }
       if (!s) throw invalid('body.anchor', 'nothing there can carry a suggestion')
-      made = { anchor, s }
+      made = { anchor, s, sources: placeNew(sources, live, adapter, kind, id) }
     })
   } catch (err) {
     if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
@@ -670,8 +709,7 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
     }
     throw err
   }
-  const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
-  return storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: input.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
+  return storeCreated(env, actor, orgId, doc, { id, ...(made as unknown as WrittenMarks), kind: input.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
 }
 
 /**
@@ -694,11 +732,11 @@ export async function createBlockSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined },
-): Promise<{ row: SuggestionRow } | { skipped: BlockSuggestionSkip }> {
+  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined },
+): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = input.id ?? Bun.randomUUIDv7()
-  let made: { anchor: SpecAnchor; s: SuggestionInDoc } | null = null
+  let made: WrittenMarks | null = null
   let skipped: BlockSuggestionSkip | null = null
   await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
     let s: SuggestionInDoc | undefined
@@ -730,14 +768,14 @@ export async function createBlockSuggestion(
     // The anchor: the start of the suggestion's first part (a quote holds at most SPEC_QUOTE_LIMITS.exact characters).
     const first = s.parts[0]!
     const anchorTo = Math.min(first.to, first.from + Math.floor(SPEC_QUOTE_LIMITS.exact / 2))
-    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s }
+    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id) }
   })
   if (skipped || !made) {
     env.metrics.anchorFailures.inc({ reason: skipped === 'changed' ? 'not_found' : 'not_placed' })
     return { skipped: skipped ?? 'empty' }
   }
-  const { anchor, s } = made as unknown as { anchor: SpecAnchor; s: SuggestionInDoc }
-  return { row: await storeCreated(env, actor, orgId, doc, { id, anchor, s, kind: s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) }) }
+  const written = made as unknown as WrittenMarks
+  return storeCreated(env, actor, orgId, doc, { id, ...written, kind: written.s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
 }
 
 /** A writer's suggestion: the marks are the editor's; this stores the record (idempotent per person). */
@@ -930,6 +968,7 @@ async function markOutdated(env: SuggestionsEnv, tx: OrgTx, ids: readonly string
     if (!row) continue
     await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.outdated', row, specId: specIdOf(row) }), source: 'system', actorUserId: null })
   }
+  await dropSourcesInTx(tx, changed.map((c) => c.id))
   if (changed.length > 0) env.metrics.outdated.inc({}, changed.length)
   return changed.length
 }
@@ -950,13 +989,21 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       if (row.status !== 'pending') throw alreadyDecided(row)
       let found = false
       let fill: TextFill | null = null
+      const sourced = decision === 'accept' && (await sourcesWaitWith(tx, [id]))
+      const texts = { before: '', after: '', changed: false }
+      let copied = true
       try {
-        await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
+        ;({ copied } = await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
           // a writer's record decided before the next revision filled it takes its texts from the marks now
-          const inDoc = row.source === 'person' ? suggestionsIn(adapter.read(doc, kind)).get(id) : undefined
+          const inDoc = row.source === 'person' || sourced ? suggestionsIn(adapter.read(doc, kind)).get(id) : undefined
           fill = inDoc ? textFill(row, inDoc) : null
+          if (sourced) {
+            texts.before = adapter.toMarkdown(doc, kind)
+            texts.changed = Boolean(inDoc && changedAfterProposal(row, inDoc))
+          }
           adapter.edit(doc, kind, (tr) => (found = decideMarks(tr, id, decision)), 'suggestions')
-        })
+          if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
+        }))
       } catch (err) {
         env.metrics.applyFailures.inc()
         env.logger.warn('Suggestion not applied', { event: 'specs.suggestion.apply_failed', suggestion_ids: [id], document_id: row.documentId, error_name: err instanceof Error ? err.name : typeof err })
@@ -976,6 +1023,8 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, row.documentId, [decided], decision, id)
       if (decision === 'accept') await resolveAnswered(env, tx, actor, orgId, [decided])
+      if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: texts.changed }], before: texts.before, after: texts.after, stored: copied }, now)
+      else if (decision === 'reject') await dropSourcesInTx(tx, [id])
       return { row: decided }
     },
     { userId: actor.userId, name: 'specs.suggestions.decide' },
@@ -1124,9 +1173,12 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let gone: string[] = []
       let changed: string[] = []
       let fills: TextFill[] = []
+      const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
+      const texts = { before: '', after: '' }
+      let copied = true
       if (pending.length > 0) {
         try {
-          await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
+          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
             const marks = suggestionsIn(adapter.read(live, kind))
             chosen = []
             gone = []
@@ -1143,6 +1195,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
               }
             }
             if (chosen.length === 0) return
+            if (sourced) texts.before = adapter.toMarkdown(live, kind)
             adapter.edit(
               live,
               kind,
@@ -1151,7 +1204,8 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
               },
               'suggestions',
             )
-          })
+            if (sourced) texts.after = adapter.toMarkdown(live, kind)
+          }))
         } catch (err) {
           env.metrics.applyFailures.inc()
           env.logger.warn('Suggestions not applied', { event: 'specs.suggestion.apply_failed', suggestion_ids: pending.map((r) => r.id), document_id: documentId, error_name: err instanceof Error ? err.name : typeof err })
@@ -1178,6 +1232,9 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
       if (input.decision === 'accept') await resolveAnswered(env, tx, actor, orgId, decided)
+      // one changed since it was proposed was left out above, so none of these was
+      if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: false })), ...texts, stored: copied }, now)
+      else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id))
       return { decided, skipped, outdated }
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
@@ -1229,6 +1286,7 @@ export async function withdrawSuggestion(env: SuggestionsEnv, actor: SuggestionA
         update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
       const withdrawn = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
+      await dropSourcesInTx(tx, [id])
       return withdrawn
     },
     { userId: actor.userId, name: 'specs.suggestions.withdraw' },

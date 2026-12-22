@@ -611,9 +611,15 @@ to be renamed and started again. SYNC-4: `answersThread`, the id of an open comm
 `list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
 person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
-message says to suggest the change without it. The answer is the suggestion's `id`, `status` and `url`. Errors:
-`not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `too_large`,
-`rate_limited`, `request_id_reused`.
+message says to suggest the change without it. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
+which file the text rests on ([sources.md](sources.md)): `anchor`, the place as the document will have it (a criterion's
+or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a file attached to the chat, `section`, the
+heading in the file, and `quote`, the sentence copied word for word. If one quote is not in its file, one file is not
+there for the person, or one place is not in the text, nothing is written: `source_refused` names each and why
+(`details.sources`: `index` and `problem`), to be corrected or left out. While operators turn sources off
+(`specs.requirement_sources`), the text is taken without them and the answer says so. The answer is the suggestion's
+`id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
+`source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
 ### `comment_on_document`
 
@@ -654,10 +660,12 @@ characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) 
 person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
 spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
 and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
-text. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
+checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
+(`invalid_input`). Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
-use, a title with nothing to make a name of, too many sections), `limit_reached` (30 proposals in an answer),
-`request_id_reused`.
+use, a title with nothing to make a name of, too many sections), `source_refused`, `limit_reached` (30 proposals in an
+answer), `request_id_reused`.
 
 The epic BRN (#615): for a `system_design`, the answer adds a note naming each code link that is no file or folder of
 the default branch of the project's first connected repository (at most eight, then how many more), and asks for the
@@ -1179,6 +1187,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SRC-1):** `search_knowledge` and `read_knowledge_file` answer an optional `sourceName`, `sourceUrl` and
   `sourceState` for a file that a source keeps: the source's name, the address of the original and whether it is still
   there. Their descriptions say so.
+- **2026-12 (TRC-1):** `suggest_spec_change` and `propose_document` take `sources`: the sentence of a knowledge file (or
+  of a file attached to the chat) that each criterion, requirement or section of the text rests on. A new error,
+  `source_refused`: a quote that is not in its file, a file or a place that is not there, or a place the text leaves as it
+  was; nothing was written.
 - **2026-12 (RPO-1):** `list_linked_documents` gives each link that names a repository its `repository`, and with the
   argument `repository` answers only the links into it, whichever repository is the document's own.
 - **2026-12 (IMP-10):** `report_security_finding`, a read tool of the Ask the agent chat's client alone: a security

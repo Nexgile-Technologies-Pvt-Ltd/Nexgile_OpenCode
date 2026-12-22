@@ -640,6 +640,8 @@ export interface AgentChatPromptInput {
   repositoriesNotRead?: string[];
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
+  /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
+  namedSourcesAvailable?: boolean;
   /** SAG-02's `search_knowledge` and `read_knowledge_file`, and KB-1's `view_knowledge_image`, are there. */
   knowledgeAvailable: boolean;
   /**
@@ -980,6 +982,14 @@ function documentTag(d: AgentChatPromptDocument, text: string | null): string[] 
   return [`<untrusted_document ${attrs.join(' ')}>`, escapeUntrustedData(text), '</untrusted_document>'];
 }
 
+/**
+ * TRC-1: how a changed or new requirement names the file it rests on: `sources` of `suggest_spec_change` and
+ * `propose_document`. Only where the project has knowledge files.
+ */
+export function agentChatNamedSourcesLine(attachments: boolean): string {
+  return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
+}
+
 /** The instructions of a chat's turns: who the agent is, what it may read, how it cites and proposes, and the data. */
 export function buildAgentChatInstructions(input: AgentChatPromptInput): string {
   const { project } = input;
@@ -1025,6 +1035,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',
+      ...(input.namedSourcesAvailable === true ? [agentChatNamedSourcesLine(input.attachmentsAvailable === true)] : []),
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it:',
       '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
       '- propose_work_items: new work items, in a spec or in the backlog.',

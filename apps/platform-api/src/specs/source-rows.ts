@@ -1,11 +1,31 @@
 /**
- * TRC-1: what a change of a document does to the rows of its requirements' sources, in the transaction of that change.
- * Apart from `requirement-sources.ts` (the service and its routes), so that the co-editing service can use it without
- * the routes.
+ * TRC-1: what a change of a document, or a decision on a suggestion, does to the rows of its requirements' sources, in
+ * the transaction of that change or decision. Apart from `requirement-sources.ts` (the service and its routes), so that
+ * the co-editing service can use it without the routes.
+ *
+ * Locks, always in this order: the suggestion's row, the document's row, the sources' rows.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { followRememberedAnchors, sourceAnchorsOf } from '@nexgile/spec-model'
+import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** A Postgres uuid[] literal (Bun binds a JS array as comma text). */
+function uuidArray(ids: readonly string[]): string {
+  for (const id of ids) if (!UUID.test(id)) throw new TypeError('requirement_sources: not an id')
+  return `{${ids.join(',')}}`
+}
+
+/**
+ * Locks a document against another change of its sources or its Markdown copy, and answers the copy as it is then.
+ * `no key update`, so that a transaction that wrote a suggestion of the document first (its foreign key) can take it
+ * while another one did the same.
+ */
+export async function lockSourceDocument(tx: OrgTx, documentId: string): Promise<{ kind: SpecDocumentKind; markdown: string } | null> {
+  const rows = await tx.named('specs.sources.lock_document')<{ kind: SpecDocumentKind; markdown: string }>`
+    select kind, markdown from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
+  return rows[0] ?? null
+}
 
 /**
  * The document's sources follow their places from the text `previous` to `markdown` (`materializeInTx`, the document's
@@ -39,4 +59,73 @@ export function activeSourcesOf(tx: OrgTx, documentId: string) {
   return tx.fragment`coalesce((
     select jsonb_agg(jsonb_build_object('id', r.id, 'a', r.anchor) order by r.id) from requirement_sources r
     where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null), '[]'::jsonb)`
+}
+
+// ── a suggestion's decision ─────────────────────────────────────────────────
+
+/** Whether any source waits with one of these suggestions (its decision then reads the document's text before and after). */
+export async function sourcesWaitWith(tx: OrgTx, suggestionIds: readonly string[]): Promise<boolean> {
+  if (suggestionIds.length === 0) return false
+  const rows = await tx.named('specs.sources.waiting')<{ waiting: boolean }>`
+    select exists (select 1 from requirement_sources where org_id = ${tx.orgId} and suggestion_id = any(${uuidArray(suggestionIds)}::uuid[]) and activated_at is null) as waiting`
+  return rows[0]?.waiting === true
+}
+
+export interface AcceptedSuggestions {
+  documentId: string
+  /** The suggestions accepted together; `changed`: its text is no longer the text it was made with. */
+  suggestions: ReadonlyArray<{ id: string; changed: boolean }>
+  /** The document's text before and after they were accepted. */
+  before: string
+  after: string
+  /** Whether the document's stored copy has the change (false: it is written by the room's next copy). */
+  stored: boolean
+}
+
+/**
+ * The sources that waited with accepted suggestions count from now on, in the transaction of the decision. Each stands
+ * at its place in the text as it is now (`placeAcceptedSource`): under another ID when the suggestion was placed or
+ * numbered differently, and gone (`anchor_gone_at`) when the place was taken out of the suggestion before it was
+ * accepted. `text_changed` when its words are no longer those the source was named for. One the place has already
+ * (another suggestion named it too) is not kept twice.
+ */
+export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions, now: Date): Promise<number> {
+  const document = await lockSourceDocument(tx, input.documentId)
+  if (!document) return 0
+  const ids = uuidArray(input.suggestions.map((s) => s.id))
+  const rows = await tx.named('specs.sources.proposed')<{ id: string; suggestionId: string; anchor: string; text: string }>`
+    select id, suggestion_id as "suggestionId", anchor, anchor_text as text from requirement_sources
+    where org_id = ${tx.orgId} and document_id = ${input.documentId} and suggestion_id = any(${ids}::uuid[]) and activated_at is null
+    order by id for update`
+  if (rows.length === 0) return 0
+  const changed = new Set(input.suggestions.filter((s) => s.changed).map((s) => s.id))
+  const before = sourceAnchorsOf(input.before, document.kind)
+  const after = sourceAnchorsOf(input.after, document.kind)
+  const placed = rows.map((r) => {
+    const place = placeAcceptedSource(r.anchor, r.text, before, after)
+    // a heading's or a requirement's own words say nothing about the text under it
+    const other = !place || !sameAnchorWords(place.text, r.text) || (changed.has(r.suggestionId) && kindOfAnchorId(place.id) !== 'criterion')
+    return { anchor: place?.id ?? r.anchor, text: place?.text ?? r.text, gone: !place, other }
+  })
+  // someone typed between the change and this lock: from the accepted text to the text of now
+  const at = input.stored && document.markdown !== input.after ? followRememberedAnchors(placed, after, sourceAnchorsOf(document.markdown, document.kind)) : placed
+  await tx.named('specs.sources.activate')`
+    update requirement_sources r set activated_at = ${now}, anchor = c.anchor, anchor_text = c.text, text_changed = c.other, anchor_gone_at = case when c.gone then ${now}::timestamptz end
+    from jsonb_to_recordset((${{ v: rows.map((r, i) => ({ id: r.id, anchor: at[i]!.anchor, text: at[i]!.text, gone: at[i]!.gone, other: placed[i]!.other })) }}::jsonb) -> 'v')
+      as c (id uuid, anchor text, text text, gone boolean, other boolean)
+    where r.org_id = ${tx.orgId} and r.id = c.id`
+  const twice = await tx.named('specs.sources.activated_twice')<{ id: string }>`
+    delete from requirement_sources r where r.org_id = ${tx.orgId} and r.document_id = ${input.documentId} and r.id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and exists (
+      select 1 from requirement_sources o where o.org_id = r.org_id and o.document_id = r.document_id and (o.activated_at, o.id) < (r.activated_at, r.id) and o.removed_at is null
+        and o.anchor = r.anchor and (o.anchor_gone_at is null) = (r.anchor_gone_at is null) and o.kind = r.kind and o.file_id is not distinct from r.file_id and o.file_version is not distinct from r.file_version
+        and o.missing_file_id is not distinct from r.missing_file_id and o.ref_id is not distinct from r.ref_id and o.url is not distinct from r.url and o.quote_sha256 is not distinct from r.quote_sha256)
+    returning r.id`
+  return rows.length - twice.length
+}
+
+/** The sources that waited with suggestions that were rejected, withdrawn or outdated go with them. */
+export async function dropSourcesInTx(tx: OrgTx, suggestionIds: readonly string[]): Promise<void> {
+  if (suggestionIds.length === 0) return
+  await tx.named('specs.sources.drop')`
+    delete from requirement_sources where org_id = ${tx.orgId} and suggestion_id = any(${uuidArray(suggestionIds)}::uuid[]) and activated_at is null`
 }

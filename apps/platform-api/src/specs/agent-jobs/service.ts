@@ -76,10 +76,10 @@ export interface AgentJobsEnv {
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
    * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
-   * and when the answer arrives.
+   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -235,6 +235,11 @@ export interface AgentJobBuildContext {
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
   /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
   guesses?: boolean
+  /**
+   * TRC-1: the prompt asks for the sources of what the agent writes: `specs.requirement_sources` and `specs.knowledge`
+   * are on for the person who asked, and there is a knowledge file they may read.
+   */
+  namedSources?: boolean
   /**
    * SSK-2.2: the team's writing rules go into the prompt (the skills tied to the target's kind of writing, read as the
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.

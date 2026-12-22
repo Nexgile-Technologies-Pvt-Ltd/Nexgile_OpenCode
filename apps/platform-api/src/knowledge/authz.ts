@@ -140,6 +140,18 @@ export async function knowledgeReadScopes(tx: OrgTx, caller: Caller, projectId?:
   return { org, projectId: project?.has('knowledge.read') ? projectId! : null }
 }
 
+/**
+ * Whether there is a knowledge file with text that `userId` may read for work on the project (its own files and the
+ * organisation's): an agent is asked for its sources only then (TRC-1).
+ */
+export async function hasReadableKnowledge(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  const scopes = await knowledgeReadScopes(tx, userId, projectId)
+  if (!scopes.org && !scopes.projectId) return false
+  const rows = await tx.named('knowledge.authz.any_file')<{ found: boolean }>`
+    select exists (select 1 from knowledge_files where org_id = ${tx.orgId} and status = 'ready' and ((${scopes.org} and project_id is null) or project_id = ${scopes.projectId}::uuid)) as found`
+  return rows[0]?.found === true
+}
+
 /** The actions a token's scopes (API token or OAuth scope names) leave of `actions`; all of them for a session. */
 function narrowed(principal: Principal, actions: Set<KnowledgeAction> | null): ReadonlySet<Action> | null {
   if (!actions) return null

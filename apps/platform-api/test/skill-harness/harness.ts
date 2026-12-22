@@ -17,7 +17,8 @@
  *   fixture's project, documents, specs, skills and notes (else `not_found`), the person's role allows the change
  *   (`roleAllowsSpecs`, `knowledgeActionsIn`: `forbidden`), SSK-2.2's rules were read in this answer
  *   (`rules_not_read`, with the server's own message), a quote is in the document (`anchor_not_found`,
- *   `anchor_ambiguous`, against the editor's plain text and within one table cell, as the server quotes), a Questions card passes GRN-2's `questionsCardOf` and is asked once an answer (the answer ends
+ *   `anchor_ambiguous`, against the editor's plain text and within one table cell, as the server quotes), each source it
+ *   names has its words in a note or an attached file and its place in the text (TRC-1's `source_refused`), a Questions card passes GRN-2's `questionsCardOf` and is asked once an answer (the answer ends
  *   with it), a note's name passes `knowledgeNameProblem` and is free, proposed test cases pass TST-1's
  *   `checkTestCaseFields` and name criteria their spec has, and an answer holds at most
  *   `AGENT_CHAT_LIMITS.proposalsPerMessage` proposals.
@@ -78,6 +79,7 @@ import {
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { changedPlaces, quoteIndex, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -86,6 +88,7 @@ import type { SkillRun, SkillRunAnswer, SkillRunDocument, SkillRunProposal } fro
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
+import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
@@ -96,10 +99,11 @@ import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { checkedAnswers, questionsCardOf } from '../../src/specs/agent-chat/questions.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from '../../src/specs/agent-chat/turn-prompt.ts'
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
+import { QUOTE_PROBLEMS, type NamedSource, type RefusedSource } from '../../src/specs/requirement-sources.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
-import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
+import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
@@ -705,6 +709,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         documents: prompted.others,
         repositories: fixture.repository ? [fixture.repository] : [],
         knowledgeAvailable: switches.tools && switches.knowledge,
+        // TRC-1: a note the person may read (turns.ts)
+        ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
         attachmentsAvailable: messages.some((m) => m.role === 'person' && m.attachments.length > 0),
         skills: switches.skills ? promptSkills(fixture.skills) : [],
@@ -989,6 +995,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
         // KB-4: `at: 'end'` adds blocks after the last one (no quote to anchor)
         if (input.at !== 'end') anchor(doc, input.quote as QuotedPassage, input.kind === 'replace' ? str('text') : undefined)
+        const text = str('text') ?? ''
+        const exact = (input.quote as QuotedPassage | undefined)?.exact
+        // the document as it would be once the suggestion is accepted, near enough to find a place in it
+        const accepted = exact !== undefined && doc.markdown.includes(exact) ? doc.markdown.replace(exact, () => (input.kind === 'insert' ? exact + text : text)) : `${doc.markdown}\n\n${text}`
+        checkSources(input.sources as NamedSource[] | undefined, doc.kind, accepted, doc.markdown)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
@@ -1073,6 +1084,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           }
         }
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
+        if (type === 'note' && input.sources) throw new Refusal('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
+        checkSources(input.sources as NamedSource[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         return propose(turn, 'propose_document', input, 'document')
       }
       // GRN-5.1: a feature document renamed, moved in the feature tree or deleted, checked as propose.ts does (another
@@ -1832,6 +1845,39 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const problem = anchorProblem(doc.markdown, quote, replacement)
     if (problem === 'anchor_not_found') throw new Refusal('anchor_not_found', `The quoted text was not found in ${doc.title}. Read the document again and quote it exactly.`)
     if (problem === 'anchor_ambiguous') throw new Refusal('anchor_ambiguous', `The quoted text occurs more than once in ${doc.title}: add a prefix or a suffix.`)
+  }
+
+  /**
+   * TRC-1: a call's sources, as mcp/tools/named-sources.ts checks them: first each one's words in its note (or in a file
+   * a question attached), then each one's place in the text (`kind`, `markdown`). With knowledge off they are not kept.
+   */
+  function checkSources(named: NamedSource[] | undefined, kind: string, markdown: string, before = ''): void {
+    if (!named?.length || !switches.knowledge) return
+    const texts = new Map([
+      ...messages.flatMap((m) => (m.role === 'person' ? m.attachments.map((a) => [a.id, a.text] as const) : [])),
+      ...allNotes().map((n) => [n.id, n.markdown] as const),
+    ])
+    const refusedAs = (problemOf: (s: NamedSource) => RefusedSource['problem'] | null) => {
+      const refused = named.flatMap((s, index) => {
+        const problem = problemOf(s)
+        return problem ? [{ index, problem }] : []
+      })
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText(named, refused))
+    }
+    refusedAs((s) => {
+      const text = texts.get(s.fileId)
+      if (text === undefined) return 'not_found'
+      if (text === null) return 'no_text'
+      const found = quoteIndex(noteSections(text)).find(s.quote ?? '', s.section)
+      return typeof found === 'string' ? QUOTE_PROBLEMS[found] : null
+    })
+    const places = sourceAnchorsOf(markdown, kind)
+    refusedAs((s) => {
+      const place = resolveSourceAnchor(s.anchor, places)
+      if (!place) return 'anchor_not_found'
+      if (place.repeated) return 'anchor_repeated'
+      return changedPlaces(before, markdown, kind, [place]).has(place.id) ? null : 'anchor_unchanged'
+    })
   }
 
   const chat: SkillChat = {

@@ -53,6 +53,10 @@ const L = REQUIREMENT_SOURCE_LIMITS
 export const REQUIREMENT_SOURCE_PROBLEMS = [
   /** The document has no such criterion, requirement or heading. */
   'anchor_not_found',
+  /** The document has this ID more than once: it does not say which place is meant. */
+  'anchor_repeated',
+  /** The suggestion it goes with leaves the place as it was. */
+  'anchor_unchanged',
   /** No such file, work item, comment or attachment, or the person may not open it. */
   'not_found',
   /** The file has no text (yet). */

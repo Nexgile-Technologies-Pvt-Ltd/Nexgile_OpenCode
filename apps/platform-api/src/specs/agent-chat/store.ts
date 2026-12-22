@@ -384,6 +384,18 @@ export function chatJson(c: AgentChatRow): AgentChat {
   }
 }
 
+/**
+ * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
+ * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`).
+ */
+export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
+  return proposals.map((p) => {
+    if (p.kind !== 'document' || !('sources' in p)) return p
+    const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
+    return shown
+  })
+}
+
 /** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
 export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
   return {
@@ -396,7 +408,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     errorCode: m.errorCode,
     seq: m.seq,
     citations: m.citations,
-    proposals: m.proposals,
+    proposals: shownProposals(m.proposals),
     toolsUnreachable: m.toolsUnreachable,
     ...(m.context !== undefined ? { context: m.context } : {}),
     ...(m.references.length > 0 ? { references: m.references.map(referenceJson) } : {}),

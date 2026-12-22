@@ -171,8 +171,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 
 - **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
   organisation's files as the person who asked, and quotes up to five passages in its prompt, each with its file's id.
-  Its suggestions cite them as "(Knowledge: rate-limits.pdf, Limits > Per minute)". The job records which file versions
-  it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
+  Each requirement it writes names the file, the version and the sentence it rests on, as a source beside the text
+  ([sources.md](sources.md)); while those are turned off it cites them in the text, as "(Knowledge: rate-limits.pdf,
+  Limits > Per minute)". The job records which file versions it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
   below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
   ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec

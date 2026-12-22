@@ -1714,7 +1714,7 @@ describe('knowledge snippets (SAG-02)', () => {
   const usedOf = async (jobId: string) => ((await w.t.admin`select knowledge_used from agent_jobs where id = ${jobId}`) as Array<{ knowledge_used: unknown }>)[0]?.knowledge_used
   const tags = (prompt: string) => [...prompt.matchAll(/<untrusted_knowledge source="([^"]+)"/g)].map((m) => m[1])
 
-  test('a draft quotes the matching passages as data, says how to cite them, and keeps the versions it quoted; never another project\'s file', async () => {
+  test('a draft quotes the matching passages as data, says how to name them, and keeps the versions it quoted; never another project\'s file', async () => {
     const word = `lantern${Date.now().toString(36)}`
     const mine = await note(projectId, `sessions-${word}.md`, `# Sessions\n\n## Idle timeout\n\nThe ${word} policy ends idle sessions after 15 minutes.\n`)
     await note(otherProjectId, `other-${word}.md`, `# Other\n\nThe ${word} policy of another project.\n`)
@@ -1725,9 +1725,101 @@ describe('knowledge snippets (SAG-02)', () => {
     const prompt = requestOf(id)!.prompt
     // KB-1.2: with the Specs tools (this file's default), each passage carries its file's id
     expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout" file-id="${mine}">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
-    expect(prompt).toContain('(Knowledge: <file>, <section>)')
+    // TRC-1: named in a block of their own, not in the text
+    expect(prompt).toContain('tagged `sources`')
+    expect(prompt).not.toContain('(Knowledge: <file>, <section>)')
     expect(tags(prompt)).toEqual([`sessions-${word}.md`])
     expect(await usedOf(id)).toEqual([{ fileId: mine, version: 1 }])
+  })
+
+  describe('the sources the agent names (TRC-1.2)', () => {
+    const criteria = ['WHEN a session is idle for 15 minutes THEN THE system SHALL end it', 'WHEN a session ends THEN THE system SHALL say so', 'WHEN the person returns THEN THE system SHALL ask for the password']
+    const DRAFT = ['# Requirements Document: Session timeout', '', '## Introduction', '', 'Idle sessions.', '', '## Requirements', '', '### Requirement 1: Idle sessions', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n')
+    const block = (...items: unknown[]) => `${replyWith(DRAFT)}\n\`\`\`sources\n${items.map((i) => JSON.stringify(i)).join('\n')}\n\`\`\`\n`
+    const rows = (documentId: string) =>
+      w.t.admin`select r.anchor, r.anchor_text as text, r.quote, r.heading_path as path, r.file_id as file, r.file_version as version, r.source, r.activated_at is not null as active, s.status from requirement_sources r join spec_suggestions s on s.id = r.suggestion_id where r.document_id = ${documentId} order by r.anchor`
+    /** The flags of the job, with `off` turned off. */
+    const without = (off?: string) => configureAgentJobs({ ...env, flagEnabled: (k) => k !== off && flag.on })
+    // what the later tests search is not among these notes
+    afterAll(async () => {
+      await w.t.admin`update knowledge_files set status = 'deleted' where org_id = ${A} and name ~ '(meadow|prairie)'`
+      await w.t.admin`delete from knowledge_chunks where file_id in (select id from knowledge_files where org_id = ${A} and name ~ '(meadow|prairie)')`
+    })
+
+    test('right quotes go with the suggestion that holds their place; wrong and missing ones never become a source; accepting makes the links', async () => {
+      const word = `meadow${Date.now().toString(36)}`
+      const quote = `The ${word} policy ends idle sessions after 15 minutes.`
+      const file = await note(projectId, `sessions-${word}.md`, `# Sessions\n\n## Idle timeout\n\n${quote}\n`)
+      const theirs = await note(otherProjectId, `other-${word}.md`, `# Other\n\n${quote}\n`)
+      const spec = await newSpec()
+      script = () => ({
+        reply: block(
+          { anchor: '1.1', fileId: file, section: 'Idle timeout', quote },
+          { anchor: '1.2', fileId: file, quote: `The ${word} policy shows a message when a session ends.` },
+          { anchor: '1.3', fileId: file },
+          { anchor: '1.3', fileId: theirs, quote },
+          { anchor: '4.2', fileId: file, quote },
+          { anchor: 'Introduction', fileId: file, quote: 'idle sessions after 15 minutes' },
+        ),
+      })
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })).id
+      await dispatchAll()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+      const documentId = spec.docs.requirements!
+      const waiting = { path: ['Sessions', 'Idle timeout'], file, version: 1, source: 'agent', active: false, status: 'pending' }
+      expect([...(await rows(documentId))]).toEqual([
+        { anchor: '#introduction', text: 'Introduction', quote: 'idle sessions after 15 minutes', ...waiting },
+        { anchor: '1.1', text: criteria[0], quote, ...waiting },
+      ])
+      // what was refused is counted, without a word of it
+      const line = w.lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === 'specs.agent_job.sources' && l.job_id === id)
+      expect(line).toMatchObject({ named: 6, kept: 2, unplaced: 0, refused: { quote_not_found: 1, quote_missing: 1, not_found: 1, anchor_not_found: 1 } })
+      const res = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/suggestions/decide`, { decision: 'accept', source: 'agent' })
+      expect([res.status, res.body.skipped]).toEqual([200, []])
+      expect([...(await rows(documentId))].map((r) => [r.anchor, r.text, r.active, r.status])).toEqual([['#introduction', 'Introduction', true, 'accepted'], ['1.1', criteria[0], true, 'accepted']])
+    })
+
+    test('with the switch off the prompt is the one of before, and a sources block is not read', async () => {
+      const word = `prairie${Date.now().toString(36)}`
+      const file = await note(projectId, `sessions-${word}.md`, `# Sessions\n\nThe ${word} policy ends idle sessions.\n`)
+      const spec = await newSpec()
+      without('specs.requirement_sources')
+      try {
+        script = () => ({ reply: block({ anchor: '1.1', fileId: file, quote: `The ${word} policy ends idle sessions.` }) })
+        const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })).id
+        await dispatchAll()
+        expect(requestOf(id)!.prompt).toContain('(Knowledge: <file>, <section>)')
+        expect(requestOf(id)!.prompt).not.toContain('tagged `sources`')
+        expect((await jobRow(id))!.status).toBe('succeeded')
+        expect([...(await rows(spec.docs.requirements!))]).toEqual([])
+      } finally {
+        configureAgentJobs(env)
+      }
+    })
+
+    test('a project with no knowledge file the person may read: the prompt is the same with the switch on and off', async () => {
+      const [gone] = await w.t.admin`with f as (update knowledge_files set status = 'deleted' where org_id = ${A} and status = 'ready' and (project_id = ${projectId} or project_id is null) returning id) select array_agg(id::text) as ids from f`
+      const spec = await newSpec()
+      const promptWith = async (off?: string) => {
+        without(off)
+        try {
+          script = () => ({ reply: DRAFT_REPLY })
+          const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: 'Draft it' })).id
+          await dispatchAll()
+          await w.t.admin`update spec_suggestions set status = 'withdrawn', decided_at = now() where document_id = ${spec.docs.requirements!} and status = 'pending'`
+          return requestOf(id)!.prompt
+        } finally {
+          configureAgentJobs(env)
+        }
+      }
+      try {
+        const on = await promptWith()
+        expect(on).not.toContain('tagged `sources`')
+        expect(on).toBe(await promptWith('specs.requirement_sources'))
+      } finally {
+        await w.t.admin`update knowledge_files set status = 'ready' where id = any(${`{${(gone.ids as string[]).join(',')}}`}::uuid[])`
+      }
+    })
   })
 
   test('a file linked to the target document comes first; at most 5 passages', async () => {
@@ -2101,7 +2193,8 @@ describe('the Specs read tools (KB-1.2)', () => {
   ])('with %s off (%s), a draft runs as before: no token, no tools, no file ids', async (key) => {
     const spec = await newSpec()
     const before = await liveTokens(P.editor.userId)
-    configureAgentJobs({ ...env, flagEnabled: (k) => k !== key && flag.on })
+    // the ids are also how a source is named (TRC-1), with or without the tools
+    configureAgentJobs({ ...env, flagEnabled: (k) => k !== key && k !== 'specs.requirement_sources' && flag.on })
     try {
       script = () => ({ reply: DRAFT_REPLY })
       const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: INSTRUCTION })).id

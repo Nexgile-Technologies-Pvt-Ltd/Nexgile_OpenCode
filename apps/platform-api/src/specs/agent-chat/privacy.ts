@@ -15,6 +15,7 @@
  *   `.spec_agent_chat_attachments` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
+import type { AgentChatProposal } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { registerDeletionStep } from '../../privacy/deletion-job.ts'
@@ -22,6 +23,7 @@ import { registerExportPart, type ExportPartContext } from '../../privacy/export
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { safeAssetName } from '../attachment-names.ts'
 import { deleteFilesOfChats } from './attachments.ts'
+import { shownProposals } from './store.ts'
 
 /** PLT-17's objects, for the files of the chats that go (AGT-4.2); absent in tests of the rows alone. */
 type ChatFileObjects = Pick<ObjectsService, 'delete'>
@@ -282,7 +284,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           status: m.status,
           errorCode: m.error_code,
           citations: m.citations,
-          proposals: m.proposals,
+          proposals: Array.isArray(m.proposals) ? shownProposals(m.proposals as AgentChatProposal[]) : m.proposals,
           toolsUnreachable: m.tools_unreachable,
           costUsd: m.cost_usd === null ? null : Number(m.cost_usd),
           model: m.model,
