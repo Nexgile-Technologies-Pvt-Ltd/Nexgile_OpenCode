@@ -272,15 +272,16 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   const refuse = (status: number, code: string, details?: unknown, headers: Record<string, string> = {}) =>
     page.route(combinedRoute, route => route.fulfill({ status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ error: { code, message: 'x', requestId: 'req_e2e', ...(details ? { details } : {}) } }) }), { times: 1 })
   const notice = page.locator('[data-combined-download-wrap="design"] [role="alert"]')
-  // what passes by itself (a limit, no connection) is said in a toast
-  const toast = page.locator('[data-sonner-toast]')
+  // what passes by itself (a limit, no connection) is said in a toast; a notification of the owner's, such as a new
+  // member in the test beside this one, is a toast too, but not an error
+  const toast = page.locator('[data-sonner-toast][data-type="error"]')
   await refuse(422, 'limit_reached', { limit: 'download_bytes', max: 52_428_800 })
   await download.click()
   await expect(notice).toHaveText(en('specs.repo.combined.tooLarge'))
   await expect(download).toBeEnabled()
   await refuse(429, 'rate_limited', undefined, { 'retry-after': '120' })
   await download.click()
-  await expect(toast).toContainText(en('specs.project.errors.rateLimited', { seconds: 120 }))
+  await expect(toast.filter({ hasText: en('specs.project.errors.rateLimited', { seconds: 120 }) })).toBeVisible()
   await expect(notice).toHaveCount(0)
   await page.route(combinedRoute, route => route.abort('internetdisconnected'))
   await download.click()
