@@ -32,6 +32,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { checkMapping, MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../src/http/middleware/rate-limit.ts'
@@ -2185,6 +2186,34 @@ describe('KB-4: list_done_work_items, a note\'s document, appends at its end, an
     expect(after.indexOf('2026-12-02')).toBeLessThan(after.indexOf('2026-12-05'))
     expect(after.trimEnd().endsWith('(This chat) 🙂')).toBe(true)
     expect(after).toContain('\n- **2026-12-05**: The name is kept as typed.')
+  })
+
+  test("at: end takes the tables of a spec that moves data (RPL-2): the mapping and the checks the agent suggests are read by the spec's checks once a person accepts them", async () => {
+    const made = await f.inA((tx) => createSpec(tx, f.ctx, f.people.owner, kb.projectId, { name: `Move ${Date.now().toString(36)}`, type: 'feature', template: 'data_migration' }), f.people.owner.userId)
+    const documents = (await w.t.admin`select id, kind from spec_documents where spec_id = ${made.spec.id}`) as Array<{ id: string; kind: string }>
+    const idOf = (kind: string) => documents.find((d) => d.kind === kind)!.id
+    const mapping = ['## Mapping: cust', '', `| ${MAPPING_COLUMNS.join(' | ')} |`, '| --- | --- | --- | --- | --- | --- |', '| cust.mail | customers.email | varchar(200) → varchar(120) | As it is | 1042 → "1042" | |', '| cust.flag3 | ? | char(1) | ? | | |', '| cust.größe\\|alt, cust.名前 | customers.name | varchar(100) → varchar(100), required | Both, with a space | | |'].join('\n')
+    const checks = ['## Proposed checks', '', `| ${MIGRATION_CHECK_COLUMNS.join(' | ')} |`, '| --- | --- | --- | --- | --- |', '| Number of customers | rows of cust | rows of customers | 0 | |'].join('\n')
+    const suggested: string[] = []
+    await withTurn(await turnOf(f.people.editor, { projectId: kb.projectId }), async (c) => {
+      for (const [kind, text] of [['design', mapping], ['requirements', checks]] as const) {
+        const out = await call(c, 'suggest_spec_change', { document: idOf(kind), kind: 'insert', at: 'end', text, note: 'From the old tables' })
+        expect([kind, codeOf(out)]).toEqual([kind, null])
+        suggested.push(out.structuredContent.suggestion.id)
+      }
+    })
+    const live = (kind: string) => readLiveDocument(A, idOf(kind), ({ doc, adapter, kind: k }) => adapter.toMarkdown(doc, k))
+    // the template's own tables say nothing yet, and a suggestion changes nothing
+    expect([mappingRows((await live('design'))!), migrationChecks((await live('requirements'))!)]).toEqual([[], []])
+    for (const id of suggested) await decideSuggestion(suggestionsEnv(app.deps), { userId: f.people.owner.userId, source: 'person' }, A, id, 'accept')
+    const design = (await live('design'))!
+    expect(mappingRows(design)!.map((r) => [r.old, r.target, r.unclear])).toEqual([
+      [['cust.mail'], 'customers.email', false],
+      [['cust.flag3'], '', true],
+      [['cust.größe|alt', 'cust.名前'], 'customers.name', false],
+    ])
+    expect(checkMapping(design).map((x) => x.code)).toEqual(['MIGRATION_SHORTER_TYPE', 'MIGRATION_UNDECIDED'])
+    expect(migrationChecks((await live('requirements'))!)!.map((x) => [x.name, x.allowed])).toEqual([['Number of customers', '0']])
   })
 
   test('at: end: the longest text (20,000 characters of another script) is suggested; a text over it, a Viewer\'s turn and a deleted note are refused, and nothing is stored for them', async () => {

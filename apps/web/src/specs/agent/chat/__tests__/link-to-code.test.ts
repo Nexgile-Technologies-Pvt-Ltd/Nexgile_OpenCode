@@ -76,7 +76,8 @@ describe('the skill and the request', () => {
   test("the drawer suggests it on a design only while it is among the first four design skills by title, writing rules aside (AGT-3.2, GRN-8); a feature's skills are the requirements ones: the button is the way in", () => {
     const skills = BUILTIN_SKILLS.map((s, i) => chatSkillOf({ id: ID(i + 1), name: s.name, title: s.title, description: s.description, category: s.category, source: s.source } as SkillSummary))
     const suggests = (kind: SpecDocumentKind) => suggestedSkills(skills, documentSkillCategories(kind)).some((s) => s.source === CATALOGUE)
-    const firstFour = BUILTIN_SKILLS.filter((s) => s.category === 'design' && !s.source.startsWith('writing-rules/'))
+    // (nor is Data migration mapping a chip: it is for a spec that moves data, RPL-2)
+    const firstFour = BUILTIN_SKILLS.filter((s) => s.category === 'design' && !s.source.startsWith('writing-rules/') && s.source !== 'builtin/data-migration-mapping')
       .sort((a, b) => a.title.localeCompare(b.title))
       .slice(0, SUGGESTED_SKILLS)
       .map((s) => s.source)

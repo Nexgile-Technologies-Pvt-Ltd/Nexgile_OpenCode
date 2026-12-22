@@ -10,12 +10,12 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, type ApprovalPolicy, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { approvalProblem, approveRevision, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approveRevision, REHEARSAL_MISSING_KEYS, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -24,9 +24,9 @@ export interface ApprovalCallTarget {
 }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null }) {
+export function ApproveSummary({ step, policy, revision, rehearsal = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null; rehearsal?: RehearsalState | null }) {
   const { t } = useTranslation()
-  const blocked = (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0)
+  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
       <p data-approve-revision={revision ?? ''}>
@@ -42,6 +42,12 @@ export function ApproveSummary({ step, policy, revision }: { step: StepView; pol
           {t('specs.approvals.approve.openComments', { count: step.openComments })}
           {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
+        {/* RPL-2: the policy asks for a rehearsal in which every check held */}
+        {rehearsal && (
+          <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>
+            {t(rehearsal === 'held' ? 'specs.migration.approve.held' : REHEARSAL_MISSING_KEYS[rehearsal])}
+          </li>
+        )}
       </ul>
       {!blocked && <p className="text-foreground/70">{t(step.count + 1 >= policy.required ? 'specs.approvals.approve.locks' : 'specs.approvals.approve.needsMore', { file: step.file })}</p>}
     </div>
@@ -59,7 +65,7 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, step, policy, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; policy: ApprovalPolicy; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
+export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; policy: ApprovalPolicy; rehearsal: RehearsalState | null; onClose(): void; onDone(result: SpecPhaseApprovalResult): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
@@ -105,7 +111,7 @@ export function ApproveDialog({ target, step, policy, onClose, onDone }: { targe
         </>
       }
     >
-      <ApproveSummary step={step} policy={policy} revision={revision} />
+      <ApproveSummary step={step} policy={policy} revision={revision} rehearsal={rehearsal} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>
         <textarea

@@ -28,6 +28,7 @@ The Specs product uses these groups:
 | HND epic | `specs.connectAgent.*`, `specs.cloudRun.*`, `specs.mcp.*` |
 | DOC epic (#614) | `specs.mentions.*` |
 | TRC epic (#853) | `specs.sources.*` |
+| RPL epic (#861) | `specs.migration.*` |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.

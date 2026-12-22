@@ -741,6 +741,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.done_work_items` (or `set specs.done_work_items --deny-org <slug>` for one
   organisation), then `set specs.done_work_items --enabled true`. Nothing is stored, so nothing is lost meanwhile.
 
+### specs.data_migration
+
+- **When**: specs that move data (RPL-2) misbehave: a rehearsal is judged wrongly, entering one loads the database, or
+  the Data migration template writes something it should not.
+- **What people see**: the New spec dialog does not offer the Data migration template (a request for it answers 403
+  `feature_disabled`), and rehearsals cannot be entered or deleted. **Keeps working**: every spec made from the
+  template, the rehearsals entered before, the checks of the mapping in the Checks panel, and an approval policy that
+  asks for a rehearsal: it still asks, so nobody approves a migration that no rehearsal proved. An owner or admin of
+  the project turns the rule off in the spec's approval policy when a phase must be approved meanwhile.
+- **Command and back on**: `kill specs.data_migration` (or `set specs.data_migration --deny-org <slug>` for one
+  organisation), then `set specs.data_migration --enabled true`. Nothing is deleted. Runbook:
+  [../specs/data-migration.md](../specs/data-migration.md).
+
 ### specs.feedback_form
 
 - **When**: a public feedback form (SAG-05) draws a spam wave that rotating its link does not stop, the form routes

@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { DESIGN_SCOPES, newDesignDocMarkdown, newProjectDocMarkdown, STARTER_PROJECT_DOCS } from '../project-docs.ts';
-import { buildStarterDocument } from '../starter-documents.ts';
+import { buildStarterDocument, type SpecStarter } from '../starter-documents.ts';
 import {
   builtInTemplate,
   DESCRIPTION_PLACEHOLDER,
@@ -24,7 +24,7 @@ import {
 import type { DesignLevel } from '../flows.ts';
 import type { SpecDocKind, SpecType } from '../types.ts';
 
-const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel; expected: TemplateType }> = [
+const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel; starter?: SpecStarter; expected: TemplateType }> = [
   { kind: 'requirements', type: 'feature', expected: 'spec-requirements' },
   { kind: 'design', type: 'feature', expected: 'spec-design' },
   { kind: 'design', type: 'feature', level: 'high-level', expected: 'spec-design-high-level' },
@@ -34,11 +34,14 @@ const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel
   { kind: 'bugfix', type: 'bugfix', expected: 'spec-bugfix' },
   { kind: 'design', type: 'bugfix', expected: 'spec-bugfix-design' },
   { kind: 'tasks', type: 'bugfix', expected: 'spec-bugfix-tasks' },
+  { kind: 'requirements', type: 'feature', starter: 'data_migration', expected: 'spec-migration-requirements' },
+  { kind: 'design', type: 'feature', starter: 'data_migration', expected: 'spec-migration-design' },
+  { kind: 'tasks', type: 'feature', starter: 'data_migration', expected: 'spec-migration-tasks' },
 ];
 
 describe('the catalogue', () => {
-  test('20 types, unique, each a short lower-case name in one group', () => {
-    expect(TEMPLATE_TYPES).toHaveLength(20);
+  test('23 types, unique, each a short lower-case name in one group', () => {
+    expect(TEMPLATE_TYPES).toHaveLength(23);
     expect(new Set(TEMPLATE_TYPES).size).toBe(TEMPLATE_TYPES.length);
     for (const t of TEMPLATE_TYPES) {
       expect(t).toMatch(/^[a-z][a-z-]{0,63}$/);
@@ -47,7 +50,7 @@ describe('the catalogue', () => {
     expect(isTemplateType('spec-nothing')).toBe(false);
     expect(isTemplateType(3)).toBe(false);
     expect(TEMPLATE_TYPES.map(templateGroup)).toEqual([
-      ...Array(8).fill('spec'),
+      ...Array(11).fill('spec'),
       ...Array(7).fill('product'),
       ...Array(4).fill('design'),
       'work_item',
@@ -67,7 +70,7 @@ describe('the catalogue', () => {
   });
 
   test('a spec document picks the type of the branch buildStarterDocument takes', () => {
-    for (const c of SPEC_CASES) expect(specTemplateType(c.kind, c.type, c.level)).toBe(c.expected);
+    for (const c of SPEC_CASES) expect(specTemplateType(c.kind, c.type, c.level, c.starter)).toBe(c.expected);
   });
 });
 
@@ -77,7 +80,7 @@ describe('the built-in text is the code text', () => {
       const text = builtInTemplate(c.expected);
       // every spec template names its title, except the bugfix tasks (`# Implementation Plan` alone)
       if (c.expected !== 'spec-bugfix-tasks') expect(text).toContain(TITLE_PLACEHOLDER);
-      expect(renderTemplate(text, { title: 'Checkout', description: '  Pay in one step.  ' })).toBe(buildStarterDocument(c.kind, 'Checkout', 'Pay in one step.', c.type, c.level));
+      expect(renderTemplate(text, { title: 'Checkout', description: '  Pay in one step.  ' })).toBe(buildStarterDocument(c.kind, 'Checkout', 'Pay in one step.', c.type, c.level, undefined, c.starter ? { starter: c.starter } : {}));
     }
     // the description goes where the code puts it: the introduction and the bug report
     expect(builtInTemplate('spec-requirements')).toContain(`## Introduction\n\n${DESCRIPTION_PLACEHOLDER}\n`);

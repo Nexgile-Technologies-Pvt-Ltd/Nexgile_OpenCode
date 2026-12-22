@@ -9,7 +9,7 @@
  * (migration 0012) that the member functions run at once (`set constraints … immediate`) so its refusal is a 409.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, type SpecStarter } from '@nexgile/spec-model/starter-documents'
 import { createWorkflowState, defaultFlowForType, type DesignLevel, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgile/spec-model/types'
 import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/templates'
@@ -66,6 +66,8 @@ export type SpecsLimitName =
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
+  // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
+  | 'rehearsals_per_spec'
 
 /** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
 export type LimitObserver = (limit: SpecsLimitName) => void
@@ -311,6 +313,8 @@ export interface CreateSpecInput {
   flow?: SpecFlow
   designLevel?: DesignLevel
   description?: string
+  /** RPL-2: the template a feature spec starts from instead of the usual one; ignored for a bugfix spec. */
+  template?: SpecStarter
   /** A repository connected to the project (`spec_project_repositories.id`). */
   repositoryId?: string | null
   /**
@@ -422,9 +426,11 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   }
   const documents: SpecDocumentRow[] = []
   // DOC-5: the project's own template of each document, where it has one
-  const templateTypes = kinds.map((kind) => specTemplateType(kind, input.type, workflow.designLevel))
+  const starter = input.type === 'feature' ? input.template : undefined
+  const templateTypes = kinds.map((kind) => specTemplateType(kind, input.type, workflow.designLevel, starter))
   const templates = await projectTemplateTexts(tx, projectId, templateTypes)
   // GRN-9: the requirements follow the project's writing standard (stable IDs, Terminology, Behaviour and rules)
+  // (RPL-2: and the tasks a data migration starts with, which cite them)
   const standard = kinds.includes('requirements') ? await projectWritingStandard(tx, projectId) : undefined
   for (const [index, kind] of kinds.entries()) {
     const template = input.markdown?.[kind] === undefined ? templates.get(templateTypes[index]!) : undefined
@@ -434,7 +440,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     }
     const markdown =
       input.markdown?.[kind] ??
-      buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, kind === 'requirements' && standard ? { standard } : {})
+      buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel, template, { ...((kind === 'requirements' || starter) && standard ? { standard } : {}), ...(starter ? { starter } : {}) })
     const size = utf8Bytes(markdown)
     if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
     const sha = sha256Hex(markdown)
@@ -455,7 +461,7 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     objectId: id,
     specId: id,
     ...eventActor(actor),
-    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length },
+    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length, ...(starter ? { template: starter } : {}) },
     meta: actor.meta,
   })
   await touchProject(tx, projectId, at)

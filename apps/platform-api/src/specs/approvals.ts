@@ -92,6 +92,7 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
+import { rehearsalState } from './rehearsals.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 
@@ -174,10 +175,13 @@ export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
   return Object.keys(out).length > 0 ? out : null
 }
 
-/** The policy's own fields, as `specs.approval_policy` keeps them. */
-export function basePolicyOf(policy: ApprovalPolicy): ApprovalPolicy {
-  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions } = policy
-  return { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions }
+/**
+ * The policy's own fields, as `specs.approval_policy` keeps them: `requireRehearsal` (RPL-2) only when it is on, so a
+ * release before it, which does not know the key, still reads every other policy.
+ */
+export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal'> & { requireRehearsal?: true } {
+  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireRehearsal } = policy
+  return { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, ...(requireRehearsal ? { requireRehearsal } : {}) }
 }
 
 type Who = Pick<ApprovalStepRule, 'approverRoles' | 'approvers'>
@@ -428,6 +432,16 @@ export function requireCurrent(workflow: SpecWorkflowState, phase: SpecPhase, no
 
 // ---- approve and Finish ----
 
+/**
+ * RPL-2: 409 `rehearsal_missing` for the spec's last phase while the policy asks for a rehearsal and the latest one did
+ * not hold every check of the requirements as they are now (`details.reason`).
+ */
+async function requireRehearsalHeld(tx: OrgTx, spec: SpecLocked, phase: SpecPhase): Promise<void> {
+  if (!spec.approvalPolicy.requireRehearsal || flowPhases(spec.workflow.flow).at(-1) !== phase) return
+  const state = (await rehearsalState(tx, spec.id)) ?? 'no_checks'
+  if (state !== 'held') throw new ApiError('rehearsal_missing', undefined, { details: { reason: state } })
+}
+
 export interface ApproveInput {
   revision: number
   note?: string | undefined
@@ -584,7 +598,8 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
 }
 
 /**
- * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`; 403
+ * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `already_approved`,
+ * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal); 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
  */
 export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> {
@@ -604,14 +619,20 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
-        if (!stepped) await requireDecided(tx, spec.approvalPolicy, doc.id)
+        if (!stepped) {
+          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireRehearsalHeld(tx, spec, phase)
+        }
         // the stored updates are materialized first: the version is the text at the revision compared, and what the
         // earlier approvals are compared with
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         const before = stepped ? await standingOf(tx, spec, phase) : null
         const step = before ? await requireTurn(tx, actor, spec, phase, before, await roleOn(tx, actor, spec.projectId), input.stepId) : null
         if (version.revision !== input.revision) throw new ApiError('stale_revision', undefined, { details: { revision: version.revision } })
-        if (stepped) await requireDecided(tx, spec.approvalPolicy, doc.id)
+        if (stepped) {
+          await requireDecided(tx, spec.approvalPolicy, doc.id)
+          await requireRehearsalHeld(tx, spec, phase)
+        }
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
         // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only)
@@ -659,7 +680,8 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
 
 /**
  * Finish approval: after `required` was lowered to the open approvals, a person who may approve completes the phase
- * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`.
+ * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, and
+ * `rehearsal_missing` as Approve.
  */
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
   try {
@@ -675,6 +697,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         let open = await standingOf(tx, spec, phase)
         const missing = () => new ApiError('approvals_missing', undefined, { details: { count: open.count, required: open.required } })
         if (!open.progress.complete) throw missing()
+        await requireRehearsalHeld(tx, spec, phase)
         const last = open.rows[open.rows.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
@@ -902,7 +925,7 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
 export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
 const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
-const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', ...STEP_FIELDS] as const
+const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', ...STEP_FIELDS] as const
 
 /** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
 function withTotals<T extends PhaseApprovalRule>(rule: T): T {
@@ -940,7 +963,8 @@ const namedIn = (rule: PhaseApprovalRule) => [...rule.approvers, ...(rule.steps 
 
 /**
  * Owners and admins change the policy; 422 `not_enough_approvers` when fewer people may approve than a phase (or one of
- * its steps, named in `details`) needs. Open approvals that still fit stay, in a step of the changed policy; the others
+ * its steps, named in `details`) needs, 409 `rehearsal_no_checks` when it would start asking for a rehearsal of a spec
+ * that moves no data (RPL-2). Open approvals that still fit stay, in a step of the changed policy; the others
  * are withdrawn and answered as `dropped`.
  */
 export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, patch: PolicyPatch): Promise<ApprovalPolicyResult> {
@@ -950,6 +974,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   if ((patch.steps || patch.phases) && env.flagEnabled && !env.flagEnabled(APPROVAL_STEPS_FLAG, { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: APPROVAL_STEPS_FLAG } })
   const policy = patchedPolicy(spec.approvalPolicy, patch)
+  if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
   const named = [...new Set([...(patch.approvers ?? []), ...(patch.steps ?? []).flatMap((s) => s.approvers), ...Object.values(patch.phases ?? {}).flatMap((rule) => (rule ? namedIn(rule) : []))])]
   if (named.length > 0) {
     const members = await tx.named('specs.approvals.org_members')<{ userId: string }>`
@@ -1427,6 +1452,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     policy: spec.approvalPolicy,
     workflow: workflow as SpecApprovals['workflow'],
     currentPhase: (cur as SpecPhase | null) ?? null,
+    rehearsal: gated ? await rehearsalState(tx, specId) : null,
     phases,
     mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && RANK[role] >= RANK.editor,

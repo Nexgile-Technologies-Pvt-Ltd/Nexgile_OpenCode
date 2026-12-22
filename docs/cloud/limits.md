@@ -390,6 +390,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
+| `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
+| `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.repoStatus.get` (GET /api/v1/orgs/:orgId/specs/:specId/repo-status) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.repositories.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -710,6 +713,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
+| A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
@@ -840,6 +844,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | The words one source quotes | source | 1,000 characters | — | 422 `source_refused` (`details.problem`: `quote_too_long`) | TRC-1 |
 | Product and steering documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `project_documents_per_project`) | SPC-08 |
 | System design documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `design_documents_per_project`) | SPC-09 |
+| Rehearsals of a spec that moves data | spec | 100 | — | 422 `limit_reached` (`details.limit`: `rehearsals_per_spec`) | RPL-2 |
+| One rehearsal: its checks with values, its rules with a count, and its values as CSV | rehearsal | 500 checks; 500 rules; 262,144 characters | — | 400 `validation_failed` | RPL-2 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |

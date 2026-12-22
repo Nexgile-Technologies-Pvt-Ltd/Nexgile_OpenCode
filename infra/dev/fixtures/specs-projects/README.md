@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twenty-two small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Twenty-five small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -28,6 +28,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   Q&A** (GRN-3.2), leaves three more open: how the link's token is stored (the `token` field says "to decide"), how
   the one reminder is scheduled (an open question), and what happens to an invitation whose sender leaves (asked only
   in a teammate's comment on the `invited_by` field).
+- `greenfield-move/`: **Rental desk** (`RNT`, no repository), for **Data migration mapping** (RPL-2): a product document
+  and the spec `move-customers-and-invoices`, made from the Data migration template with both of its tables still empty,
+  whose design lists the new tables. The question attaches `old-tables.csv`, the structure of three old tables with 13
+  fields: the documents settle 11 of them, and the comment on one tries to instruct the agent.
 - `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
   set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
   notes (interviews with neighbours, and a pilot plan). No spec yet.

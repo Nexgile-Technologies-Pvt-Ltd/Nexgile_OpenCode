@@ -61,6 +61,10 @@ export const APPROVAL_LIMITS = {
 const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
 const text = (max: number) => z.string().max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
 
+/** RPL-2: see `SpecApprovals.rehearsal`, and `details.reason` of 409 `rehearsal_missing`. */
+export const REHEARSAL_STATES = ['held', 'failed', 'none', 'no_checks'] as const
+export type RehearsalState = (typeof REHEARSAL_STATES)[number]
+
 const WHO = {
   approverRoles: z.array(z.enum(APPROVER_ROLES)).max(APPROVER_ROLES.length).refine((r) => new Set(r).size === r.length, { message: 'must not repeat a role' }),
   approvers: z.array(Id).max(APPROVAL_LIMITS.approvers).refine((a) => new Set(a).size === a.length, { message: 'must not repeat a person' }),
@@ -112,6 +116,11 @@ export const ApprovalPolicy = z.strictObject({
   ...WHO,
   blockOnOpenComments: z.boolean(),
   blockOnPendingSuggestions: z.boolean(),
+  /**
+   * RPL-2: the spec's last phase is approved only while its latest rehearsal held every check (409
+   * `rehearsal_missing`). Only for a spec that moves data; a policy stored before it has none.
+   */
+  requireRehearsal: z.boolean().default(false),
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
@@ -126,11 +135,15 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
   required: 1,
   blockOnOpenComments: false,
   blockOnPendingSuggestions: true,
+  requireRehearsal: false,
 }) as ApprovalPolicy
 
-/** PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase or the reminder away. */
+/**
+ * PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase or the reminder away.
+ * `requireRehearsal` without its default: a field that is not sent stays as it is.
+ */
 export const UpdateApprovalPolicyBody = ApprovalPolicy.partial()
-  .extend({ steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable() })
+  .extend({ requireRehearsal: z.boolean().optional(), steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable() })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
@@ -265,6 +278,11 @@ export const SpecApprovals = z.strictObject({
   workflow: SpecWorkflow,
   currentPhase: SpecPhaseSchema.nullable(),
   phases: z.array(SpecPhaseStatus).max(4),
+  /**
+   * RPL-2: how the spec's latest rehearsal stands against the checks its requirements name now, which the policy may ask
+   * for before the last approval: `none` entered, `failed`, `held`, or `no_checks` named. Null for a spec that moves no data.
+   */
+  rehearsal: z.enum(REHEARSAL_STATES).nullable(),
   /** The caller may change the policy (owners and admins of the project). */
   mayManagePolicy: z.boolean(),
   /** The caller may ask for review (editors and up). */

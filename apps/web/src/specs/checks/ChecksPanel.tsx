@@ -25,6 +25,7 @@ export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   ears: 'specs.productDocs.checks.source.ears',
   analysis: 'specs.productDocs.checks.source.analysis',
   bugfix: 'specs.productDocs.checks.source.bugfix',
+  migration: 'specs.productDocs.checks.source.migration',
   placeholder: 'specs.productDocs.checks.source.placeholder',
   frontMatter: 'specs.productDocs.checks.source.frontMatter',
   secret: 'specs.productDocs.checks.source.secret',

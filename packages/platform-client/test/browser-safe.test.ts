@@ -419,6 +419,11 @@
  * the check state of each other repository a document links into (`RepositoryLinkCheck`), which the editor, the Links
  * tab and the Connected tab read, add 420 bytes minified and 68 gzip (424,553 and 98,850 on Linux before them, with
  * SGN-1; 424,973 and 98,918 with them), past 415 KB by 13 bytes. The budget is now 417 KB minified; 97 KB gzip holds.
+ *
+ * RPL-2 (2026-12-22): the rehearsals of a spec that moves data (three routes with their schemas), the policy field and the
+ * state of the approvals that ask for one, three template types and a flag add 3,712 bytes minified and 1,106 gzip
+ * (424,973 / 98,918 before it, with RPO-1; 428,685 / 100,024 with it), past 417 KB by 1,677 bytes and past 97 KB gzip by
+ * 696. The budget is now 419 KB minified and 98 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -434,7 +439,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 417 * 1024, gzipBytes: 97 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 419 * 1024, gzipBytes: 98 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

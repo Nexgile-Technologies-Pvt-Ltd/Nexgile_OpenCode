@@ -14,6 +14,8 @@
  * - `findTemplatePlaceholders` (`SPEC_PLACEHOLDER`) on every document;
  * - for product and steering documents, the front matter rule of `steering/front-matter-rules.ts`
  *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
+ * - RPL-2: the tables of a spec that moves data (`data-migration.ts`): the mapping of its design document and the
+ *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
@@ -22,6 +24,7 @@
  */
 import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFinding } from './analyze.ts';
 import { BUGFIX_SECTIONS, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
+import { checkMapping, checkMigrationChecks } from './data-migration.ts';
 import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue } from './ears.ts';
 import { traceSpec, type SpecTraceability } from './traceability.ts';
 import { lintSpec } from './grammar/spec/lint.ts';
@@ -45,9 +48,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'placeholder' | 'frontMatter' | 'secret';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'frontMatter' | 'secret';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'placeholder', 'frontMatter', 'secret'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'frontMatter', 'secret'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -300,6 +303,15 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         line: bugfixSectionLine(bugfixMd, issue.section),
         message: issue.message,
       });
+    }
+  }
+
+  // RPL-2: the tables of a spec that moves data
+  for (const [file, check] of [['requirements', checkMigrationChecks], ['design', checkMapping]] as const) {
+    const markdown = byKind.get(file);
+    if (markdown === undefined) continue;
+    for (const f of check(markdown)) {
+      findings.push({ code: f.code, source: 'migration', severity: f.severity, file, line: f.line, message: f.message, messageKey: `specs.migration.checks.${f.key}`, values: f.values });
     }
   }
 

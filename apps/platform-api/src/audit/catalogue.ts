@@ -1185,8 +1185,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count }),
-    description: 'A spec was created with its starter documents (type, flow and how many documents).',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
+    description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
   'specs.spec.updated': {
@@ -1541,11 +1541,23 @@ export const AUDIT_ACTIONS = {
     description: 'Someone asked people who may approve to review a phase.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'design', requestId: '01a2273d-97a2-7000-9e62-918f72541c9b', recipients: 2 },
   },
+  'specs.rehearsal.added': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, checks: Count, failed: Count, held: z.boolean() }),
+    description: 'A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', checks: 12, failed: 1, held: false },
+  },
+  'specs.rehearsal.deleted': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, rehearsal_id: Uuid, left: Count }),
+    description: 'A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rehearsal_id: '01a2273d-97a2-7000-9e62-918f72541c9c', left: 2 },
+  },
   'specs.approval_policy.changed': {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(10),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(11),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,

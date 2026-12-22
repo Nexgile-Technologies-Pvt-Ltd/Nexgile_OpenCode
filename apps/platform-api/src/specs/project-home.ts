@@ -357,13 +357,19 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     limit ${PROJECT_HOME_LIMITS.featureSpecs}`
   const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
   if (unfilled.length === 0) return false
-  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix'])
+  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements'])
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
     const starters = [buildStarterDocument(r.kind, r.title, undefined, r.type)]
     if (r.kind === 'requirements') starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard }))
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
+    if (r.kind === 'requirements') {
+      // RPL-2: a spec that moves data starts with criteria of its own
+      const migration = templates.get('spec-migration-requirements')
+      starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
+      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, starter: 'data_migration' }))
+    }
     return hasOwnText(r.markdown, starters)
   })
 }

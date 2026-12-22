@@ -42,6 +42,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Approvals needed | 1 | How many approvals a phase needs (1 to 5, and not more than the people who may approve). |
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
+| The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
   open approvals (shown as "Approver removed"); approvals of phases that are already approved stay.

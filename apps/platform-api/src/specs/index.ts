@@ -21,6 +21,7 @@ import type {
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
   SPECS_SHARE_ROUTES,
+  SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
@@ -54,6 +55,7 @@ import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
+import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
@@ -91,7 +93,8 @@ export function specsHandlers(
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
-    typeof SPECS_SHARE_ROUTES
+    typeof SPECS_SHARE_ROUTES &
+    typeof SPECS_MIGRATION_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -124,6 +127,7 @@ export function specsHandlers(
     ...attachmentHandlers(deps),
     ...templateHandlers(deps),
     ...shareHandlers(deps),
+    ...rehearsalHandlers(deps),
   })
 }
 

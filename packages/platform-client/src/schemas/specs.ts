@@ -310,6 +310,13 @@ export const Spec = z.strictObject({
 
 export const SpecsPage = Page(Spec)
 
+/**
+ * RPL-2: a template a feature spec can start from instead of the usual one (`@nexgile/spec-model/starter-documents`
+ * `SPEC_STARTERS`; a test keeps them equal). It changes only the starting text of the documents.
+ */
+export const SPEC_STARTER_TEMPLATES = ['data_migration'] as const
+export type SpecStarterTemplate = (typeof SPEC_STARTER_TEMPLATES)[number]
+
 export const CreateSpecBody = z.strictObject({
   /** What a person typed; the slug is made from it as the desktop app does, the title is the trimmed name. */
   name: nameText(400),
@@ -317,6 +324,8 @@ export const CreateSpecBody = z.strictObject({
   /** Ignored for a bugfix spec, which always gets `bugfix`. */
   flow: SpecFlowSchema.optional(),
   designLevel: SpecDesignLevelSchema.optional(),
+  /** Ignored for a bugfix spec. 403 `feature_disabled` while `specs.data_migration` is off. */
+  template: z.enum(SPEC_STARTER_TEMPLATES).optional(),
   /** Written into the starter documents. */
   description: descriptionText(10_000).optional(),
   repositoryId: Id.nullable().optional(),

@@ -150,6 +150,9 @@ describe('the registry', () => {
       'specs.testAccounts.revoke': 'specs.tests',
       'specs.testAccounts.setSecret': 'specs.tests',
       'specs.testAccounts.deleteSecret': 'specs.tests',
+      // RPL-2: entering and deleting a rehearsal (reading them is not behind it)
+      'specs.rehearsals.create': 'specs.data_migration',
+      'specs.rehearsals.delete': 'specs.data_migration',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

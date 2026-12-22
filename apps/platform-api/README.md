@@ -1770,7 +1770,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
 | `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
 | `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
@@ -1788,7 +1788,9 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 - **Approve** locks the spec row and then the document row (`for no key update`), so two approvers are counted one
   after the other: with `required: 2` both are stored and the phase is approved once. Refusals, in order: 409
   `already_approved` (`details.approvalId`), 409 `not_current_phase` (`details.currentPhase`; a Quick spec has no
-  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 422
+  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 409
+  `rehearsal_missing` for the last phase when the policy's `requireRehearsal` is on and the latest rehearsal did not
+  hold (`details.reason`: `no_checks`, `none` or `failed`; [Rehearsals](#rehearsals-of-a-data-migration)), 422
   `limit_reached` when the version cannot be written, 409 `stale_revision` when the document changed after the
   revision the person looked at (`details.revision`: the one to look at again). Nothing is stored on a refusal.
 - **Withdraw** takes back one's own open approval (404 without one); after the phase is approved it is 409
@@ -2597,11 +2599,39 @@ comment and work item attachments, a full quota, paused uploads and storage unre
 `specs-embeds.e2e.ts` (EDT-3: a prototype's isolation from the app, Interact, resize, full screen, a 20 MB video
 playing, a Viewer, Suggesting).
 
+## Rehearsals of a data migration
+
+`src/specs/rehearsals.ts` (RPL-2, #1038; migration `0158_spec_migration_rehearsals.sql`) is the rehearsals of a spec that
+moves data ([docs/specs/data-migration.md](../../docs/specs/data-migration.md)). A spec moves data when its requirements
+document has the table of checks that must hold: there is no column for it (`migrationChecks` of
+`@nexgile/spec-model/data-migration`). `POST /specs` with `template: 'data_migration'` starts a feature spec from the
+three `spec-migration-*` templates.
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs-migration.ts`, under
+`/api/v1/orgs/:orgId/specs/:specId`, signed-in session only):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /rehearsals?limit&offset` | `specs.rehearsals.list` (3 at a time unless asked, at most 10) | `specs.document.read` |
+| `POST /rehearsals` `{ heldOn, records, durationSeconds, checks or csv, rejected? }` | `specs.rehearsals.create` (201, `Idempotency-Key`) | `specs.document.edit` |
+| `DELETE /rehearsals/:rehearsalId` | `specs.rehearsals.delete` (204) | `specs.document.edit`: their own; owners and admins any |
+
+- **Counts and sums only.** Each check must be one of the document's and each rule one of its criteria, a value is a
+  decimal, and a CSV with any other column is refused (400 `validation_failed`, the reason and the line in `details`), so
+  no text of the caller's own is stored.
+- **Judged when read.** `judgeRehearsal` compares the values with the document as stored, as whole numbers of their last
+  digit. A check without values does not hold; values of a check the document lost come back as `dropped`.
+- **Refusals.** 409 `rehearsal_no_checks` when the document names no check, 422 `limit_reached` past 100 a spec
+  (`rehearsals_per_spec`), 409 `phase_approved` for a delete once the spec's last phase is approved, 503
+  `feature_disabled` for both while `specs.data_migration` is off.
+- **Events**: `specs.rehearsal.added` (how many checks, how many did not hold) and `specs.rehearsal.deleted`, never a
+  name or a value.
+
 ## Document templates
 
 `src/specs/templates.ts` (DOC-5, #702): the text each kind of document a Specs project makes starts from, which a
 project's Admins may replace and reset, and which an organisation's Owners and Admins set for the projects created
-afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 19 template types, their built-in text and
+afterwards ([docs/specs/templates.md](../../docs/specs/templates.md)). The 23 template types, their built-in text and
 `renderTemplate` (`{{title}}`, `{{description}}`, GRN-9's `{{prefix}}`) are `@nexgile/spec-model/templates`, so the
 web app and the desktop read the same list. A template is a `spec_templates` row (migration
 `0090_spec_templates.sql`): `project_id` set for a project's, null for the organisation's, one of each type per project

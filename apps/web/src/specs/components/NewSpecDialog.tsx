@@ -2,7 +2,8 @@
  * New spec (SPC-16 step 2), the web version of the desktop dialog: name, type (`SpecTypeToggle`), flow and design level
  * (`SpecFlowPicker`, for a feature; a bug spec always gets the Bugfix flow), description, and the connected repository
  * the spec belongs to, and the features it changes (DOC-1, when the project has any: `FeaturePicker`; one deleted
- * meanwhile is no longer chosen, and the dialog says so). Both pickers are the desktop's own components
+ * meanwhile is no longer chosen, and the dialog says so), and the templates a feature spec starts from (RPL-2: the usual ones,
+ * or Data migration while `specs.data_migration` is on). Both pickers are the desktop's own components
  * (`packages/app-ui`), which do not use the desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
  * failure, and the focus goes to its first field when it opens and back to New spec when it closes.
  */
@@ -15,6 +16,7 @@ import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -30,12 +32,14 @@ export interface NewSpecDialogProps {
 }
 
 /** The form itself, apart from the dialog and the requests (unit tests render it with `react-dom/server`). */
-export function NewSpecFields({ values, onChange, repositories, features = null, nameError, descriptionError, busy }: {
+export function NewSpecFields({ values, onChange, repositories, features = null, starters = false, nameError, descriptionError, busy }: {
   values: NewSpecValues
   onChange(next: NewSpecValues): void
   repositories: readonly Pick<SpecProjectRepository, 'id' | 'fullName' | 'removed'>[] | null
   /** DOC-1: the project's features (none, or not read yet: the choice is not shown). */
   features?: readonly PickableFeature[] | null
+  /** RPL-2: a feature spec can start from the Data migration template (`specs.data_migration` is on). */
+  starters?: boolean
   nameError: string | null
   descriptionError: string | null
   busy: boolean
@@ -74,6 +78,20 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
             />
           )
         : <p className="text-label-sm text-foreground/70" data-bugfix-flow="">{t('specs.project.newSpec.bugfixFlow')}</p>}
+      {starters && values.type === 'feature' && (
+        <fieldset className="flex flex-col gap-1.5" data-new-spec-template={values.template ?? 'usual'}>
+          <legend className="mb-1 text-label-sm font-medium">{t('specs.migration.template.label')}</legend>
+          {([null, 'data_migration'] as const).map(template => (
+            <label key={template ?? 'usual'} className="flex items-start gap-2 text-label-sm">
+              <input type="radio" name={`${id}-template`} className="mt-0.5" checked={values.template === template} disabled={busy} onChange={() => onChange({ ...values, template })} data-spec-template={template ?? 'usual'} />
+              <span>
+                {t(template ? 'specs.migration.template.dataMigration' : 'specs.migration.template.usual')}
+                <span className="block text-foreground/70">{t(template ? 'specs.migration.template.dataMigrationHint' : 'specs.migration.template.usualHint')}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.project.newSpec.description')}</label>
         <textarea
@@ -123,6 +141,7 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
 export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: NewSpecDialogProps) {
   const { t } = useTranslation()
   const [values, setValues] = useState<NewSpecValues>(NEW_SPEC_DEFAULTS)
+  const starters = useFlag('specs.data_migration', orgId)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -167,7 +186,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
     if (checkNewSpec(values).length > 0) return
     setBusy(true)
     setProblem(null)
-    const outcome = await submitter.submit(newSpecBody(values))
+    const outcome = await submitter.submit(newSpecBody(starters ? values : { ...values, template: null }))
     if (!open.current) return
     if (outcome.kind === 'failed' && codeOf(outcome.error) === 'not_found' && (await dropDeletedFeatures())) {
       if (!open.current) return
@@ -224,6 +243,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
         }}
         repositories={repositories}
         features={features}
+        starters={starters}
         nameError={nameError}
         descriptionError={descriptionError}
         busy={busy}

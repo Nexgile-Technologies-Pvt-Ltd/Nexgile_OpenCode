@@ -71,6 +71,7 @@ Each placeholder is replaced wherever it appears, and nothing else in the text c
 | Design (`spec-design`) | `design.md` of a Requirements-First feature spec |
 | High-Level Design, Low-Level Design (`spec-design-high-level`, `spec-design-low-level`) | `design.md` of a Design-First spec of that level |
 | Tasks (`spec-tasks`) | `tasks.md` of a feature spec |
+| Data migration: Requirements, Design, Tasks (`spec-migration-requirements`, `spec-migration-design`, `spec-migration-tasks`) | the three documents of a feature spec that starts from **Data migration** ([moving data](data-migration.md)); its tables are found by their column names, so keep them |
 | Bug report, Fix design, Fix tasks (`spec-bugfix`, `spec-bugfix-design`, `spec-bugfix-tasks`) | the three documents of a bug spec |
 | Steering: Product, Technology, Project structure (`steering-product`, `steering-tech`, `steering-structure`) | the starter steering documents, from **Set up product documents** or **New document** with that starter |
 | Problem and goals, Users and journeys, Measures of success, Constraints and non-goals (`product-*`) | the starter product documents, the same way |

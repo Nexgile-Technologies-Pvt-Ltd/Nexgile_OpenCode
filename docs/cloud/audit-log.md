@@ -364,7 +364,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
 | `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
-| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents` |  | A spec was created with its starter documents (type, flow and how many documents). |
+| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents`, `template` |  | A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
 | `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
@@ -419,6 +419,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.phase.reopened` | `approval` | `specId`, `phase`, `reopenId`, `cause`, `withdrawn`, `phases` |  | A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again. |
 | `specs.phase.sent_back` | `approval` | `specId`, `phase`, `sendBackId`, `stepId`, `threadId`, `withdrawn` |  | An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it. |
 | `specs.phase.review_requested` | `approval` | `specId`, `phase`, `requestId`, `recipients` |  | Someone asked people who may approve to review a phase. |
+| `specs.rehearsal.added` | `spec` | `project_id`, `rehearsal_id`, `checks`, `failed`, `held` |  | A rehearsal of a spec that moves data was entered (RPL-2): how many checks it has, how many of them did not hold, and whether every one held. Never a name or a value. |
+| `specs.rehearsal.deleted` | `spec` | `project_id`, `rehearsal_id`, `left` |  | A rehearsal of a spec that moves data was deleted (RPL-2), and how many the spec has left. |
 | `specs.approval_policy.changed` | `approval` | `specId`, `fields`, `approverRoles`, `approvers`, `required`, `withdrawn`, `steps` |  | A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any. |
 | `specs.work_item.created` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | Someone made a work item (on its own, for a spec, or from a task line of `tasks.md`); `fields` names those set besides the title. |
 | `specs.work_item.updated` | `work_item` | `item`, `fields`, `statusFrom`, `statusTo` |  | A work item's fields changed (`fields`); a status change also names the status before and after. |

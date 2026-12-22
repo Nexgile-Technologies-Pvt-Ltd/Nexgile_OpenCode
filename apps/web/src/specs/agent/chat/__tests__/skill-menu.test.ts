@@ -139,6 +139,10 @@ describe('suggestions per page', () => {
     expect(suggestedSkills(SKILLS, [])).toEqual([])
     const many = Array.from({ length: 9 }, (_, i) => skill(20 + i, `d-${i}`, `Design ${i}`, 'design'))
     expect(suggestedSkills(many, ['design'])).toHaveLength(4)
+    // RPL-2: a skill for one kind of spec only takes no chip from the others; the "/" menu has it
+    const migration: ChatSkill = { ...skill(40, 'data-migration-mapping', 'Data migration mapping', 'design'), source: 'builtin/data-migration-mapping' }
+    expect(suggestedSkills([migration, ...many], ['design']).map((s) => s.name)).toEqual(['d-0', 'd-1', 'd-2', 'd-3'])
+    expect(flatSkills(filterSkills([migration, ...many], 'data mig')).map((s) => s.name)).toEqual(['data-migration-mapping'])
   })
 
   test("a skill from the list keeps what the menu shows; a built-in skill's copy says so", () => {

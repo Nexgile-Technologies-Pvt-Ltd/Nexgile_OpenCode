@@ -685,6 +685,11 @@ The base tables:
   place of 0070's `spec_document_links_target_path_idx` (dropped concurrently; the new one has the same leading
   columns), and `spec_document_links_repository_idx` on `(org_id, link_repository_id) where link_repository_id is not
   null`. Expand only.
+- `0158_spec_migration_rehearsals.sql` (RPL-2, [data-migration.md](../specs/data-migration.md)) adds
+  `spec_migration_rehearsals` on the tenant convention: a rehearsal of a spec that moves data, with the day, how many
+  records moved, how long it took, two values for each check (`checks`, decimals as text) and how many records each
+  cleaning rule rejected (`rejected`). Counts and sums only, never a record. Rows go with their spec and project; who
+  entered one is `on delete set null`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

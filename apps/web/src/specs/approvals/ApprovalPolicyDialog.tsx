@@ -2,7 +2,8 @@
  * A spec's approval policy (SPC-07 step 1), for the project's owners and admins: the roles whose people may approve,
  * the project's editors and up named as approvers, how many approvals a phase needs (1 to 5, and not more than the
  * people who may approve: 422 `not_enough_approvers`), and whether open comments or pending suggestions block an
- * approval. Save sends only what changed. Lowering the number approves nothing by itself (Finish approval does);
+ * approval. RPL-2: for a spec that moves data, whether its last approval waits for a rehearsal in which every check
+ * held. Save sends only what changed. Lowering the number approves nothing by itself (Finish approval does);
  * taking someone out withdraws their open approvals.
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -24,11 +25,12 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   if (!sameSet(before.approvers, after.approvers)) out.approvers = after.approvers
   if (before.required !== after.required) out.required = after.required
   if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
+  if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
   if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
   return out
 }
 
-export function ApprovalPolicyDialog({ target, projectId, policy, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
+export function ApprovalPolicyDialog({ target, projectId, policy, movesData, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; movesData: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<ApprovalPolicy>({ ...policy, approverRoles: [...policy.approverRoles], approvers: [...policy.approvers] })
@@ -174,6 +176,13 @@ export function ApprovalPolicyDialog({ target, projectId, policy, onClose, onDon
           <input type="checkbox" checked={values.blockOnOpenComments} disabled={busy} onChange={(event) => setValues({ ...values, blockOnOpenComments: event.target.checked })} data-policy-block="comments" />
           {t('specs.approvals.policy.blockComments')}
         </label>
+        {/* RPL-2: only for a spec that moves data; one whose table of checks was taken out can still turn it off */}
+        {(movesData || policy.requireRehearsal) && (
+          <label className="flex items-center gap-2 text-label-sm">
+            <input type="checkbox" checked={values.requireRehearsal} disabled={busy} onChange={(event) => setValues({ ...values, requireRehearsal: event.target.checked })} data-policy-block="rehearsal" />
+            {t('specs.migration.policy.require')}
+          </label>
+        )}
       </fieldset>
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

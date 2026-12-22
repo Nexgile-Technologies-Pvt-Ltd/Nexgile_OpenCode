@@ -10,9 +10,17 @@
 import type { SpecDocKind, SpecType } from './types.ts';
 import { buildRequirementsTemplate } from './ears.ts';
 import { buildBugfixDesignTemplate, buildBugfixTasksTemplate, buildBugfixTemplate } from './bugfix.ts';
+import { buildDataMigrationDesign, buildDataMigrationRequirements, buildDataMigrationTasks } from './data-migration-template.ts';
 import { buildDesignTemplate, type DesignLevel } from './flows.ts';
 import { renderTemplate } from './template-render.ts';
 import type { RequirementsStandard } from './requirement-ids.ts';
+
+/**
+ * RPL-2: a template a new feature spec can start from instead of the usual one, chosen when it is created. It changes
+ * only the starting text: the spec has the type, the flow and the documents of every feature spec.
+ */
+export const SPEC_STARTERS = ['data_migration'] as const;
+export type SpecStarter = (typeof SPEC_STARTERS)[number];
 
 /** GRN-9: what a project's writing standard changes in a new spec's requirements. */
 export interface StarterOptions {
@@ -20,6 +28,8 @@ export interface StarterOptions {
   standard?: RequirementsStandard;
   /** The prefix of stable IDs (and of a template's `{{prefix}}`); absent: made from the title. */
   idPrefix?: string;
+  /** RPL-2: the template the spec starts from (a feature spec only); absent: the usual one. */
+  starter?: SpecStarter;
 }
 
 /**
@@ -39,6 +49,12 @@ export function buildStarterDocument(
 ): string {
   if (template !== undefined) return renderTemplate(template, { title, description, ...(options.idPrefix ? { prefix: options.idPrefix } : {}) });
   const intro = description?.trim() || '';
+  if (options.starter === 'data_migration' && type === 'feature') {
+    const names = { ...(options.standard ? { standard: options.standard } : {}), ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}) };
+    if (kind === 'requirements') return buildDataMigrationRequirements({ featureName: title, introduction: intro || undefined, ...names });
+    if (kind === 'design') return buildDataMigrationDesign(title);
+    if (kind === 'tasks') return buildDataMigrationTasks(title, names);
+  }
   // A chosen design level (Design-First) gets the High-Level or Low-Level design layout (E5-2)
   if (kind === 'design' && type === 'feature' && designLevel) return buildDesignTemplate(title, designLevel);
   // A bug spec's design is the fix design, its tasks reproduce, fix and guard (E5-5)

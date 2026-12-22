@@ -17,7 +17,7 @@ import { Id } from './common.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'placeholder', 'frontMatter', 'secret'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'frontMatter', 'secret'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({

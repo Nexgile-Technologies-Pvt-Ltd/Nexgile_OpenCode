@@ -514,6 +514,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-done-work-items.ts (each call, per organisation and person)',
   },
   {
+    key: 'specs.data_migration',
+    description:
+      'Specs that move data (RPL-2): while off, a spec cannot start from the Data migration template (the New spec dialog does not offer it) and rehearsals cannot be entered or deleted (403 feature_disabled). Rehearsals entered before can still be read, the checks of the mapping keep working, and an approval policy that asks for a rehearsal still asks for it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.rehearsals.create', 'specs.rehearsals.delete'] },
+    enforcedIn: 'the route gates above, and specs/specs.ts (a new spec with the template data_migration)',
+  },
+  {
     key: 'specs.agent_job_tools',
     description:
       "Specs read tools in agent jobs (KB-1.2): while off, Draft and Refine jobs run without the Specs MCP tools, with only the five knowledge passages and the documents in their prompt (as before KB-1.2). specs.mcp off does the same; a job that already runs keeps its tools until it ends (its token lives at most 15 minutes).",

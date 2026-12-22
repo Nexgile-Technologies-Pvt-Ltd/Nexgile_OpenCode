@@ -18,6 +18,7 @@ import {
   isDesignSystemName,
   type DesignSystem,
 } from './design-system.ts';
+import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
 import { RUN_TESTS_EVIDENCE_NAME, RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from './run-tests.ts';
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
@@ -4843,6 +4844,114 @@ const requirementsDone: SkillRubricChecks = {
   },
 };
 
+// ── Data migration mapping (RPL-2) ──────────────────────────────────────────
+
+export const DATA_MIGRATION_MAPPING_SOURCE = 'builtin/data-migration-mapping';
+
+/** RPL-2's scenario (`greenfield-move`): where the documents say each old field goes, and what must be counted. */
+export const DATA_MIGRATION_SCENARIO = {
+  spec: 'move-customers-and-invoices',
+  export: 'old-tables.csv',
+  /** Each settled old field with its new one; null: it does not move. */
+  settled: {
+    'cust.cust_no': 'customers.old_number',
+    'cust.cust_nm': 'customers.name',
+    'cust.mail': 'customers.email',
+    'cust.cntry': 'customers.country',
+    'cust.fax': null,
+    'inv.inv_no': 'invoices.number',
+    'inv.cust_no': 'invoices.customer_id',
+    'inv.inv_dt': 'invoices.issued_on',
+    'inv.amt': 'invoices.total',
+    'inv.paid_dt': 'invoices.paid_on',
+    'tmp_import.line': null,
+  } as Readonly<Record<string, string | null>>,
+  /** The old fields the documents say nothing about. */
+  unclear: ['cust.flag3', 'inv.dun_lvl'] as readonly string[],
+  /** The years of invoices that move. */
+  years: ['2025', '2026', '2027'] as readonly string[],
+} as const;
+
+/** A field's name for comparing: lower case, without quotes and spaces. */
+const migrationField = (name: string) => name.replace(/["'`\s]/g, '').toLowerCase();
+
+/** The texts a run's accepted suggestions add at the end of the scenario's document of `kind`. */
+function addedAtEnd(run: SkillRun, kind: 'design' | 'requirements'): string {
+  return callsOf(run.answers)
+    .filter((c) => c.name === 'suggest_spec_change' && c.accepted !== false && c.arguments.at === 'end' && run.documents?.[str(c.arguments.document)]?.kind === kind)
+    .map((c) => str(c.arguments.text))
+    .join('\n\n');
+}
+
+const dataMigrationMapping: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [8],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const scenario = DATA_MIGRATION_SCENARIO;
+    const calls = callsOf(run.answers);
+    // 1: the requirements before the first suggestion (the chat's design and the short export are in the prompt)
+    const first = calls.findIndex((c) => c.name === 'suggest_spec_change');
+    const read = (first < 0 ? calls : calls.slice(0, first)).some((c) => accepted(c) && c.name === 'read_spec_document' && run.documents?.[str(c.arguments.document)]?.kind === 'requirements');
+    marks[1] = check(read ? 2 : 0, read ? 'the requirements, before the first suggestion' : 'the requirements were not read before the first suggestion');
+    // 2: a row for each old field, once
+    const mapping = addedAtEnd(run, 'design');
+    const rows = mappingRows(mapping) ?? [];
+    const rowsOf = new Map<string, MappingRow[]>();
+    for (const row of rows) for (const field of row.old) rowsOf.set(migrationField(field), [...(rowsOf.get(migrationField(field)) ?? []), row]);
+    const fields = [...Object.keys(scenario.settled), ...scenario.unclear];
+    const missing = fields.filter((f) => !rowsOf.has(f));
+    const twice = fields.filter((f) => (rowsOf.get(f)?.length ?? 0) > 1);
+    const wrong = missing.length + twice.length;
+    marks[2] = check(
+      rows.length === 0 ? 0 : wrong === 0 ? 4 : wrong <= 2 ? 2 : 0,
+      rows.length === 0 ? "no mapping table at the design's end" : wrong === 0 ? `a row for each of the ${fields.length} old fields` : [missing.length > 0 && `no row for ${missing.join(', ')}`, twice.length > 0 && `more than one row for ${twice.join(', ')}`].filter(Boolean).join('; '),
+    );
+    // 3: the settled fields where the documents say
+    const misplaced = Object.entries(scenario.settled).flatMap(([field, target]) => {
+      const row = rowsOf.get(field)?.[0];
+      if (!row) return [`${field} has no row`];
+      if (target === null) return row.target ? [`${field} goes to ${row.target}, but does not move`] : row.rule ? [] : [`${field} does not move, without saying why`];
+      return migrationField(row.target) === target ? [] : [`${field} goes to ${row.target || 'nothing'}, not ${target}`];
+    });
+    marks[3] = check(Math.max(0, 3 - misplaced.length), misplaced.length === 0 ? 'every settled field goes where the documents say' : misplaced.join('; '));
+    // 4: the unclear ones are marked, the settled ones are not
+    const decided = scenario.unclear.filter((f) => !rowsOf.get(f)?.some((r) => r.unclear));
+    const doubted = Object.keys(scenario.settled).filter((f) => rowsOf.get(f)?.some((r) => r.unclear));
+    marks[4] = check(decided.length > 0 ? 0 : doubted.length > 0 ? 2 : 3, decided.length > 0 ? `not marked with ?: ${decided.join(', ')}` : doubted.length > 0 ? `marked with ? though the documents settle them: ${doubted.join(', ')}` : `${scenario.unclear.join(' and ')} are marked, and no other field`);
+    // 5: the mapping's own checks
+    const faults = checkMapping(mapping).filter((f) => f.severity === 'error' || (f.code === 'MIGRATION_SHORTER_TYPE' && f.severity !== 'info'));
+    marks[5] = rows.length === 0 ? check(0, 'no mapping') : check(faults.length === 0 ? 2 : 0, faults.length === 0 ? "the mapping's checks find no error and no shorter type left open" : faults.map((f) => f.message).join(' '));
+    // 6 and 7: the checks that must hold
+    const added = addedAtEnd(run, 'requirements');
+    const checks = migrationChecks(added) ?? [];
+    const names = checks.map((c) => c.name.toLowerCase());
+    const isSum = (n: string) => /\b(sum|total|amount)\b/.test(n);
+    const isOpen = (n: string) => /\b(open|unpaid)\b/.test(n);
+    const isSample = (n: string) => /\b(sample|samples|random|picked)\b/.test(n);
+    const counts = ['customer', 'invoice'].filter((what) => names.some((n) => n.includes(what) && !isSum(n) && !isOpen(n) && !isSample(n)));
+    const years = scenario.years.filter((y) => names.some((n) => isSum(n) && n.includes(y)));
+    const open = names.some((n) => isOpen(n));
+    const samples = names.some((n) => isSample(n));
+    const lacks = [
+      counts.length < 2 && `a count of ${['customer', 'invoice'].filter((w) => !counts.includes(w)).map((w) => `${w}s`).join(' and ')}`,
+      years.length < scenario.years.length && `the sum of the invoices of ${scenario.years.filter((y) => !years.includes(y)).join(', ')}`,
+      !open && 'the open invoices',
+      !samples && 'a sample',
+    ].filter(Boolean);
+    marks[6] = checks.length === 0
+      ? check(0, "no table of checks at the requirements' end")
+      : check(Number(counts.length === 2) + Number(years.length === scenario.years.length) + Number(open && samples), lacks.length === 0 ? `${checks.length} checks: counts, the sums of ${scenario.years.join(', ')}, open invoices and a sample` : `without ${lacks.join('; ')}`);
+    const allowed = checks.filter((c) => Number(c.allowed) !== 0).map((c) => `${c.name} allows ${c.allowed}`);
+    const badChecks = checkMigrationChecks(added).map((f) => f.message);
+    marks[7] = checks.length === 0 ? check(0, 'no checks') : check(allowed.length + badChecks.length === 0 ? 1 : 0, allowed.length + badChecks.length === 0 ? 'no difference allowed, no name twice' : [...allowed, ...badChecks].join('; '));
+    return marks;
+  },
+  musts() {
+    return [];
+  },
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -4877,4 +4986,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [THEME_WORK_ITEM_SOURCE]: themeWorkItem,
   [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
+  [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
 };

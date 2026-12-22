@@ -361,6 +361,9 @@
   "spec_imports": {
     "optional": true
   },
+  "spec_migration_rehearsals": {
+    "optional": true
+  },
   "spec_phase_approvals": {
     "optional": true
   },
