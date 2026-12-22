@@ -14,6 +14,7 @@
  * browser-safe.
  */
 
+import { englishRequirementHeading } from './ears-languages.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
@@ -127,7 +128,8 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
 /**
  * The anchor a person or an agent means by `written`: an ID in any case (`ac-chk-003.1`), `Requirement 3`, a heading's
  * slug with or without its `#`, or a heading's own words; `1.2~2` is the second place with the number 1.2, and `1.2~1`
- * the first one, said so. Null when the document has no such place. A number that is written twice without this end
+ * the first one, said so. A requirement is named in any language a document can be in
+ * (`Anforderung 3`, `#exigence-3-paiement`). Null when the document has no such place. A number that is written twice without this end
  * finds the first (`isAmbiguousAnchor`).
  */
 export function resolveSourceAnchor(written: string, anchors: readonly SourceAnchor[]): SourceAnchor | null {
@@ -139,7 +141,8 @@ export function resolveSourceAnchor(written: string, anchors: readonly SourceAnc
   const exact = byId(stable ? id.toUpperCase() : id) ?? byId(id.toUpperCase());
   if (exact) return exact;
   // a requirement named by its whole heading, `Requirement 3: Payment` or `#requirement-3-payment`
-  const heading = /^#?requirement[\s-]+(\d+|req-[a-z0-9-]+-\d+)(?![\w.])/i.exec(text) ?? /^#?(req-[a-z0-9-]*?-\d{1,6})(?![\w.])/i.exec(text);
+  const named = englishRequirementHeading(text.replace(/^#+\s*/, '').replace(/^(\p{L}+)-(?=\d|req-)/iu, '$1 '));
+  const heading = /^requirement[\s-]+(\d+|req-[a-z0-9-]+-\d+)(?![\w.])/i.exec(named) ?? /^#?(req-[a-z0-9-]*?-\d{1,6})(?![\w.])/i.exec(text);
   const requirement = heading ? byId(heading[1]!.toUpperCase()) : null;
   if (requirement) return requirement;
   const bare = plainHeading(text.replace(/^#+\s*/, ''));

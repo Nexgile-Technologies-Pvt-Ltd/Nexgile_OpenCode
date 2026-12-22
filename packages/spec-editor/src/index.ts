@@ -17,6 +17,7 @@ export {
   documentMaxBytes,
   isSpecDocumentKind,
   kindHasFrontMatter,
+  kindHasLanguageOnly,
   kindIsSource,
   utf8Length,
   type SpecDocumentKind,

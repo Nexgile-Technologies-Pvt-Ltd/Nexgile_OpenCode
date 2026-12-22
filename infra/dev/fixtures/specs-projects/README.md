@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twenty-five small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Twenty-seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -20,6 +20,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `greenfield-lockout/`: **Sign-in** (`NEX`, no repository), for **Draft test cases** (TST-2.2): the spec
   `lockout`, whose requirements hold five criteria (one not testable as written) and a paragraph that tries to
   instruct the agent, and one Active test case, `TC-1`, that checks `lockout:2.1`.
+- `greenfield-german/`: **Kasse** (`KAS`, no repository), a project whose documents are in German (LNG-3): the spec
+  `bezahlen`, whose requirements hold one criterion that is not testable ("Die Kasse sollte schnell sein"), and an
+  English knowledge note on vouchers. `apps/platform-api/test/skill-harness/german.test.ts` drafts, refines and reviews
+  in it with a scripted model.
 - `greenfield-invites/`: **Team workspace** (`INV`, no repository), for **Quick requirements Q&A** (GRN-3.1): its
   product document (Admins run membership; access is personal; links expire within a week) and the spec
   `invitations`, whose requirements leave three decisions open: how long an invitation link stays valid (an open
@@ -174,7 +178,8 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   `repository` (a folder of `infra/dev/fixtures/` the fake GitHub serves). `starterSet: true` makes the project with
   the starter set of a new project's documents (`STARTER_PROJECT_DOCS`: Product, Technology, Project structure and the
   four product documents, as **Set up product documents** makes them); a file of `product/` or `steering/` with the
-  same name replaces its starter text.
+  same name replaces its starter text. `language` (LNG-3): the language of the project's documents (`de` or `fr`),
+  as its writing standard says it; absent: English.
 - `product/<name>.md` and `steering/<name>.md`: the project's product and steering documents; the title is the first
   `# ` heading.
 - `specs/<slug>/spec.json` (`name`, `type`: `feature` or `bugfix`) and its `requirements.md`, `design.md`, `tasks.md`

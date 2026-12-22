@@ -13,31 +13,35 @@
  *
  * LNG-3: the IDs are the same in every language; only the word before a number changes (`### Anforderung 3: …`).
  */
-import { EARS_LANGUAGES, labelled, type SpecLanguage } from './ears-languages.ts';
+import { DEFAULT_SPEC_LANGUAGE, EARS_LANGUAGES, labelled, type SpecLanguage } from './ears-languages.ts';
 
 /** How a project's new requirements documents name requirements: `Requirement 3` or `REQ-<PREFIX>-003`. */
 export const REQUIREMENT_ID_STYLES = ['numbered', 'stable'] as const;
 export type RequirementIdStyle = (typeof REQUIREMENT_ID_STYLES)[number];
 
 /**
- * A project's writing standard for requirements documents (Project settings, Templates): the ID style, and whether
- * the template has a **Terminology** section (before the requirements) and a **Behaviour and rules** section (after).
- * Off by default: a project that never changed it writes exactly what it wrote before.
+ * A project's writing standard for requirements documents (Project settings, Templates): the ID style, whether the
+ * template has a **Terminology** section (before the requirements) and a **Behaviour and rules** section (after), and
+ * the language of the project's documents (LNG-3). Off and English by default: a project that never changed it writes
+ * exactly what it wrote before.
  */
 export interface RequirementsStandard {
   requirementIds: RequirementIdStyle;
   terminology: boolean;
   behaviourRules: boolean;
+  /** LNG-3: the language new documents start in and the agent writes; absent: English. */
+  language?: SpecLanguage;
 }
 
-export const DEFAULT_REQUIREMENTS_STANDARD: Readonly<RequirementsStandard> = Object.freeze({
+export const DEFAULT_REQUIREMENTS_STANDARD: Readonly<Required<RequirementsStandard>> = Object.freeze({
   requirementIds: 'numbered',
   terminology: false,
   behaviourRules: false,
+  language: DEFAULT_SPEC_LANGUAGE,
 });
 
 export function isDefaultRequirementsStandard(standard: RequirementsStandard | undefined | null): boolean {
-  return !standard || (standard.requirementIds === 'numbered' && !standard.terminology && !standard.behaviourRules);
+  return !standard || (standard.requirementIds === 'numbered' && !standard.terminology && !standard.behaviourRules && (standard.language ?? DEFAULT_SPEC_LANGUAGE) === DEFAULT_SPEC_LANGUAGE);
 }
 
 /** A prefix as a regular expression source: segments of a capital letter then capitals and digits, joined by `-`. */

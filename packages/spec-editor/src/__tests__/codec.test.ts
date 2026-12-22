@@ -479,3 +479,31 @@ describe('scripts/roundtrip.ts', () => {
     expect(lineDiff('x\r\n', 'x\n')).toBe(['@@ line 1 @@', '- "x\\r\\n"', '+ "x\\n"'].join('\n'))
   })
 })
+
+describe('LNG-3: the front matter that says the language of a requirements document or a bug report', () => {
+  const text = '# Anforderungsdokument: Kasse\n\n### Anforderung 1: Zahlen\n\n1. WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen\n'
+
+  it('is read as front matter and written back byte for byte', () => {
+    for (const kind of ['requirements', 'bugfix'] as const) {
+      for (const front of ['---\nlanguage: de\n---\n\n', '---\nlanguage: de\n---\n', '---\nowner: team\nlanguage: "fr"\n---\n\n']) {
+        expect(nodesOf(parseSpecMarkdown(front + text, kind).doc, N.frontMatter)).toHaveLength(1)
+        expect(roundTrip(front + text, kind)).toBe(front + text)
+        expect(canonical(front + text, kind)).toContain('language: ')
+        const crlf = (front + text).replaceAll('\n', '\r\n')
+        expect(roundTrip(crlf, kind)).toBe(crlf)
+        expect(nodesOf(parseSpecMarkdown(crlf, kind).doc, N.frontMatter)).toHaveLength(1)
+      }
+    }
+  })
+
+  it('anything else between two rules stays what it was: rules and text', () => {
+    for (const start of ['---\n\n', '---\ntitle: Checkout\n---\n\n', '---\nThe language: de of the shop\n---\n\n']) {
+      expect({ start, found: nodesOf(parseSpecMarkdown(start + text, 'requirements').doc, N.frontMatter).length }).toEqual({ start, found: 0 })
+      expect(roundTrip(start + text, 'requirements')).toBe(start + text)
+    }
+    // a language nothing is known of is front matter too: the checks say what is wrong with it
+    expect(nodesOf(parseSpecMarkdown('---\nlanguage: es\n---\n\n' + text, 'requirements').doc, N.frontMatter)).toHaveLength(1)
+    // a design document has no such line
+    expect(nodesOf(parseSpecMarkdown('---\nlanguage: de\n---\n\n# Designdokument\n', 'design').doc, N.frontMatter)).toHaveLength(0)
+  })
+})

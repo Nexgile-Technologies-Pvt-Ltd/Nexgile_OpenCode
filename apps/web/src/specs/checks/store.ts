@@ -4,7 +4,7 @@
  * the tab shows the same findings whether it was open during the run or not.
  */
 import { useSyncExternalStore } from 'react'
-import type { SpecCheckDocumentKind, SpecCheckFinding } from '@nexgile/spec-model/checks'
+import type { SpecCheckDocumentKind, SpecCheckFinding, SpecCheckLanguage } from '@nexgile/spec-model/checks'
 import type { SpecTraceability } from '@nexgile/spec-model/traceability'
 import type { ChecksFailureReason } from './worker-client'
 
@@ -30,6 +30,8 @@ export interface ChecksView {
   durationMs: number | null
   /** The spec's criteria and the tasks that name them (step 7); null for a product or steering document. */
   traceability: SpecTraceability | null
+  /** LNG-3: the language a requirements document or a bug report was read in; null for any other document. */
+  language: Pick<SpecCheckLanguage, 'language' | 'unavailable'> | null
   /** The server's credential check (ART-23), which the browser cannot run. */
   server: { status: 'idle' | 'loading' | 'ready' | 'unavailable'; findings: readonly ShownFinding[] }
 }
@@ -42,6 +44,7 @@ export const EMPTY_CHECKS_VIEW: ChecksView = Object.freeze({
   failure: null,
   durationMs: null,
   traceability: null,
+  language: null,
   server: Object.freeze({ status: 'idle', findings: [] }),
 }) as ChecksView
 

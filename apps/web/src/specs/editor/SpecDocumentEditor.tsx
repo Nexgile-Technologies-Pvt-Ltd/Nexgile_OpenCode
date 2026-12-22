@@ -70,7 +70,7 @@ import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
 import { SidePanel } from './SidePanel'
-import { isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
+import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
@@ -515,7 +515,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
         // so does an API contract (DSI-1).
         ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
-        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? (kind === 'skill' ? 'specs.skills.usePanel' : 'specs.productDocs.frontMatter.usePanel') : pasteRefusalKey(kind)),
+        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
           reportEditorProblem(error, 'contentError', callbacks.current.documentId)

@@ -29,6 +29,7 @@ import {
   englishRequirementHeading,
   isTranslatedHeading,
   labelled,
+  languageFrontMatter,
   mixedLanguageMessage,
   mixedLanguages,
   translatedUserStory,
@@ -36,6 +37,7 @@ import {
   type EarsPart,
   type EarsPatternId,
   type LanguageSource,
+  type SpecHeadingId,
   type SpecLanguage,
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
@@ -50,6 +52,7 @@ import {
   STABLE_REQUIREMENT_ID_SOURCE,
   type RequirementsStandard,
 } from './requirement-ids.ts';
+import { STARTER_TEXTS } from './starter-texts.ts';
 
 export type { EarsPatternId } from './ears-languages.ts';
 
@@ -511,88 +514,105 @@ export interface RequirementsTemplateInput {
   }>;
 }
 
-/** A `requirements.md` in the EARS layout, ready for the Spec agent or the user to fill in. */
+/** A `requirements.md` in the EARS layout, ready for the Spec agent or the user to fill in, in the standard's language. */
 export function buildRequirementsTemplate(input: RequirementsTemplateInput): string {
+  const standard = input.standard ?? DEFAULT_REQUIREMENTS_STANDARD;
+  const language = standard.language ?? 'en';
+  const { headings, userStory, requirementTitle } = EARS_LANGUAGES[language];
+  const texts = STARTER_TEXTS[language].requirements;
   const reqs = input.requirements?.length
     ? input.requirements
-    : [
-        {
-          title: '<requirement title>',
-          userStory: { role: '<role>', want: '<capability>', benefit: '<benefit>' },
-          criteria: [
-            getEarsPattern('event').template,
-            getEarsPattern('unwanted').template,
-            getEarsPattern('state').template,
-          ],
-        },
-      ];
-  const standard = input.standard ?? DEFAULT_REQUIREMENTS_STANDARD;
-  const prefix = input.idPrefix ?? idPrefixFromName(input.featureName);
+    : [{ title: requirementTitle, userStory: null, criteria: (['event', 'unwanted', 'state'] as const).map((id) => getEarsPattern(id, language).template) }];
+  const prefix = input.idPrefix ?? idPrefixFromName(input.featureName, language);
   const parts: string[] = [
-    `# Requirements Document: ${input.featureName}`,
+    `${languageFrontMatter(language)}# ${labelled(language, headings.document.text, input.featureName)}`,
     '',
-    '## Introduction',
+    `## ${headings.introduction.text}`,
     '',
-    input.introduction?.trim() || `<What ${input.featureName} is, who it is for and why it is needed.>`,
+    input.introduction?.trim() || texts.introduction(input.featureName),
     '',
   ];
-  if (standard.terminology) parts.push('## Terminology', '', TERMINOLOGY_PLACEHOLDER, '');
-  parts.push('## Requirements', '');
+  if (standard.terminology) parts.push(`## ${headings.terminology.text}`, '', texts.terminology, '');
+  parts.push(`## ${headings.requirements.text}`, '');
   reqs.forEach((r, i) => {
     // a template's `{{prefix}}` is not a prefix yet, so the heading is made by the style, not read back from the ID
-    parts.push(standard.requirementIds === 'stable' ? `### ${formatStableRequirementId(prefix, i + 1)}: ${r.title}` : `### Requirement ${i + 1}: ${r.title}`, '');
-    const s = r.userStory;
-    if (s) parts.push(`**User Story:** As a ${s.role}, I want ${s.want}, so that ${s.benefit}`, '');
-    parts.push('#### Acceptance Criteria', '');
+    const id = standard.requirementIds === 'stable' ? formatStableRequirementId(prefix, i + 1) : `${headings.requirement.text} ${i + 1}`;
+    parts.push(`### ${labelled(language, id, r.title)}`, '');
+    if (r.userStory !== undefined) {
+      const words = r.userStory && [r.userStory.role, r.userStory.want, r.userStory.benefit];
+      parts.push(`**${headings.userStory.text}** ${words ? userStory.replace(/<[^<>]+>/g, () => words.shift()!) : userStory}`, '');
+    }
+    parts.push(`#### ${headings.criteria.text}`, '');
     r.criteria.forEach((c, j) => parts.push(`${j + 1}. ${c}`));
     parts.push('');
   });
-  if (standard.behaviourRules) parts.push('## Behaviour and rules', '', BEHAVIOUR_RULES_PLACEHOLDER, '');
+  if (standard.behaviourRules) parts.push(`## ${headings.behaviourRules.text}`, '', texts.behaviourRules, '');
   return parts.join('\n');
 }
 
-/** GRN-9: what the Terminology section starts with; the checks list the placeholders until they are filled in. */
-const TERMINOLOGY_PLACEHOLDER = '- **<term>**: <what it means in this feature, where a reader could take it another way>';
-/** GRN-9: what the Behaviour and rules section starts with. */
-const BEHAVIOUR_RULES_PLACEHOLDER = '<How the requirements behave together: defaults, limits, order and the edge cases that apply across them.>';
+/** SHALL for one and for several, as a guide names it (the words that only allow something are read, not taught). */
+const obligation = (shall: readonly string[]) => shall.slice(0, 2).join(' or ');
+
+/** Vague words, as the guide names some (the check finds more: `EARS_LANGUAGES`). */
+const VAGUE_EXAMPLES: Readonly<Record<SpecLanguage, string>> = {
+  en: 'fast, easy, user-friendly or appropriate',
+  de: 'schnell, einfach, benutzerfreundlich or angemessen',
+  fr: 'rapide, simple, convivial or approprié',
+};
+
+/** The lines of the guide for a writing standard, with the headings, keywords and examples of its language. */
+function promptGuide(standard: RequirementsStandard): string[] {
+  const language = standard.language ?? 'en';
+  const { headings, keywords, patterns, userStory, weakModals } = EARS_LANGUAGES[language];
+  const stable = standard.requirementIds === 'stable';
+  const sections = [headings.introduction, ...(standard.terminology ? [headings.terminology] : []), headings.requirements, ...(standard.behaviourRules ? [headings.behaviourRules] : [])];
+  const story = `"**${headings.userStory.text}** ${userStory}"`;
+  return [
+    'Write requirements.md in EARS form (Easy Approach to Requirements Syntax):',
+    `- Start with "# ${labelled(language, headings.document.text, '<feature>')}", then ${sections.map((h) => `"## ${h.text}"`).join(', then ')}.`,
+    ...(standard.terminology ? [`- Under "## ${headings.terminology.text}", one "- **<term>**: <definition>" per term of this feature a reader could take another way; leave out terms everyone in the field knows.`] : []),
+    ...(standard.behaviourRules
+      ? [`- Under "## ${headings.behaviourRules.text}", paragraphs on how the requirements behave together: defaults, limits, order and edge cases that apply across them. No screens or flows.`]
+      : []),
+    ...(stable
+      ? [
+          `- One "### ${labelled(language, 'REQ-<PREFIX>-NNN', '<title>')}" per user story (e.g. "### ${labelled(language, 'REQ-CHK-003', STABLE_EXAMPLE_TITLES[language])}"), with ${story}. <PREFIX> is the short feature prefix the document already uses.`,
+          '- IDs never change: keep every requirement\'s ID exactly as written, also when you move it. A new requirement takes the next free number: the highest number written plus one, three digits (after REQ-CHK-001 to REQ-CHK-003 comes REQ-CHK-004, even when one of them was deleted or moved). Never renumber.',
+          '- A criterion\'s ID is its requirement\'s with its item number: item 2 of REQ-CHK-003 is AC-CHK-003.2. Designs, tasks and tests cite criteria by these IDs.',
+        ]
+      : [`- One "### ${labelled(language, `${headings.requirement.text} N`, '<title>')}" per user story, with ${story}.`]),
+    `- Under "#### ${headings.criteria.text}", a numbered list where every item is one EARS statement with the keywords in capitals:`,
+    ...earsPatterns(language).map((p) => `  - ${p.name}: ${p.template}  (e.g. "${p.example}")`),
+    `- Use ${language === 'en' ? 'SHALL (never should, must or will)' : `${obligation(keywords.shall)}, and ${keywords.shallNot} for what must not happen (never ${weakModals.slice(0, 4).join(', ')})`}. One behaviour per criterion. Make every criterion testable: no vague words such as ${VAGUE_EXAMPLES[language]}; give numbers and limits.`,
+    `- Cover the unwanted paths too: invalid input, failures, empty states, limits, permissions and concurrency (${language === 'en' ? 'IF … THEN … SHALL …' : patterns.unwanted.template.replace(/<[^<>]+>/g, '…')}).`,
+  ];
+}
+
+/**
+ * LNG-3: the headings and the EARS forms of a language on a few lines, for a turn that works with skills and rules
+ * written with the English ones (Ask the agent). English to the left, so the agent can find what a skill names.
+ */
+export function translatedFormsGuide(language: SpecLanguage): string[] {
+  const { headings, keywords, userStory } = EARS_LANGUAGES[language];
+  const ids: SpecHeadingId[] = ['introduction', 'terminology', 'requirements', 'criteria', 'behaviourRules', 'current', 'expected', 'unchanged', 'rootCause'];
+  return [
+    `- Headings: ${ids.map((id) => `"${EARS_LANGUAGES.en.headings[id].text}" is "${headings[id].text}"`).join(', ')}. A requirement is "### ${labelled(language, `${headings.requirement.text} N`, '<title>')}" (a stable ID stays as it is), its story "**${headings.userStory.text}** ${userStory}".`,
+    `- Criteria: ${obligation(keywords.shall)} for SHALL and ${keywords.shallNot} for SHALL NOT, in one of these forms:`,
+    ...earsPatterns(language).map((p) => `  - ${p.template} (for ${getEarsPattern(p.id)!.template})`),
+  ];
+}
+
+/** The title of the guide's example of a stable ID. */
+const STABLE_EXAMPLE_TITLES: Readonly<Record<SpecLanguage, string>> = { en: 'Payment confirmation', de: 'Zahlungsbestätigung', fr: 'Confirmation du paiement' };
 
 /** Guidance for the Spec agent when it writes or edits requirements (a project with the default writing standard). */
-export const EARS_PROMPT_GUIDE = [
-  'Write requirements.md in EARS form (Easy Approach to Requirements Syntax):',
-  '- Start with "# Requirements Document: <feature>", then "## Introduction", then "## Requirements".',
-  '- One "### Requirement N: <title>" per user story, with "**User Story:** As a <role>, I want <capability>, so that <benefit>".',
-  '- Under "#### Acceptance Criteria", a numbered list where every item is one EARS statement with the keywords in capitals:',
-  ...EARS_PATTERNS.map((p) => `  - ${p.name}: ${p.template}  (e.g. "${p.example}")`),
-  '- Use SHALL (never should, must or will). One behaviour per criterion. Make every criterion testable: no vague words such as fast, easy, user-friendly or appropriate; give numbers and limits.',
-  '- Cover the unwanted paths too: invalid input, failures, empty states, limits, permissions and concurrency (IF … THEN … SHALL …).',
-].join('\n');
+export const EARS_PROMPT_GUIDE = promptGuide(DEFAULT_REQUIREMENTS_STANDARD).join('\n');
 
 /**
  * GRN-9: the guidance for a project's writing standard: {@link EARS_PROMPT_GUIDE} as it is for the default one, else
- * with the stable IDs and the extra sections the project chose. Either way the IDs already written are kept.
+ * with the stable IDs and the extra sections the project chose, and in LNG-3's languages with their headings, keywords
+ * and examples. Either way the IDs already written are kept.
  */
 export function requirementsPromptGuide(standard?: RequirementsStandard | null): string {
-  if (isDefaultRequirementsStandard(standard)) return EARS_PROMPT_GUIDE;
-  const s = standard!;
-  const lines = EARS_PROMPT_GUIDE.split('\n');
-  const out: string[] = [];
-  for (const line of lines) {
-    if (line.startsWith('- Start with ')) {
-      const sections = ['"## Introduction"', ...(s.terminology ? ['"## Terminology"'] : []), '"## Requirements"', ...(s.behaviourRules ? ['"## Behaviour and rules"'] : [])];
-      out.push(`- Start with "# Requirements Document: <feature>", then ${sections.join(', then ')}.`);
-      if (s.terminology) out.push('- Under "## Terminology", one "- **<term>**: <definition>" per term of this feature a reader could take another way; leave out terms everyone in the field knows.');
-      if (s.behaviourRules) out.push('- Under "## Behaviour and rules", paragraphs on how the requirements behave together: defaults, limits, order and edge cases that apply across them. No screens or flows.');
-      continue;
-    }
-    if (line.startsWith('- One "### Requirement N: <title>"') && s.requirementIds === 'stable') {
-      out.push(
-        '- One "### REQ-<PREFIX>-NNN: <title>" per user story (e.g. "### REQ-CHK-003: Payment confirmation"), with "**User Story:** As a <role>, I want <capability>, so that <benefit>". <PREFIX> is the short feature prefix the document already uses.',
-        '- IDs never change: keep every requirement\'s ID exactly as written, also when you move it. A new requirement takes the next free number: the highest number written plus one, three digits (after REQ-CHK-001 to REQ-CHK-003 comes REQ-CHK-004, even when one of them was deleted or moved). Never renumber.',
-        '- A criterion\'s ID is its requirement\'s with its item number: item 2 of REQ-CHK-003 is AC-CHK-003.2. Designs, tasks and tests cite criteria by these IDs.',
-      );
-      continue;
-    }
-    out.push(line);
-  }
-  return out.join('\n');
+  return isDefaultRequirementsStandard(standard) ? EARS_PROMPT_GUIDE : promptGuide(standard!).join('\n');
 }

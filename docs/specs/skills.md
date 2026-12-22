@@ -1378,7 +1378,8 @@ and nightly with a real model scored by a rubric.
   test case `TC-1`), used by Draft test cases, and `greenfield-invites` (**Team workspace**, `INV`: a product document
   and the spec `invitations`, whose requirements leave three decisions open, one of them asked only in a comment
   (`comments.json`), and whose design leaves three more open, one of them asked only in a comment), used by both Quick
-  Q&A skills, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
+  Q&A skills, `greenfield-german` (**Kasse**, `KAS`: a project whose documents are in German, LNG-3), used by
+  `german.test.ts`, `greenfield-start` (**Tool library**, `TOOL`: made with the starter set, its seven documents still
   holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
   library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
   (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file

@@ -202,3 +202,24 @@ describe('the parts', () => {
     expect(headingLevel('#hashtag')).toBe(0)
   })
 })
+
+describe('the language of the document (LNG-3)', () => {
+  const FRONT = '---\nlanguage: de\n---\n\n'
+  const TITLE_DE = '# Anforderungsdokument: Kasse\n'
+  const REQUIREMENT = '\n### Anforderung 1: Zahlen\n\n#### Akzeptanzkriterien\n\n1. WENN der Kunde zahlt, MUSS die Kasse die Bestellnummer anzeigen\n'
+
+  it('an answer without the line that says it, or with another language, leaves the line as it is', () => {
+    for (const written of ['', FRONT, '---\nlanguage: fr\n---\n\n']) {
+      const base = FRONT + TITLE_DE
+      const plan = planSuggestions({ base, reply: written + TITLE_DE + REQUIREMENT, kind: 'requirements' })
+      expect(plan.suggestions).toHaveLength(1)
+      expect(apply(base, 'requirements', plan, 'accept').out).toBe(base + REQUIREMENT)
+      expect(apply(base, 'requirements', plan, 'reject').out).toBe(base)
+    }
+  })
+
+  it('an answer that writes one for a document without one suggests its text only', () => {
+    const plan = planSuggestions({ base: TITLE_DE, reply: FRONT + TITLE_DE + REQUIREMENT, kind: 'requirements' })
+    expect(apply(TITLE_DE, 'requirements', plan, 'accept').out).toBe(TITLE_DE + REQUIREMENT)
+  })
+})

@@ -7,7 +7,8 @@ import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { BOM, type BlockSpan, frontMatterEnd, parseBlocks, rememberSource } from './blocks.ts'
 import { type FormCache, listItemContext, nodeHash } from './fingerprint.ts'
-import { assertSpecDocSize, documentByteLimit, kindHasFrontMatter, kindIsSource, type SpecDocumentKind } from './kinds.ts'
+import { writtenLanguage } from '@nexgile/spec-model/ears-languages'
+import { assertSpecDocSize, documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, type SpecDocumentKind } from './kinds.ts'
 import { type Line, splitLines } from './lines.ts'
 import { END_OF_DOCUMENT, N } from './nodes.ts'
 import { serializeDocument, serializeDocumentLines } from './serialize.ts'
@@ -36,7 +37,7 @@ export function parseSpecMarkdown(markdown: string, kind: SpecDocumentKind): { d
   const blocks: SourcedBlock[] = []
 
   let from = 0
-  const frontEnd = kindHasFrontMatter(kind) ? frontMatterEnd(texts) : -1
+  const frontEnd = kindHasFrontMatter(kind) && (!kindHasLanguageOnly(kind) || writtenLanguage(markdown) !== null) ? frontMatterEnd(texts) : -1
   if (frontEnd > 0) {
     const text = texts.slice(1, frontEnd).join('\n')
     blocks.push({

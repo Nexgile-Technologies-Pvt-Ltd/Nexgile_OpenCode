@@ -24,8 +24,9 @@
  * `specs.writing_standard.updated` (what changed; nothing written in a document).
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, type SPECS_TEMPLATE_ROUTES, type TemplateDetail, type TemplateSummary, type TemplateTypeName, type WritingStandard } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type SPECS_TEMPLATE_ROUTES, type TemplateDetail, type TemplateSummary, type TemplateTypeName, type PutWritingStandardBody, type WritingStandard } from '@nexgile/platform-client'
 import { builtInTemplate, MAX_TEMPLATE_BYTES, templateGroup, TEMPLATE_TYPES, type TemplateType } from '@nexgile/spec-model/templates'
+import { DEFAULT_SPEC_LANGUAGE, isSpecLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { DEFAULT_REQUIREMENTS_STANDARD, REQUIREMENT_ID_STYLES, type RequirementsStandard } from '@nexgile/spec-model/requirement-ids'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -88,11 +89,17 @@ function summaryOf(type: TemplateType, row: TemplateRow | undefined | null): Tem
   return { type, group: templateGroup(type), customised: !!row, updatedAt: row ? row.updatedAt.toISOString() : null, updatedBy: row?.updatedBy ?? null }
 }
 
-/** A template with its text; a project's built-in requirements templates follow its writing standard (GRN-9), and so do the tasks that cite them (RPL-2). */
+/**
+ * A template with its text; a project's built-in requirements templates follow its writing standard (GRN-9), and so do
+ * the tasks that cite them (RPL-2). Each spec and system design template is in the standard's language (LNG-3).
+ */
 function detailOf(type: TemplateType, row: TemplateRow | null, standard?: RequirementsStandard): TemplateDetail {
   const builtIn = builtInTemplate(type, standard)
   return { ...summaryOf(type, row), markdown: row ? row.markdown : builtIn, builtIn }
 }
+
+/** Whether the project's writing standard changes the built-in text of a type. */
+const isSpecTemplate = (type: TemplateType) => type.startsWith('spec-') || type.startsWith('system-design-')
 
 /** Every type, in the catalogue's order, with whether the project (or the organisation) has its own text. */
 export async function listTemplates(tx: OrgTx, projectId: string | null): Promise<TemplateSummary[]> {
@@ -101,17 +108,19 @@ export async function listTemplates(tx: OrgTx, projectId: string | null): Promis
 }
 
 export async function getTemplate(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<TemplateDetail> {
-  const follows = type === 'spec-requirements' || type === 'spec-migration-requirements' || type === 'spec-migration-tasks'
-  const standard = projectId !== null && follows ? await projectWritingStandard(tx, projectId) : undefined
+  const standard = projectId !== null && isSpecTemplate(type) ? await projectWritingStandard(tx, projectId) : undefined
   return detailOf(type, await templateRow(tx, projectId, type), standard)
 }
 
 // ---- GRN-9: the writing standard ----
 
+/** The standard with its language (LNG-3), which a project that never chose one has as English. */
+export type SavedStandard = RequirementsStandard & { language: SpecLanguage }
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The standard `spec_projects.settings` holds: each key missing or not of its kind is its default. */
-export function writingStandardOf(settings: unknown): RequirementsStandard {
+export function writingStandardOf(settings: unknown): SavedStandard {
   const saved = isObject(settings) && isObject(settings.requirementsStandard) ? settings.requirementsStandard : {}
   const ids = saved.requirementIds
   const flag = (key: 'terminology' | 'behaviourRules') => (typeof saved[key] === 'boolean' ? (saved[key] as boolean) : DEFAULT_REQUIREMENTS_STANDARD[key])
@@ -119,6 +128,7 @@ export function writingStandardOf(settings: unknown): RequirementsStandard {
     requirementIds: (REQUIREMENT_ID_STYLES as readonly unknown[]).includes(ids) ? (ids as RequirementsStandard['requirementIds']) : DEFAULT_REQUIREMENTS_STANDARD.requirementIds,
     terminology: flag('terminology'),
     behaviourRules: flag('behaviourRules'),
+    language: isSpecLanguage(saved.language) ? saved.language : DEFAULT_SPEC_LANGUAGE,
   }
 }
 
@@ -133,23 +143,27 @@ async function projectSettings(tx: OrgTx, projectId: string, forUpdate = false):
 }
 
 /** The project's writing standard (the default for a project that never saved one, or that is gone). */
-export async function projectWritingStandard(tx: OrgTx, projectId: string): Promise<RequirementsStandard> {
+export async function projectWritingStandard(tx: OrgTx, projectId: string): Promise<SavedStandard> {
   return writingStandardOf((await projectSettings(tx, projectId))?.settings)
 }
 
-const STANDARD_KEYS = ['requirementIds', 'terminology', 'behaviourRules'] as const
+const STANDARD_KEYS = ['requirementIds', 'terminology', 'behaviourRules', 'language'] as const
+/** Each key as the event's data names it. */
+const EVENT_KEYS = { requirementIds: 'requirement_ids', terminology: 'terminology', behaviourRules: 'behaviour_rules', language: 'language' } as const satisfies Record<(typeof STANDARD_KEYS)[number], string>
 
 /**
  * Save the project's writing standard (404 for a project that is gone). Nothing is written or recorded when nothing
- * changed; documents already written keep their IDs and sections.
+ * changed; documents already written keep their IDs, their sections and their language. A body without a `language`
+ * (a page loaded before LNG-3) keeps the one saved.
  */
-export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, next: WritingStandard): Promise<WritingStandard> {
+export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, body: PutWritingStandardBody): Promise<WritingStandard> {
   const row = await projectSettings(tx, projectId, true)
   if (!row) throw new ApiError('not_found')
   const current = writingStandardOf(row.settings)
+  const next: WritingStandard = { ...body, language: body.language ?? current.language }
   const changed = STANDARD_KEYS.filter((k) => next[k] !== current[k])
   if (changed.length === 0) return current
-  const value: RequirementsStandard = { requirementIds: next.requirementIds, terminology: next.terminology, behaviourRules: next.behaviourRules }
+  const value: SavedStandard = { requirementIds: next.requirementIds, terminology: next.terminology, behaviourRules: next.behaviourRules, language: next.language }
   const at = new Date(ctx.now())
   await tx.named('specs.writing_standard.update')`
     update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', ${JSON.stringify(value)}::text::jsonb), updated_at = greatest(updated_at, ${at})
@@ -162,10 +176,11 @@ export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: Sp
     ...eventActor(actor),
     data: {
       project_id: projectId,
-      changed: changed.map((k) => (k === 'requirementIds' ? 'requirement_ids' : k === 'behaviourRules' ? 'behaviour_rules' : 'terminology')),
+      changed: changed.map((k) => EVENT_KEYS[k]),
       requirement_ids: value.requirementIds,
       terminology: value.terminology,
       behaviour_rules: value.behaviourRules,
+      language: value.language,
     },
     meta: actor.meta,
   })
@@ -226,7 +241,7 @@ export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: Sp
     data: { project_id: projectId, template_type: type, size_bytes: size },
     meta: actor.meta,
   })
-  return detailOf(type, row, type === 'spec-requirements' ? await projectWritingStandard(tx, projectId) : undefined)
+  return detailOf(type, row, isSpecTemplate(type) ? await projectWritingStandard(tx, projectId) : undefined)
 }
 
 /** Reset a project's template of a type to the built-in text (its row is deleted). Nothing happens when it has none. */

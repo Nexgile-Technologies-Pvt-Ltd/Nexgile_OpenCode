@@ -34,7 +34,8 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
-import { escapeUntrustedData, knowledgeOriginLine, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, translatedFormsGuide, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
@@ -356,9 +357,10 @@ const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
  * text is cut before each heading of the highest level it uses (outside code blocks). A lone heading of that level on
  * the first line (the document's title) does not count: its next level is the top then. Text before the first such
  * heading is a section of its own; blank sections are left out. At most `max` sections: the rest joins the last one.
+ * LNG-3: front matter that says the document's language is no section: the document has its own.
  */
 export function agentChatDocumentSections(markdown: string, max: number = Number.POSITIVE_INFINITY): string[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n').slice(writtenLanguage(markdown)?.endLine ?? 0);
   const levels: Array<number | null> = [];
   let fence: string | null = null;
   for (const line of lines) {
@@ -377,7 +379,7 @@ export function agentChatDocumentSections(markdown: string, max: number = Number
     levels.push(h ? h[1]!.length : null);
   }
   const used = levels.filter((l): l is number => l !== null);
-  if (used.length === 0) return markdown.trim() ? [markdown.replace(/\r\n?/g, '\n').trim()] : [];
+  if (used.length === 0) return lines.some((l) => l.trim() !== '') ? [lines.join('\n').trim()] : [];
   let top = Math.min(...used);
   const firstLine = lines.findIndex((l) => l.trim() !== '');
   const lone = used.filter((l) => l === top).length === 1 && levels[firstLine] === top;
@@ -840,6 +842,34 @@ export const AGENT_CHAT_TERMS_READ_LINE =
   "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
+
+/**
+ * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
+ * document the question is about is not English ([] otherwise): what the agent writes in it, and its headings and EARS
+ * forms, which the skills and the writing rules name in English. `continued`: the session holds the chat, so only what
+ * may have changed is said again (the languages, not the forms) unless the question is about another document now.
+ */
+export function agentChatLanguageLines(input: { project: SpecLanguage; document?: SpecLanguage | null }, continued = false): string[] {
+  const document = input.document ?? null;
+  if (input.project === 'en' && (document === null || document === 'en')) return [];
+  const named = (language: SpecLanguage) => (language === 'en' ? 'English' : `${EARS_LANGUAGES[language].englishName} (${EARS_LANGUAGES[language].name})`);
+  const lines = [
+    '## The language of the documents',
+    '',
+    `The project writes its documents in ${named(input.project)}.${document !== null && document !== input.project ? ` The document this question is about is in ${named(document)}: what you write for it is too.` : ''}`,
+  ];
+  if (continued) return [...lines, ''];
+  lines.push(
+    `- Write a new document, and the text of a new work item or test case, in ${named(input.project)}. A change to a document that exists is in the language that document is in. Both hold also when the sources, the code or this chat are in another language; quote a source in the language it is in.`,
+    '- Leave as they are: IDs, file names, names in the code, front matter at the top of a document, and the keys of a task list (`_Requirements: 1.1_`, `_Depends: 2_`).',
+    '- Answer the person in the language they write in.',
+  );
+  for (const language of new Set([input.project, ...(document ? [document] : [])])) {
+    if (language === 'en') continue;
+    lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language));
+  }
+  return [...lines, ''];
+}
 
 /** FB-3: what the feedback writes propose, while `specs.feedback_agent` is on. */
 export const AGENT_CHAT_FEEDBACK_TOOL_LINE =

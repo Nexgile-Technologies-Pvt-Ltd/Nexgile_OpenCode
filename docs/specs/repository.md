@@ -81,6 +81,25 @@ the file it rests on is reviewed and kept with the requirement:
 Edit it by hand only to take an entry out before an import. An import adds and never takes away, so an entry removed
 from the file stays a source here.
 
+### The language of a document
+
+A requirements document or a bug report in German or French says so in its front matter (LNG-3), which is part of the
+file like the rest of its text:
+
+```markdown
+---
+language: de
+---
+
+# Anforderungsdokument: Kasse
+```
+
+A project whose documents are in English writes none, so its files are as they always were. The export writes the line,
+an import reads it back byte for byte, also into a project of another language, and the desktop app and a coding agent
+read the document's language from it ([Languages](checks.md#languages)). Design documents and task lists have no such
+line: they follow their spec's requirements. A file whose `language` is none of the three is imported as it is, and the
+checks say so (`SPEC_LANGUAGE_UNKNOWN`).
+
 ## Export
 
 **Export to repository** on a project (Editors, Admins and Owners) picks the connected repository, the specs (all of

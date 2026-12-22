@@ -25,9 +25,22 @@ export function kindIsSource(kind: SpecDocumentKind): boolean {
 /** The kinds whose text is Markdown: every kind but the source kinds ({@link kindIsSource}). */
 export const MARKDOWN_DOCUMENT_KINDS: readonly SpecDocumentKind[] = SPEC_DOCUMENT_KINDS.filter((kind) => !kindIsSource(kind))
 
-/** Kinds whose first node may be YAML front matter (`---` … `---`), as steering files have (system design documents too, SPC-09, and skills, SSK-1). */
+/**
+ * Kinds whose first node may be YAML front matter (`---` … `---`), as steering files have (system design documents too,
+ * SPC-09, and skills, SSK-1). LNG-3: a requirements document and a bug report too, for their language
+ * ({@link kindHasLanguageOnly}).
+ */
 export function kindHasFrontMatter(kind: SpecDocumentKind): boolean {
-  return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill'
+  return kind === 'steering' || kind === 'product' || kind === 'system_design' || kind === 'skill' || kindHasLanguageOnly(kind)
+}
+
+/**
+ * LNG-3: kinds whose front matter says the document's language (`language: de`) and nothing else is read from it. In
+ * them only front matter with a `language` is front matter: a document that starts with a line of dashes for another
+ * reason stays the rule and the text it always was.
+ */
+export function kindHasLanguageOnly(kind: SpecDocumentKind): boolean {
+  return kind === 'requirements' || kind === 'bugfix'
 }
 
 /** The largest spec document the Specs product stores, in UTF-8 bytes (512 KB, SPC-01). */

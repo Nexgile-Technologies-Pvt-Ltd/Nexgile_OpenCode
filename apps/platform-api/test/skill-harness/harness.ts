@@ -75,6 +75,7 @@ import {
   type AgentChatPromptDocument,
   type AgentChatPromptRuleSkill,
   type AgentChatTurnMessage,
+  agentChatLanguageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
@@ -106,9 +107,10 @@ import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { normaliseRepoPath, type CoveringLink } from '../../src/specs/design-docs/linking.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { itemMentionsOfLinks } from '../../src/specs/design-docs/mentions.ts'
@@ -721,6 +723,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const context: AgentChatPromptContext | null = contextDocument ? { kind: 'document', document: prompted.context!, headingId: null, selection: null } : null
     // DSI-4: the agreed terms that occur in the document and the question (turns.ts)
     const termLines = switches.terms === false ? [] : termsPromptLines(termsUsedIn([person.text, contextDocument?.markdown ?? '', ...person.attachments.map((a) => a.text ?? '')], projectTerms))
+    // LNG-3: the language of the project's documents and of this one, when one is not English (turns.ts)
+    const languageLines = agentChatLanguageLines({
+      project: fixture.language,
+      document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
+    })
     const prompts = agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -749,8 +756,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       contracts: switches.tools && switches.writes && switches.contracts !== false,
       terms: switches.tools && switches.terms !== false,
       messages: conversation(),
-      skill: (withTools) => [...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
-      followUpSkill: [...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
+      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
+      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text } })),
@@ -2205,8 +2212,7 @@ function createdDocuments(fixture: SkillFixture, proposal: SkillProposal, turn: 
     const first: SpecDocKind = type === 'bugfix' ? 'bugfix' : input.flow === 'design-first' ? 'design' : 'requirements'
     const kinds: SpecDocKind[] = type === 'bugfix' ? ['bugfix', 'design', 'tasks'] : ['requirements', 'design', 'tasks']
     return kinds.map((kind) => {
-      const starter = buildStarterDocument(kind, input.title, undefined, type)
-      const markdown = kind === first ? body(starter.split('\n')[0]!) : starter
+      const markdown = kind === first ? body(starterTitleOnly(kind, input.title, type, fixture.language).trimEnd()) : buildStarterDocument(kind, input.title, undefined, type, undefined, undefined, { language: fixture.language })
       return { id: id('spec', kind), kind, title: /^# +(.+?)\s*$/m.exec(markdown)?.[1] ?? kind, name: null, spec, markdown, revision: 1, skillSource: null }
     })
   }

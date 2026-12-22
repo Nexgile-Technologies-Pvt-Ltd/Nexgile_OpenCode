@@ -33,6 +33,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { findTermUses } from '@nexgile/spec-model/terms'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -48,6 +49,7 @@ import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { putWritingStandard } from '../../templates.ts'
 import { agentJobTokenSeconds, agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
@@ -546,6 +548,98 @@ describe('refine and every target', () => {
     const ids = (await suggestionsOf(docId)).map((r) => r.id)
     expect((await acceptAll(docId, ids)).status).toBe(200)
     expect((await markdownOf(docId)).trim()).toBe(DRAFT_MD.trim())
+  })
+
+  describe('in a project whose documents are in German (LNG-3)', () => {
+    let german = ''
+    const TITLE_DE = '---\nlanguage: de\n---\n\n# Anforderungsdokument: Sitzungsende\n'
+    const REQUIREMENT_DE = [
+      '## Anforderungen',
+      '',
+      '### Anforderung 1: Ende einer ruhenden Sitzung',
+      '',
+      '**User Story:** Als Kunde möchte ich nach einer Pause abgemeldet werden, damit niemand sonst mein Konto benutzt.',
+      '',
+      '#### Akzeptanzkriterien',
+      '',
+      '1. WENN eine Sitzung 15 Minuten ruht, MUSS der Dienst die Sitzung beenden',
+      '2. FALLS die Abmeldung fehlschlägt, DANN MUSS der Dienst eine Meldung anzeigen',
+      '',
+    ].join('\n')
+    const accepted = async (documentId: string) => {
+      expect((await acceptAll(documentId, (await suggestionsOf(documentId)).map((r) => r.id))).status).toBe(200)
+      return markdownOf(documentId)
+    }
+
+    const inGerman = async (input: { kind: 'draft' | 'refine'; target: DocKind; specId: string; instruction?: string }): Promise<string> =>
+      (await createDirect({ requestedBy: P.editor.userId, projectId: german, ...input })).id
+
+    beforeAll(async () => {
+      const actor = { userId: P.owner.userId, source: 'person' as const }
+      await w.t.db.withOrg(
+        A,
+        async (tx) => {
+          german = (await createProject(tx, sctx, actor, { name: 'Kasse', key: 'KAS', description: 'LNG-3', visibility: 'private' })).id
+          await putMember(tx, sctx, actor, german, P.editor.userId, 'editor')
+          await putWritingStandard(tx, sctx, actor, german, { ...DEFAULT_REQUIREMENTS_STANDARD, language: 'de' })
+        },
+        { userId: P.owner.userId },
+      )
+    })
+
+    // its agent workspace takes one of the organisation's places, which the later tests need
+    afterAll(async () => {
+      await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = ${new Date(w.clock.now)} where spec_project_id = ${german}`
+    })
+
+    test('Draft and Refine ask for the document\'s language, also from an English instruction, and the front matter that says it stays', async () => {
+      const spec = await newSpec({ project: german, markdown: { requirements: TITLE_DE } })
+      const docId = spec.docs.requirements!
+      // the answer leaves the front matter out, as an agent may
+      script = () => ({ reply: replyWith(`# Anforderungsdokument: Sitzungsende\n\n${REQUIREMENT_DE}`, 'Hier ist das Dokument.') })
+      const draft = await inGerman({ kind: 'draft', target: 'requirements', specId: spec.specId, instruction: 'Sessions end after 15 minutes, as our English policy says.' })
+      await dispatchAll()
+      expect(await jobRow(draft)).toMatchObject({ status: 'succeeded', skippedCount: 0 })
+      const prompt = requestOf(draft)!.prompt
+      for (const words of ['German (Deutsch)', 'Akzeptanzkriterien', 'WENN', 'FALLS', 'MUSS', 'DARF NICHT', '**User Story:** Als ']) expect(prompt).toContain(words)
+      const written = await accepted(docId)
+      expect(written).toBe(`${TITLE_DE}\n${REQUIREMENT_DE}`)
+      expect(lintEarsRequirements(parseRequirementsMd(written)).filter((d) => d.severity === 'error')).toEqual([])
+
+      const better = '2. FALLS die Abmeldung fehlschlägt, DANN MUSS der Dienst die Meldung „Bitte erneut abmelden“ anzeigen'
+      const refined = written.replace(/^2\. .*$/m, better)
+      script = () => ({ reply: replyWith(refined) })
+      const refine = await inGerman({ kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Say which message is shown.' })
+      await dispatchAll()
+      expect(await jobRow(refine)).toMatchObject({ status: 'succeeded', suggestionCount: 1, skippedCount: 0 })
+      expect(requestOf(refine)!.prompt).toContain('German (Deutsch)')
+      expect(await accepted(docId)).toBe(refined)
+    })
+
+    test('a design follows its requirements; a document in English in the same project is asked for in English', async () => {
+      const spec = await newSpec({ project: german, flow: 'quick', markdown: { requirements: `${TITLE_DE}\n${REQUIREMENT_DE}` } })
+      script = () => ({ reply: replyWith('# Designdokument: Sitzungsende\n\n## Überblick\n\nEin Dienst beendet ruhende Sitzungen.\n') })
+      const design = await inGerman({ kind: 'draft', target: 'design', specId: spec.specId })
+      await dispatchAll()
+      expect(await jobRow(design)).toMatchObject({ status: 'succeeded' })
+      expect(requestOf(design)!.prompt).toContain('German (Deutsch)')
+
+      const english = await newSpec({ project: german, markdown: { requirements: DRAFT_MD } })
+      script = () => ({ reply: DRAFT_REPLY })
+      const refine = await inGerman({ kind: 'refine', target: 'requirements', specId: english.specId, instruction: 'Look again' })
+      await dispatchAll()
+      const prompt = requestOf(refine)!.prompt
+      expect(prompt).not.toContain('Akzeptanzkriterien')
+      expect(prompt).toContain('WHEN')
+    })
+
+    test('a project in English: the prompt says nothing of languages', async () => {
+      const spec = await newSpec()
+      script = () => ({ reply: DRAFT_REPLY })
+      const { id } = await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId })
+      await dispatchAll()
+      for (const words of ['Deutsch', 'Akzeptanzkriterien', 'the language of the document']) expect(requestOf(id)!.prompt).not.toContain(words)
+    })
   })
 
   const targets: Array<{ name: string; make: () => Promise<{ body: Record<string, unknown>; docId: string; file: string; expect?: string }> }> = [

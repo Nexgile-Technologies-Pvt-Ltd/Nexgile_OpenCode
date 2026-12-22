@@ -350,7 +350,7 @@ const RawBlock = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['pre', mergeAttributes(HTMLAttributes, { 'data-type': 'raw-block' }), ['code', 0]],
 })
 
-/** YAML front matter of steering and product documents, as text. */
+/** YAML front matter of steering and product documents, and the language of a requirements document (LNG-3), as text. */
 const FrontMatter = Node.create({
   name: N.frontMatter,
   content: 'text*',

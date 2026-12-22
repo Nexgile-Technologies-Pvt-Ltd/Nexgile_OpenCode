@@ -36,16 +36,17 @@ describe('the Templates tab', () => {
 
 describe('GRN-9: the writing standard', () => {
   test('a change of any one switch is a change', () => {
-    const base = { requirementIds: 'numbered', terminology: false, behaviourRules: false } as const
+    const base = { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en' } as const
     expect(sameStandard(base, { ...base })).toBe(true)
     expect(sameStandard(base, { ...base, requirementIds: 'stable' })).toBe(false)
     expect(sameStandard(base, { ...base, terminology: true })).toBe(false)
     expect(sameStandard(base, { ...base, behaviourRules: true })).toBe(false)
+    expect(sameStandard(base, { ...base, language: 'de' })).toBe(false)
   })
 
   test('every string it shows exists', () => {
     for (const key of Object.keys(strings).filter((k) => k.startsWith('specs.project.writingStandard.'))) expect(strings[key]).toBeTruthy()
-    for (const key of ['ids.numbered', 'ids.numberedHint', 'ids.stable', 'ids.stableHint', 'sections.terminology', 'sections.behaviourRules', 'title', 'readOnly', 'save', 'saved']) {
+    for (const key of ['ids.numbered', 'ids.numberedHint', 'ids.stable', 'ids.stableHint', 'sections.terminology', 'sections.behaviourRules', 'language.label', 'language.hint', 'title', 'readOnly', 'save', 'saved']) {
       expect(strings[`specs.project.writingStandard.${key}`]).toBeTruthy()
     }
   })

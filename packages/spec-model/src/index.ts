@@ -27,6 +27,7 @@ export {
   lintEarsRequirements,
   buildRequirementsTemplate,
   requirementsPromptGuide,
+  translatedFormsGuide,
   type EarsPattern,
   type EarsPatternId,
   type EarsStatement,

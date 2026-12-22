@@ -13,6 +13,8 @@
  * - DSI-4: the terms agreed for the project (`terms/project-terms.ts`) go with each run, so the words it says not to use
  *   are marked with a hint; a list that arrives or changes after a run starts another one, and typing never waits for
  *   it. **Replace** proposes the agreed word in the place of the one found, as a suggestion (never a direct edit).
+ * - LNG-3: a requirements document or a bug report that shows no language of its own is read in the project's, which is
+ *   read once a page (`id-style.ts`) and goes with each run the same way.
  * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
  *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
  */
@@ -27,6 +29,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { revealRange } from '../editor/reveal'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
+import { knownStandard, loadStandard } from './id-style'
 import { placeFindings, placeLines } from './placement'
 import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
@@ -162,6 +165,22 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     })
   }
 
+  let language = target.projectId ? knownStandard(target.projectId)?.language : undefined
+  let languageAsked = false
+  const loadLanguage = () => {
+    if (!api || !target.projectId || !SPEC_KINDS.has(target.kind)) return
+    const known = knownStandard(target.projectId)
+    if (known) language = known.language
+    else if (!languageAsked) {
+      languageAsked = true
+      void loadStandard(target.orgId, target.projectId, api).then((standard) => {
+        if (stopped || standard.language === (language ?? 'en')) return
+        language = standard.language
+        schedule()
+      })
+    }
+  }
+
   const loadServer = () => {
     if (!api || serverLoading || now() - serverAt < refreshMs) return
     serverAt = now()
@@ -202,6 +221,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     if (stopped || editor.isDestroyed) return
     const mine = ++round
     loadTerms()
+    loadLanguage()
     await loadOthers()
     if (stopped || mine !== round || editor.isDestroyed) return
     const doc: ProseMirrorNode = editor.state.doc
@@ -218,7 +238,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const started = now()
     let result
     try {
-      result = await client.run(files, terms.list.length > 0 ? { ...options, terms: terms.list } : options)
+      result = await client.run(files, { ...options, ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -241,6 +261,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       findings: [...ownShown, ...shown(rest, t, 'o-', () => false)],
       omitted: result.omitted,
       traceability: result.traceability ?? null,
+      language: result.languages?.find((l) => l.file === target.kind) ?? null,
       durationMs: Math.round(now() - started),
     })
     loadServer()

@@ -46,6 +46,7 @@ import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import { orgScope } from '../authz/authorize.ts'
@@ -277,14 +278,19 @@ async function hasItemsWithoutPhase(tx: OrgTx, projectId: string): Promise<boole
   return rows.length > 0
 }
 
-/** The starter text a spec's design may have begun with: headings alone, the two levels, a bug fix design. */
+/**
+ * The starter text a spec's design may have begun with: headings alone, the two levels, a bug fix design; in every
+ * language, since the project's may have been another one when the spec was made (LNG-3).
+ */
 function designStarters(title: string): Set<string> {
-  return starterLines([
-    buildStarterDocument('design', title, undefined, 'feature'),
-    buildDesignTemplate(title, 'high-level'),
-    buildDesignTemplate(title, 'low-level'),
-    buildBugfixDesignTemplate(title),
-  ])
+  return starterLines(
+    SPEC_LANGUAGES.flatMap((language) => [
+      buildStarterDocument('design', title, undefined, 'feature', undefined, undefined, { language }),
+      buildDesignTemplate(title, 'high-level', language),
+      buildDesignTemplate(title, 'low-level', language),
+      buildBugfixDesignTemplate(title, language),
+    ]),
+  )
 }
 
 /** Of the newest specs whose requirements (or bug report) are approved and whose design is not, one has an empty design. */
@@ -366,14 +372,17 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
-    const starters = [buildStarterDocument(r.kind, r.title, undefined, r.type)]
-    if (r.kind === 'requirements') starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard }))
+    // LNG-3: in every language, since the project's may have been another one when the spec was made
+    const starters = SPEC_LANGUAGES.flatMap((language) => [
+      buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, undefined, { language }),
+      ...(r.kind === 'requirements' ? [buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language })] : []),
+    ])
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
     if (r.kind === 'requirements') {
       // RPL-2: a spec that moves data starts with criteria of its own
       const migration = templates.get('spec-migration-requirements')
-      starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
-      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, starter: 'data_migration' }))
+      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
+      for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
     }
     return hasOwnText(r.markdown, starters)
   })
