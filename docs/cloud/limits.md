@@ -117,6 +117,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.create` (POST /api/v1/orgs) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.delete` (DELETE /api/v1/orgs/:orgId) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.describePictures.get` (GET /api/v1/orgs/:orgId/settings/describe-pictures) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `orgs.describePictures.set` (PUT /api/v1/orgs/:orgId/settings/describe-pictures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.egress.set` (PUT /api/v1/orgs/:orgId/settings/egress) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -369,6 +371,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.personalData.decide` (POST /api/v1/orgs/:orgId/knowledge/:fileId/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `specs.knowledge.personalData.examples` (GET /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples) | person | 30 | 10 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `specs.knowledge.personalData.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId/personal-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `specs.knowledge.pictures.confirm` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `specs.knowledge.pictures.describe` (POST /api/v1/orgs/:orgId/knowledge/:fileId/pictures/describe) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `specs.knowledge.pictures.forget` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `specs.knowledge.pictures.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
+| `specs.knowledge.pictures.view` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -1041,6 +1048,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
 | Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
+| Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
+| Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |

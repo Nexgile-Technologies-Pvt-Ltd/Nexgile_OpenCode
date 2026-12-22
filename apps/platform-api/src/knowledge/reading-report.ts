@@ -17,10 +17,10 @@ import {
   type KnowledgeReadingNote,
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
+import { PICTURE_KEY, PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). */
-export const KNOWLEDGE_CONVERTER_VERSION = 11
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). */
+export const KNOWLEDGE_CONVERTER_VERSION = 12
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -91,7 +91,7 @@ export function parsePictures(value: unknown, markdown: string): FilePicture[] {
   if (!Array.isArray(value)) return []
   return (value as unknown[]).slice(0, PICTURES_MAX).flatMap((item) => {
     const { key, number, place, at, viewable } = (item ?? {}) as Partial<Record<keyof FilePicture, unknown>>
-    if (typeof key !== 'string' || !/^[0-9a-f]{32}$/.test(key) || typeof number !== 'number' || typeof at !== 'number') return []
+    if (typeof key !== 'string' || !PICTURE_KEY.test(key) || typeof number !== 'number' || typeof at !== 'number') return []
     if (!markdown.startsWith(pictureWords(number), at)) return []
     return [{ key, number, at, place: typeof place === 'string' ? placeOf(place) : '', viewable: viewable === true }]
   })

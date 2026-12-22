@@ -287,6 +287,12 @@ name the items and themes it was given; anything else in its answer is dropped a
   passed; a job that meets it fails as before.
   The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+- **Describe the drawings** (DRD-8, kind `describe_drawings`) is asked for on a knowledge file, by people who may change
+  it ([knowledge.md](knowledge.md#describe-the-pictures-in-a-file)). The prompt has the numbers and places of up to 20
+  pictures and up to 600 characters of the file's text on each side of them, as data. The agent looks at each picture with
+  `view_knowledge_image`; without that tool the job ends `turn_failed` instead of guessing. Its answer only proposes. It
+  counts toward the limits below as every job does. A file of the organisation is described in the agent workspace of the
+  organisation's own knowledge.
 - **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
   has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
   `list_document_comments`, `search_knowledge`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`

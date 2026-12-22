@@ -176,6 +176,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
   }
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
+  // DRD-8: the words about a picture
+  if (code === 'secret_in_description') return { key: 'specs.knowledge.pictures.errors.secret' }
   if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
   if (code === 'feature_disabled') {

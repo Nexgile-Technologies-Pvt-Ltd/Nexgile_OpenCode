@@ -39,6 +39,7 @@ import {
   KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
   KNOWLEDGE_FOLDERS_PER_PLACE,
   KNOWLEDGE_QUOTES_MAX,
+  KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
@@ -77,6 +78,7 @@ import {
   THEME_CASE_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
@@ -175,6 +177,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.personalData.*', 'DSI-6'],
+  ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -250,6 +253,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
   ['specs.knowledge.quotes', 'TRC-1'],
+  ['specs.knowledge.pictures.*', 'DRD-8'],
   ['specs.knowledge.org.sources.*', 'SRC-1'],
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
@@ -1069,6 +1073,8 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
     row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),
     row('Time that files from before take to get their vectors', 'platform-api instance', `${num(k.embedFillPercent)} %`, 'KNOWLEDGE_EMBED_FILL_PERCENT', '—', 'the rest of the time is left free; a new file does not wait'),
+    { what: 'Pictures of a knowledge file that people and the agent can describe', key: 'file', limit: num(KNOWLEDGE_PICTURES_MAX), window: '—', over: 'the pictures after them are counted in the file\'s note, without a mark in its text', owner: 'DRD-8' },
+    { what: 'Pictures one Describe the drawings looks at', key: 'agent job', limit: num(DESCRIBE_DRAWINGS_MAX_PICTURES), window: '—', over: 'the others wait for the next time someone presses the button', owner: 'DRD-8' },
     {
       what: 'Knowledge files read again after the converter improved (`knowledge.reconvert`)',
       key: 'organisation',

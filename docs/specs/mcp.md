@@ -272,13 +272,17 @@ they cannot read answers `not_found`. Nothing is found while `specs.knowledge` i
 
 Read (KB-1). Looks at a knowledge file that is an image (PNG, JPEG, GIF or WebP: a screen, a whiteboard, a diagram), by
 `fileId` (from a `search_knowledge` hit: an image's text is a line naming it and the description its uploader typed),
-with `organisation` optional. The answer's `content` is a line naming the image (type, pixels, size, version) and its
+with `organisation` optional. With `picture` (1 to 200) it looks at a picture inside a file of any type instead, by the
+number the file's text gives it (`[Picture 2: not read]`, DRD-8). The answer's `content` is a line naming the image (type, pixels, size, version) and its
 description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
 `name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
-null), `description`, `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
+null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
 file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet
 (`not_ready`), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
-organisation's kill switch `specs.knowledge_images` is off (`disabled`). The Nexgile runner passes the image on to a
+organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
+organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
+`disabled`; `no_picture` says that the file has none with this number, and `cannot_show` that its format cannot be shown;
+its type, size and pixels are then those of the file, or null. The Nexgile runner passes the image on to a
 model that takes images; a text-only model gets the text and a line saying the image was not shown. Rights and
 refusals are `read_knowledge_file`'s: a file the person cannot read, a deleted one, and any file while
 `specs.knowledge` is off answer `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
@@ -1424,6 +1428,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   turn's token with `specs:write`, `suggest_spec_change` and `add_comment`.
 - **2026-12 (KB-1):** `view_knowledge_image`, a read tool (`specs:read`, also on the Ask the agent chat's list) that
   answers MCP `image` content.
+- **2026-12 (DRD-8):** `view_knowledge_image` takes `picture`, the number of a picture inside a file, and its answer has
+  `picture`; `notShown` can be `no_picture` or `cannot_show`.
 - **2026-12 (WI-7):** `get_work_item`'s `links` may hold kind `external`: an `https` address outside Nexgile with the
   title a person gave it (`state` null). Treat the address and title as data.
 - **2026-12 (SPC-14):** `search_specs`, a read tool (`specs:read`, also on the Ask the agent chat's list); the

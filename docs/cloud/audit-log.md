@@ -281,6 +281,7 @@ audit rows until retention or OPS-07 removes them.
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
 | `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
 | `org.specs_web_search_changed` | `organization` | `enabled` |  | The Specs agent's web search was turned on or off for the organisation (AGT-8). |
+| `org.describe_pictures_changed` | `organization` | `enabled` |  | The agent was allowed to look at the pictures in knowledge files to describe them, or no longer (DRD-8). |
 | `org.personal_data_policy_changed` | `organization` | `changes` |  | What happens with a kind of personal data that is found (ask, mask, refuse, allow) was changed for the organisation (DSI-6). |
 | `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
 | `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
@@ -574,6 +575,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.file_added` | `knowledge_file` | `project_id`, `version`, `kind`, `size_bytes`, `content_type` |  | A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. |
 | `specs.knowledge.file_renamed` | `knowledge_file` | `project_id` |  | A knowledge file was renamed (neither name is recorded). |
 | `specs.knowledge.file_described` | `knowledge_file` | `project_id`, `described` |  | An image's description was set (`described`: true) or removed (KB-1); the text is not recorded. The image is converted again with it. |
+| `specs.knowledge.picture_described` | `knowledge_file` | `project_id`, `by_agent`, `corrected` |  | A person confirmed what the agent wrote about a picture in a knowledge file (`by_agent`; `corrected`: with other words), or wrote it (DRD-8). The words are not recorded. |
+| `specs.knowledge.picture_description_removed` | `knowledge_file` | `project_id`, `by_agent`, `confirmed` |  | A person took away the description of a picture in a knowledge file (`confirmed`), or refused what the agent proposed (DRD-8). |
 | `specs.knowledge.file_moved` | `knowledge_file` | `from_project_id`, `to_project_id` |  | A knowledge file was moved between a project and the organisation's own files (null: the organisation). |
 | `specs.knowledge.file_deleted` | `knowledge_file` | `project_id`, `versions` |  | A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes. |
 | `specs.knowledge.ingest_retried` | `knowledge_file` | `version` |  | A person asked to convert a failed knowledge file again. |

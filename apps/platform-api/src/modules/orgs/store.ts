@@ -22,6 +22,7 @@ import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgR
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
+import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
@@ -414,6 +415,24 @@ export class OrgStore {
       set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('webSearch', ${enabled}::boolean), true)
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.specs_web_search_changed', { type: 'organization', id: tx.orgId }, { enabled })
+    return enabled
+  }
+
+  /** DRD-8: whether the organisation's agent may look at pictures in knowledge files (`settings.specs.describePictures`; absent: no). */
+  async describePictures(tx: OrgTx): Promise<boolean> {
+    return describePicturesAllowed(tx)
+  }
+
+  /** DRD-8: allow or forbid that; `org.describe_pictures_changed` when it changed. */
+  async setDescribePictures(tx: OrgTx, actor: Actor, enabled: boolean): Promise<boolean> {
+    const rows = await tx.named('orgs.describe_pictures_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if ((await describePicturesAllowed(tx)) === enabled) return enabled
+    await tx.named('orgs.describe_pictures_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('describePictures', ${enabled}::boolean), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.describe_pictures_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
   }
 

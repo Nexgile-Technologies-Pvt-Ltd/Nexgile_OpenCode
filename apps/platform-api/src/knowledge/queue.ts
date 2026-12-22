@@ -14,6 +14,8 @@
  * - SRC-5's `knowledge.ingest_synced`: `knowledge.ingest` of a file a sync copied, claimed after everything else; and
  *   `knowledge.sync_list` and `knowledge.sync_copy` `{ runId, step }`: the next step of a sync run (`sync.ts`), each queued
  *   by the step before with the key `knowledge-sync:<runId>:<step>`, so a run never has two;
+ * - DRD-8's `knowledge.pictures` `{ fileId }`: a file's text again with the descriptions of its pictures
+ *   (`pictures/apply.ts`), once per INDEX_BUCKET_MS however many a person confirms in them;
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -29,6 +31,9 @@ export const RECONVERT_JOB = 'knowledge.reconvert'
 export const INGEST_MAX_ATTEMPTS = 3
 export const DOCUMENT_INDEX_JOB = 'knowledge.document_index'
 export const LANGUAGE_JOB = 'knowledge.language'
+export const PICTURES_JOB = 'knowledge.pictures'
+/** DRD-8: how long a confirmed description waits for others of the same file. */
+export const PICTURES_WAIT_MS = 3_000
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
 
@@ -75,6 +80,18 @@ export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {
 /** LNG-2: queues the file to be read again in the language chosen now (each choice, even two in one second). */
 export async function enqueueLanguage(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: LANGUAGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-language:${fileId}:${Bun.randomUUIDv7()}` }, tx)
+}
+
+/**
+ * DRD-8: queues the file's text to take the descriptions of its pictures as they are now (`now`: when one changed, in
+ * milliseconds), one job for those that a person confirms one after the other. The caller holds the file's lock, which
+ * the job takes before it reads the descriptions: a job that waits still has this change to read.
+ */
+export async function enqueuePictures(tx: OrgTx, input: { fileId: string; now: number }): Promise<void> {
+  const waiting = await tx.named('knowledge.pictures.waiting')`
+    select 1 from jobs where org_id = ${tx.orgId} and kind = ${PICTURES_JOB} and status in ('queued', 'failed') and payload ->> 'fileId' = ${input.fileId} limit 1`
+  if (waiting.length > 0) return
+  await IN_TX.enqueue({ kind: PICTURES_JOB, orgId: tx.orgId, payload: { fileId: input.fileId }, maxAttempts: INGEST_MAX_ATTEMPTS, runAt: new Date(input.now + PICTURES_WAIT_MS) }, tx)
 }
 
 /** KB-3: queues the indexing of a note's document (`now`: when the change happened, in milliseconds). */

@@ -19,6 +19,8 @@
  * DSI-6: `specs.knowledge.personalData.*`, what was found in a file, some values partly covered, and the decision
  * (`knowledge.manage`: whoever may delete the file); a held file's bytes and text answer 409 to everyone.
  *
+ * DRD-8: `specs.knowledge.pictures.*`, the pictures in a file and what is known of them (pictures/routes.ts).
+ *
  * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
  * `specs.knowledge_folders` stops the folder changes (the route gate) and filing (403 `feature_disabled` from the
@@ -61,6 +63,7 @@ import { createFolder, deleteFolder, listFolders, updateFolder } from './folders
 import { conversionPlaces, readAll } from './ingest.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
+import { pictureHandlers } from './pictures/routes.ts'
 import { createPgKnowledgeRetriever } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { knowledgeFilePassages } from './text.ts'
@@ -355,6 +358,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         return { version: text?.version ?? null, ...quotePieces(text?.passages ?? [], { query: query.q, limit: KNOWLEDGE_QUOTES_MAX }) }
       },
     },
+    ...pictureHandlers(deps),
 
     'specs.knowledge.update': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },

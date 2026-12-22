@@ -192,6 +192,10 @@ describe('the registry', () => {
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
+      'specs.knowledge.pictures.describe': 'specs.knowledge_drawings',
+      'specs.knowledge.pictures.confirm': 'specs.knowledge_drawings',
+      'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

@@ -687,6 +687,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`. Runbooks:
   [specs-knowledge.md](specs-knowledge.md), [specs-agent-jobs.md](specs-agent-jobs.md).
 
+### specs.knowledge_drawings
+
+- **When**: the descriptions of pictures in knowledge files (DRD-8) misbehave: the agent proposes what is not in the
+  pictures, its jobs cost too much, or pictures must not reach an AI provider for now.
+- **What people see**: **Describe the drawings** is replaced by a sentence, and confirming, writing and taking away a
+  description answer 403 "This feature is turned off for now.". A job that waits ends `feature_disabled`, and
+  `view_knowledge_image` does not show a picture inside a file (`notShown: disabled`). **Keeps working**: the list of a
+  file's pictures and what was confirmed before, which stays in the file's text and in search. To stop only the agent for
+  one organisation, its owner can turn off the setting **The agent may look at pictures in files**.
+- **Command and back on**: `kill specs.knowledge_drawings`, then `set specs.knowledge_drawings --enabled true`. Runbook:
+  [specs-knowledge.md](specs-knowledge.md).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
