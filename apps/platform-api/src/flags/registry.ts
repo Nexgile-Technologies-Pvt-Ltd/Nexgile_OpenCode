@@ -408,12 +408,12 @@ export const FLAGS = [
   },
   {
     key: 'specs.repo_sync',
-    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks and path picker (links keep their last status).",
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks, path picker and RPO-1's check in the other repositories (links keep their last status).",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut'] },
+    gates: { routes: ['specs.exports.create', 'specs.imports.create', 'specs.imports.apply', 'specs.designDocs.check', 'specs.designDocs.paths', 'specs.designDocs.coverageLeftOut', 'specs.designDocs.elsewhere'] },
     enforcedIn: 'specs/repo-sync/jobs.ts (a queued export fails with feature_disabled before it calls GitHub); specs/design-docs/jobs.ts (a queued link check does nothing)',
   },
   {
@@ -512,6 +512,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.project.sources.create', 'specs.knowledge.sources.update', 'specs.knowledge.sources.seen'] },
     enforcedIn: 'the route gate of the four source changes and knowledge/routes.ts (an upload whose files have a source), each per organisation and person',
+  },
+  {
+    key: 'specs.knowledge_sync',
+    description:
+      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.sources.sync'] },
+    enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.done_work_items',
@@ -891,6 +902,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: [] },
     enforcedIn: 'mcp/tools/index.ts and mcp/tools/report-security-finding.ts (the tool) and specs/agent-chat/turns.ts (the prompt)',
+  },
+  {
+    key: 'specs.code_rules',
+    description:
+      "Leaving copied libraries and generated files out (CIX-5): while off, only the folders and types that were always left out are, and the repository's .nexgileignore in a workspace's code index; .gitattributes, a project's folder choices and what generated files say of themselves do not hold, so the code coverage, the drift lists and the code index count committed libraries again. A folder choice answers 403 feature_disabled; the ones made are kept. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeRules.set'] },
+    enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
     key: 'specs.hosted_model',

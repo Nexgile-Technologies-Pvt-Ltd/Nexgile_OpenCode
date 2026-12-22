@@ -1,7 +1,7 @@
 /**
  * The status of each code link in the editor (SPC-09 step 5; a `#[[file:…]]` reference too, BRN-3.3): a link found on the default branch gets a file mark, a
  * missing one "Not on main at abc1234", or "New file" inside a feature design's "Modules and Files" section (a file
- * the design adds). Links not checked yet, outside the repository, to documents or outside addresses get nothing here
+ * the design adds); one into a repository the project does not connect says that (RPO-1). Links not checked yet, outside the repository, to documents or outside addresses get nothing here
  * (the Links tab lists them all).
  *
  * The statuses come from the links route (`links-store.ts`) through a transaction meta; the marks are found once per
@@ -14,6 +14,7 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isSafeHref, N, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import type { DocumentLink } from '@nexgile/platform-client'
 import { linkBadge, MODULES_AND_FILES, type LinkBadge } from './links-model'
 
@@ -36,9 +37,6 @@ export function findAgain(tr: Transaction, before: DecorationSet, mapped: Decora
   if ((tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin) return true
   return mapped.find().length < before.find().length
 }
-
-/** A steering reference as the service reads it (`links.ts`' `REFERENCE_PATTERN`; the desktop's). */
-const REFERENCE = /#\[\[(?:file|folder):[^\]\n]+?\]\]/g
 
 /** A link's text in the document: its address, its range and whether it is under "Modules and Files". */
 export interface LinkRange {
@@ -63,7 +61,7 @@ export function linkRanges(doc: ProseMirrorNode, kind: SpecDocumentKind): LinkRa
     const inModulesAndFiles = kind === 'design' && section === MODULES_AND_FILES.toLowerCase()
     // BRN-3.3: a `#[[file:…]]` or `#[[folder:…]]` reference in the text, stored as written (never in a code span)
     if (!mark && !node.marks.some(m => m.type.name === N.code)) {
-      for (const m of (node.text ?? '').matchAll(REFERENCE)) out.push({ href: m[0], from: pos + m.index, to: pos + m.index + m[0].length, inModulesAndFiles })
+      for (const m of (node.text ?? '').matchAll(CODE_REFERENCE_PATTERN)) out.push({ href: m[0], from: pos + m.index, to: pos + m.index + m[0].length, inModulesAndFiles })
     }
     // an unsafe address (`javascript:` …) is drawn as text by the schema: it gets no status either
     if (!href || !isSafeHref(href)) return false
@@ -86,7 +84,8 @@ function badgeElement(badge: Exclude<LinkBadge, null>, t: Translate): HTMLElemen
     el.setAttribute('aria-label', t('specs.designDocs.status.ok'))
     el.title = t('specs.designDocs.status.ok')
   } else {
-    el.textContent = badge.kind === 'newFile' ? t('specs.designDocs.status.newFile') : t('specs.designDocs.status.notOnMain', { sha: badge.sha })
+    el.textContent =
+      badge.kind === 'newFile' ? t('specs.designDocs.status.newFile') : badge.kind === 'notConnected' ? t('specs.designDocs.status.notConnected') : t('specs.designDocs.status.notOnMain', { sha: badge.sha })
   }
   return el
 }

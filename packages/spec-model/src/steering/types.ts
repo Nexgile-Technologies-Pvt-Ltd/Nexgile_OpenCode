@@ -65,10 +65,15 @@ export interface SteeringFileReference {
   kind: 'file' | 'folder';
   /** The path as written. */
   target: string;
-  /** Absolute path it resolved to. */
+  /** Absolute path it resolved to; for a link into another repository, the path in that repository. */
   path: string;
   /** False when nothing exists at the path (or it is the wrong kind). */
   found: boolean;
+  /**
+   * RPO-1: the repository the reference names (`owner/name//path`) when its file is not in this checkout: it is shown
+   * as text with the repository's name, never as a missing file (`found` is false).
+   */
+  repository?: string;
   /** True when the agent ignore files exclude it (its content is not included). */
   ignored?: boolean;
 }

@@ -4,7 +4,7 @@
  * Built entirely on this machine, with no network and no model calls, so `#codebase` works
  * offline and with any provider. The index:
  *
- * - lists the folder's text files, honoring `.gitignore` (see walker.ts),
+ * - lists the folder's text files, honoring `.gitignore` and the rules of repository-rules.ts (see walker.ts),
  * - splits each file into chunks at symbol definitions (symbols.ts, chunker.ts),
  * - keeps term frequencies per chunk in a compact form (term ids + counts),
  * - stays current: a file watcher re-indexes changed files incrementally (watcher.ts); where the
@@ -19,13 +19,13 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { chunkLines } from './chunker.ts'
-import { classifyPath, leftOutLabel, LeftOutCounter, type LeftOut } from './file-rules.ts'
+import { LeftOutCounter, type LeftOut } from './file-rules.ts'
+import { contentReportOf, NO_CODE_RULES, saysGenerated, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { extractSymbols, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, tokenize } from './tokenize.ts'
 import {
   DEFAULT_WALK_LIMITS,
   IgnoreRules,
-  isIndexableFileName,
   looksLikeText,
   walkIndexableFiles,
   type WalkLimits,
@@ -33,7 +33,8 @@ import {
 } from './walker.ts'
 import { TreeWatcher } from './watcher.ts'
 
-const INDEX_FORMAT_VERSION = 1
+/** Raised when what is read of a file changes (its symbols, its terms, what its first lines say). */
+const INDEX_FORMAT_VERSION = 2
 const BM25_K1 = 1.2
 const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
@@ -112,6 +113,10 @@ export interface CodebaseIndexOptions {
   watch?: boolean
   watchDebounceMs?: number
   logger?: CodebaseIndexLogger
+  /** The folder holds a commit's files and nothing else (the hosted index's worktree): no `.gitignore` applies. */
+  tracked?: boolean
+  /** What the project says of the folder's code (`setCodeRules` changes it). */
+  codeRules?: CodeRules
 }
 
 interface ChunkData {
@@ -133,11 +138,20 @@ interface FileData {
   pathTermIds: Set<number>
 }
 
+/** What the content of a file said, and the file it was read of. */
+interface FoundContent {
+  reason: ContentReason
+  size: number
+  mtimeMs: number
+}
+
 interface PersistedIndex {
   version: number
   root: string
   truncated: boolean
   terms: string[]
+  /** Files that were read and are generated or no text: path, reason, size, modification time. */
+  g: Array<[string, ContentReason, number, number]>
   files: Array<{
     p: string
     s: number
@@ -174,7 +188,11 @@ export class CodebaseIndex {
   private readonly watchEnabled: boolean
   private readonly watchDebounceMs: number
   private readonly logger: CodebaseIndexLogger
-  private readonly rules: IgnoreRules
+  private readonly ignores: IgnoreRules | null
+  private readonly tracked: boolean
+  private codeRules: CodeRules
+  /** The rules of the folder as it was listed last; null before the first list. */
+  private rules: RepositoryRules | null = null
 
   // Term dictionary
   private readonly termIds = new Map<string, number>()
@@ -183,8 +201,8 @@ export class CodebaseIndex {
   private readonly df = new Map<number, number>()
 
   private readonly files = new Map<string, FileData>()
-  /** Files with a text file's name and binary content: read, and not taken. */
-  private readonly binaryFiles = new Set<string>()
+  /** Files whose content says that they are generated or no text. The index takes a generated one when it counts. */
+  private readonly found = new Map<string, FoundContent>()
   private chunkCount = 0
   private totalChunkLength = 0
   private symbolCount = 0
@@ -211,7 +229,9 @@ export class CodebaseIndex {
     this.watchEnabled = options.watch ?? true
     this.watchDebounceMs = options.watchDebounceMs ?? 250
     this.logger = options.logger ?? NOOP_LOGGER
-    this.rules = new IgnoreRules(root)
+    this.tracked = options.tracked ?? false
+    this.codeRules = options.codeRules ?? NO_CODE_RULES
+    this.ignores = this.tracked ? null : new IgnoreRules(root)
   }
 
   // ==========================================================================
@@ -251,6 +271,16 @@ export class CodebaseIndex {
     })
   }
 
+  /**
+   * What the project says of the folder's code from now on; returns whether that is new. The next `refresh` applies it:
+   * files that stay in the index are not read again.
+   */
+  setCodeRules(rules: CodeRules): boolean {
+    if (JSON.stringify([rules.choices, rules.off === true]) === JSON.stringify([this.codeRules.choices, this.codeRules.off === true])) return false
+    this.codeRules = rules
+    return true
+  }
+
   /** Re-indexes the given paths (relative to the root). Used by the watcher and by tests. */
   applyChanges(relPaths: readonly string[]): Promise<void> {
     return this.enqueue(() => this.processChanges(relPaths))
@@ -262,8 +292,9 @@ export class CodebaseIndex {
    */
   rebuild(): Promise<void> {
     return this.enqueue(async () => {
-      this.rules.clear()
+      this.ignores?.clear()
       for (const file of this.files.values()) file.mtimeMs = -1
+      this.found.clear()
       await this.reconcile()
     })
   }
@@ -280,39 +311,41 @@ export class CodebaseIndex {
 
   /**
    * Why the files of `tracked` (all files of the repository) that are not in the index were left out, counted by reason
-   * and label (`classifyPath`), with the two reasons only this index knows: `ignored` by an ignore file, and
+   * and label (`RepositoryRules.verdict`), with what only this index knows: what the files' content said, and
    * `over_limit`. Names no path. Each file has one verdict, so `leftOut.files` and the files in the index add up to
    * `tracked`.
    */
   async leftOut(tracked: Iterable<TrackedFile>): Promise<LeftOut> {
     const counter = new LeftOutCounter()
-    const ignoredDirs = new Map<string, Promise<boolean>>()
-    /** Whether a folder, or one above it, is ignored; asked once per folder. */
-    const dirIgnored = (dir: string): Promise<boolean> => {
-      if (!dir) return Promise.resolve(false)
-      let verdict = ignoredDirs.get(dir)
-      if (!verdict) {
-        const parent = dir.slice(0, Math.max(0, dir.lastIndexOf('/')))
-        verdict = dirIgnored(parent).then(above => above || this.rules.matches(dir, true))
-        ignoredDirs.set(dir, verdict)
-      }
-      return verdict
-    }
     let seen = 0
     for (const file of tracked) {
       if (++seen % 2000 === 0) await yieldToEventLoop()
       if (this.files.has(file.path)) continue
-      let verdict = classifyPath(file.path, file.size, this.limits.maxFileBytes)
-      // An ignore file is what someone chose: it says more than the file's type. A folder that is never entered says it all
-      if (leftOutLabel(file.path, 'ignored') === null) {
-        const dir = file.path.slice(0, Math.max(0, file.path.lastIndexOf('/')))
-        if (await dirIgnored(dir) || await this.rules.matches(file.path, false)) verdict = 'ignored'
+      const said = this.rules?.verdict(file.path, file.size)
+      if (said && said.verdict !== 'indexed') {
+        counter.add(said.verdict, said.label)
+        continue
       }
-      // Indexed by its name, and still not in the index: its content, the file limit, or a checkout larger than Git's blob (LFS)
-      if (verdict === 'indexed') verdict = this.binaryFiles.has(file.path) ? 'binary' : this.truncated ? 'over_limit' : 'too_large'
-      counter.add(verdict, leftOutLabel(file.path, verdict))
+      // Counted by everything but its content, and still not in the index: that content, the file limit, or a checkout
+      // larger than Git's blob (LFS)
+      counter.add(this.found.get(file.path)?.reason ?? (this.truncated ? 'over_limit' : 'too_large'), null)
     }
     return counter.result()
+  }
+
+  /**
+   * What only this index can say of the files of `tracked`, for platform-api, which counts from the host's list
+   * (`contentFactsOf`): the generated and the binary ones by their content, and those whose checkout is over the size
+   * limit while Git's blob is not. At most `max` rows.
+   */
+  contentReport(tracked: readonly TrackedFile[], max: number): { report: ContentReport; cut: boolean } {
+    const found = new Map<string, ContentReason>()
+    for (const file of tracked) {
+      const known = this.found.get(file.path)?.reason
+      if (known) found.set(file.path, known)
+      else if (!this.truncated && !this.files.has(file.path) && this.rules?.verdict(file.path, file.size).verdict === 'indexed') found.set(file.path, 'too_large')
+    }
+    return contentReportOf(found, tracked.map(f => f.path), max)
   }
 
   async search(query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
@@ -410,15 +443,15 @@ export class CodebaseIndex {
 
   /** Walks the tree and brings the index in line with it (new, changed and deleted files). */
   private async reconcile(): Promise<{ dirs: string[] }> {
-    const walk = await walkIndexableFiles(this.root, this.rules, this.limits)
+    const walk = await walkIndexableFiles(this.root, this.ignores, this.limits, this.codeRules)
     this.truncated = walk.truncated
+    this.rules = walk.rules
     const seen = new Set<string>()
     let changed = 0
     let processed = 0
     for (const file of walk.files) {
       seen.add(file.rel)
-      const existing = this.files.get(file.rel)
-      if (existing && existing.size === file.size && existing.mtimeMs === file.mtimeMs) continue
+      if (this.upToDate(file)) continue
       await this.indexFile(file)
       changed++
       if (++processed % 25 === 0) await yieldToEventLoop()
@@ -429,12 +462,26 @@ export class CodebaseIndex {
         changed++
       }
     }
-    for (const rel of this.binaryFiles) if (!seen.has(rel)) this.binaryFiles.delete(rel)
+    for (const rel of this.found.keys()) if (!seen.has(rel)) this.found.delete(rel)
     this.lastFullCheck = Date.now()
     if (changed > 0) this.touched()
     // The watcher learns about folders that appeared since it started
     for (const dir of walk.dirs) this.watcher?.addDir(dir)
     return { dirs: walk.dirs }
+  }
+
+  /** Whether the index holds what this file says now: its text, or that its content is none of the repository's code. */
+  private upToDate(file: WalkedFile): boolean {
+    const known = this.found.get(file.rel)
+    if (known && (known.size !== file.size || known.mtimeMs !== file.mtimeMs)) return false
+    if (known && !this.takes(file.rel, known.reason)) return !this.files.has(file.rel)
+    const existing = this.files.get(file.rel)
+    return existing !== undefined && existing.size === file.size && existing.mtimeMs === file.mtimeMs
+  }
+
+  /** Whether a file with this content is indexed all the same: a generated one that someone said counts. */
+  private takes(rel: string, content: ContentReason): boolean {
+    return content === 'generated' && this.rules?.asksHeader(rel) === false
   }
 
   private startWatching(walkedDirs: string[]): void {
@@ -463,7 +510,7 @@ export class CodebaseIndex {
   }
 
   private async processChanges(relPaths: readonly string[]): Promise<void> {
-    let needsFullCheck = false
+    let needsFullCheck = this.rules === null
     let changed = false
     for (const raw of new Set(relPaths)) {
       const rel = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
@@ -473,12 +520,15 @@ export class CodebaseIndex {
       }
       if (rel === CODE_GRAPH_WORK_FOLDER || rel.startsWith(`${CODE_GRAPH_WORK_FOLDER}/`)) continue
       const base = rel.slice(rel.lastIndexOf('/') + 1)
-      if (base === '.gitignore' || base === '.nexgileignore' || rel === '.git/info/exclude') {
-        this.rules.clear()
+      if (this.ignores && (base === '.gitignore' || rel === '.git/info/exclude')) {
+        this.ignores.clear()
         needsFullCheck = true
         continue
       }
       if (rel === '.git' || rel.startsWith('.git/')) continue
+      // A full check reads the whole tree: the other changes of the batch are in it
+      if (needsFullCheck) continue
+      const rules = this.rules!
 
       let info: import('node:fs').Stats | null = null
       try {
@@ -489,57 +539,49 @@ export class CodebaseIndex {
 
       if (!info) {
         // Deleted: a file, or a folder with files under it
-        if (this.files.has(rel)) {
-          this.removeFile(rel)
-          changed = true
-        }
+        if (rules.isSign(rel, this.tracked)) needsFullCheck = true
         const prefix = `${rel}/`
         for (const key of [...this.files.keys()]) {
-          if (key.startsWith(prefix)) {
-            this.removeFile(key)
-            changed = true
-          }
+          if (key !== rel && !key.startsWith(prefix)) continue
+          this.removeFile(key)
+          changed = true
+          if (rules.isSign(key, this.tracked)) needsFullCheck = true
         }
+        for (const key of [...this.found.keys()]) if (key === rel || key.startsWith(prefix)) this.found.delete(key)
         this.watcher?.removeDir(rel)
         continue
       }
 
       if (info.isDirectory()) {
-        if (await this.rules.isIgnored(rel, true)) continue
-        // A folder appeared (or was renamed in): index its files and watch it
-        const walk = await walkIndexableFiles(this.root, this.rules, this.limits, rel)
-        for (const dir of walk.dirs) this.watcher?.addDir(dir)
-        for (const file of walk.files) {
-          const existing = this.files.get(file.rel)
-          if (existing && existing.size === file.size && existing.mtimeMs === file.mtimeMs) continue
-          if (!existing && this.files.size >= this.limits.maxFiles) {
-            this.truncated = true
-            break
-          }
-          await this.indexFile(file)
-          changed = true
-        }
+        // A folder appeared (or was renamed in): its files can change what the folders around them are
+        if (!(await this.ignores?.isIgnored(rel, true)) && !rules.leavesOutFolder(rel)) needsFullCheck = true
         continue
       }
 
       if (!info.isFile()) continue
-      const indexable = isIndexableFileName(rel)
-        && info.size <= this.limits.maxFileBytes
-        && !(await this.rules.isIgnored(rel, false))
       const existing = this.files.get(rel)
-      if (!indexable) {
+      const known = existing !== undefined || this.found.has(rel)
+      const ignored = (await this.ignores?.isIgnored(rel, false)) === true
+      // A rule file says something new each time; another sign only when it comes (or goes, above)
+      if (!ignored && (rules.isSign(rel, this.tracked) && !known)) {
+        needsFullCheck = true
+        continue
+      }
+      if (ignored || info.size > this.limits.maxFileBytes || rules.verdict(rel, info.size).verdict !== 'indexed') {
+        this.found.delete(rel)
         if (existing) {
           this.removeFile(rel)
           changed = true
         }
         continue
       }
-      if (existing && existing.size === info.size && existing.mtimeMs === info.mtimeMs) continue
-      if (!existing && this.files.size >= this.limits.maxFiles) {
+      const file = { rel, size: info.size, mtimeMs: info.mtimeMs }
+      if (this.upToDate(file)) continue
+      if (!known && this.files.size >= this.limits.maxFiles) {
         this.truncated = true
         continue
       }
-      await this.indexFile({ rel, size: info.size, mtimeMs: info.mtimeMs })
+      await this.indexFile(file)
       changed = true
     }
     if (needsFullCheck) await this.reconcile()
@@ -570,13 +612,14 @@ export class CodebaseIndex {
       this.removeFile(file.rel)
       return
     }
-    if (!looksLikeText(buffer)) {
+    const lines = looksLikeText(buffer) ? buffer.toString('utf8').split(/\r?\n/) : null
+    const content: ContentReason | null = lines === null ? 'binary' : saysGenerated(file.rel, lines) ? 'generated' : null
+    if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs })
+    else this.found.delete(file.rel)
+    if (lines === null || (content && !this.takes(file.rel, content))) {
       this.removeFile(file.rel)
-      this.binaryFiles.add(file.rel)
       return
     }
-    this.binaryFiles.delete(file.rel)
-    const lines = buffer.toString('utf8').split(/\r?\n/)
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
     const symbols = extractSymbols(file.rel, lines)
     const chunks: ChunkData[] = []
@@ -792,6 +835,7 @@ export class CodebaseIndex {
       root: this.root,
       truncated: this.truncated,
       terms,
+      g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs] as [string, ContentReason, number, number]),
       files: [...this.files.values()].map(file => ({
         p: file.rel,
         s: file.size,
@@ -844,6 +888,7 @@ export class CodebaseIndex {
         pathTermIds: new Set(pathTerms(file.p).map(t => this.termId(t))),
       })
     }
+    for (const [rel, reason, size, mtimeMs] of Array.isArray(data.g) ? data.g : []) this.found.set(rel, { reason, size, mtimeMs })
     this.truncated = !!data.truncated
     this.logger.info(`[codebase-index] loaded ${data.files.length} files for ${this.root} from cache`)
   }

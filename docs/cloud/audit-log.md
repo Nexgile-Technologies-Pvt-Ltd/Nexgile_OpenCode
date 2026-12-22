@@ -365,6 +365,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
 | `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
+| `specs.repository.code_rules_changed` | `spec_project_repository` | `project_id`, `git_repository_id`, `choice` |  | A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder. |
 | `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents`, `template` |  | A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one). |
 | `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
 | `specs.spec.features_changed` | `spec` | `project_id`, `added`, `removed`, `features` |  | The feature documents a spec changes were set (DOC-1): how many were added and removed, and how many it has now. |
@@ -577,6 +578,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.knowledge.source_renamed` | `knowledge_source` | `project_id` |  | SRC-1: a source of knowledge files was renamed (neither name is recorded). |
 | `specs.knowledge.source_checked` | `knowledge_source` | `project_id`, `withdrawn`, `returned` |  | SRC-1: a full run of a source did not find `withdrawn` of its files any more (they stay here) and found `returned` again. A run that changes nothing is not recorded. |
 | `specs.knowledge.source_deleted` | `knowledge_source` | `project_id`, `kind`, `files` |  | SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source. |
+| `specs.knowledge.source_sync_asked` | `knowledge_source` | `project_id` |  | SRC-5: a person started a sync of a connected source (Sync now). |
+| `specs.knowledge.source_sync_set` | `knowledge_source` | `project_id`, `every_minutes` |  | SRC-5: how often a connected source is synced was changed, to every `every_minutes`. |
+| `specs.knowledge.source_synced` | `knowledge_source` | `project_id`, `kind`, `run`, `added`, `changed`, `updated`, `withdrawn`, `left_out`, `failed` |  | SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded. |
 | `specs.knowledge.file_language_set` | `knowledge_file` | `project_id`, `language` |  | LNG-2: a person chose the language the search reads a knowledge file in (its code), or went back to the languages found (null). |
 | `specs.knowledge.link_added` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A knowledge file was linked to a work item or a spec document: its text comes first in that target's agent snippets. |
 | `specs.knowledge.link_removed` | `knowledge_link` | `file_id`, `target_type`, `target_id` |  | A link between a knowledge file and a work item or a spec document was removed. |

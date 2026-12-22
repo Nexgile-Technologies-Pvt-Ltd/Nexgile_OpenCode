@@ -126,8 +126,10 @@ export function pickerFit(path: string, words: readonly string[]): number {
  */
 export function searchPaths(trees: TreeCache, tree: RepositoryTree, q: string): RepositoryPathList {
   const words = q.toLowerCase().split(/[^\p{L}\d']+/u).filter(Boolean)
+  // the words as typed too, so that a whole file name (`accounts.ts`) finds the file of that name first
+  const typed = q.toLowerCase().split(/[\s/]+/).filter(Boolean)
   const found = fuzzyFilter(trees.pickerPaths(tree), q, (p) => p.path).map((r, rank) => {
-    const fit = words.length > 0 ? pickerFit(r.item.path, words) : 0
+    const fit = words.length > 0 ? Math.max(pickerFit(r.item.path, words), pickerFit(r.item.path, typed)) : 0
     const name = r.item.path.slice(r.item.path.lastIndexOf('/') + 1)
     // the name without its extensions (`invoice` of `invoice.test.ts`), then the whole path, when the name fits
     return { item: r.item, fit, stem: fit >= 2 ? name.split('.')[0]!.length : 0, length: fit >= 2 ? r.item.path.length : 0, rank }

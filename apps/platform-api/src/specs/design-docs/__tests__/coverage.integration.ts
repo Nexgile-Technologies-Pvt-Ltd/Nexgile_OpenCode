@@ -174,8 +174,9 @@ async function write(documentId: string, markdown: string): Promise<void> {
   await runMaterializedHandlers(out.event, log.logger)
 }
 
-async function projectDoc(projectId: string, body: Record<string, unknown>, markdown: string): Promise<string> {
-  const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, body)
+/** `as`: a person makes at most 30 documents an hour, and the editor makes the ones of the tests before. */
+async function projectDoc(projectId: string, body: Record<string, unknown>, markdown: string, as = P.editor): Promise<string> {
+  const res = await w.call(as, 'POST', `${org()}/spec-projects/${projectId}/documents`, body)
   expect(res.status).toBe(201)
   await write(res.body.id, markdown)
   return res.body.id as string
@@ -469,17 +470,22 @@ async function turnToken(projectId: string): Promise<string> {
   return issued.accessToken
 }
 
-/** `propose_document` as the turn of `token`, through `via`; the answer's text. */
-async function propose(token: string, args: Record<string, unknown>, via: WorldApp = w): Promise<string> {
+/** A tool's answer as the turn of `token`, through `via`. */
+async function turnTool(token: string, name: string, args: Record<string, unknown>, via: WorldApp = w): Promise<ToolAnswer> {
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => via.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
   try {
-    const out = (await client.callTool({ name: 'propose_document', arguments: { summary: 'From the code', ...args } })) as ToolAnswer
-    expect(out.isError).toBeUndefined()
-    return out.content[0]!.text
+    return (await client.callTool({ name, arguments: args })) as ToolAnswer
   } finally {
     await client.close()
   }
+}
+
+/** `propose_document` as the turn of `token`, through `via`; the answer's text. */
+async function propose(token: string, args: Record<string, unknown>, via: WorldApp = w): Promise<string> {
+  const out = await turnTool(token, 'propose_document', { summary: 'From the code', ...args }, via)
+  expect(out.isError).toBeUndefined()
+  return out.content[0]!.text
 }
 
 const OFF_MARKDOWN = [
@@ -544,5 +550,43 @@ describe('propose_document: the links of a design off the default branch (the ep
     } finally {
       await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
     }
+  })
+
+  test('RPO-1.2: links that name a repository are read against it; a path of another one gets the link to write; a wrong name is named with the connected ones', async () => {
+    const m = await aProject([git.alpha, git.beta])
+    const token = await turnToken(m.projectId)
+    const good = await propose(token, { type: 'system_design', scope: 'module', title: 'Two good design', markdown: `## Overview\n\n#[[file:src/billing/invoice.ts]], #[[file:${BETA}//src/greet.ts]], #[[folder:Octo-Org/Alpha//src/billing]].\n` })
+    expect(good).not.toContain('Note:')
+    const text = await propose(token, {
+      type: 'system_design',
+      scope: 'module',
+      title: 'Two design',
+      markdown: `## Overview\n\n#[[file:src/greet.ts]], #[[file:${BETA}/src/greet.ts]], #[[file:${BETA}//src/nope.ts]], #[[file:octo-org/betta//src/greet.ts]].\n`,
+    })
+    expect(text).toContain(` Note: 2 ${NOTE} ${ALPHA}'s default branch: \`src/greet.ts\`, \`${BETA}/src/greet.ts\`. \`src/greet.ts\` is in ${BETA}: write #[[file:${BETA}//src/greet.ts]]. \`${BETA}/src/greet.ts\` is in ${BETA}: write #[[file:${BETA}//src/greet.ts]].`)
+    expect(text).toContain(`one code link of the design is no file or folder of ${BETA}'s default branch: \`${BETA}//src/nope.ts\`.`)
+    expect(text).toContain(`\`octo-org/betta\` is no repository connected to this project (connected: \`${ALPHA}\`, \`${BETA}\`)`)
+
+    // another document: only the name is told, also with repository sync off
+    for (const via of [w, off]) {
+      const feature = await propose(token, { type: 'feature', title: `Greeting ${++n}`, markdown: '## Overview\n\n#[[file:octo-org/betta//src/greet.ts]] #[[file:src/nope.ts]]\n' }, via)
+      expect(feature).toContain('Note: `octo-org/betta` is no repository connected to this project')
+      expect(feature).not.toContain(NOTE)
+    }
+  })
+
+  test('RPO-1.2: suggest_spec_change refuses a repository that is not connected, before anything is written; a name the text had may stay', async () => {
+    const m = await aProject([git.alpha, git.beta])
+    const id = await projectDoc(m.projectId, { kind: 'system_design', name: `named-${n}`, title: 'Named', scope: 'module' }, '# Named\n\nThe greeting is old.\n\nGone: #[[file:octo-org/gone//a.ts]].\n', P.owner)
+    const token = await turnToken(m.projectId)
+    const suggest = (kind: string, exact: string, text: string) => turnTool(token, 'suggest_spec_change', { document: id, kind, quote: { exact }, text, note: 'From the code' })
+    const refused = await suggest('replace', 'The greeting is old.', 'The greeting is in #[[file:octo-org/betta//src/greet.ts]].')
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]!.text).toContain(`\`octo-org/betta\` is no repository connected to this project (connected: \`${ALPHA}\`, \`${BETA}\`), so nothing checks or counts the links that name it. Nothing was suggested.`)
+    expect(await w.t.admin`select 1 from spec_suggestions where document_id = ${id}`).toHaveLength(0)
+    const taken = await suggest('replace', 'The greeting is old.', `The greeting is in #[[file:${BETA}//src/greet.ts]].`)
+    const kept = await suggest('insert', 'Gone:', ' (before #[[file:octo-org/gone//b.ts]])')
+    // both names pass; this world has no co-editing service, which is what writes a suggestion
+    for (const out of [taken, kept]) expect(out.content[0]!.text).toBe('unavailable: Live documents cannot be changed from this process.')
   })
 })

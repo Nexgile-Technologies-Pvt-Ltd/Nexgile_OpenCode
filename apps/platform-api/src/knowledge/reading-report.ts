@@ -2,7 +2,8 @@
  * What was found while a file was read (DRD-1), so that nobody trusts text that is not there: a list of notes, each
  * with a code of `KNOWLEDGE_READING_NOTES`, how many there are and at most 20 places. The converter makes it
  * (`ingest-worker.ts`), the ingest job keeps it on the version (`knowledge_versions.reading_report`) and the chat's
- * conversion on the attachment. A note never quotes the file's text, except the name of a sheet or of a Confluence macro.
+ * conversion on the attachment. A note never quotes the file's text, except the name of a sheet, a page or a Confluence
+ * macro, and the heading that a picture stands under.
  *
  * `KNOWLEDGE_CONVERTER_VERSION` goes up by one with each change of the converter that gives a file another text or
  * another report; a version stored with a lower one, or none, was read by an older converter.
@@ -16,20 +17,28 @@ import {
   type KnowledgeReadingNote,
   type KnowledgeReadingNoteCode,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). */
-export const KNOWLEDGE_CONVERTER_VERSION = 10
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). */
+export const KNOWLEDGE_CONVERTER_VERSION = 11
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const VSDX = 'application/vnd.ms-visio.drawing.main+xml'
+const DRAWIO = 'application/vnd.jgraph.mxfile'
 
-/** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text. */
-const OWN_HEADINGS: Readonly<Record<string, RegExp>> = { [PPTX]: /^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm, [XLSX]: /^(## .*|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm }
+/** What the converter writes itself: a deck of pictures and a workbook of empty sheets have no text, whatever their sheets are called. */
+const OWN_HEADINGS: Readonly<Record<string, RegExp>> = {
+  [PPTX]: /^## Slide \d+(?=:| \(|$)| \(hidden slide\)$/gm,
+  [XLSX]: /^(## .*|### Drawn on this sheet|This sheet is (empty|hidden in Excel and may be out of date)\.)$/gm,
+  [VSDX]: /^## .*$/gm,
+  [DRAWIO]: /^## .*$/gm,
+}
 
 /** Letters and digits of the file's own text, of any script. */
 export function contentCharacters(markdown: string, contentType: string): number {
   const own = OWN_HEADINGS[contentType]
-  return (own ? markdown.replace(own, '') : markdown).match(/[\p{L}\p{N}]/gu)?.length ?? 0
+  return (own ? markdown.replace(own, '') : markdown).replace(UNREAD_PICTURES, '').match(/[\p{L}\p{N}]/gu)?.length ?? 0
 }
 
 /** The report of a converted file; `pages` is a PDF's number of pages. */
@@ -77,6 +86,17 @@ export function parseReadingReport(value: unknown): KnowledgeReadingNote[] {
   return [...notes.values()]
 }
 
+/** The pictures of an answer, checked against its text; one that this release cannot place is left out. */
+export function parsePictures(value: unknown, markdown: string): FilePicture[] {
+  if (!Array.isArray(value)) return []
+  return (value as unknown[]).slice(0, PICTURES_MAX).flatMap((item) => {
+    const { key, number, place, at, viewable } = (item ?? {}) as Partial<Record<keyof FilePicture, unknown>>
+    if (typeof key !== 'string' || !/^[0-9a-f]{32}$/.test(key) || typeof number !== 'number' || typeof at !== 'number') return []
+    if (!markdown.startsWith(pictureWords(number), at)) return []
+    return [{ key, number, at, place: typeof place === 'string' ? placeOf(place) : '', viewable: viewable === true }]
+  })
+}
+
 /** The converter's version of an answer, or null when it names none. */
 export function parseConverterVersion(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 2_147_483_647 ? value : null
@@ -96,6 +116,7 @@ const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   encoding_guessed: 'This file does not say how its letters are stored; they were read in the most likely way, named here. If names or words look wrong, say so instead of using them.',
   cells_left_out: 'This file has more rows than can be read: the rows from the ones named here on are missing. Do not say that a value is not in the file.',
   formulas_left_out: 'This workbook has more formulas than can be read: some are missing from the sheets named here. A value there may follow a rule that you do not see: say so, and do not present it as fixed.',
+  pictures: 'Pictures stand in this file that nobody read, each marked [Picture 1: not read]. Do not guess what they show: when one matters, say that it was not read and ask what is in it.',
   little_text: 'This PDF has very little text for its number of pages. Some pages may be scans, and what they say is missing here.',
   reconvert_failed: 'This is the text of an earlier reading of the file: reading it again with the improved converter did not work, so something may be missing.',
   personal_data: 'This file holds personal data. Do not repeat a value of it in what you write unless the person asks for that value.',

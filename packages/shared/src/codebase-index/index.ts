@@ -11,3 +11,11 @@ export { tokenize, queryTerms, splitIdentifier } from './tokenize.ts'
 export { IgnoreRules, walkIndexableFiles, isIndexableFileName, DEFAULT_WALK_LIMITS, type WalkLimits } from './walker.ts'
 export { TreeWatcher } from './watcher.ts'
 export { classifyPath, manyUnknownTypes, type LeftOut, type LeftOutGroup, type LeftOutReason, type PathVerdict } from './file-rules.ts'
+export {
+  cleanFolderPath,
+  contentFactsOf,
+  RepositoryRules,
+  type CodeRules,
+  type ContentReport,
+  type FolderChoice,
+} from './repository-rules.ts'

@@ -350,6 +350,10 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
   return `${projectPath(orgSlug, key)}/settings/${tab}`
 }
 
+/** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */
+export const CODE_FOLDERS_ANCHOR = 'code-folders'
+export const codeFoldersPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_FOLDERS_ANCHOR}`
+
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`

@@ -25,9 +25,9 @@ export const CODE_INDEX_ERROR_CODES = ['no_checkout', 'worktree_failed', 'fetch_
 /**
  * Why the index did not take a file (CIX-1, `@nexgile/shared/codebase-index/file-rules` `LEFT_OUT_REASONS`; a test
  * compares both): a type it does not read, a folder of downloaded libraries, generated or binary content, a lock file,
- * a file over 512 KB, an ignore file or a tool's own settings, and more files than it takes.
+ * a file over 512 KB, an ignore file or a tool's own settings, more files than it takes, and the project's setting.
  */
-export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit'] as const
+export const LEFT_OUT_REASONS = ['unknown_type', 'dependency', 'generated', 'binary', 'lock_file', 'too_large', 'ignored', 'over_limit', 'setting'] as const
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number]
 /** Rows of `leftOut.groups` in one answer; what does not fit is added up per reason. */
 export const LEFT_OUT_GROUPS = 40

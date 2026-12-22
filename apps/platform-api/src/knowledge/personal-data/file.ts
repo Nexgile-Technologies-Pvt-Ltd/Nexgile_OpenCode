@@ -7,8 +7,9 @@
  *   a character), or with broken bytes, is stored as UTF-8 with its mark.
  * - HTML, Word, PowerPoint and Excel in their own markup (markup.ts, workbook.ts), with every part of the zip file a
  *   value can hide in. An Office file inside another one is treated the same way.
- * - A PDF is looked at through its converted text only, and nothing in it can be hidden: `HideError` (`cannot_hide`),
- *   as for an Office file with a part that is not XML and may hold data (an old embedded object).
+ * - A PDF or a drawing (Visio, draw.io) is looked at through its converted text only, and nothing in it can be hidden:
+ *   `HideError` (`cannot_hide`), as for an Office file with a part that is not XML and may hold data (an old embedded
+ *   object).
  */
 import { FindingList, findPersonalData, maskPersonalData, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { decodeEncoded, withLineFeeds } from '../convert/encoding.ts'
@@ -162,7 +163,7 @@ function hideOffice(bytes: Uint8Array, contentType: string, choice: HideChoice, 
 
 // ── a file ──────────────────────────────────────────────────────────────────
 
-/** The findings of a file's own bytes, or null for a type that is read through its converted text only (a PDF). */
+/** The findings of a file's own bytes, or null for a type that is read through its converted text only (a PDF, a drawing). */
 export function scanFile(bytes: Uint8Array, contentType: string): PersonalDataFinding[] | null {
   if (TEXT_TYPES.has(contentType)) return findPersonalData(decodeFile(bytes, contentType).text, { format: contentType === 'text/csv' ? 'csv' : 'text' })
   const findings = new FindingList()

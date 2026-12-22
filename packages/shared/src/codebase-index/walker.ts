@@ -1,16 +1,19 @@
 /**
  * Lists the files of a workspace folder that belong in the codebase index.
  *
- * Respects `.gitignore` files at every level (with negation, as git does), `.git/info/exclude`
- * and a `.nexgileignore` file, always skips VCS and dependency folders, never follows symbolic
- * links, and keeps only text files of a sensible size. The same rules answer "is this path
- * indexed?" for the file watcher.
+ * The whole folder is listed first, by name: without VCS and dependency folders, symbolic links and what a
+ * `.gitignore` at any level (with negation, as git does) or `.git/info/exclude` names. `RepositoryRules`
+ * (repository-rules.ts) then says from that list which files are the repository's own code; only those are looked at
+ * for their size, and only those use up the index's limit of files. In a folder that holds nothing but a commit's
+ * files (the hosted index's worktree) no `.gitignore` is read: what is committed is the repository's, whatever a
+ * `.gitignore` says, and platform-api counts the same files from the host's list.
  */
 
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import ignore from 'ignore'
-import { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isIndexableFileName } from './file-rules.ts'
+import { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES } from './file-rules.ts'
+import { NO_CODE_RULES, RepositoryRules, RULE_FILE_MAX_BYTES, ruleFilesOf, type CodeRules, type RuleFile } from './repository-rules.ts'
 
 export { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isAlwaysSkippedDir, isIndexableFileName, isIndexedPath } from './file-rules.ts'
 
@@ -23,12 +26,15 @@ export interface WalkLimits {
   maxFileBytes: number
   /** Stop descending after this many folders. */
   maxDirs: number
+  /** Stop listing after this many files of any kind. */
+  maxListed: number
 }
 
 export const DEFAULT_WALK_LIMITS: WalkLimits = {
   maxFiles: 20_000,
   maxFileBytes: INDEXED_FILE_MAX_BYTES,
-  maxDirs: 20_000,
+  maxDirs: 50_000,
+  maxListed: 500_000,
 }
 
 export interface WalkedFile {
@@ -39,10 +45,14 @@ export interface WalkedFile {
 }
 
 export interface WalkResult {
+  /** The files to index, the ones nearest the root first. */
   files: WalkedFile[]
-  /** Relative folder paths that were walked ('' is the root). */
+  /** Relative folder paths that can hold such a file ('' is the root). */
   dirs: string[]
+  /** More files or folders than the limits: some are not in `files`. */
   truncated: boolean
+  /** What the folder's list, its rule files and the project's choices say of each path. */
+  rules: RepositoryRules
 }
 
 interface IgnoreLayer {
@@ -133,28 +143,15 @@ export class IgnoreRules {
   }
 }
 
-/**
- * Walks `root` breadth first and returns the indexable files. Ignored folders are never entered.
- * `startDir` walks only a subtree (used when a folder appears while watching).
- */
-export async function walkIndexableFiles(
-  root: string,
-  rules: IgnoreRules,
-  limits: WalkLimits = DEFAULT_WALK_LIMITS,
-  startDir = '',
-): Promise<WalkResult> {
-  const files: WalkedFile[] = []
+/** Every file and folder below `root`, breadth first; what is ignored is never entered. */
+async function listTree(root: string, ignores: IgnoreRules | null, limits: WalkLimits): Promise<{ files: string[]; dirs: string[]; truncated: boolean }> {
+  const files: string[] = []
   const dirs: string[] = []
-  let truncated = false
-  let queue = [startDir]
-
+  let queue = ['']
   while (queue.length > 0) {
     const next: string[] = []
     for (const dirRel of queue) {
-      if (dirs.length >= limits.maxDirs) {
-        truncated = true
-        break
-      }
+      if (dirs.length >= limits.maxDirs) return { files, dirs, truncated: true }
       dirs.push(dirRel)
       let entries: import('node:fs').Dirent[]
       try {
@@ -167,31 +164,68 @@ export async function walkIndexableFiles(
         if (entry.isSymbolicLink()) continue
         const rel = dirRel ? `${dirRel}/${entry.name}` : entry.name
         if (entry.isDirectory()) {
-          if (ALWAYS_SKIPPED_DIRS.has(entry.name)) continue
-          if (await rules.matches(rel, true)) continue
+          if (ALWAYS_SKIPPED_DIRS.has(entry.name) || (ignores && await ignores.matches(rel, true))) continue
           next.push(rel)
         } else if (entry.isFile()) {
-          if (!isIndexableFileName(rel)) continue
-          if (await rules.matches(rel, false)) continue
-          if (files.length >= limits.maxFiles) {
-            truncated = true
-            continue
-          }
-          try {
-            const info = await stat(join(root, rel))
-            if (info.size > limits.maxFileBytes) continue
-            files.push({ rel, size: info.size, mtimeMs: info.mtimeMs })
-          } catch {
-            // vanished meanwhile
-          }
+          if (ignores && await ignores.matches(rel, false)) continue
+          if (files.length >= limits.maxListed) return { files, dirs, truncated: true }
+          files.push(rel)
         }
       }
-      if (files.length >= limits.maxFiles && truncated) break
     }
     queue = next
-    if (files.length >= limits.maxFiles && truncated) break
   }
-  return { files, dirs, truncated }
+  return { files, dirs, truncated: false }
+}
+
+/** The rule files among `files` with their texts; one that is too large or vanished is left out. */
+async function readRuleFiles(root: string, files: readonly string[]): Promise<RuleFile[]> {
+  const out: RuleFile[] = []
+  for (const path of ruleFilesOf(files)) {
+    try {
+      const bytes = await readFile(join(root, path))
+      if (bytes.length <= RULE_FILE_MAX_BYTES) out.push({ path, text: bytes.toString('utf8') })
+    } catch {
+      // vanished meanwhile
+    }
+  }
+  return out
+}
+
+const YIELD_EVERY = 5_000
+
+/**
+ * The files of `root` to index, breadth first, with the rules that chose them. `ignores` is null for a folder that holds
+ * a commit's files only. `codeRules` are the project's choices.
+ */
+export async function walkIndexableFiles(
+  root: string,
+  ignores: IgnoreRules | null,
+  limits: Partial<WalkLimits> = {},
+  codeRules: CodeRules = NO_CODE_RULES,
+): Promise<WalkResult> {
+  const max = { ...DEFAULT_WALK_LIMITS, ...limits }
+  const tree = await listTree(root, ignores, max)
+  const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, maxBytes: max.maxFileBytes })
+  const files: WalkedFile[] = []
+  let truncated = tree.truncated
+  let seen = 0
+  for (const rel of tree.files) {
+    if (++seen % YIELD_EVERY === 0) await new Promise<void>(resolve => setImmediate(resolve))
+    if (rules.verdict(rel, null).verdict !== 'indexed') continue
+    if (files.length >= max.maxFiles) {
+      truncated = true
+      break
+    }
+    try {
+      const info = await stat(join(root, rel))
+      if (info.size > max.maxFileBytes) continue
+      files.push({ rel, size: info.size, mtimeMs: info.mtimeMs })
+    } catch {
+      // vanished meanwhile
+    }
+  }
+  return { files, dirs: tree.dirs.filter(dir => !dir || !rules.leavesOutFolder(dir)), truncated, rules }
 }
 
 /** Whether a buffer looks like text (no NUL bytes in its first 8 KB). */

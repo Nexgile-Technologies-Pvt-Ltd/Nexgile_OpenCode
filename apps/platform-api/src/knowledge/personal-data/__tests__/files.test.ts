@@ -220,8 +220,10 @@ describe('Excel files', () => {
 
 describe('types and zip files', () => {
   test('a PDF is not read by its bytes and cannot be hidden; what only the converted text shows is added', () => {
-    expect(scanFile(utf8('%PDF-1.7'), 'application/pdf')).toBeNull()
-    expect(() => hideInFile(utf8('%PDF-1.7'), 'application/pdf', all)).toThrow(HideError)
+    for (const type of ['application/pdf', 'application/vnd.ms-visio.drawing.main+xml', 'application/vnd.jgraph.mxfile']) {
+      expect(scanFile(utf8('%PDF-1.7'), type)).toBeNull()
+      expect(() => hideInFile(utf8('%PDF-1.7'), type, all)).toThrow(HideError)
+    }
     const f = (kind: PersonalDataKind, count: number) => ({ kind, count, columns: [], lines: [3] })
     expect(withConverted(null, [f('email', 2)])).toEqual([f('email', 2)])
     expect(withConverted([f('email', 1)], [f('email', 2), f('phone', 1)])).toEqual([f('email', 1), { ...f('phone', 1), lines: [] }])

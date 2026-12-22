@@ -18,7 +18,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, knowledgeDownloadPath, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeProblem, originalHref, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -339,6 +339,15 @@ describe('the parts of the page', () => {
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
   })
 
+  test('DRD-8: pictures nobody read are counted, with their places in the list', () => {
+    const report: KnowledgeReadingNote[] = [{ code: 'pictures', count: 2, places: ['picture 1 under "Refunds"', 'picture 2 on slide 5'] }]
+    expect(textOf(render(<ReadingNoteLine name="deck.pptx" report={report} />))).toContain('This file has pictures that were not read (2).')
+    expect(textOf(render(<ReadingNoteList id="notes" name="deck.pptx" report={report} />))).toContain('Where: picture 1 under "Refunds", picture 2 on slide 5.')
+    // browsers know no type for a drawing, so its name decides
+    expect(knowledgeContentTypeOf({ name: 'Flow.VSDX', type: '' })).toBe('application/vnd.ms-visio.drawing.main+xml')
+    expect(knowledgeContentTypeOf({ name: 'orders.drawio', type: 'application/octet-stream' })).toBe('application/vnd.jgraph.mxfile')
+  })
+
   test('DRD-2: struck-through text says how many passages there are, in the line and in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'struck_text', count: 3, places: [] }]
     expect(textOf(render(<ReadingNoteLine name="rules.docx" report={report} />))).toContain('This file has struck-through text (3).')
@@ -457,6 +466,17 @@ describe('the parts of the page', () => {
         expect(textOf(html)).toContain('From Company handbook')
       }
       expect(originalHref('https://docs.example.test/a?b=1#c')).toBe('https://docs.example.test/a?b=1#c')
+    })
+
+    test('SRC-5: a file a connected source copied was added by the source, and not by a deleted person', () => {
+      const names = new Map([['ann', 'Ann Editor'], ['nameless', '']])
+      const by = (createdBy: string | null, from: KnowledgeFileSource | null) => addedByWords({ createdBy, source: from }, names, en)
+      expect(by(null, source({ kind: 'sharepoint', name: 'Company site' }))).toBe('Company site')
+      expect(by(null, source({ kind: 'api' }))).toBe('Deleted user')
+      expect(by(null, null)).toBe('Deleted user')
+      expect(by(null, undefined as never)).toBe('Deleted user')
+      expect(by('ann', source({ kind: 'api' }))).toBe('Ann Editor')
+      expect([by('gone', null), by('nameless', null)]).toEqual(['Someone', 'Someone'])
     })
 
     test('a file without a source says nothing, also with an answer of an API without the field', () => {

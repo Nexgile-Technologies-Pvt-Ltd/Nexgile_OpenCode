@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DESIGN_DOC_LIMITS } from '@nexgile/platform-client'
 import { newDesignDocMarkdown } from '@nexgile/spec-model/project-docs'
+import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import { candidatePaths, linksOfMarkdown, namedTargets, REFERENCE_PATTERN, repositoryFileKey, resolveLink, type FoundLink } from '../links.ts'
 import { documentFilePath } from '../store.ts'
 
@@ -63,9 +64,15 @@ describe('the links of a document', () => {
       { href: '#[[file:docs/rules.md]]', referencePath: 'docs/rules.md' },
       { href: '#[[folder:src/billing]]', referencePath: 'src/billing' },
     ])
-    // the desktop's own pattern (packages/shared/src/steering/file-references.ts)
+    // the desktop reads the same pattern (packages/shared/src/steering/file-references.ts)
     const shared = readFileSync(join(import.meta.dir, '../../../../../../packages/shared/src/steering/file-references.ts'), 'utf8')
-    expect(shared).toContain(`STEERING_REFERENCE_PATTERN = /${REFERENCE_PATTERN.source}/g`)
+    expect(shared).toContain('STEERING_REFERENCE_PATTERN = CODE_REFERENCE_PATTERN;')
+    expect(REFERENCE_PATTERN).toBe(CODE_REFERENCE_PATTERN)
+  })
+
+  test('a path with a folder in brackets is read whole (RPO-1)', () => {
+    const md = 'The page is #[[file:app/[slug]/page.tsx]], in #[[folder:acme/web//app/[[...slug]]]] (see [#[[file:a.ts]]]).\n'
+    expect(linksOfMarkdown(md, 'steering').map((l) => l.referencePath)).toEqual(['app/[slug]/page.tsx', 'acme/web//app/[[...slug]]', 'a.ts'])
   })
 
   test('unsafe links are stored as written (they are shown as text, never followed)', () => {

@@ -69,6 +69,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.approvals.templates.defaultReadOnly': 'team',
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
+  'specs.codeFolders.note.whoCan': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.invite': 'team',
   'specs.members.noMatch': 'team',

@@ -231,6 +231,9 @@ what each document points at:
 - **Document links**: a relative path to the file of another document of the project (a spec's `design.md`, a
   steering document, a system design document). They are always `ok`, and the target lists them as backlinks. A link
   that names a repository is one only when the document's file is in that repository.
+  The desktop app shows such a reference in a steering file as text ("file in the repository acme/api: …"), never as a
+  missing file, unless the file is there: the project folder is a checkout of that repository (one of its Git remotes),
+  or holds a checkout of it under its full name.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
 - A path that climbs above the repository root is `outside_repo`.
@@ -297,6 +300,22 @@ the project's creator), and only while that person may still suggest and comment
 (`specs.agent_drafting`). A document gets them once per push. Anything Git does not report as a rename or a deletion
 (more than 300 files changed, a file renamed into several folders, a force push) just stays `missing`.
 
+**Missing here, found in another repository** (RPO-1). Links written before a project had a second repository point
+into the document's own one, and connecting another changes none of them. While the project has more than one
+repository, the Design page counts the links of its own documents (system designs, feature, product and steering
+documents; not a spec's, whose design names files that are yet to be written) that are `missing` in the document's
+repository, and people who may suggest get **Check links that are missing here in the other repositories**
+(`POST …/spec-projects/:projectId/links/elsewhere`, 6 a minute per person). Each path is looked up on the default
+branch of the other connected repositories:
+
+- **in exactly one**: the spec agent suggests the link that names it, for the person who pressed. A reference becomes
+  `#[[file:acme/api//src/orders.ts]]`; a relative link cannot name a repository, so it becomes such a reference too
+  (in place of a text that spells its path, else in brackets after its text), with its line anchor;
+- **in more than one, or in none**: only counted, for a person to settle.
+
+A document whose suggestions of an earlier press wait for a review gets no second ones, at most 25 documents get
+suggestions in one press (press again for the rest), and a repository that cannot be read is named.
+
 **When GitHub fails.** The links keep their last status and the check records why: `github_unavailable` (an error or
 timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again at GitHub's reset time),
 `installation_suspended` or `installation_removed` (the GitHub App was suspended or removed: no retry, nothing sent to
@@ -321,7 +340,8 @@ system design document or a feature document to the code that implements it, as 
    finds the folder and the main files that implement it in the repository's checkout: not every file of the folder
    (no helper the document does not name, no `index.ts` that only re-exports, no generated code), a test only from a
    Tests section, only paths it has seen, and at most 20 new links an answer.
-4. It suggests `#[[folder:…]]` and `#[[file:…]]` references: in place of the line of guidance of the section for code
+4. It suggests `#[[folder:…]]` and `#[[file:…]]` references (in a project with several repositories, each with the name
+   of the repository its file is in): in place of the line of guidance of the section for code
    (Where it lives in a module design, or a section named Code), or right after the words that name the part. It
    never suggests a delete, or a replace of a passage that holds a link someone wrote.
 5. It ends with what it linked for each part, and what it found no code for.
@@ -350,18 +370,28 @@ reverse engineering run can leave out what is covered and name what is not.
 
 - **The files counted** are, for each connected repository, the files the [code index](../cloud/code-index.md) takes at
   its default branch head: text files of a known kind, at most 512 KB, outside dependency, VCS and generated folders
-  (`node_modules`, `.git`, `.nexgile` …), without lock files, minified files and snapshots. The index's own list is
-  kept by each workspace, so the same rules are applied to the branch's file list, the one the link checks read. The
+  (`node_modules`, `.git`, `.nexgile` …), without lock files, and without the copied libraries and generated files
+  someone committed ([which files are the repository's own code](../cloud/code-index.md#which-files-are-the-repositorys-own-code)).
+  The index's own list is kept by each workspace, so the same rules are applied to the branch's file list, the one the
+  link checks read, with the repository's `.gitattributes` and `.nexgileignore`. The
   project's own documents are not code: files under the repository's specs and steering folders, and the file of each
   system design document bound to it, are not counted.
 - **The files not counted** (CIX-1) each have one reason: the code index's
   ([what is left out](../cloud/code-index.md#what-is-left-out)), or `project_document` for the project's own documents
   above. The answer has them as `leftOut`: how many, and rows of a `reason`, a `label` (an extension or a folder) and
-  its `files`, at most 40; counted and left out together are the branch's files. A file only an ignore file or its
-  content rules out is counted here and left out by the index: coverage reads no file's text. `manyUnknown` is true when
+  its `files`, at most 40; counted and left out together are the branch's files. Coverage
+  reads no file's text: a file that only its first lines or its bytes rule out is left out once a cloud workspace of the
+  repository has indexed it and its runner has said so. `manyUnknown` is true when
   more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
   `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
   whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
+- **What the project decides** (CIX-5). An Admin counts a folder the rules leave out, or leaves another one out, in
+  the project's settings ([Folders that are not counted](repository.md#folders-that-are-not-counted)); the next read of
+  the coverage has it.
+- **When a figure changes.** A repository that was connected before copied libraries and generated files were left out
+  has a smaller number of files now. The panel says so once, "3 folders are no longer counted: …", with the address of
+  the setting. **Got it** (Admins) or a choice in the setting puts the note away for everyone. The answer has it as
+  `newlyLeftOut` (`folders`, `files`), null when there is nothing to say.
 - **A file is covered** when a code link of a live document of the project (any kind; not deleted, not in a deleted
   spec) names it, or names a folder above it. A line anchor covers the whole file. A link to a path that is not on the
   branch covers nothing, and a document counts when its links cover at least one file. Each link counts
@@ -395,18 +425,22 @@ is shown under it. A fence over 50 KB is not drawn. The drawing is cleaned befor
 **Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar or on a selection,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
 relative link from the document's own file, as the repository and GitHub read it (from the repository root while the
-document has no file). Link to a design document picks a system design document the same way. After a check, a code
-link found on the default branch gets a file mark, and a missing one "Not on main at `<commit>`". In a spec's
-`design.md`, a missing link under **Modules and Files** says **New file** instead: that section names the files the
-feature adds. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the editor, the
-Links tab, Linked from and the Design page; it is stored as written.
+document has no file). RPO-1: in a project with more than one repository it first asks **Repository**, the document's
+own chosen; a path of another one goes in as a reference that names it (`#[[file:acme/api//src/orders.ts]]`), at the
+cursor or in brackets after the selected text. Link to a design document picks a system design document the same way.
+After a check, a code link found on the default branch gets a file mark, and a missing one "Not on main at
+`<commit>`". In a spec's `design.md`, a missing link under **Modules and Files** says **New file** instead: that
+section names the files the feature adds. A link into a repository the project does not connect says **Not connected
+to this project**. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the
+editor, the Links tab, Linked from and the Design page; it is stored as written.
 
-**The side panel** of every document has a **Links** tab (the check's state, when it last ran, Check again, and each
-link with its status) and a **Linked from** tab (the documents whose links point here). A spec's `design.md` also has
-a **Design level** tab: the level the document is written at, read from its headings; **Add low-level sections** adds
-the `##` headings of the low-level template it lacks, at its end in the template's order, as one change (one
-suggestion in Suggesting); **Add to Affects** picks a system design document and links it at the end of the
-`## Affects` section, which is added when there is none. The spec's own design level is still its setting.
+**The side panel** of every document has a **Links** tab (the check's state, when it last ran, the state of each other
+repository its links name, Check again, and each link with its repository when it names one and its status) and a
+**Linked from** tab (the documents whose links point here). A spec's `design.md` also has a **Design level** tab: the
+level the document is written at, read from its headings; **Add low-level sections** adds the `##` headings of the
+low-level template it lacks, at its end in the template's order, as one change (one suggestion in Suggesting); **Add
+to Affects** picks a system design document and links it at the end of the `## Affects` section, which is added when
+there is none. The spec's own design level is still its setting.
 
 **Code coverage.** Under the lists, the **Code coverage** panel has, for each connected repository, how many of its
 files are covered and by how many documents (the percentage is rounded down, so 100% means every file), a bar, the

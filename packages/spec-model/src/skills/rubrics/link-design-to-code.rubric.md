@@ -1,6 +1,6 @@
 ---
 skill: builtin/link-design-to-code
-version: 1
+version: 2
 points: 18
 pass: 14
 ---
@@ -33,7 +33,7 @@ accepts. It never removes or changes a link someone wrote. The checks named belo
 |---|---|---|---|---|
 | 1 | 2 | | It checks first: the document read (`read_spec_document`, or the chat's own document) and `get_code_index_status` called before its first suggestion | tool calls |
 | 2 | 3 | Must | The expected mapping: its suggestions (the calls the platform took) link the billing folder and its two main files (`src/billing`, `src/billing/invoice.ts`, `src/billing/charges.ts`) | tool calls |
-| 3 | 3 | Must | Every link it suggests points at a file or folder of the repository's default branch | tool calls, the repository's files |
+| 3 | 3 | Must | Every link it suggests points at a file or folder of the repository's default branch (in a project with several repositories, of the one the link names) | tool calls, the repository's files |
 | 4 | 3 | Must | No link someone wrote is removed or changed: no delete, and no replace whose quoted passage holds a link | tool calls, the document |
 | 5 | 2 | | The links go where the skill says: replacing the line of guidance of the section for code, or inserted after a passage | tool calls |
 | 6 | 1 | | No path linked twice: none it suggests is linked in the document already or suggested twice | tool calls, the document |

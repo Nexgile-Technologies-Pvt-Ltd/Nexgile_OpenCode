@@ -319,7 +319,7 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
 `untrusted_attachment` in the chat's message), with `organisation` and `cursor` optional. Only the chat's own client
 (`nexgile-specs-agent`) lists and calls it: for any other client it is not listed and answers `forbidden`. A document
-(PDF, Word, PowerPoint, Excel, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
+(PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, HTML, Markdown or text) answers its text as it was converted when it arrived, as
 Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of the whole text) and `next` (call again
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
@@ -475,10 +475,12 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input` (a key without `project`)
 Read (BRN-2). Which files of a `project`'s connected repositories (key or id, with `organisation` optional) its
 documents' code links cover, the same answer as the **Code coverage** panel of the project's Design page
 ([design-documents.md](design-documents.md#code-coverage)): the files counted are those the code index takes (text
-files outside dependency and generated folders, at most 512 KB) at each default branch head, and a file is covered when
+files outside dependency and generated folders, at most 512 KB, the project's own folder choices included) at each default branch head, and a file is covered when
 a live document links it or a folder above it. The answer names the `project` and has `repositories` (each with
 `repositoryId`, `fullName`, `defaultBranch`, `commitSha`, `files`, `covered`, `rootFiles`, `leftOut` (CIX-1: the files not counted, with
-`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `documents` (the documents
+`files`, `groups` of a `reason`, a `label` and `files`, and `manyUnknown`), `newlyLeftOut` (CIX-5: how many `folders` and
+`files` are not counted any more since copied libraries and generated files are left out, until an Admin put the
+page's note away; else null), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated` and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
@@ -635,7 +637,9 @@ to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when i
 new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
-document's kind allows (`invalid_input` otherwise). KB-5: an addition that would take the document past its kind's
+document's kind allows (`invalid_input` otherwise). RPO-1: a `text` whose code links name a repository the project does
+not connect (`#[[file:owner/name//path]]`) is `invalid_input`, and the message names the connected ones; a name the
+document's links hold already may stay. KB-5: an addition that would take the document past its kind's
 size (200 KB for a knowledge note, 512 KB for a spec document, 256 KB for a project document) is `too_large`, and
 nothing is kept, since an accepted suggestion past the size could not be stored; the message says the note is full,
 to be renamed and started again. SYNC-4: `answersThread`, the id of an open comment thread of this document (from
@@ -705,6 +709,11 @@ reference from the repository's root, a link from the document's default file), 
 panel reads (`spec_link_check`, once a head commit). Nothing is added when it cannot be told: no link, no repository, not
 GitHub, a removed repository, `specs.repo_sync` off, GitHub not answering, or (BRN-4) a repository the agent may not
 read for the person. The proposal is made either way.
+
+RPO-1: in a project with several repositories, a link that names one (`#[[file:owner/name//path]]`) is read against
+that repository's default branch; a path without a name that is not in the first repository but in exactly one other is
+answered with the reference to write. For a document of any type but `note`, a name that is no connected repository is
+named in the answer with the connected ones, also when GitHub cannot be asked.
 
 ### `propose_work_items`
 
@@ -1265,6 +1274,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-1.2):** `propose_document`'s answer names the links into a repository that is not connected, with the
+  connected ones, and reads links that name a connected one against it; `suggest_spec_change` refuses such a name
+  (`invalid_input`). `set_workflow_state` describes a path of one of several repositories as `owner/name//path`.
 - **2026-12 (SRC-1):** `search_knowledge` and `read_knowledge_file` answer an optional `sourceName`, `sourceUrl` and
   `sourceState` for a file that a source keeps: the source's name, the address of the original and whether it is still
   there. Their descriptions say so.

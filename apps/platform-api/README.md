@@ -929,13 +929,17 @@ all under `/api/v1/orgs/:orgId`):
 |---|---|---|
 | `POST /spec-projects/:projectId/documents` `{ kind: 'system_design', name, title, scope, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.create` (201, `Idempotency-Key`) | `specs.spec.create` |
 | `PATCH /documents/:documentId` `{ title?, name?, scope?, categoryId?, exportPath?, repositoryId? }` | `specs.projectDocs.update` | `specs.document.edit` |
-| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts) | `specs.document.read` |
+| `GET /spec-projects/:projectId/design-documents?scope=` | `specs.designDocs.list` (with each document's link counts, and RPO-1's `missingHere` when other repositories may hold links missing here) | `specs.document.read` |
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage/left-out?repositoryId=&reason=&label=` | `specs.designDocs.coverageLeftOut` (CIX-1: the first 200 files of one row of what is not counted; no `label`: the reason's files no other row names; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `POST /spec-projects/:projectId/links/elsewhere` | `specs.designDocs.elsewhere` (RPO-1: looks up the links that are missing in their document's own repository in the project's other ones and suggests those found in exactly one, with the repository's name; 25 documents a request, 6 a minute per person, `Idempotency-Key`) | `specs.document.suggest` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-rules` | `specs.codeRules.get` (CIX-5: the folders of a repository that are not counted as its own code, with the reason and the project's choices, at most 200; an `error` and the choices alone when it cannot be read; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-rules` `{ folder, choice: 'count' \| 'leave_out' \| null }` | `specs.codeRules.set` (CIX-5: a choice for one folder, null takes it back; the new list; 409 `conflict` with `details.reason` `folder_not_found`, `never_counted`, `ignore_file` or `repository_removed`, 422 `limit_reached` at 100; audited; kill switch `specs.code_rules`) | `specs.repositories.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen` | `specs.codeRules.noteSeen` (204; CIX-5: puts away the note that the repository's coverage figure changed) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -2897,7 +2901,7 @@ anyone else gets 404, signed out 401.
   read up to `KNOWLEDGE_EXTRACT_MAX_CHARS`. It answers one JSON object: the Markdown, its reading report and
   `KNOWLEDGE_CONVERTER_VERSION` (DRD-1, `reading-report.ts`), which the version keeps (`reading_report`,
   `converter_version`, migration `0150_knowledge_reading_report.sql`): notes with a code of `KNOWLEDGE_READING_NOTES`,
-  a count and at most 20 places, never the file's text except the name of a sheet or a Confluence macro. `no_text` is a file without a letter or a
+  a count and at most 20 places, never the file's text except the name of a sheet, a page or a Confluence macro, or the heading over a picture. `no_text` is a file without a letter or a
   digit, `little_text` a PDF with fewer than 40 of them a page on average; both files are `ready`. Each code counts once
   a file in `knowledge_reading_notes_total{code}` and is named in `knowledge.ingest_finished`. A change of the converter
   that gives a file another text or report raises the version by one. People read the report of a `ready` file's current
@@ -2936,6 +2940,14 @@ anyone else gets 404, signed out 401.
   reads them. Speaker notes and comments (`convert/pptx-comments.ts`, both kinds of comment parts) follow their slide,
   SmartArt is a list (`convert/smart-art.ts`), hidden slides are marked (`hidden_slides`) and hidden boxes left out
   (`hidden_text`). `__tests__/powerpoint-file.ts` writes the made-up files of the tests.
+- **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
+  the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
+  `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
+  (`convert/xlsx-drawings.ts`), with groups inside groups, turns and flips; `convert/vsdx.ts` and `convert/drawio.ts` read whole
+  files, written by `convert/drawing-text.ts`. `convert/pictures.ts` puts `[Picture 2: not read]` where a picture stands, counts
+  them in the note `pictures`, and answers `pictures` beside the text: each with a key (the hash of its bytes), its place,
+  and where its mark is. `convert/pdf.ts` finds those of a PDF by unpacking them with pdf.js, for at most 10 seconds a file.
+  `__tests__/drawing-file.ts` writes one flow chart in every format.
 - **Web pages and Confluence pages** (`convert/html.ts`, DRD-4) are parsed by domino, turndown's HTML parser
   (`convert/html-dom.ts`), changed as a tree and written by `convert/html-markdown.ts` with the tables of a Word file.
   `convertHtml(html)` also reads Confluence's storage format, so a connected source gives it a page's body as it is
@@ -3075,7 +3087,7 @@ anyone else gets 404, signed out 401.
   - *By hand*: a rename, a move to another place and an upload under the name of a file with a source answer 409
     `conflict` (`details.reason` `file_has_source`); filing, an image's description, retry and delete work.
   - *Limits*: 600 files an hour a source, counted on its row in the push's transaction (429 with `Retry-After`); 240
-    uploads an hour with a token, 60 for a person in the app (`callers: 'session'` on a rate limit rule).
+    uploads an hour with a token (120 in a minute), 60 for a person in the app (`callers: 'session'` on a rate limit rule).
   - *Routes*: `specs.knowledge.{org,project}.sources.{list,create}`, `specs.knowledge.sources.{update,delete,seen,deleteFile}`.
     Kill switch `specs.knowledge_sources` (default on): making, renaming and checking a source, and pushes, answer 403
     `feature_disabled`. Audit: `specs.knowledge.source_created`, `source_renamed`, `source_checked` (counts, only when a
@@ -3084,6 +3096,43 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
+- **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql` and
+  `0171_knowledge_sync_indexes.sql`). The engine that keeps the files of a source of a connector's kind up to date.
+  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
+    `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
+    `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
+    `unsupported_type` and `empty_file` for one original; `unauthorized` and `unavailable` for the source. Its signal
+    ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+  - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
+    page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
+    `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
+    version, conversion job and mark are one transaction. The end marks what is gone as `withdrawn`, and stores the
+    marker on the source: a run that failed leaves the old one, and the next run lists again from there.
+  - *One worker*: a source has one open run (a unique index), a run one next step (the job's payload names it), and every
+    transaction checks that the run is still held by this job and attempt. A stop loses at most one page or the
+    originals being read; a job that runs twice does nothing the second time.
+  - *Unchanged*: an original of the version we hold is not read; other bytes make a version, the same bytes make none
+    and no conversion. A page's originals whose digest (`knowledge_files.source_listed`) is known are done without a
+    request.
+  - *Personal data* (DSI-6): copies are stored with `personal_data_ask` false. Bytes the policy refused are not read again
+    while it would refuse them (`refusedStill` in `sources.ts`), and a copy whose values were hidden is compared by what the
+    source sent (`sent_sha256`).
+  - *Schedule*: `knowledge.sync_due` every minute starts the due sources (at most 500), each at its own minute of its
+    interval (`nextSyncAt`: a hash of the id), and ends a run whose next step is two hours late. `beginSyncing` starts a
+    new source at once. An original that failed is tried 3 times in a run and again by the next one.
+  - *Fairness*: listing and copying share half of a worker's places (`places` of a job kind, `jobs/worker.ts`); copying
+    waits while 20 files of the source wait for their conversion; `knowledge.ingest_synced` converts them after every
+    waiting upload.
+  - *Routes*: `POST /knowledge-sources/:sourceId/sync` (`specs.knowledge.sources.sync`, **Sync now**: at most every 5
+    minutes, 429 with `Retry-After`; while a run is open it answers that one) and `syncEveryMinutes` (15 to 1440) of
+    `PATCH /knowledge-sources/:sourceId`; both `knowledge.manage`. 409 `conflict` with `details.reason`
+    `source_not_synced` (a script's source) or `source_paused`. A source's `sync` in every answer says how often, when
+    next, when last, and the open or last run with its counts.
+  - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
+    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    `specs.knowledge.source_synced` for a run that changed something, by the system, with counts; `source_sync_asked` and
+    `source_sync_set` for a person. Log events `knowledge.sync_*` with ids, counts and codes. Tests:
+    `__tests__/knowledge-sync.integration.ts`, `__tests__/sync-rules.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
@@ -3102,6 +3151,7 @@ anyone else gets 404, signed out 401.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
   `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log

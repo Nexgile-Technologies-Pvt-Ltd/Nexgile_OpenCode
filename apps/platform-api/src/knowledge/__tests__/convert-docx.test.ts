@@ -44,7 +44,7 @@ describe('text without tables or struck words', () => {
   test('the 3 MB fixture', async () => {
     const { markdown, notes } = await convertDocx(new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'requirements-3mb.docx'))))
     expect(markdown).toStartWith('# Sign-in requirements\n## Introduction\n\nMembers of an organisation sign in with a link sent by email.')
-    expect(notes).toEqual([])
+    expect(notes).toEqual([{ code: 'pictures', count: 1, places: ['picture 1 under "Link expiry"'] }])
   })
 })
 

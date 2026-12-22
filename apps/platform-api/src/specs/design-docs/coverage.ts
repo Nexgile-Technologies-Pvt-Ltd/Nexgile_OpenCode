@@ -1,23 +1,25 @@
 /**
  * BRN-2 steps 1 and 4: the code coverage of a project, from the code links of its documents.
  *
- * For each connected repository, the files counted are those the code index takes (`isIndexedPath` of
- * `@nexgile/shared/codebase-index/file-rules`: text files outside dependency, VCS and generated folders, at most
- * 512 KB) at its default branch head, read as the link checks read it (link-check.ts' `defaultBranchTree`, the
- * instance's tree cache; the head the cache saw in the last 30 seconds). The index's own list lives in each
- * workspace's runner, so the same rules are applied to the tree; Git's tree holds no ignored file. The project's own
- * documents are not code: files under the connection's specs and steering folders and the export path of each system
- * design document are not counted.
+ * For each connected repository, the files counted are those the code index takes (text files of at most 512 KB that are
+ * the repository's own code: no copied library, no generated file; CIX-5, `code-rules.ts`) at its default branch head,
+ * read as the link checks read it (link-check.ts' `defaultBranchTree`, the instance's tree cache; the head the cache
+ * saw in the last 30 seconds). The index's own list lives in each workspace's runner, so the same rules are applied to
+ * the tree. The project's own documents are not code: files under the connection's specs and steering folders and the
+ * export path of each system design document are not counted.
  *
- * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons
- * (`classifyPath`), or `project_document`. They are counted by reason and by extension or folder (`leftOut`), and
+ * Every other file has exactly one reason why it is not counted (CIX-1, `leftOutOf`): the index's own reasons, or
+ * `project_document`. They are counted by reason and by extension, folder or rule file (`leftOut`), and
  * `leftOutFiles` names the files of one of those rows, at most 200, for whoever may see the coverage. Submodules and
- * symbolic links are no files of the repository: the index does not read them either.
+ * symbolic links are no files of the repository: the index does not read them either. A repository the project had
+ * before those rules answers with `newlyLeftOut` how much of it is not counted any more, until someone who may change
+ * the project's repositories puts that note away.
  *
  * A file is covered when a code link of a live document (not deleted, not in a deleted spec) that points into that
  * repository (RPO-1, link-repository.ts: the one the link names, else a system design document's own repository or the
  * project's first) names the file itself or a folder above it. Line anchors cover the whole file; a link to a path that
- * is not on the branch covers nothing. Nothing is read but the tree: never a file's text.
+ * is not on the branch covers nothing. Nothing is read but the tree and the repository's rule files (`.gitattributes`,
+ * `.nexgileignore`): never the text of another file.
  *
  * Folders are summarised to two levels with their counts, and the uncovered ones are named: each top-level folder with
  * no covered file, and each second-level folder with none inside a top-level folder that has some. While
@@ -40,9 +42,11 @@ import {
   type RepositoryCoverage,
 } from '@nexgile/platform-client'
 import { classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
+import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
+import { noLongerCounted, repositoryCode, type CodeRulesEnv, type ProjectRepository, type RepositoryCode } from './code-rules.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
 import { linkRepositorySql } from './link-repository.ts'
 import type { RepositoryTree, TreeCache, TreeFile } from './tree-cache.ts'
@@ -59,6 +63,8 @@ export interface CoverageLink {
 export interface CoverageExclusions {
   folders: readonly string[]
   files: ReadonlySet<string>
+  /** CIX-5: what the repository's rules say of its files; by the path and size alone when they are not known. */
+  code?: (path: string, size: number | null) => Pick<RuleVerdict, 'verdict' | 'label'>
 }
 
 export type CoverageTree = Pick<RepositoryTree, 'files' | 'folders' | 'truncated'>
@@ -87,6 +93,10 @@ const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.li
 /** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
 function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
   if (excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))) return { reason: 'project_document', label: null }
+  if (excluded.code) {
+    const { verdict, label } = excluded.code(path, file.size)
+    return verdict === 'indexed' ? null : { reason: verdict, label }
+  }
   const verdict = classifyPath(path, file.size)
   return verdict === 'indexed' ? null : { reason: verdict, label: leftOutLabel(path, verdict) }
 }
@@ -233,7 +243,7 @@ export function coverageOf(
 
 // ── the project ─────────────────────────────────────────────────────────────
 
-export interface CoverageEnv {
+export interface CoverageEnv extends CodeRulesEnv {
   db: Db
   /** The Git host of a connected repository (GitHub with `spec_link_check` tokens; memory in unit tests). */
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
@@ -248,17 +258,17 @@ export interface CoverageEnv {
 }
 
 export interface ProjectLinks {
-  repositories: ConnectedRepository[]
+  repositories: ProjectRepository[]
   links: Array<CoverageLink & { repositoryId: string | null }>
   exportPaths: Array<{ path: string; repositoryId: string | null }>
 }
 
 /** The project's connected repositories, the first connected first (the one a document's links point into by default). */
-export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ConnectedRepository[]> {
-  const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
+export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
+  const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ProjectRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed
+           (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by c.created_at, c.id
@@ -300,10 +310,15 @@ export function exclusionsOf(project: Pick<ProjectLinks, 'exportPaths'>, repo: P
   }
 }
 
-/** The tree of a connected repository's default branch head, as the link checks read it. */
-function headTree(env: CoverageEnv, orgId: string, repo: ConnectedRepository): Promise<RepositoryTree> {
+/**
+ * The tree of a connected repository's default branch head, as the link checks read it, and which of its files are the
+ * repository's own code.
+ */
+export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'logger' | 'now'>, orgId: string, repo: ProjectRepository): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
-  return defaultBranchTree(env, env.host(orgId, repo), ref, repo, { cachedHead: true })
+  const host = env.host(orgId, repo)
+  const tree = await defaultBranchTree(env, host, ref, repo, { cachedHead: true })
+  return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
 }
 
 const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageError | null): RepositoryCoverage => ({
@@ -315,6 +330,7 @@ const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageErr
   covered: null,
   rootFiles: null,
   leftOut: null,
+  newlyLeftOut: null,
   documents: null,
   links,
   folders: [],
@@ -342,8 +358,9 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
       if (repo.removed) return unread(repo, links.length, 'repository_removed')
       if (!env.githubConfigured) return unread(repo, links.length, 'github_unavailable')
       let tree: RepositoryTree
+      let code: RepositoryCode
       try {
-        tree = await headTree(env, orgId, repo)
+        ;({ tree, code } = await headCode(env, orgId, repo))
       } catch (err) {
         const f = failureOf(err, env.now())
         env.logger.warn('The code coverage of a repository could not be read', {
@@ -354,8 +371,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         })
         return unread(repo, links.length, f.error === 'no_repository' ? 'repository_removed' : f.error)
       }
-      const excluded = exclusionsOf(project, repo)
-      const n = coverageOf(tree, links, excluded)
+      const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), code: code.of })
       for (const d of n.documents) covering.add(d)
       return {
         repositoryId: repo.id,
@@ -366,6 +382,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         covered: n.covered,
         rootFiles: n.rootFiles,
         leftOut: { ...n.leftOut, manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
+        newlyLeftOut: repo.codeRulesNote ? noLongerCounted(tree, code) : null,
         documents: n.documents.size,
         links: links.length,
         folders: n.folders,
@@ -398,6 +415,6 @@ export async function projectLeftOut(
   const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.left_out' })
   const repo = project.repositories.find((r) => r.id === row.repositoryId.toLowerCase())
   if (!repo || repo.removed || repo.provider !== 'github') return null
-  const tree = await headTree(env, orgId, repo)
-  return { ...leftOutFiles(tree, row, exclusionsOf(project, repo)), commitSha: tree.commitSha }
+  const { tree, code } = await headCode(env, orgId, repo)
+  return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), code: code.of }), commitSha: tree.commitSha }
 }

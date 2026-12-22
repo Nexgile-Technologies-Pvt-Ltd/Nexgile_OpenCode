@@ -28,6 +28,8 @@ export interface Row {
 }
 export interface Sheet {
   name: string
+  /** Its part of the file. */
+  path: string
   hidden: boolean
   isHiddenColumn: (column: number) => boolean
   rows: Row[]
@@ -126,7 +128,7 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS): Wo
   const inOrder = [...workbook.sheets.filter((s) => !s.hidden), ...workbook.sheets.filter((s) => s.hidden)]
   const sheets = inOrder.map(({ name, path, hidden, remarks }): Sheet => {
     const hiddenColumns: Array<[from: number, to: number]> = []
-    const sheet: Sheet = { name, hidden, isHiddenColumn: (column) => hiddenColumns.some(([from, to]) => from <= column && column <= to), rows: [], merged: [], remarks, formulas: new SheetFormulas(room), entryRules: [], stopped: null }
+    const sheet: Sheet = { name, path, hidden, isHiddenColumn: (column) => hiddenColumns.some(([from, to]) => from <= column && column <= to), rows: [], merged: [], remarks, formulas: new SheetFormulas(room), entryRules: [], stopped: null }
     let number = 0
     const there = eachElement(bytes, path, ['col', 'row', 'mergeCell', 'dataValidation'], (element, xml) => {
       if (element === 'col') {

@@ -1,0 +1,109 @@
+/**
+ * What the sync (SRC-5, sync.ts) needs to know of a document system, and all it knows of one: a connector lists what
+ * changed at the source, page by page, and reads one original's bytes. SharePoint (SRC-3) and Confluence (SRC-4) are
+ * connectors; their settings, addresses and credentials stay behind this interface.
+ *
+ * Everything a connector answers comes from outside: the sync cleans names, addresses and ids before it stores them
+ * (sync-rules.ts), and never logs one. A connector says what went wrong with a `ConnectorError`, whose code is all that
+ * is kept of it: any other error counts as `unavailable`, and its message is dropped.
+ */
+import type { Db } from '@nexgile/db'
+
+/** An original at the source, as a listing names it. */
+export interface SourceItem {
+  /** The id it keeps there when it is renamed or moved. */
+  externalId: string
+  /** With its extension, which people see here too. */
+  name: string
+  /** The folders it is in, from the top; absent or empty: none. */
+  folderPath?: readonly string[]
+  /** Where a person opens it (https). */
+  url?: string | null
+  /** Changes with its content; null when the source has none, and then each listing reads the bytes to find out. */
+  version: string | null
+  modifiedAt?: Date | null
+  contentType: string
+  /** Null when the listing does not say. */
+  sizeBytes: number | null
+}
+
+/** One line of a listing: an original that is there (new, changed, or in a full listing any), or the id of one that is gone. */
+export type SourceChange = SourceItem | { externalId: string; gone: true }
+
+export interface SourcePage {
+  /** The same original twice: the later one counts. */
+  items: readonly SourceChange[]
+  /**
+   * Where to go on: the next page while there is `more`, and after the last page the place later changes start from. It may
+   * hold a token, so it is stored encrypted.
+   */
+  marker: string
+  more: boolean
+}
+
+/** An original's bytes with what is true of these bytes, when that is newer than the listing. */
+export interface SourceFile {
+  body: ReadableStream<Uint8Array>
+  version?: string | null
+  modifiedAt?: Date | null
+  contentType?: string
+}
+
+/** The source a connector is opened for: a `knowledge_sources` row of the connector's kind. */
+export interface SyncedSource {
+  orgId: string
+  sourceId: string
+}
+
+export interface CallOptions {
+  /** Aborted when the call takes too long, or when the job lost its source to another worker. */
+  signal: AbortSignal
+}
+
+/** One job's view of a source: its settings and credential were read once. */
+export interface SourceReader {
+  /** The page at `marker`; null: the first page of everything that is there. */
+  changes(marker: string | null, opts: CallOptions): Promise<SourcePage>
+  read(item: SourceItem, opts: CallOptions): Promise<SourceFile>
+}
+
+export interface KnowledgeConnector {
+  /** `knowledge_sources.kind` of the sources it reads. */
+  readonly kind: string
+  open(source: SyncedSource, ctx: CallOptions & { db: Db }): Promise<SourceReader>
+}
+
+/**
+ * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
+ * reason, and the run goes on.
+ */
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file'] as const
+/** About the source: the run cannot go on. `unavailable` is tried again before the run gives up. */
+export const SOURCE_ERRORS = ['unauthorized', 'unavailable'] as const
+export type ConnectorErrorCode = (typeof ITEM_ERRORS)[number] | (typeof SOURCE_ERRORS)[number]
+
+export class ConnectorError extends Error {
+  constructor(readonly code: ConnectorErrorCode) {
+    super(`knowledge connector: ${code}`)
+    this.name = 'ConnectorError'
+  }
+}
+
+/** The connectors of this process by kind; a source of another kind is not synced here. */
+export class ConnectorRegistry {
+  private readonly byKind = new Map<string, KnowledgeConnector>()
+
+  register(connector: KnowledgeConnector): void {
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(connector.kind) || connector.kind === 'api') throw new Error(`knowledge connector: not a kind a connector can have: ${connector.kind}`)
+    if (this.byKind.has(connector.kind)) throw new Error(`knowledge connector registered twice: ${connector.kind}`)
+    this.byKind.set(connector.kind, connector)
+  }
+
+  get(kind: string): KnowledgeConnector | undefined {
+    return this.byKind.get(kind)
+  }
+
+  get kinds(): string[] {
+    return [...this.byKind.keys()]
+  }
+}

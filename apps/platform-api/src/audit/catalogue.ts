@@ -1207,6 +1207,12 @@ export const AUDIT_ACTIONS = {
     description: 'A repository was disconnected from a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  'specs.repository.code_rules_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, choice: z.enum(['count', 'leave_out', 'rules']) }),
+    description: "A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', choice: 'leave_out' },
+  },
   'specs.spec.created': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
@@ -2788,6 +2794,26 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count }),
     description: 'SRC-1: a source of knowledge files was deleted; its `files` stayed, as files without a source.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api', files: 48 },
+  },
+  // SRC-5: the sync of a connected source.
+  'specs.knowledge.source_sync_asked': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable() }),
+    description: 'SRC-5: a person started a sync of a connected source (Sync now).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_sync_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), every_minutes: Count }),
+    description: 'SRC-5: how often a connected source is synced was changed, to every `every_minutes`.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', every_minutes: 60 },
+  },
+  'specs.knowledge.source_synced': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, run: z.enum(['full', 'changes']), added: Count, changed: Count, updated: Count, withdrawn: Count, left_out: Count, failed: Count }),
+    description:
+      'SRC-5: a sync of a connected source ended: files it added, gave a new version (`changed`), renamed, moved or found again (`updated`), found gone (`withdrawn`, the copies stay), did not take (`left_out`) and could not read (`failed`). One row for the run, by the system; its files have none of their own. A run that changes nothing is not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', run: 'changes', added: 3, changed: 1, updated: 0, withdrawn: 2, left_out: 0, failed: 0 },
   },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',

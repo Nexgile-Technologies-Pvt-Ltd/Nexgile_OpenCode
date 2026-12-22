@@ -1611,10 +1611,11 @@ async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ proj
 }
 
 /** A fixture of a route that names A's knowledge source (or its project, or its file) in its path. */
-function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string; fileId: string; externalId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, connected = false): IsolationFixture {
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory' where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -1947,6 +1948,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
+  'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
   'ops.launchStatus': { exempt: 'operator route on the internal listener: takes no id and answers counts and times only, never an id (launch-status.integration.ts)' },
   'billing.webhook': {
@@ -2521,6 +2523,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
+  // RPO-1: A's missing links looked up in A's other repositories
+  'specs.designDocs.elsewhere': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // DOC-4: the mentions of A's document, where an item of A's project is mentioned, and what `@` offers in it
   'specs.designDocs.mentions': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.mentionedIn': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { kind: 'work_item', ref: 'NEX-1' } })),
@@ -2536,6 +2540,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.coverage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
   // CIX-1: the files of A's repository that are not counted
   'specs.designDocs.coverageLeftOut': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repositoryId: p.connectionId as string, reason: 'unknown_type' } }), { repository: true }),
+  // CIX-5: the folder choices of A's repository; B's owner gets 404 and changes none
+  'specs.codeRules.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.codeRules.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, body: { folder: 'src', choice: 'leave_out' } }), { repository: true }),
+  'specs.codeRules.noteSeen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   // SAG-01: agent jobs on A's spec documents.
   'specs.agentJobs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { kind: 'draft', target: 'requirements', specId: p.specId } })),
   'specs.agentJobs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
@@ -2697,6 +2705,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.sources.create': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { name: 'Made by B' } })),
   'specs.knowledge.sources.update': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.sources.delete': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } })),
+  'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.seen': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { externalIds: [] } })),
   'specs.knowledge.sources.deleteFile': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, query: { externalId: s.externalId } })),
   'specs.knowledge.links.workItem.list': knowledgeLinkFixture((l, orgId) => ({ params: { orgId, key: l.key } })),

@@ -20,6 +20,11 @@
  * 403, and a repository GitHub cannot read answers why beside the others' counts, so the panel always has an answer.
  * CIX-1's Show files (`specs.designDocs.coverageLeftOut`, the same permission and limit) names at most 200 of the files
  * one row of its `leftOut` counts; it answers like the path picker (403 while the switch is off, 503 for GitHub).
+ * CIX-5's folder choices of a repository (`specs.codeRules.*`) are in code-rules-routes.ts.
+ *
+ * RPO-1's check of links that are missing in the document's own repository (`specs.designDocs.elsewhere`,
+ * `specs.document.suggest` on the project; elsewhere.ts) looks in the project's other repositories and suggests what it
+ * finds, 6 a minute per person. It needs GitHub and `specs.repo_sync` like the path picker.
  *
  * DOC-4's mentions (mentions.ts), for anyone who can read the documents (`specs.document.read`, Viewers too): a
  * document's mentions with what they name now (its chips), the documents of a project that mention one of its items
@@ -31,7 +36,7 @@
  * still shows). The project's design categories (categories.ts): listed for readers (the new document dialog offers
  * them), added, changed and deleted by the project's admins (`specs.project.manage`).
  */
-import { CODE_COVERAGE_LIMITS, DESIGN_DOC_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
+import { CODE_COVERAGE_LIMITS, DESIGN_DOC_LIMITS, ELSEWHERE_LIMITS, MENTION_TARGET_KINDS, REPOSITORY_PATH_LIMITS, type SPECS_DESIGN_DOCS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -46,7 +51,9 @@ import { actorOf, categoryResource, documentResource, OWN_AUDIT, projectResource
 import { githubHost } from '../repo-sync/routes.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { codeRuleHandlers } from './code-rules-routes.ts'
 import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
+import { checkElsewhere, missingHere } from './elsewhere.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
 import { createCategory, deleteCategory, listCategories, updateCategory } from './categories.ts'
@@ -72,6 +79,9 @@ const CHECKS_ON_REQUEST: readonly RateLimitRule[] = [{ key: 'user', limit: DESIG
 /** Code coverage: 30 a minute per person (each may ask GitHub for each repository's default branch head). */
 const COVERAGE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: CODE_COVERAGE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
 
+/** Links looked up in the other repositories: 6 a minute per person (each may read every connected repository and suggest). */
+const ELSEWHERE_CHECKS: readonly RateLimitRule[] = [{ key: 'user', limit: ELSEWHERE_LIMITS.requestsPerMinute, windowSeconds: 60 }]
+
 /** BRN-2's code coverage: the link checks' GitHub access and trees, read only while `specs.repo_sync` is on. */
 export function coverageEnv(deps: AppDeps): CoverageEnv {
   return {
@@ -81,6 +91,7 @@ export function coverageEnv(deps: AppDeps): CoverageEnv {
     now: deps.now,
     logger: deps.logger,
     enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+    codeRules: (orgId) => deps.flags.isEnabled('specs.code_rules', { orgId }),
     githubConfigured: deps.git.app !== null,
     metrics: { treeCache: deps.metrics.specsLinkTreeCache },
   }
@@ -114,12 +125,18 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
   /** DSI-3: whether the registry answers the sheets of outside systems. */
   const integrationSheets = (orgId: string) => deps.flags.isEnabled('specs.integration_sheets', { orgId })
   return {
+    ...codeRuleHandlers(deps, () => coverageEnv(deps)),
+
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        return { items: await listDesignDocs(orgScope(ctx).tx, params.projectId, query.scope) }
+        const tx = orgScope(ctx).tx
+        const items = await listDesignDocs(tx, params.projectId, query.scope)
+        // while the switch is off nothing can be looked up, so there is nothing to offer
+        const missing = deps.git.app && !paused(params.orgId) ? await missingHere(tx, params.projectId) : null
+        return { items, ...(missing ? { missingHere: missing } : {}) }
       },
     },
 
@@ -207,6 +224,18 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
           if (err instanceof GitHubNotFoundError) throw new ApiError('not_found', 'The repository or its default branch is not on GitHub.')
           githubUnavailable(err, deps.now())
         }
+      },
+    },
+
+    'specs.designDocs.elsewhere': {
+      // GitHub is read and suggestions are written, each in its own transaction
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: ELSEWHERE_CHECKS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        if (!deps.git.app) throw githubNotConfigured()
+        const env = { ...coverageEnv(deps), suggestions: suggestionsEnv(deps), check: specsCheckOf(deps) }
+        return checkElsewhere(env, { orgId: params.orgId, projectId: params.projectId, userId: actorOf(ctx).userId! })
       },
     },
 

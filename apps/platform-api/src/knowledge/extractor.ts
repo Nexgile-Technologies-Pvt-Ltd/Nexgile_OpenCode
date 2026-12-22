@@ -26,8 +26,9 @@ import { fileURLToPath } from 'node:url'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import type { KnowledgeConfig } from './config.ts'
+import type { FilePicture } from './convert/pictures.ts'
 import { parseFindings } from './personal-data/policy.ts'
-import { parseConverterVersion, parseReadingReport } from './reading-report.ts'
+import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
 
 export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error'] as const
 export type ExtractFailure = (typeof EXTRACT_FAILURES)[number]
@@ -59,6 +60,8 @@ export interface ExtractResult {
   converterVersion: number | null
   /** The personal data in it, kinds and counts; absent when the converter did not look (a service older than this API). */
   personalData?: PersonalDataFinding[]
+  /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
+  pictures?: FilePicture[]
 }
 
 /** What `hide` hides: whole kinds, and columns (`<table>:<column>` of a finding) whose values are left out. */
@@ -97,13 +100,16 @@ export function parseExamples(value: unknown): PersonalDataExamples {
 
 /** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
 export function parseExtractAnswer(value: unknown): ExtractResult | null {
-  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown }
+  const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown }
   if (typeof body.markdown !== 'string') return null
+  const markdown = body.markdown.toWellFormed()
+  const pictures = parsePictures(body.pictures, markdown)
   return {
-    markdown: body.markdown.toWellFormed(),
+    markdown,
     report: parseReadingReport(body.report),
     converterVersion: parseConverterVersion(body.converterVersion),
     ...(Array.isArray(body.personalData) ? { personalData: parseFindings(body.personalData) } : {}),
+    ...(pictures.length > 0 ? { pictures } : {}),
   }
 }
 
@@ -116,9 +122,9 @@ function firstFindings(printed: string): PersonalDataFinding[] | null {
 
 /**
  * The most characters the converter's JSON answer takes for `maxChars` characters of text: JSON writes a control
- * character as six (`\u0001`), and the report beside it is small.
+ * character as six (`\u0001`), and the report and the pictures beside it are small.
  */
-const answerCap = (maxChars: number) => maxChars * 6 + 100_000
+const answerCap = (maxChars: number) => maxChars * 6 + 300_000
 
 /** The converter's exit code for a file whose values cannot be hidden. */
 export const CANNOT_HIDE_EXIT = 3
@@ -286,14 +292,16 @@ export interface ServiceExtractorOptions {
 }
 
 /**
- * What the extract service answers: 200 with the first three (`report` and `converterVersion` since DRD-1) and
- * `personalData` (DSI-6), 422 with `reason` and the findings when there are any.
+ * What the extract service answers: 200 with all but `reason` (`report` and `converterVersion` since DRD-1,
+ * `personalData` since DSI-6), 422 with `reason` and the findings when there are any.
  */
 export interface ExtractAnswer {
   markdown?: string
   personalData?: PersonalDataFinding[]
   report?: KnowledgeReadingNote[]
   converterVersion?: number | null
+  /** Since DRD-8. */
+  pictures?: FilePicture[]
   reason?: ExtractFailure
 }
 

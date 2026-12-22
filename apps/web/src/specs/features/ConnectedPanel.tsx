@@ -30,7 +30,7 @@ import { specsProblem } from '../specs-errors'
 import { STATUS_KEYS as CASE_STATUS_KEYS } from '../tests/model'
 import { THEME_STATUS_KEYS } from '../feedback/model'
 import { projectKeyOfPage } from './ChangesPanel'
-import { CODE_STATUS_KEYS, codePlace, connectedGraph, DIRECTION_KEYS, GROUP_KEYS, groupSize, nothingConnected, shownGroups, VIA_KEYS, type ConnectedGroup } from './connected-model'
+import { codePlace, codeStatusKey, connectedGraph, DIRECTION_KEYS, GROUP_KEYS, groupSize, nothingConnected, shownGroups, VIA_KEYS, type ConnectedGroup } from './connected-model'
 
 type State = { status: 'loading' } | { status: 'ready'; connected: FeatureConnected } | { status: 'error'; error: unknown }
 
@@ -116,7 +116,7 @@ function GroupRows({ group, connected: c, place }: { group: ConnectedGroup; conn
       return c.codeLinks.map((l) => (
         <li key={l.id} className={rowClass} data-connected-code={l.targetPath ?? l.href} data-link-status={l.status}>
           <code className="break-all font-mono">{codePlace(l)}</code>
-          <span className={muted}>{t(CODE_STATUS_KEYS[l.status])}</span>
+          <span className={muted}>{t(codeStatusKey(l))}</span>
         </li>
       ))
     case 'testCases':

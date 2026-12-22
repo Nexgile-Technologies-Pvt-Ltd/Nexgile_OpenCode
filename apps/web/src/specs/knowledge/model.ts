@@ -29,6 +29,8 @@ const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
+  drawio: 'application/vnd.jgraph.mxfile',
   csv: 'text/csv',
   md: 'text/markdown',
   markdown: 'text/markdown',
@@ -187,4 +189,10 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     if (reason && Object.hasOwn(CONFLICT_REASONS, reason)) return { key: CONFLICT_REASONS[reason]! }
   }
   return specsProblem(error)
+}
+
+/** Who added a file: a person's name, or the connected source that copied it (SRC-5), which is nobody's file. */
+export function addedByWords(file: Pick<KnowledgeFile, 'createdBy' | 'source'>, names: ReadonlyMap<string, string>, t: (key: string) => string): string {
+  if (file.createdBy !== null) return names.get(file.createdBy) || t('specs.knowledge.someone')
+  return file.source && file.source.kind !== 'api' ? file.source.name : t('specs.knowledge.deletedUser')
 }

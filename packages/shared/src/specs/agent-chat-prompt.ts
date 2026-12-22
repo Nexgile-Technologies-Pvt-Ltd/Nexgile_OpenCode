@@ -1049,6 +1049,13 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
   }
+  // RPO-1: with several repositories, a path alone does not say whose file it is
+  if (input.repositories.length > 0 && input.repositories.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
+    const example = oneLine(input.repositories[0]!);
+    lines.push(
+      `- The project has more than one repository, each checked out in the folder of its name. In a document, a code link names the repository of its file: \`#[[file:<owner>/<repo>//<path>]]\` or \`#[[folder:<owner>/<repo>//<path>]]\`, with the name as written above, two slashes, then the path from that repository's root, such as \`#[[folder:${example}//src]]\`. A link without a name points into the document's own repository.`,
+    );
+  }
   if ((input.repositoriesNotRead?.length ?? 0) > 0) {
     lines.push(`- Not for this person: ${input.repositoriesNotRead!.map((r) => oneLine(r)).join(', ')}. The organisation lets you read only the repositories the person can open on GitHub, so their code is not in your working folder. Never guess or describe their code; when the question needs it, say that you could not read it.`);
   }

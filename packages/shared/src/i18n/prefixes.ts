@@ -266,6 +266,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   security: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
+  // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).
+  codeFolders: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).

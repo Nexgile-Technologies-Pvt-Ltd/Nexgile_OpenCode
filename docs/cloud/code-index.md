@@ -12,11 +12,13 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   its own on the workspace volume (`<workspace root>/.index/<owner>__<repo>`, detached, hooks off). No session works
   in that folder, so what an agent or a person changes in their working copy is not in the index.
 - The same files the desktop's `#codebase` indexes (`walkIndexableFiles`): text files, without the folders and files
-  Git ignores, binaries, lock files and generated folders. At most 20,000 files a repository (breadth first; the status
-  says "Only the first 20,000 files are indexed" past that). The rules that need only a path (the folders always
-  skipped, the text formats, the generated files, 512 KB) are `@nexgile/shared/codebase-index/file-rules`; Specs' code
-  coverage (BRN-2, [design-documents.md](../specs/design-documents.md#code-coverage)) counts a repository's files with
-  them. The formats are one table, `FILE_TYPES` (`file-types.ts`): each with its extensions and names, its language, its
+  Git ignores, binaries, lock files, and without the copied libraries and generated files someone committed
+  ([its own code](#which-files-are-the-repositorys-own-code)). At most 20,000 files a repository (breadth first; the status
+  says "Only the first 20,000 files are indexed" past that). The rules of one path (the folders always skipped, the
+  text formats, 512 KB) are `@nexgile/shared/codebase-index/file-rules`, those of a whole repository
+  `…/codebase-index/repository-rules`; Specs' code coverage (BRN-2,
+  [design-documents.md](../specs/design-documents.md#code-coverage)) and the drift checks' list of files without a
+  document use the same two, so they speak of the same files. The formats are one table, `FILE_TYPES` (`file-types.ts`): each with its extensions and names, its language, its
   group (source, page, data, build or document) and whether the index and the code graph read it. A test compares it
   with the code graph's own list. A new format is a row there.
 - Every file has one answer (CIX-1, `classifyPath`): the index takes it, or it is left out for one reason
@@ -29,12 +31,13 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | reason | which files |
 |---|---|
 | `unknown_type` | a type not in the table, counted by extension (`.xyz`) |
-| `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …), counted by folder |
-| `generated` | minified files, source maps and snapshots, and a build tool's folder (`.next`, `.turbo` …) |
+| `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
+| `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose first bytes are not text |
 | `lock_file` | a package manager's lock file |
 | `too_large` | over 512 KB |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys |
+| `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | past the first 20,000 files |
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
@@ -45,6 +48,51 @@ numbers, extensions and folder names leave the runner, never a file's path. `lef
 counts has reported.
 
 The index is kept in `<config folder>/code-index` on the workspace volume (RUN-04). It is deleted with the workspace.
+
+### Which files are the repository's own code
+
+A committed `vendor` folder with 15,000 files would use up the index and make a coverage figure meaningless. So copied
+libraries and generated files are left out of the index, of the code coverage and of the drift lists (CIX-5), by one
+pure function over the repository's list of files (`RepositoryRules`). The first of these that says something about a
+file decides:
+
+1. A folder nothing enters: `node_modules`, `.git` and the like.
+2. **`.nexgileignore`** in the repository, with the syntax of `.gitignore`, in any folder. A pattern leaves a file out;
+   `!pattern` takes it in, whatever the rules below say.
+3. **The project's setting** ([Folders that are not counted](../specs/repository.md#folders-that-are-not-counted)): the
+   deepest folder with a choice.
+4. **`.gitattributes`**: `linguist-vendored` and `linguist-generated` leave a file out; `-linguist-generated` or
+   `linguist-generated=false` keeps it in where a rule below would call it generated, and the same for vendored.
+5. **The folder.** `vendor`, `third_party`, `third-party`, `external`, `extern`, `Godeps` and `jspm_packages` are copied
+   libraries only with a sign of it, because a shop can have a module for its vendors: a package manager's list
+   (`modules.txt`, `composer/installed.json`, `Godeps.json`), a licence or a package file in at least two of the folders
+   inside, or minified files (at least one in ten). `build`, `bin`, `out` and `target` are left out only when they hold
+   built files (at least two, and one in ten). `dist`, `generated`, `gen`, `__generated__` and `obj` are left out by
+   their name.
+6. **The file's name**: `*.pb.go`, `*_pb2.py`, `*.g.dart`, `*.generated.*`, `*.min.*`, `*.designer.*` of .NET, source
+   maps, snapshots.
+7. **Its first five lines**: a comment with "generated by", "auto-generated", "DO NOT EDIT" or `@generated`, said of the
+   file itself. In Markdown and HTML only an HTML comment counts. A database's schema (`.sql`, PL/SQL, Rails'
+   `schema.rb`) is never left out for such a line: every tool exports one with it, and it is what a reader needs.
+8. Its type, size and first bytes, as above.
+
+At most 40 rule files of a repository are read (the ones nearest its root, 64 KB each).
+
+**Who decides what.** platform-api reads the branch's file list and the two rule files from GitHub; only the runner has
+the files themselves. After each refresh the runner reports what it alone can see, the files left out by their first
+lines, their bytes or their real size: `POST /internal/v1/runner/code-index` (`runner.codeIndex.report`), at most 5,000
+rows of a path and a reason, a folder standing for all its files. platform-api keeps them for the repository
+(`workspace_repositories.index_content`) and the coverage counts with them from its next read. Until a runner has read
+the repository, such a file is counted in the coverage. These paths stay in the database: none is logged.
+
+**The setting in a workspace.** The project's agent workspace indexes with its project's choices; a workspace a person
+opened belongs to no project, so it takes only the choices that all the projects of the repository share. The runner
+hears them with its list of repositories (`GET /internal/v1/runner/workspace`, `codeFolders`), which it reads at its
+start and after a heartbeat that says the list changed, and goes through an index again when they did.
+
+**The switch.** While `specs.code_rules` is off, only what was left out before this rule is: 1, 2 (in the index), minified
+files, source maps and snapshots, and 8. The choices are kept. A runner hears the switch with its heartbeat and goes
+through its indexes again.
 
 ## Freshness
 
@@ -136,4 +184,7 @@ building, the runner does not answer or the switch below is off, a job goes on w
   `code_index_search_seconds`. Runner: `runner_code_index_build_seconds`, `runner_code_index_files`,
   `runner_code_index_refresh_seconds`, `runner_code_index_errors_total{code}`.
 - Stored: `workspace_repositories.index_commit`, `index_pending_commit`, `index_pending_pushes`, `index_status` and
-  `index_updated_at` (migration `0047_code_index.sql`): operational, deleted with the workspace.
+  `index_updated_at` (migration `0047_code_index.sql`): operational, deleted with the workspace. `index_content`,
+  `index_content_commit` and `index_content_at` (migration `0172_repository_code_rules.sql`): the paths a runner found
+  to be generated, binary or too large, customer content, deleted with the workspace. `code_index.reported` logs how
+  many, never which.

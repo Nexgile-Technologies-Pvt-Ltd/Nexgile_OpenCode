@@ -230,6 +230,31 @@ downloads only. **On the project's page**, **Export to repository**, **Import fr
 project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
 and Design pages) saves the page's documents as one Markdown file.
 
+### Folders that are not counted
+
+Copied libraries and generated files someone committed (`vendor`, `third_party`, `dist`, `*.pb.go` …) are not the
+project's own code, so the code coverage, the code index and the drift lists leave them out by
+[fixed rules](../cloud/code-index.md#which-files-are-the-repositorys-own-code) (CIX-5). **Folders that are not
+counted**, on the **Repositories** tab of the project's settings (Admins and Owners), lists for each connected
+repository the folders left out on its default branch, each with the reason and its number of files, at most 200.
+
+- **Count this folder** takes a folder in, whatever the rules say of it. **Leave this folder out** leaves one out;
+  under the list, a folder is named by its path. The deepest folder with a choice decides, so one folder inside
+  `vendor` can count while the rest does not. **Use the rules again** takes a choice back.
+- The coverage has a choice at its next read, the drift lists at the next check, and the code index of the project's
+  agent workspace within a minute or two while it runs, else at its next start.
+- `node_modules` and the like are never read, and what the repository's `.nexgileignore` leaves out stays out: the list
+  has them without a button, and a choice for one is refused with the reason.
+- At most 100 choices for a repository. They belong to the project: another project with the same repository has its
+  own. Disconnecting the repository deletes them.
+- A repository that cannot be read (paused sync, GitHub not answering, a repository on GitLab) shows the project's
+  choices alone, and a choice is made by the folder's path.
+
+The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-rules`
+([README](../../apps/platform-api/README.md)). A change is in the audit log as `specs.repository.code_rules_changed`,
+with the kind of the choice and never the folder's name. The switch `specs.code_rules` turns the rules and the choices
+off ([kill switches](../runbooks/kill-switches.md#specscode_rules)).
+
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates
 the pull request ("Pull request #12 is open", with its link). When the repository changed since the last sync, it

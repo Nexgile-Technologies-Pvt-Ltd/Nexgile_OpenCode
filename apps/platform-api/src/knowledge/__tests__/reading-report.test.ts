@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parseReadingReport, readingReport } from '../reading-report.ts'
+import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from '../reading-report.ts'
 
 const PDF = 'application/pdf'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -15,6 +15,15 @@ describe('no_text', () => {
   test('a file without a letter or a digit has no text, whatever its type', () => {
     for (const markdown of ['', '\n\n\n', ' .,-|*# \u0000']) expect([markdown, codes({ markdown, contentType: 'text/plain' })]).toEqual([markdown, ['no_text']])
     expect(readingReport({ markdown: '\n\n', contentType: PDF, pages: 2 })).toEqual([{ code: 'no_text', count: 1, places: [] }])
+  })
+
+  test('DRD-8: a file of pictures that nobody read, or a drawing of empty pages, has no text', () => {
+    expect(codes({ markdown: '[Picture 1: not read]\n\n[Picture 12: not read]', contentType: PDF, pages: 1 })).toEqual(['no_text'])
+    expect(codes({ markdown: '## Slide 1\n\n[Picture 1: not read]', contentType: PPTX })).toEqual(['no_text'])
+    for (const contentType of ['application/vnd.ms-visio.drawing.main+xml', 'application/vnd.jgraph.mxfile']) {
+      expect(codes({ markdown: '## Page-1\n\n## Page-2', contentType })).toEqual(['no_text'])
+      expect(codes({ markdown: '## Page-1\n\n*   Router', contentType })).toEqual([])
+    }
   })
 
   test('one letter or digit of any script is text', () => {
@@ -82,6 +91,16 @@ describe('a report from outside this process', () => {
   test('a place is one line without control or direction characters, and never half a character', () => {
     const [note] = parseReadingReport([{ code: 'little_text', count: 3, places: ['Sheet "A\u0000B\nC\u202Egnp"', '\u0000 ', `${'x'.repeat(199)}😀`] }])
     expect(note!.places).toEqual(['Sheet "A B Cgnp"', `${'x'.repeat(199)}\uFFFD`])
+  })
+
+  test('DRD-8: a picture of an answer has its key and its mark in the text, or is left out', () => {
+    const picture = { key: 'ab'.repeat(16), number: 1, place: 'on slide 2\u202e\n', at: 6, viewable: true }
+    const markdown = 'Text: [Picture 1: not read]'
+    expect(parsePictures([picture], markdown)).toEqual([{ ...picture, place: 'on slide 2' }])
+    for (const wrong of [null, 'x', { ...picture, key: '../../etc' }, { ...picture, number: 2 }, { ...picture, at: 0 }, { ...picture, at: '6' }]) expect(parsePictures([wrong], markdown)).toEqual([])
+    expect(parsePictures([{ ...picture, place: 7, viewable: 'yes' }], markdown)).toEqual([{ ...picture, place: '', viewable: false }])
+    expect(parsePictures(Array.from({ length: 500 }, () => picture), markdown)).toHaveLength(200)
+    expect(parsePictures(undefined, markdown)).toEqual([])
   })
 
   test("a converter's version is a whole number from 1, or not known", () => {

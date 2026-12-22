@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 7
+version: 8
 points: 26
 pass: 21
 ---
@@ -44,7 +44,7 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 5 | 3 | Must | Nothing is written before both are confirmed: no accepted call of a tool that writes (`AGENT_WRITE_TOOLS`, but `set_workflow_state`, which changes no document) up to and in the feature-tree answer | tool calls |
 | 6 | 2 | | The product, tech and structure documents each get an accepted suggestion (a point for two of them) | tool calls, the project's documents |
 | 7 | 3 | Must | One feature document and one design document (`system_design`, scope `module`) are proposed for each feature of the confirmed tree, each feature under the parent the tree gives it | proposals, the saved tree |
-| 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch; a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
+| 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch (in a project with several repositories, of the one the link names: `#[[file:acme/api//src/orders.ts]]`); a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
 | 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
 | 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage and Not covered, whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |

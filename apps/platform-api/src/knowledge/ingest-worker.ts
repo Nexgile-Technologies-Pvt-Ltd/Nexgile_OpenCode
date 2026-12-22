@@ -1,8 +1,8 @@
 /**
  * The converter of knowledge files (SAG-02 step 5), run as its own process: `bun ingest-worker.ts <content type>
  * [<characters the text may have>]` with the file's bytes on stdin; it prints one JSON object on stdout,
- * `{ markdown, report, converterVersion }` (the file's text as Markdown, its reading report and
- * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
+ * `{ markdown, report, converterVersion, pictures }` (the file's text as Markdown, its reading report and
+ * `KNOWLEDGE_CONVERTER_VERSION`, reading-report.ts; the pictures in it, convert/pictures.ts), and exits 0, or exits 2 with a short reason on stderr (never any of
  * the file's text).
  *
  * DSI-6: before it converts, it looks for personal data in the file's own bytes and prints `{ personalData }` (kinds,
@@ -17,13 +17,14 @@
  *
  * The bytes of a text type are decoded by `convert/encoding.ts`; plain text and Markdown are then read as they are, a
  * CSV file by `convert/csv.ts`, and a web page or a Confluence page by `convert/html.ts`, which drops scripts and styles
- * and loads nothing. A PDF is read by pdf-parse (the reader markitdown-js uses, called here for its number of pages too),
- * a Word file by `convert/docx.ts`, a PowerPoint file by `convert/pptx.ts` and an Excel file by `convert/xlsx.ts`; it and
- * `csv.ts` cut their text to the number of characters. The Markdown is data for search and prompts, never rendered as
+ * and loads nothing. A PDF is read by `convert/pdf.ts`, a Word file by `convert/docx.ts`, a PowerPoint file by
+ * `convert/pptx.ts`, a drawing by `convert/vsdx.ts` or `convert/drawio.ts`, and an Excel file by `convert/xlsx.ts`; it
+ * and `csv.ts` cut their text to the number of characters. The Markdown is data for search and prompts, never rendered as
  * HTML.
  */
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
+import type { Converted } from './convert/pictures.ts'
 import { CANNOT_HIDE_EXIT, type ExtractResult, type HideRequest } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
@@ -35,28 +36,26 @@ export const CONVERT_ERROR_EXIT = 2
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-/** A PDF's text, each page after an empty line, and its number of pages. */
-async function convertPdf(bytes: Uint8Array): Promise<{ markdown: string; pages: number }> {
-  const { default: pdf } = await import('pdf-parse-tt-message-gone/lib/pdf-parse.js')
-  const { text, numpages } = await pdf(Buffer.from(bytes), { version: 'default' })
-  return { markdown: text, pages: numpages }
-}
+const VSDX = 'application/vnd.ms-visio.drawing.main+xml'
+const DRAWIO = 'application/vnd.jgraph.mxfile'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
 export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType)): Promise<ExtractResult> {
-  const { markdown, pages, notes } = await read(bytes, contentType, maxChars)
+  const { markdown, pages, notes = [], pictures = [] } = await read(bytes, contentType, maxChars)
   // a text is its own conversion; for the others the text can show what the file's markup does not (a formatted number)
   const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(markdown))
-  return { markdown, report: [...readingReport({ markdown, contentType, pages }), ...(notes ?? [])], converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData }
+  const report = [...readingReport({ markdown, contentType, pages }), ...notes]
+  return { markdown, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION, personalData, ...(pictures.length > 0 ? { pictures } : {}) }
 }
 
-/** The file's text, a PDF's number of pages, and the notes its own reader found. */
-async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<{ markdown: string; pages?: number; notes?: KnowledgeReadingNote[] }> {
-  if (contentType === 'application/pdf') return convertPdf(bytes)
+/** The file's text, a PDF's number of pages, and the notes and pictures its own reader found. */
+async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Converted> & { markdown: string; pages?: number }> {
+  if (contentType === 'application/pdf') return (await import('./convert/pdf.ts')).convertPdf(bytes)
   if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
   if (contentType === PPTX) return (await import('./convert/pptx.ts')).convertPptx(bytes)
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
+  if (contentType === VSDX) return (await import('./convert/vsdx.ts')).convertVsdx(bytes)
+  if (contentType === DRAWIO) return (await import('./convert/drawio.ts')).convertDrawio((await import('./convert/encoding.ts')).decodeText(bytes, { isPage: false }).text)
   if (contentType.startsWith('text/') && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
 }

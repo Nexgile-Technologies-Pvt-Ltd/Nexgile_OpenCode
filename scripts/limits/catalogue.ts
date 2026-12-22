@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  CODE_RULE_LIMITS,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
   AI_CONNECTIONS_PER_ORG,
@@ -42,6 +43,8 @@ import {
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_SOURCES_PER_PLACE,
+  KNOWLEDGE_SYNC_ASK_MINUTES,
+  KNOWLEDGE_SYNC_MINUTES,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
@@ -70,6 +73,7 @@ import {
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
+import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -182,6 +186,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
   ['specs.designDocs.coverageLeftOut', 'CIX-1'],
+  ['specs.designDocs.elsewhere', 'RPO-1'],
+  ['specs.codeRules.*', 'CIX-5'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -231,6 +237,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.org.sources.*', 'SRC-1'],
   ['specs.knowledge.project.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.*', 'SRC-1'],
+  ['specs.knowledge.sources.sync', 'SRC-5'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.skills.*', 'SSK-1'],
@@ -281,6 +288,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['flags.*', 'OPS-16'],
   ['waitlist.*', 'OPS-16'],
   ['runner.*', 'PLT-15'],
+  ['runner.codeIndex.report', 'CIX-5'],
   ['fileTransfers.*', 'WEB-14'],
   ['runner.fileTransfers.*', 'WEB-14'],
   ['sourceSignIns.*', 'WEB-16'],
@@ -758,6 +766,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Agreed terms an agent job gets', key: 'job', limit: `${num(TERM_LIMITS.promptTerms)}, ${num(TERM_LIMITS.promptChars)} characters`, window: '—', over: 'the most used first; the rest are left out', owner: 'DSI-4' },
       { what: 'Criteria of one spec linked to rules of its features', key: 'spec', limit: num(FEATURE_RULE_LIMITS.changesPerSpec), window: '—', over: reached('rule_changes_per_spec'), owner: 'IMP-3' },
       { what: 'Rules read from one feature document', key: 'document', limit: num(FEATURE_RULE_LIMITS.perFeature), window: '—', over: 'later lines are not rules', owner: 'IMP-3' },
+      { what: 'Folders counted or left out by choice', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.choices), window: '—', over: reached('code_folders'), owner: 'CIX-5' },
+      { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
@@ -1029,6 +1039,20 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: "A knowledge folder's name", key: 'folder', limit: `${num(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'KB-2' },
     { what: 'Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count)', key: 'source', limit: num(SOURCE_FILES_PER_HOUR), window: '1 hour from the first', over: '429 `rate_limited` with `Retry-After`; nothing of the request is changed', owner: 'SRC-1' },
     { what: 'Sources of knowledge files', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_SOURCES_PER_PLACE), window: '—', over: reachedAt('knowledge_sources'), owner: 'SRC-1' },
+    {
+      ...row('Files copied from one connected source (not counted in the files of the project)', 'source', num(k.sourceMaxFiles), 'KNOWLEDGE_SOURCE_MAX_FILES', '—', 'a further original is told as failed, `source_max_files`; files that are here still change'),
+      owner: 'SRC-5',
+    },
+    {
+      ...row('Bytes copied from one connected source, every version (not counted in the bytes of the organisation)', 'source', bytes(k.sourceMaxBytes), 'KNOWLEDGE_SOURCE_MAX_BYTES', '—', 'a further original is told as failed, `source_max_bytes`'),
+      owner: 'SRC-5',
+    },
+    { what: 'How often a connected source is synced', key: 'source', limit: `every ${duration(KNOWLEDGE_SYNC_MINUTES.min * 60)} to ${duration(KNOWLEDGE_SYNC_MINUTES.max * 60)}, ${duration(KNOWLEDGE_SYNC_MINUTES.default * 60)} at first`, window: '—', over: '400 `validation_failed`', owner: 'SRC-5' },
+    { what: 'Syncs started by hand (**Sync now**)', key: 'source', limit: '1', window: duration(KNOWLEDGE_SYNC_ASK_MINUTES * 60), over: '429 `rate_limited` with `Retry-After`; while a sync runs, the answer is that one', owner: 'SRC-5' },
+    { what: 'Originals of a connected source read at a time', key: 'source', limit: num(SYNC_COPIES_PER_SOURCE), window: 'at once', over: 'the next waits', owner: 'SRC-5' },
+    { what: 'Originals of all connected sources read at a time', key: 'platform-api instance', limit: num(SYNC_COPIES_PER_INSTANCE), window: 'at once', over: 'the next waits', owner: 'SRC-5' },
+    { what: 'Copied files that wait for their conversion', key: 'source', limit: num(SYNC_CONVERTING_MAX), window: 'at once', over: 'copying waits until there is room', owner: 'SRC-5' },
+    { what: 'Tries to read one original', key: 'original and sync', limit: num(SYNC_ITEM_TRIES), window: '1 sync', over: 'it is told as failed, and the next sync tries again', owner: 'SRC-5' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
     { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]

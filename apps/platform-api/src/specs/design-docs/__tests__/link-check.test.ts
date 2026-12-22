@@ -197,6 +197,16 @@ describe('the path picker', () => {
     ])
     expect(out.items.map((i) => i.path)).toContain('src/billing-invoice-legacy/x.ts')
     expect(searchPaths(cache, tree, 'file').items).toHaveLength(50)
+    // a whole file name finds the file of that name first, not another file of the folder it names
+    expect(['invoice.test.ts', 'billing/invoice.ts'].map((q) => searchPaths(cache, tree, q).items[0]!.path)).toEqual(['src/billing/invoice.test.ts', 'src/billing/invoice.ts'])
     expect([pickerFit('src/billing/invoice.ts', ['billing', 'inv']), pickerFit('src/billing-invoice-legacy/x.ts', ['billing', 'inv']), pickerFit('docs/billing/inventory.md', ['billing', 'inv'])]).toEqual([3, 1, 3])
+  })
+
+  test('a file typed by its whole name comes before the other files of the folder with that name', () => {
+    const cache = new TreeCache()
+    const host = hostWith({ 'src/accounts/sessions.ts': 's', 'src/accounts/accounts.ts': 'a', 'src/a.ts': 'x' })
+    const tree = treeOf(REPO.id, 'c', { entries: [...host.trees.get(host.commits.get(host.branches.get('main')!)!.treeSha)!.values()], truncated: false })
+    cache.putTree(tree)
+    expect(searchPaths(cache, tree, 'accounts.ts').items.map((i) => i.path)).toEqual(['src/accounts/accounts.ts', 'src/accounts/sessions.ts'])
   })
 })

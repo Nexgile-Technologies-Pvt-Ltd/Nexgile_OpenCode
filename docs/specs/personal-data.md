@@ -58,8 +58,8 @@ Without a decision a file is deleted after 7 days.
 
 Values can be hidden in Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text and HTML files,
 also in their comments, headers, links, speaker notes and hidden sheets, and in Office files inside them. They cannot be
-hidden in a PDF, in a file with an old embedded object, or in a note written in the editor: take them out of the original
-and upload it again, or edit the note.
+hidden in a PDF, in a Visio or draw.io drawing, in a file with an old embedded object, or in a note written in the
+editor: take them out of the original and upload it again, or edit the note.
 
 **Files stored before this check** are read once by a job. One with personal data stays as it is, and its row says that
 nobody has decided about it yet. Hiding values there also deletes its earlier versions that nobody kept on purpose, and
@@ -71,7 +71,7 @@ a value ([audit-log.md](../cloud/audit-log.md)).
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Values can't be hidden in this kind of file | A PDF, or an Office file with an object that cannot be read. | Take the values out of the original and upload it again, or keep them with a reason. |
+| Values can't be hidden in this kind of file | A PDF, a drawing, or an Office file with an object that cannot be read. | Take the values out of the original and upload it again, or keep them with a reason. |
 | Some values were still there after hiding, so nothing was stored | The new file is checked before it is stored, and a value was found in it. | The same. |
 | Refused: … which your organisation's rules don't allow | The rule for this kind is **Refuse**. | Take the values out and upload the file again. |
 | Someone else decided about this file already | Two people had the dialog open. | Close it; the list shows the file as it is now. |

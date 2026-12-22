@@ -4,14 +4,20 @@
  * instance. A tree holds paths and blob shas only, never file text. The picker also keeps the branch head 30 seconds
  * (`HEAD_TTL_MS`), so typing does not ask GitHub for the head on every key; a link check always asks for it.
  *
+ * CIX-5 keeps two more things: the texts of a repository's rule files (`.gitattributes`, `.nexgileignore`), by blob sha,
+ * at most `MAX_TEXTS`, and what the rules say of each file of a tree (`code-rules.ts`), at most `MAX_CODE` of them.
+ *
  * Line counts of files read for line anchors are kept by blob sha (a blob never changes), at most `MAX_LINE_COUNTS`.
  */
 import type { GitTreeEntry } from '../repo-sync/git-host.ts'
+import type { RepositoryCode } from './code-rules.ts'
 
 export const TREE_TTL_MS = 10 * 60_000
 export const HEAD_TTL_MS = 30_000
 export const MAX_TREES = 20
 export const MAX_LINE_COUNTS = 2000
+export const MAX_TEXTS = 400
+export const MAX_CODE = 20
 
 export interface TreeFile {
   sha: string
@@ -58,6 +64,8 @@ export class TreeCache {
   private readonly trees = new Map<string, { tree: RepositoryTree; at: number; picker?: PickerPath[] }>()
   private readonly heads = new Map<string, { commitSha: string; treeSha: string; at: number }>()
   private readonly lines = new Map<string, number>()
+  private readonly texts = new Map<string, string>()
+  private readonly code = new Map<string, RepositoryCode>()
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -110,7 +118,34 @@ export class TreeCache {
     while (this.lines.size > MAX_LINE_COUNTS) this.lines.delete(this.lines.keys().next().value!)
   }
 
+  /** The text of a rule file, by its blob. */
+  text(blobSha: string): string | undefined {
+    return this.texts.get(blobSha)
+  }
+
+  putText(blobSha: string, text: string): void {
+    this.texts.set(blobSha, text)
+    while (this.texts.size > MAX_TEXTS) this.texts.delete(this.texts.keys().next().value!)
+  }
+
+  /** What the rules said of a tree's files, by everything they were made from (`key`). */
+  codeOf(key: string): RepositoryCode | undefined {
+    const hit = this.code.get(key)
+    if (hit) {
+      this.code.delete(key)
+      this.code.set(key, hit)
+    }
+    return hit
+  }
+
+  putCode(key: string, code: RepositoryCode): void {
+    this.code.set(key, code)
+    while (this.code.size > MAX_CODE) this.code.delete(this.code.keys().next().value!)
+  }
+
   clear(): void {
+    this.texts.clear()
+    this.code.clear()
     this.trees.clear()
     this.heads.clear()
     this.lines.clear()

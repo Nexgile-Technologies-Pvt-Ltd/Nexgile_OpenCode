@@ -33,6 +33,10 @@ The links of a spec or project document that point into the repository (code lin
   `repository_removed`, `no_repository`) with GitHub's status code. Links that name another connected repository
   (`#[[file:owner/name//path]]`, RPO-1) are checked in the same job, one repository after another; each has the same
   facts in its own row of `spec_document_link_repository_checks`, so one unreadable repository does not hide the others.
+- **Links found in another repository.** The Design page's "Check links that are missing here in the other
+  repositories" is a request, not a job: it reads the connected repositories' trees (the same cache) and writes
+  suggestions. Its log lines are `specs.links.elsewhere` (counts) and `specs.links.elsewhere_failed` (a repository that
+  could not be read).
 - **Retries.** An error or timeout is retried with the worker's backoff, 5 attempts, then the job is dead
   (`jobs_dead_total{kind="specs.links.check"}`). A rate limit waits for GitHub's reset. A suspended or removed
   installation and a removed repository are not retried: the next revision or "Check again" tries again. A retry reads

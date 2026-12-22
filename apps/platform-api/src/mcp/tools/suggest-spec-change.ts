@@ -20,17 +20,20 @@
  * TRC-1: `sources` names the knowledge files a changed or added criterion, requirement or section rests on, with their
  * words (named-sources.ts): a quote that is not in the file refuses the call `source_refused` and says which. They are
  * stored with the suggestion and count once a person accepts it.
+ * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
+ * connected names, before anything is written.
  */
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
-import { defineSpecsTool } from './define.ts'
+import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { checkedNamedSources, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote } from './named-sources.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
@@ -53,6 +56,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
     await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
     // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
     await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+    await checkRepositoryNames(deps, found.org.id, found.hit, input.text)
     const write = { kind: 'suggestion' as const, documentId: found.hit.id }
     // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
     if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
@@ -122,6 +126,25 @@ const SKIPPED: Record<BlockSuggestionSkip, string> = {
   not_text: 'Nothing can be added at the end of this document.',
   marks_not_allowed: 'Nothing can be added at the end of this document.',
   misfit: 'The text would leave a document that does not fit its kind (for example a heading or a block it does not allow).',
+}
+
+/**
+ * RPO-1: a code link names its repository as the project connects it: text that names another one is refused before
+ * anything is written, with the connected names. A name the document's links hold already (a repository disconnected
+ * since) may stay in a passage that is replaced.
+ */
+async function checkRepositoryNames(deps: McpToolDeps, orgId: string, document: { id: string; projectId: string; kind: string }, text: string | undefined): Promise<void> {
+  if (text === undefined || document.kind === 'knowledge' || !text.includes('//')) return
+  const unconnected = await deps.app.db.withOrg(
+    orgId,
+    (tx) =>
+      unconnectedNamesIn(tx, document.projectId, text, async () => {
+        const [doc] = await tx.named('mcp.document_repositories')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${document.id}`
+        return doc?.markdown ?? ''
+      }),
+    { name: 'mcp.suggest_spec_change.repositories' },
+  )
+  if (unconnected) throw new McpToolFailure('invalid_input', `text: ${unconnectedSentence(unconnected)} Nothing was suggested. Name the repository as it is connected, or drop the link.`)
 }
 
 /**

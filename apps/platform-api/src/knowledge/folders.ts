@@ -21,7 +21,7 @@ import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDERS_PER_PLACE, type Knowledge
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
-import { changeActor, changeAuditActor, lockKnowledge, type KnowledgeActor, type KnowledgeContext } from './files.ts'
+import { changeActor, changeAuditActor, lockKnowledge, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
 
 interface FolderRow {
   id: string
@@ -165,7 +165,7 @@ async function nameTaken(tx: OrgTx, projectId: string | null, parentId: string |
 type FolderVerb = 'specs.knowledge.folder_created' | 'specs.knowledge.folder_renamed' | 'specs.knowledge.folder_moved' | 'specs.knowledge.folder_deleted'
 
 /** A project folder's change as SPC-01's activity event (the open pages refresh), an organisation folder's as an audit row. */
-async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>): Promise<void> {
+async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>): Promise<void> {
   if (projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId,
@@ -203,7 +203,7 @@ function mapUnique(err: unknown): never {
 }
 
 /** A new folder in the place, at the top or under `parentId` (a folder of the same place). */
-export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, body: { name: string; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
+export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, projectId: string | null, body: { name: string; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
   await lockKnowledge(tx)
   const tree = await placeTree(tx, projectId)
   if (tree.size >= KNOWLEDGE_FOLDERS_PER_PLACE) {

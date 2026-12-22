@@ -487,8 +487,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the repository export, import and apply (SPC-13), or the code link checks and path picker (SPC-09), hammer
   GitHub or write wrong data.
 - **What people see**: export, import and apply answer 403 `feature_disabled`, and an export already queued fails with
-  `feature_disabled` before it calls GitHub. "Check again", the path search and the code coverage's **Show files** answer 403
-  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and documents' links keep their last status with checks shown as paused. **Keeps working**:
+  `feature_disabled` before it calls GitHub. "Check again", the path search, the code coverage's **Show files** and the
+  check of missing links in the other repositories (RPO-1; its note on the Design page is hidden) answer 403
+  `feature_disabled`, the Design page says that code coverage is paused, a queued link check does nothing, and
+  documents' links keep their last status with checks shown as paused. **Keeps working**:
   downloads (a document's Markdown and the spec and project zips), reading an import's preview, reading links and
   backlinks, and everything else in Specs.
 - **Command and back on**: `kill specs.repo_sync`, then `set specs.repo_sync --enabled true`; the next change to a
@@ -506,6 +508,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   keep their index and move it to the default branch at their next start.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
+
+### specs.code_rules
+
+- **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in
+  many projects at once, or its rules cost too much time. For one repository, the project's setting **Count this
+  folder** is the way.
+- **What people see**: committed libraries and generated files count again in the code coverage, the drift lists and the
+  code index, as before; the setting says that leaving folders out is turned off for now, and a choice answers 403
+  `feature_disabled`. **Keeps working**: the folders that were always left out (`node_modules`, `.git` …), the
+  repository's `.nexgileignore` in the code index, and everything else in Specs. The choices are kept.
+- **Command and back on**: `kill specs.code_rules`, then `set specs.code_rules --enabled true`. Coverage follows at its
+  next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
+  time.
 
 ### specs.drift_checks
 
@@ -768,6 +783,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.personal_data --enabled true`. What was stored meanwhile is looked at by the job
   `knowledge.personal_data_review` within the next runs (every 10 minutes) and listed for a decision, not taken away.
   Runbook: [specs-knowledge.md](specs-knowledge.md#personal-data).
+### specs.knowledge_sync
+
+- **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
+  customer's system, brings wrong files or marks files as withdrawn by mistake.
+- **What people see**: **Sync now** answers 403 `feature_disabled` (`details.flag`), and no source is synced on its
+  schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+  minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
+  how often a source is synced can still be changed; files that scripts push (`specs.knowledge_sources`).
+- **To stop one source only**, pause or disconnect it.
+- **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
+  goes on where it stopped within 10 minutes, and every other source with its next hour.
+  Runbook: [specs-knowledge.md](specs-knowledge.md).
 
 ### specs.knowledge_documents
 

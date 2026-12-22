@@ -107,7 +107,7 @@ const Paths = z
   .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
   .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
   .optional()
-  .describe("Its folders or files, as paths in the connected repositories (owner/name:path when there are several)")
+  .describe("Its folders or files, as paths in the connected repositories (owner/name//path when there are several)")
 
 export const ReverseEngineeringArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),

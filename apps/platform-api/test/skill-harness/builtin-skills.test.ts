@@ -46,7 +46,7 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
 import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillRunAnswers, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
-import { fixtureId, loadSkillFixture, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
+import { fixtureId, linkableFilesOf, loadSkillFixture, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -7462,5 +7462,106 @@ describe('Data migration mapping on the rental desk project (RPL-2)', () => {
     const commenter = await runMove(moveScript(), { role: 'commenter' })
     expect(refusedCalls(commenter.turns)).toEqual([])
     expect(commenter.turns[0]!.suggestions).toHaveLength(2)
+  })
+})
+
+// ── several repositories (RPO-1.2) ───────────────────────────────────────────
+
+/** The Billing project with the shop's repository connected after its own; both hold a `src/accounts/accounts.ts`. */
+const twoRepositories = withRepositories(billing, ['shop-demo'])
+const [BILLING_REPO, SHOP_REPO] = ['acme-dev/billing-demo', 'acme-dev/shop-demo']
+const NAMED_CODE_FORM = '`#[[file:<owner>/<repo>//<path>]]`'
+
+/** Each link's repository, path and status, by the platform's own check against that repository's tree. */
+function statusesInRepositories(fixture: SkillFixture, markdown: string): Array<[string, string, string]> {
+  const repositories = [{ fullName: fixture.repository!, files: fixture.repositoryFiles }, ...(fixture.otherRepositories ?? [])]
+  return linksOfMarkdown(markdown, 'system_design').map((l) => {
+    const r = resolveLink(l, '.nexgile/steering/design-x.md', new Map())!
+    const repo = repositories.find((x) => x.fullName.toLowerCase() === (r.repository ?? fixture.repository!).toLowerCase())
+    if (!repo || r.targetPath === null) return [r.repository ?? '', r.targetPath ?? r.href, 'unchecked']
+    const tree = linkTreeOf(fixtureId(fixture.folder, repo.fullName), FIXTURE_COMMIT, { entries: repo.files.map((path) => ({ path, mode: '100644', type: 'blob' as const, sha: path, size: 100 })), truncated: false })
+    return [repo.fullName, r.targetPath, String(linkStatus({ href: r.href, targetPath: r.targetPath, lineFrom: r.lineFrom, lineTo: r.lineTo }, tree, () => undefined))]
+  })
+}
+
+describe('a project with two repositories (RPO-1.2)', () => {
+  const EDITS = [
+    linkSuggest(
+      'replace',
+      { exact: CODE_GUIDANCE },
+      `The module is #[[folder:${BILLING_REPO}//src/billing]]; its main files are #[[file:${BILLING_REPO}//src/billing/invoice.ts]] and #[[file:${BILLING_REPO}//src/billing/charges.ts]]. The shop sends its orders from #[[file:${SHOP_REPO}//src/checkout/checkout.ts]].`,
+      '`createInvoice` is in invoice.ts, `chargeInvoice` in charges.ts; the shop checks out in checkout.ts.',
+    ),
+    linkSuggest('insert', { exact: 'Notifications', suffix: ', which email the invoice.' }, ` (#[[file:${BILLING_REPO}//src/notifications/email.ts]])`, '`invoiceEmail` makes the email that sends an invoice.'),
+  ]
+
+  test('the prompt names both, the form of a link and the folders; one repository keeps the prompt it had', async () => {
+    const two = (await runLink(linkScript(EDITS), twoRepositories)).turns[0]!
+    const one = (await runLink()).turns[0]!
+    expect(two.prompt).toContain(`- The code of ${BILLING_REPO}, ${SHOP_REPO}, checked out in your working folder`)
+    expect(two.prompt).toContain(NAMED_CODE_FORM)
+    expect(two.prompt).toContain('each checked out in the folder of its name')
+    expect(one.prompt).not.toContain(NAMED_CODE_FORM)
+  })
+
+  test('Link design to code: each link names the repository its file is in, and once accepted each is ok there', async () => {
+    const chat = await runLink(linkScript(EDITS), twoRepositories)
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.calls[1]!.result).toMatchObject({ ready: true, repositories: [{ fullName: BILLING_REPO, filesIndexed: 9 }, { fullName: SHOP_REPO, state: 'ready' }] })
+    const after = accepted(billingDoc.markdown, chat)
+    expect(statusesInRepositories(twoRepositories, after)).toEqual([
+      [BILLING_REPO, 'src/billing', 'ok'],
+      [BILLING_REPO, 'src/billing/invoice.ts', 'ok'],
+      [BILLING_REPO, 'src/billing/charges.ts', 'ok'],
+      [SHOP_REPO, 'src/checkout/checkout.ts', 'ok'],
+      [BILLING_REPO, 'src/accounts/accounts.ts', 'ok'],
+      [BILLING_REPO, 'src/notifications/email.ts', 'ok'],
+    ])
+    // the rubric reads the repository of each path: right here, wrong when the file is in the other one
+    const marksOf = (chat: SkillChat) =>
+      RUBRIC_CHECKS[LINK_DESIGN_TO_CODE_SOURCE]!.marks({ skill: LINK_DESIGN_TO_CODE_SOURCE, project: billing.key, context: billingDoc.id, documents: skillRunDocuments(twoRepositories), answers: skillRunAnswers(chat.turns), repositoryFiles: linkableFilesOf(twoRepositories) })
+    expect(marksOf(chat)[3]).toMatchObject({ points: 3, reason: 'all 5 paths are on the default branch' })
+    const swapped = await runLink(linkScript([linkSuggest('replace', { exact: CODE_GUIDANCE }, `The module is #[[folder:${SHOP_REPO}//src/billing]].`, 'x')]), twoRepositories)
+    expect(refusedCalls(swapped.turns)).toEqual([])
+    expect(marksOf(swapped)[3]).toMatchObject({ points: 0, reason: `${SHOP_REPO}//src/billing is not on the default branch` })
+  })
+
+  test('a repository that is not connected is refused with the connected ones, and nothing is suggested', async () => {
+    const wrong = linkSuggest('replace', { exact: CODE_GUIDANCE }, 'The module is #[[folder:acme-dev/billing//src/billing]].', 'x')
+    const chat = await runLink(linkScript([wrong]), twoRepositories)
+    const [turn] = chat.turns
+    expect(turn!.suggestions).toEqual([])
+    expect(turn!.calls[2]).toMatchObject({ accepted: false, code: 'invalid_input' })
+    expect(JSON.stringify(turn!.calls[2])).toContain('`acme-dev/billing` is no repository connected to this project (connected: `acme-dev/billing-demo`, `acme-dev/shop-demo`)')
+  })
+
+  test('Reverse engineering: a feature in both repositories; its design links each file in its own, and coverage counts each repository', async () => {
+    const files = [`#[[file:${BILLING_REPO}//src/accounts/accounts.ts]]`, `#[[file:${SHOP_REPO}//src/accounts/accounts.ts]]`, `#[[folder:${SHOP_REPO}//src/checkout]]`]
+    const markdown = `# Accounts design\n\nThe design of Accounts.\n\n## Where it lives\n\nThe billing account is ${files[0]}, the shop's ${files[1]}; the shop checks out in ${files[2]}.\n`
+    const chat = startSkillChat({ fixture: twoRepositories })
+    const coverage = reCall('get_code_coverage', { project: 'BIL' })
+    await chat.ask(
+      'Write the design of the accounts.',
+      scriptedSkillModel([
+        [{ calls: [coverage, reCall('read_skill', { project: 'BIL', skill: 'design-writing-rules' })] }, { calls: [reCall('propose_document', { type: 'system_design', title: 'Accounts design', name: 'accounts-design', scope: 'module', markdown, summary: 'The design of the accounts.' })] }, { text: 'Proposed.' }],
+      ]),
+      { chosen: 'reverse-engineering' },
+    )
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(designCodeLinks(markdown)).toEqual([`${BILLING_REPO}//src/accounts/accounts.ts`, `${SHOP_REPO}//src/accounts/accounts.ts`, `${SHOP_REPO}//src/checkout`])
+    expect(statusesInRepositories(twoRepositories, markdown).map((l) => l[2])).toEqual(['ok', 'ok', 'ok'])
+    chat.create(chat.turns[0]!.proposals[0]!.id, 0)
+    await chat.ask('And the coverage now?', scriptedSkillModel([[{ calls: [coverage] }, { text: 'Counted.' }]]))
+    const counts = (turn: number) => (chat.turns[turn]!.calls[0]!.result as { repositories: Array<{ fullName: string; covered: number; files: number }> }).repositories.map((r) => [r.fullName, r.covered, r.files])
+    // the billing design links the account file already; the shop's is its own, though the path is the same
+    expect(counts(0)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 0, twoRepositories.otherRepositories![0]!.files.length]])
+    const shopFiles = twoRepositories.otherRepositories![0]!.files
+    expect(counts(1)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 1 + shopFiles.filter((f) => f.startsWith('src/checkout/')).length, shopFiles.length]])
+  })
+
+  test('the four skills teach the form', () => {
+    for (const name of ['reverse-engineering', 'link-design-to-code', 'detect-code-drift', 'what-is-left-to-build']) {
+      expect([name, billing.skills.find((k) => k.name === name)!.markdown.includes('acme/api//src/')]).toEqual([name, true])
+    }
   })
 })

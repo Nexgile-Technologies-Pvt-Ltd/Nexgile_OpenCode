@@ -46,6 +46,16 @@ export class RetryJobAt extends Error {
   }
 }
 
+/**
+ * Places that kinds share, for long work in the background (SRC-5): a worker runs at most `most(concurrency)` of their
+ * jobs at a time, and takes them only after every other job that is due, so the rest of its places stay free. Kinds share
+ * places by giving the same object.
+ */
+export interface JobPlaces {
+  /** Of the worker's PLATFORM_JOBS_CONCURRENCY places. */
+  most(concurrency: number): number
+}
+
 export interface JobKindDefinition {
   handler: JobHandler
   /** A realistic payload, checked by the redaction test. */
@@ -54,6 +64,8 @@ export interface JobKindDefinition {
   schedule?: { everySeconds: number; payload?: Record<string, unknown> }
   /** Attempts before the job is dead (default 8). */
   maxAttempts?: number
+  /** Absent: the kind takes any free place of the worker. */
+  places?: JobPlaces
 }
 
 export class JobRegistry {

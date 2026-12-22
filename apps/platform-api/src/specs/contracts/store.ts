@@ -1,6 +1,6 @@
 /**
  * The API contracts of a spec (DSI-1): rows of `spec_documents` with kind `contract`, a spec and a file name
- * (migration 0170). Their text is a document's text: it is edited live, versioned, commented on and approved like the
+ * (migration 0173). Their text is a document's text: it is edited live, versioned, commented on and approved like the
  * spec's Markdown documents, and kept byte for byte.
  *
  * - A spec holds at most `MAX_CONTRACTS_PER_SPEC` of them (422 `limit_reached`, `contracts_per_spec`), each at most

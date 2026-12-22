@@ -737,18 +737,24 @@ describe('input and limits', () => {
     expect((await push(id, [o(3)])).status).toBe(201)
   })
 
-  test('a token uploads 240 times an hour, a person in the app 60', async () => {
+  test('a token uploads 240 times an hour and 120 a minute, a person in the app 60 an hour', async () => {
     const quick = (await mint(P.admin, ['knowledge:write'])).token
     const status = async (call: () => Promise<Answer>, times: number) => {
       let last = 0
       for (let i = 0; i < times; i++) last = (await call()).status
       return last
     }
+    // from the start of an hour, so that the whole test is in one
+    w.clock.now = Math.ceil(w.clock.now / 3_600_000) * 3_600_000
     // refused bodies count too, and cost nothing
     const byToken = () => by(quick, 'POST', projectFiles(), { files: [] })
     const byPerson = () => w.call(P.owner, 'POST', projectFiles(), { files: [] })
-    const limited = (await Promise.all([status(byToken, 240), status(byPerson, 60)])) as number[]
+    const limited = (await Promise.all([status(byToken, 120), status(byPerson, 60)])) as number[]
     expect(limited).toEqual([400, 400])
+    expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
+    w.clock.now += 120_000
+    expect(await status(byToken, 119)).toBe(400)
+    w.clock.now += 120_000
     expect([(await byToken()).status, (await byPerson()).status]).toEqual([429, 429])
     // a person's own uploads and those of their token are counted apart, up to 240 together
     const theirs = (await mint(P.owner, ['knowledge:write'])).token

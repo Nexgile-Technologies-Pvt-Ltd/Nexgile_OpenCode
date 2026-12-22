@@ -82,6 +82,8 @@ describe('the registry', () => {
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.sources.update': 'specs.knowledge_sources',
       'specs.knowledge.sources.seen': 'specs.knowledge_sources',
+      // SRC-5: Sync now (the schedule and the jobs of a run check the flag themselves)
+      'specs.knowledge.sources.sync': 'specs.knowledge_sync',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -107,6 +109,8 @@ describe('the registry', () => {
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',
       'specs.designDocs.coverageLeftOut': 'specs.repo_sync',
+      // RPO-1: looking up missing links in the project's other repositories
+      'specs.designDocs.elsewhere': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
       ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
       'specs.testCases.list': 'specs.tests',
@@ -177,6 +181,8 @@ describe('the registry', () => {
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
       'specs.themeCases.result': 'specs.theme_cases',
+      // CIX-5: a folder choice; reading the folders goes on
+      'specs.codeRules.set': 'specs.code_rules',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

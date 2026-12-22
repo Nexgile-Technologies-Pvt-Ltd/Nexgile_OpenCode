@@ -136,7 +136,7 @@ describe('the code index lines', () => {
       ],
     })
     expect(html).toContain('7,001 files are not indexed:')
-    expect(html).toContain('5,000 ignored (tool settings, keys and ignore files)')
+    expect(html).toContain('5,000 ignored (tool settings and keys)')
     expect(html).toContain('1,500 over the 20,000 files the index takes')
     expect(html).toContain('501 .xyz (unknown type)')
     expect(html).toContain('1 file is not indexed:')
