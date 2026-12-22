@@ -36,6 +36,7 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
+import { runContracts } from './contracts.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
 import { criteriaText, dependenciesOf, itemJson, keyOf, readItem, specInfo } from '../specs/work-items/records.ts'
@@ -75,6 +76,8 @@ interface Go {
   kind: 'go'
   run: RunRow
   request: StartWorkItemThreadRequest
+  /** DSI-1: the spec whose API contracts the thread gets as files. */
+  specId: string | null
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: RunRow } | Go
@@ -176,7 +179,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       const request = await buildRequest(env, tx, run, repository)
       if (!request) return { kind: 'skip' }
       await tx.named('handoff.runs.starting')`update work_item_runs set status = 'starting', updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
-      return { kind: 'go', run: { ...run, status: 'starting' }, request }
+      return { kind: 'go', run: { ...run, status: 'starting' }, request, specId: request.input && run.workItemId ? ((await readItem(tx, run.workItemId))?.specId ?? null) : null }
     },
     { name: 'handoff.dispatch' },
   )
@@ -185,7 +188,21 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
     return
   }
   if (one.kind !== 'go') return
+  // DSI-1: read outside the run's lock (their references are followed on a thread of its own)
+  if (one.specId && one.request.input && env.flagEnabled('specs.contracts', { orgId, ...(one.run.requestedBy ? { userId: one.run.requestedBy } : {}) })) {
+    one.request.input = { ...one.request.input, ...(await contractsOf(env, one)) }
+  }
   await start(env, ctx, one)
+}
+
+/** The run's API contracts; none when they cannot be read now (the run starts without, and the log says so). */
+async function contractsOf(env: HandoffEnv, go: Go): Promise<Awaited<ReturnType<typeof runContracts>>> {
+  try {
+    return await runContracts(env, go.run, go.specId!)
+  } catch (err) {
+    env.logger.warn('A cloud run starts without its API contracts', { event: 'handoff.contracts_unread', run_id: go.run.id, org_id: go.run.orgId, reason: err instanceof Error ? err.name : 'Error' })
+    return {}
+  }
 }
 
 /** The workspace was deleted (or is being deleted), or is not the organisation's. */

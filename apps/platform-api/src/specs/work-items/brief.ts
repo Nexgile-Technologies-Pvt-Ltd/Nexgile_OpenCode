@@ -2,7 +2,7 @@
  * The brief of a work item (SPC-10 step 6, `GET …/work-items/:key?include=brief`): one Markdown text that HND-01 and
  * HND-02 hand to coding agents. Its own sections: the key and title, status and people, the purpose, the acceptance
  * criteria (each linked criterion with its text in the requirements document now, then the item's own lines), what is
- * out of scope, the spec's name and files (`.nexgile/specs/<slug>/…`), and what the item waits for.
+ * out of scope, the spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for.
  *
  * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
  * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
@@ -12,6 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, type WorkItem } from '@nexgile/platform-client'
+import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
 import type { DependencyView, SpecInfo } from './records.ts'
 
@@ -91,6 +92,7 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
     out.push('', '## Spec files', '')
     const kinds = ['requirements', 'bugfix', 'design', 'tasks'].filter((k) => spec.documents.some((d) => d.kind === k))
     for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef ? ` (task ${item.taskRef.taskId})` : ''}`)
+    for (const name of spec.contracts ?? []) out.push(`- \`${spec.specsRoot}/${contractPath(spec.slug, name)}\` (API contract)`)
   }
 
   if (waitsFor.length > 0) {

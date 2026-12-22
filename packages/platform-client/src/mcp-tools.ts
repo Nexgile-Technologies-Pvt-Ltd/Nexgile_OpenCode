@@ -2671,7 +2671,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose an API contract',
     description:
-      "Propose an API contract (an OpenAPI or AsyncAPI file) for a spec of this chat's project: one you draft from its requirements, or an API file of a connected repository taken over. Every route names the acceptance criteria it is for: for a file of a repository, call once without requirements to get its routes (nothing is proposed then), then again with the requirements of each. The file is checked first, and what is wrong with it is answered line by line. Nothing is added to the spec until the person presses Create under your answer. To change a contract the spec has, suggest changes on it instead (suggest_spec_change). Answers the proposal id.",
+      "Propose an API contract (OpenAPI or AsyncAPI) for a spec of this chat's project: one you draft from its requirements, or a file of a connected repository (call once without requirements to get its routes, then again with those of each). Every route names the acceptance criteria it is for. Errors are answered by line. Nothing is added until the person presses Create under your answer. To change a contract the spec has, use suggest_spec_change instead. Answers the proposal id.",
     input: ProposeContractInput,
     output: ProposeContractOutput,
   }),

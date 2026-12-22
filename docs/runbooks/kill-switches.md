@@ -599,7 +599,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (`specs.contracts.stopped` in the log, the `SpecsChecksStopped` alert), or a comparison calls harmless changes
   breaking.
 - **What people see**: **Add API contract**, rename and **Replace file** are gone from a spec, their routes answer
-  `feature_disabled`, and the agent neither drafts a contract nor takes one over from the repository. **Keeps
+  `feature_disabled`, the agent neither drafts a contract nor takes one over from the repository, and a cloud run
+  gets no contract files in its checkout. **Keeps
   working**: reading and editing the contracts that exist, their checks and comparisons, comments, versions, export,
   import, deleting one, and the approval of the Design phase with them.
 - **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
