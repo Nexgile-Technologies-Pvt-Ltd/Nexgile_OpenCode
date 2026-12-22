@@ -93,6 +93,8 @@ import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
+import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
+import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
@@ -106,6 +108,13 @@ import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument, starterTitleOnly } from '@nexgile/spec-model/starter-documents'
+import { holdsQualityTargets } from '@nexgile/spec-model/quality-note'
+import { QUALITY_SYSTEM_NAMES, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
+import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNamed, questionsFor, usualFor } from '@nexgile/spec-model/quality-entries'
+import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
+import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
+import { qualitySection } from '@nexgile/spec-editor/quality-section'
+import { specSchema } from '@nexgile/spec-editor/schema'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
@@ -147,6 +156,8 @@ export interface SkillChatSwitches {
   wireframes?: boolean
   /** DSI-4: `specs.terms`, `list_terms`, `propose_terms` and the terms in the prompt. */
   terms?: boolean
+  /** SCP-5: `specs.quality_targets`, `list_quality_questions` and `suggest_quality_targets`. */
+  quality?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -159,7 +170,7 @@ export interface SkillChatSwitches {
   security?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, terms: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, terms: true, quality: true, skills: true, rules: true, workflows: true, feedback: true, security: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -750,6 +761,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       itemChanges: switches.tools && switches.writes && switches.itemChanges,
       wireframes: switches.tools && switches.writes && switches.wireframes !== false,
       terms: switches.tools && switches.terms !== false,
+      quality: switches.tools && switches.quality !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
       followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
@@ -840,6 +852,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** GRN-5.1: the project's feature tree as it is (the fixture's, and the features a chat created), as feature-tree.ts arranges it. */
   function featureTree() {
     return arrangeFeatures(docs().filter((d) => d.kind === 'feature' && !d.spec).map((d) => ({ id: d.id, name: d.name ?? '', title: d.title, parentId: d.parentId ?? null, position: null, updatedAt: new Date(0) })))
+  }
+
+  /** SCP-5: a document that holds quality targets, else the tool's own refusal. */
+  function qualityDocumentOf(id: string): FixtureDocument {
+    const doc = documentOf(id)
+    if (!holdsQualityTargets(doc.kind, doc.name)) throw new Refusal('invalid_input', `document: ${QUALITY_WRONG_KIND}`)
+    return doc
   }
 
   function documentOf(id: string): FixtureDocument {
@@ -1072,6 +1091,61 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
+      }
+      case 'list_quality_questions': {
+        // SCP-5 (mcp/tools/list-quality-questions.ts): the product's catalogue, as no organisation changed it
+        if (str('project') !== fixture.key && str('project') !== fixture.projectId) throw new Refusal('not_found', `The project ${str('project')} was not found, or you cannot open it.`)
+        const doc = str('document') === undefined ? null : qualityDocumentOf(str('document')!)
+        const system = input.system as QualitySystem
+        const entries = organisationCatalogue([])
+        const { entries: asked, leftOut } = questionsFor(entries, system, 'en')
+        const says = doc ? qualityTargetsOf(doc.markdown) : null
+        const named = (names: readonly { name: string }[]) => new Set(names.map((n) => qualityEntryNamed(entries, n.name)?.id))
+        const targets = named(says?.targets ?? [])
+        const excluded = named(says?.notRelevant ?? [])
+        const questions = asked.map((e) => ({
+          id: e.id,
+          topic: e.topic,
+          name: e.name.en!,
+          question: e.question,
+          sentence: e.sentence.en!,
+          blanks: e.blanks.map((b) => ({ id: b.id, label: b.label, kind: b.kind, ...(b.min !== undefined ? { min: b.min } : {}), ...(b.max !== undefined ? { max: b.max } : {}), example: exampleOfBlank(b, 'en') })),
+          usual: usualFor(e, system).map((u) => ({ text: u.text, source: u.source.title, url: u.source.url })),
+          proof: e.proof,
+          inDocument: targets.has(e.id) ? 'target' : excluded.has(e.id) ? 'not_relevant' : null,
+        }))
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          system,
+          language: 'en',
+          questions,
+          omitted: leftOut,
+          ...(doc && says ? { document: { id: doc.id, system: says.system, targets: says.targets.map((t) => ({ id: t.criterionId, name: t.name, text: t.text, measuredBy: t.measuredBy })), notRelevant: says.notRelevant.map((n) => ({ name: n.name, reason: n.reason })) } } : {}),
+        }
+      }
+      case 'suggest_quality_targets': {
+        // SCP-5 (mcp/tools/suggest-quality-targets.ts): the answers checked, then the section as the editor writes it
+        const doc = qualityDocumentOf(str('document')!)
+        if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
+        requireRulesRead(turn, skillRuleActionOfKind(doc.kind))
+        const names = QUALITY_SYSTEM_NAMES[input.system as QualitySystem]
+        const answered = answerQuestions(organisationCatalogue([]), {
+          language: 'en',
+          called: str('called') ?? names.called.en,
+          targets: (input.targets as Array<{ question: string; answers: Record<string, string>; measuredBy?: string }>).map((t) => ({ entry: t.question, answers: t.answers, measuredBy: t.measuredBy ?? null })),
+          notRelevant: (input.notRelevant as Array<{ question: string; reason: string }>).map((n) => ({ entry: n.question, reason: n.reason })),
+        })
+        if (answered.issues.length > 0) throw new Refusal('invalid_input', `Nothing was suggested. ${answered.issues.map(qualityIssueText).join('; ')}.`)
+        if (turns.some((t) => t.suggestions.some((s) => s.documentId === doc.id && (s.input.targets as unknown[] | undefined)?.length))) throw new Refusal('needs_person', QUALITY_WAITING)
+        const kind = doc.kind as 'requirements' | 'product'
+        const made = qualitySection(specSchema(kind).nodeFromJSON(parseSpecMarkdown(doc.markdown, kind).doc), kind, { language: 'en', system: names.name.en, targets: answered.targets, notRelevant: answered.notRelevant })
+        if ('pending' in made) throw new Refusal('needs_person', QUALITY_WAITING)
+        const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+        turn.suggestions.push({ id, documentId: doc.id, input: { ...input, text: made.places.map((x) => x.markdown).join('\n') }, turn: turn.index })
+        return {
+          suggestions: [{ id, status: 'pending', url: `https://app.test/suggestions/${id}` }],
+          criteria: answered.targets.map((t, i) => ({ id: made.criterionIds[i]!, text: t.text, measuredBy: t.measuredBy ?? null })),
+        }
       }
       case 'propose_wireframe': {
         // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
@@ -2219,6 +2293,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
+      (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&
       (switches.security !== false || t !== 'report_security_finding'),

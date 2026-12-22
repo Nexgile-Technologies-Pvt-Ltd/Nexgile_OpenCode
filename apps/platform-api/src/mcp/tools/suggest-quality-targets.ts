@@ -28,7 +28,7 @@ import { QUALITY_OFF, qualityDocument, qualityToolsOn } from './quality-document
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 import { checkRoomAtEnd } from './suggest-spec-change.ts'
 
-const WAITING = 'A suggestion with quality targets waits for a decision in this document, and another one would take the same numbers: ask the person to accept or reject it first.'
+export const WAITING = 'A suggestion with quality targets waits for a decision in this document, and another one would take the same numbers: ask the person to accept or reject it first.'
 
 const ISSUES: Record<QualityAnswerIssue['problem'], string> = {
   empty: 'has no answer: ask the person',
@@ -51,7 +51,7 @@ const ISSUES: Record<QualityAnswerIssue['problem'], string> = {
 /** The order its parts are suggested in. */
 const PARTS: readonly QualityPlace['part'][] = ['section', 'targets', 'system', 'reasons']
 
-const issueText = (i: QualityAnswerIssue) => `${i.entry}${i.blank ? `, ${i.blank}` : ''}: ${ISSUES[i.problem]}${i.detail ? ` (${i.detail})` : ''}`
+export const issueText = (i: QualityAnswerIssue) => `${i.entry}${i.blank ? `, ${i.blank}` : ''}: ${ISSUES[i.problem]}${i.detail ? ` (${i.detail})` : ''}`
 
 export const suggestQualityTargetsTool = defineSpecsTool('suggest_quality_targets', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'suggest_quality_targets')

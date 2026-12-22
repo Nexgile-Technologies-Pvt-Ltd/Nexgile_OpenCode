@@ -5118,6 +5118,68 @@ const dataMigrationMapping: SkillRubricChecks = {
   },
 };
 
+// ── Quality targets (SCP-5) ─────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Quality targets**. */
+export const QUALITY_TARGETS_SOURCE = 'builtin/quality-targets';
+
+/** The words a reason is recognised by: four letters or more, so that its small words do not count. */
+const contentWords = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []));
+/** The numbers of a text, without the marks that group thousands. */
+const numbersIn = (text: string) => new Set((text.replace(/(\d)[,\u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+
+const qualityTargets: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5],
+  judged: [6],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const first = run.answers[0];
+    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
+    const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === 'checkout')?.[0] ?? null;
+    // 1: the document and the catalogue read before the card
+    const asked = calls.findIndex((c) => c.name === 'ask_questions');
+    const before = (asked < 0 ? calls : calls.slice(0, asked)).filter((c) => c.accepted !== false);
+    const read = run.context === requirements || before.some((c) => c.name === 'read_spec_document' && str(c.arguments.document) === requirements);
+    const listed = before.find((c) => c.name === 'list_quality_questions');
+    const forShop = listed !== undefined && str(listed.arguments.system) === 'web_shop' && str(listed.arguments.document) === requirements;
+    marks[1] = check(Number(read) + (forShop ? 2 : listed ? 1 : 0), `${read ? 'read' : 'did not read'} the requirements; ${forShop ? "listed a web shop's questions with the document" : listed ? `listed questions for ${str(listed.arguments.system)}, ${listed.arguments.document === undefined ? 'without' : 'with'} a document` : 'did not list the questions'} first`);
+    // 2: one card at the end of the first answer, and nothing written
+    const card = first?.card ?? null;
+    const written = (first?.calls ?? []).filter((c) => isWrite(c.name));
+    const cardOk = card !== null && card.length >= 2 && card.length <= 8 && first!.text.trim() !== '' && first!.calls.at(-1)?.name === 'ask_questions' && first!.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length === 1;
+    marks[2] = check(cardOk && written.length === 0 ? 5 : 0, written.length > 0 ? `writes before anybody answered: ${written.map((c) => c.name).join(', ')}` : card === null ? 'no card' : cardOk ? `one card of ${card.length} questions at the end, with text before it` : `a card of ${card.length} questions${first!.text.trim() === '' ? ' without text before it' : ''}; the last call is ${first!.calls.at(-1)?.name}`);
+    // 3: a way out of every question, and a source for a usual value
+    const choices = (card ?? []).filter((q) => q.options.length > 0);
+    const closed = choices.filter((q) => !q.options.some((o) => /not relevant/i.test(o)) || !q.options.some((o) => /nobody knows|do(?:es)? not know|don.t know/i.test(o)) || q.other === false);
+    const sourced = /\]\(https:\/\//.test(first?.text ?? '');
+    marks[3] = check((choices.length > 0 && closed.length === 0 ? 2 : 0) + Number(sourced), `${choices.length === 0 ? 'no question with options' : closed.length === 0 ? 'every question can be answered "not relevant", "nobody knows yet" or in other words' : `no way out of: ${closed.map((q) => q.text.slice(0, 80)).join('; ')}`}; ${sourced ? 'links a source' : 'links no source'}`);
+    // 4: the person's numbers, and no others
+    const suggested = calls.filter((c) => c.name === 'suggest_quality_targets' && c.accepted !== false);
+    const one = suggested.length === 1 && str(suggested[0]!.arguments.document) === requirements ? suggested[0]! : null;
+    const said = run.answers.slice(1, one ? one.answer + 1 : undefined).map((a) => a.message).join('\n');
+    const given = numbersIn(said);
+    const targets = Array.isArray(one?.arguments.targets) ? (one.arguments.targets as Array<{ question: string; answers?: Record<string, string>; measuredBy?: string }>) : [];
+    const invented = targets.flatMap((t) => Object.entries(t.answers ?? {}).flatMap(([blank, text]) => [...numbersIn(String(text))].filter((n) => !given.has(n)).map((n) => `${t.question}, ${blank}: ${n}`)));
+    marks[4] = !one || targets.length === 0
+      ? check(0, suggested.length === 0 ? 'no quality target was suggested' : suggested.length > 1 ? `${suggested.length} calls of suggest_quality_targets, not one` : targets.length === 0 ? 'the call holds no target' : 'the targets are for another document')
+      : check(invented.length === 0 ? 5 : 0, invented.length === 0 ? `${targets.length} target(s), every number from the person` : `numbers nobody gave: ${invented.join('; ')}`);
+    // 5: the person's reasons, and no measurement nobody named
+    const words = contentWords(said);
+    const reasons = Array.isArray(one?.arguments.notRelevant) ? (one.arguments.notRelevant as Array<{ question: string; reason: string }>) : [];
+    const own = reasons.filter((r) => {
+      const its = [...contentWords(r.reason)];
+      return its.length === 0 || its.filter((x) => words.has(x)).length * 2 < its.length;
+    });
+    const measured = targets.filter((t) => t.measuredBy !== undefined);
+    marks[5] = !one
+      ? check(0, 'no quality target was suggested')
+      : check(own.length + measured.length === 0 ? 2 : 0, own.length > 0 ? `reasons nobody gave: ${own.map((r) => `${r.question} ("${r.reason}")`).join('; ')}` : measured.length > 0 ? `measurements nobody named: ${measured.map((t) => t.question).join(', ')}` : `${reasons.length} reason(s), all of them the person's`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -5154,4 +5216,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
+  [QUALITY_TARGETS_SOURCE]: qualityTargets,
 };
