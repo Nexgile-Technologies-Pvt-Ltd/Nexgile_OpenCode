@@ -285,7 +285,7 @@
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
  * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.
  */
-.spec-editor .spec-editor-content[data-spec-editor-content="contract"] { padding: 0; min-height: 0; }
+.spec-editor .spec-editor-content:is([data-spec-editor-content="contract"], [data-version-content="contract"]) { padding: 0; min-height: 0; }
 .spec-editor .spec-source-block {
   position: relative;
   display: flex;
@@ -299,11 +299,13 @@
   border-radius: 0.375rem;
 }
 .spec-editor .spec-source-block:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
-.spec-editor .spec-source-gutter {
+/* Three classes: TipTap's own `.ProseMirror [contenteditable="false"]` sets white-space, which would put the numbers in one line */
+.spec-editor .spec-source-block .spec-source-gutter {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
   flex: none;
+  min-height: 16rem; /* the block's own, so the column reaches down beside a short file (stretch would end at its max-height) */
   min-width: 3.25rem;
   padding: 0.75rem 0.5rem 0.75rem 1.25rem;
   text-align: end;

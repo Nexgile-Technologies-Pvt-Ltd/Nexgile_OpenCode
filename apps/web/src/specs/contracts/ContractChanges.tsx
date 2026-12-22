@@ -90,7 +90,7 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
             id={`${id}-base`}
             value={base}
             onChange={(event) => setBase(event.target.value)}
-            className="h-9 max-w-full rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 max-w-full overflow-hidden whitespace-nowrap rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-contract-base=""
           >
             {base === '' && <option value="">{t('specs.contracts.compare.choose')}</option>}

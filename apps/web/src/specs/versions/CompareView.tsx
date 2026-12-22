@@ -154,6 +154,13 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
   const { t } = useTranslation()
   return (
     <table className="w-full table-fixed border-collapse font-mono text-label-sm" data-compare-lines="">
+      {/* a fixed table takes its widths from here, not from the cells below its head */}
+      <colgroup>
+        <col className="w-14" />
+        <col />
+        <col className="w-14" />
+        <col />
+      </colgroup>
       <thead className="sr-only">
         <tr>
           <th scope="col">{t('specs.versions.compare.oldLine')}</th>
@@ -165,7 +172,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
       <tbody>
         {hunkRows(hunk).map((row, i) => (
           <tr key={i} data-compare-row={row.kind}>
-            <td className="w-10 pr-1 text-right align-top text-foreground/60">{row.left?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/60">{row.left?.no ?? ''}</td>
             <td className={`align-top ${row.left && row.kind !== 'same' ? 'bg-destructive/10' : ''}`}>
               {row.left && (
                 <span className="flex gap-1">
@@ -174,7 +181,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
                 </span>
               )}
             </td>
-            <td className="w-10 pr-1 text-right align-top text-foreground/60">{row.right?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/60">{row.right?.no ?? ''}</td>
             <td className={`align-top ${row.right && row.kind !== 'same' ? 'bg-accent/10' : ''}`}>
               {row.right && (
                 <span className="flex gap-1">

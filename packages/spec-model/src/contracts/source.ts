@@ -20,8 +20,6 @@ export { sniffContractFormat } from './files.ts';
 export const MAX_CONTRACT_NODES = 500_000;
 /** The most levels of nesting. */
 export const MAX_CONTRACT_DEPTH = 200;
-/** The most problems one reading lists. */
-const MAX_SYNTAX_PROBLEMS = 50;
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
 export interface JsonObject {
@@ -166,13 +164,11 @@ export function readContract(text: string): ContractSource {
     else problem('CONTRACT_SYNTAX', 0, 'The file is not YAML or JSON.', { reason: 'unreadable' });
     return source(null);
   }
-  for (const error of document.errors.slice(0, MAX_SYNTAX_PROBLEMS)) {
-    if (/call stack/i.test(error.message)) {
-      problem('CONTRACT_TOO_DEEP', error.pos[0], `The file has more than ${MAX_CONTRACT_DEPTH} levels of nesting.`, { max: MAX_CONTRACT_DEPTH });
-      break;
-    }
-    problem('CONTRACT_SYNTAX', error.pos[0], short(error.message), { reason: short(error.message) }, Math.max(1, Math.min(200, error.pos[1] - error.pos[0])));
-  }
+  // the first place only: one open bracket makes an error of nearly every line below it
+  const deep = document.errors.find((error) => /call stack/i.test(error.message));
+  const first = [...document.errors].sort((a, b) => a.pos[0] - b.pos[0])[0];
+  if (deep) problem('CONTRACT_TOO_DEEP', deep.pos[0], `The file has more than ${MAX_CONTRACT_DEPTH} levels of nesting.`, { max: MAX_CONTRACT_DEPTH });
+  else if (first) problem('CONTRACT_SYNTAX', first.pos[0], short(first.message), { reason: short(first.message) }, Math.max(1, Math.min(200, first.pos[1] - first.pos[0])));
   // YAML goes on after an error with what it could read; a half-read file would only add errors that are not there
   if (document.errors.length > 0) return source(null);
   if (document.contents === null || (isScalar(document.contents) && (document.contents.value === null || document.contents.value === ''))) {

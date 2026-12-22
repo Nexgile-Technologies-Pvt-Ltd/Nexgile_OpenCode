@@ -15,11 +15,12 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import type { Transaction } from '@tiptap/pm/state'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { revealRange } from '../editor/reveal'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { placeFindings, placeLines } from './placement'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
@@ -217,10 +218,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       if (!placed || placed.from === null || placed.to === null) return
       range = { from: placed.from, to: placed.to }
     }
-    const from = Math.max(0, Math.min(range.from, state.doc.content.size))
-    const to = Math.max(from, Math.min(range.to, state.doc.content.size))
-    editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))).scrollIntoView())
-    editor.view.focus()
+    revealRange(editor, range)
   }
 
   const detach = checksStore.attach(target.documentId, {

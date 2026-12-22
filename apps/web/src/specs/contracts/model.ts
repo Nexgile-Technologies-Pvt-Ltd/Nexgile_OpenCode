@@ -28,6 +28,7 @@ export async function readPickedFile(file: Blob): Promise<PickedFile> {
   if (file.size > MAX_CONTRACT_BYTES) return { ok: false, key: 'specs.contracts.file.tooLarge', values: { max: MAX_CONTRACT_BYTES / 1024 / 1024 } }
   try {
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+    if (text.trim() === '') return { ok: false, key: 'specs.contracts.file.empty' }
     return text.includes('\u0000') ? { ok: false, key: 'specs.contracts.file.notText' } : { ok: true, text }
   } catch {
     return { ok: false, key: 'specs.contracts.file.notText' }

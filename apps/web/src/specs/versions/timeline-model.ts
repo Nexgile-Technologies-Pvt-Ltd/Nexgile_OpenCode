@@ -1,6 +1,6 @@
 /** The project timeline's filters and links (SPC-06 step 6), apart from React so they are tested on their own. */
 import type { DocumentVersionKind, ProjectVersionTimelineQuery } from '@nexgile/platform-client'
-import { projectDocPath, specPath, SPEC_DOCUMENT_KINDS } from '../paths'
+import { projectDocPath, specContractPath, specPath, SPEC_DOCUMENT_KINDS } from '../paths'
 
 export interface TimelineFilters {
   specId: string
@@ -58,6 +58,7 @@ export function timelineDocuments(
   projectKey: string,
   specs: ReadonlyArray<{ id: string; slug: string; title: string; documents: ReadonlyArray<{ id: string; kind: string; title: string }> }>,
   projectDocs: ReadonlyArray<{ id: string; name: string; title: string }>,
+  contracts: ReadonlyArray<{ id: string; specId: string; specSlug: string; specTitle: string; name: string }> = [],
 ): Map<string, TimelineDocument> {
   const out = new Map<string, TimelineDocument>()
   for (const spec of specs)
@@ -65,6 +66,8 @@ export function timelineDocuments(
       const kind = SPEC_DOCUMENT_KINDS.find((k) => k === doc.kind) ?? null
       out.set(doc.id, { id: doc.id, label: `${spec.title} — ${doc.title}`, href: specPath(orgSlug, projectKey, spec.slug, kind), specId: spec.id })
     }
+  // DSI-1: the API contracts of the specs, by their file names
+  for (const one of contracts) out.set(one.id, { id: one.id, label: `${one.specTitle} — ${one.name}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
   for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: projectDocPath(orgSlug, projectKey, doc.name), specId: null })
   return out
 }

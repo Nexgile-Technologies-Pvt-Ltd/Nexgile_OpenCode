@@ -79,7 +79,13 @@ function ApprovedContractLine({ contract }: { contract: ApprovedContract }) {
         <span className="text-foreground/70"> · {contract.state === 'compared' ? (contract.breaking === 0 ? t('specs.contracts.approval.noBreaking') : t('specs.contracts.approval.breaking', { count: contract.breaking })) : contract.state === 'never_approved' ? t('specs.contracts.approval.first') : t('specs.contracts.approval.notCompared')}</span>
       </p>
       {contract.reasons.map((given, i) => (
-        <p key={i} className="whitespace-pre-wrap text-foreground/80" title={given.changes.join('\n')}>{t('specs.contracts.approval.reasonGiven', { count: given.count, reason: given.reason })}</p>
+        <div key={i} className="mt-1 border-s-2 border-border ps-2" data-history-reason="">
+          <ul className="text-foreground/70">
+            {given.changes.map((change, n) => <li key={n}>{change}</li>)}
+            {given.count > given.changes.length && <li>{t('specs.contracts.approval.moreChanges', { count: given.count - given.changes.length })}</li>}
+          </ul>
+          <p className="whitespace-pre-wrap text-foreground/90">{t('specs.contracts.approval.reasonGiven', { reason: given.reason })}</p>
+        </div>
       ))}
     </div>
   )

@@ -34,6 +34,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const titleOf = useVersionTitle()
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
   const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; name: string; title: string }>>([])
+  const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
   const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
   const [filters, setFilters] = useState<TimelineFilters>(() => filtersOfSearch(typeof window === 'undefined' ? '' : window.location.search))
   const [page, setPage] = useState<Page>({ status: 'loading' })
@@ -42,6 +43,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   useEffect(() => {
     let live = true
     client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((list) => live && setProjectDocs(list.items), () => undefined)
+    client.call('specs.contracts.ofProject', { params: { orgId: org.orgId, projectId: project.id } }).then((list) => live && setContracts(list.items), () => undefined)
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => live && setMembers(list.items), () => undefined)
     return () => {
       live = false
@@ -72,7 +74,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }
 
-  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs), [org.slug, project.key, specs.items, projectDocs])
+  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts), [org.slug, project.key, specs.items, projectDocs, contracts])
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))

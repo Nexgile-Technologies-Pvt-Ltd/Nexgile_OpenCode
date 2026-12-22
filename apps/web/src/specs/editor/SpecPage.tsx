@@ -32,6 +32,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
+import { Notice } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -210,6 +211,12 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
   }, [loadSpec, loadDocument, loadContracts])
   // ACC-3: a spec or document that is gone leaves the project home's Continue where you left off (this browser's list)
   const contractGone = contractId !== null && contracts.status === 'ready' && contract === null
+  // one that was open here and is deleted by someone else: the page says so, instead of "Page not found"
+  const wasOpen = useRef<{ id: string; name: string } | null>(null)
+  useEffect(() => {
+    if (contract) wasOpen.current = { id: contract.id, name: contract.name }
+  }, [contract])
+  const deletedHere = contractGone && wasOpen.current?.id === contractId ? wasOpen.current.name : null
   const gone = spec.status === 'notFound' || doc.status === 'notFound' || contractGone
   const userId = session?.user.id ?? null
   useEffect(() => {
@@ -218,7 +225,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
 
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
-  if (contractGone) return <NotFoundPage />
+  if (contractGone && !deletedHere) return <NotFoundPage />
 
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
@@ -321,6 +328,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
                     )}
                     {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
                     {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}
+                    {deletedHere && <Notice tone="info"><span data-contract-deleted={deletedHere}>{t('specs.contracts.deletedByOther', { name: deletedHere })}</span></Notice>}
                     {contract && session && (
                       <div data-spec-contract={contract.name}>
                         <ContractDocument

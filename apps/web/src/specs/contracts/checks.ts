@@ -6,7 +6,6 @@
  * read at most every 30 s.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import { contractNotChecked } from '@nexgile/spec-model/contracts/findings'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
@@ -14,6 +13,7 @@ import { checkDecorationsKey, checkRange, clearCheckMarks, setCheckMarks, type C
 import { CHECKS_DEBOUNCE_MS, CHECKS_REFRESH_MS, findingText, type ChecksEditor } from '../checks/runner'
 import { checksStore, type ShownFinding } from '../checks/store'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { revealRange } from '../editor/reveal'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { runWithReferences, TooManyReferences, type ContractLibrary } from './references'
 import { lineStarts, rangeOfLine, settledText } from './text'
@@ -165,14 +165,4 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
     detach()
     if (!editor.isDestroyed && checkDecorationsKey.getState(editor.state)) editor.view.dispatch(clearCheckMarks(editor.state.tr))
   }
-}
-
-/** Selects a range and brings it into sight. */
-export function revealRange(editor: ChecksEditor, range: { from: number; to: number }): void {
-  const { state } = editor
-  const size = state.doc.content.size
-  const from = Math.max(0, Math.min(range.from, size))
-  const to = Math.max(from, Math.min(range.to, size))
-  editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))).scrollIntoView())
-  editor.view.focus()
 }
