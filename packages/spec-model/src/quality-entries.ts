@@ -202,6 +202,88 @@ export function questionsFor(entries: readonly OrgQualityEntry[], system: Qualit
   return { entries: written, leftOut: relevant.length - written.length };
 }
 
+// ---------------------------------------------------------------------------
+// Answers to the questions
+// ---------------------------------------------------------------------------
+
+/** An entry answered: its blanks, and what measures it when somebody named it. */
+export interface QualityAnswer {
+  entry: string;
+  answers: Readonly<Record<string, string | undefined>>;
+  measuredBy?: string | null;
+}
+
+/** An entry that does not matter for this system, and why. */
+export interface QualityExcluded {
+  entry: string;
+  reason: string;
+}
+
+export interface QualityAnswerIssue {
+  entry: string;
+  /** The blank it is about. */
+  blank?: string;
+  problem: QualityAnswerProblem | 'unknown_entry' | 'unknown_blank' | 'no_sentence' | 'no_reason' | 'twice' | 'vague' | 'not_ears' | 'finding';
+  /** The vague word, or what the check says in English. */
+  detail?: string;
+}
+
+export interface AnsweredQuestions {
+  targets: Array<{ entry: string; name: string; text: string; measuredBy: string | null }>;
+  notRelevant: Array<{ entry: string; name: string; reason: string }>;
+  issues: QualityAnswerIssue[];
+}
+
+/**
+ * Answers made into criteria and reasons in the document's language, with what is wrong with them. A text somebody put
+ * into a blank can make a sentence vague again ("fast searches"), so each filled sentence is checked like the catalogue's.
+ */
+export function answerQuestions(
+  entries: readonly OrgQualityEntry[],
+  given: { language: SpecLanguage; called: string; targets: readonly QualityAnswer[]; notRelevant: readonly QualityExcluded[] },
+): AnsweredQuestions {
+  const { language } = given;
+  const out: AnsweredQuestions = { targets: [], notRelevant: [], issues: [] };
+  const known = new Map(entries.filter((e) => !e.hidden).map((e) => [e.id, e]));
+  for (const answer of given.targets) {
+    const entry = known.get(answer.entry);
+    const filled = entry && fillQualitySentence(entry, { language, answers: answer.answers, called: given.called });
+    const name = entry?.name[language];
+    if (!entry || !filled || !name) {
+      out.issues.push({ entry: answer.entry, problem: entry ? 'no_sentence' : 'unknown_entry' });
+      continue;
+    }
+    const before = out.issues.length;
+    for (const blank of Object.keys(answer.answers)) if (!entry.blanks.some((b) => b.id === blank)) out.issues.push({ entry: entry.id, blank, problem: 'unknown_blank' });
+    for (const blank of entry.blanks) {
+      const problem = filled.problems[blank.id];
+      if (problem) out.issues.push({ entry: entry.id, blank: blank.id, problem });
+    }
+    if (out.issues.length === before) {
+      for (const p of sentenceProblems(filled.text, language)) {
+        out.issues.push({ entry: entry.id, problem: p.code as 'vague' | 'not_ears' | 'finding', ...('word' in p ? { detail: p.word } : 'message' in p ? { detail: p.message } : {}) });
+      }
+    }
+    out.targets.push({ entry: entry.id, name, text: filled.text, measuredBy: oneLine(answer.measuredBy ?? '') || null });
+  }
+  const excluded = new Set<string>();
+  for (const { entry: id, reason } of given.notRelevant) {
+    const entry = known.get(id);
+    const name = entry?.name[language];
+    if (!entry || !name) out.issues.push({ entry: id, problem: entry ? 'no_sentence' : 'unknown_entry' });
+    // an entry is either answered or left out, once
+    else if (excluded.has(id) || given.targets.some((t) => t.entry === id)) out.issues.push({ entry: id, problem: 'twice' });
+    else if (!oneLine(reason)) out.issues.push({ entry: id, problem: 'no_reason' });
+    else out.notRelevant.push({ entry: id, name, reason: oneLine(reason) });
+    excluded.add(id);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// What is wrong with an entry
+// ---------------------------------------------------------------------------
+
 export const QUALITY_ENTRY_LIMITS = { name: 80, question: 300, sentence: 500, proof: 500, usual: 5, usualText: 300, sourceTitle: 200, sourceUrl: 500, blanks: 8, blankLabel: 80, blankExample: 120 } as const;
 
 /** Why an entry somebody wrote cannot be used; `language` for what is about its words in one. */

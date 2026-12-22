@@ -112,7 +112,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -342,6 +342,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
   // DSI-4: the project's list of terms while its kill switch is on (the tools are not listed otherwise)
   const termsOn = tools && deps.toolFlag('specs.terms', { orgId: turn.orgId, userId: turn.userId })
+  // SCP-5: the quality questions, the same way
+  const qualityOn = tools && deps.toolFlag('specs.quality_targets', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
@@ -530,6 +532,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         itemChanges,
         wireframes,
         terms: termsOn,
+        quality: qualityOn,
         messages,
         skill: (withTools) => [...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
         followUpSkill: [...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],

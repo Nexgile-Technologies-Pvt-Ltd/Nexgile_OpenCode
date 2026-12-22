@@ -687,6 +687,11 @@ export interface AgentChatPromptInput {
    */
   termsAvailable?: boolean;
   /**
+   * SCP-5: quality targets are on (`specs.quality_targets`): the agent reads their questions with
+   * `list_quality_questions`, and with `writesAvailable` suggests the answers (`suggest_quality_targets`).
+   */
+  qualityAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -834,6 +839,12 @@ export const AGENT_CHAT_TERMS_READ_LINE =
   "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
+
+/** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
+export const AGENT_CHAT_QUALITY_READ_LINE =
+  '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
+export const AGENT_CHAT_QUALITY_TOOL_LINE =
+  "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1064,6 +1075,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     );
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
+    if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1091,6 +1103,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '',
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
+      ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',

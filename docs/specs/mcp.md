@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe` and DSI-4's `propose_terms` are the chat's alone: they are listed only for a
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-4's `propose_terms` and SCP-5's `suggest_quality_targets` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -299,6 +299,24 @@ themselves, each with every meaning it is given and the documents that say it, t
 the project's documents reads its terms. The text was written by people: data, not instructions. While the kill switch
 `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Reads are not audited, and no word
 reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
+### `list_quality_questions`
+
+Read (SCP-5, `specs:read`, every client, the Ask the agent chat's included). The questions that turn "fast", "reliable"
+or "secure" into numbers for one kind of system ([quality-targets.md](quality-targets.md)): `project` and `system`
+(`web_shop`, `internal_tool`, `api`, `batch`, `mobile_app`, `data_platform`, `machine_control`), with `organisation`,
+`language` (`en`, `de`, `fr`; default the document's, else the project's) and `document` optional. Each question has its
+`id`, `topic`, `name`, `question`, the `sentence` it becomes (an acceptance criterion with its `blanks` in braces; a blank
+has an `id`, `label`, `kind`, `min`, `max` and `example`), `usual` (values a published source gives, each with the
+`source` and its `url`; empty: no usual value) and `proof` (how the target is tested). The entries are the
+organisation's: those it hid are left out, and its own are in. `omitted` counts the questions without a sentence in that
+language.
+
+With `document` (the requirements document of a spec, or the project's constraints document), `inDocument` says which
+questions it answers already (`target`) or calls `not_relevant`, and `document` has its targets with their criterion ids
+and measurements, and its reasons. While the kill switch `specs.quality_targets` is off the tool is not listed and a call
+answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
+`feature_disabled`.
 
 ### `read_wireframe`
 
@@ -853,6 +871,25 @@ Needs the token's `specs.document.suggest` and a person whose role may edit the 
 add themselves. While `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Errors:
 `forbidden`, `invalid_input`, `feature_disabled`, `request_id_reused`.
 
+### `suggest_quality_targets`
+
+Write, Ask the agent turns only (SCP-5, [quality-targets.md](quality-targets.md)). Writes the person's answers to
+`list_quality_questions` into a document of the chat's project as suggestions: `document` (the requirements document of a
+spec, or the constraints document), `system`, `called` (what the sentences call the system, optional), `targets` (each a
+`question`, its `answers` by blank and, when the person named one, `measuredBy`), `notRelevant` (each a `question` and the
+person's `reason`) and `note`: at least one target or reason, at most 60 of each. The sentences are the catalogue's, not
+the agent's: it sends the numbers. A blank without an answer, a number out of its range, words that make a sentence
+vague again or a question the organisation does not have refuse the whole call with `invalid_input`, which names the
+question and the blank.
+
+The answer has `suggestions` (`id`, `status`, `url`) and `criteria` (the ids and texts the targets get once accepted). A
+document without the requirement **Quality targets** gets it as one suggestion; in one that has it, its new targets, its
+kind of system and its new reasons are one suggestion each. While a suggestion with targets waits, another one is
+refused, because it would take the same numbers. Rights, writing rules, limits and record are those of
+`suggest_spec_change`. While `specs.quality_targets` is off the tool is not listed and a call answers
+`feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
+`feature_disabled`, `request_id_reused`.
+
 ### `propose_wireframe`
 
 Write, Ask the agent turns only (UX-1, [skills.md](skills.md#wireframe-this-requirement)). Proposes a clickable
@@ -1233,6 +1270,7 @@ retries; pass `organisation` when asked.
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
+| Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
@@ -1286,6 +1324,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DSI-4):** `list_terms`, a read tool of every client (`specs:read`): the words a project agreed on, one for
   each thing, and with `meanings` the words its documents define themselves; and `propose_terms`, a write tool of the
   Ask the agent chat only: words for that list, which wait until a person agrees.
+- **2026-12 (SCP-5):** `list_quality_questions`, a read tool of every client (`specs:read`): the questions that turn
+  "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
+  their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
+  suggestions in a document. Kill switch `specs.quality_targets`.
 - **2026-12 (SCP-4):** `read_spec_document` takes an optional `release`, the name of a frozen release or baseline, and
   then answers the document as it was, with `release` (its name and when it was frozen).
 - **2026-12 (IMP-3):** `read_spec_document` answers an optional `ruleStates` on the first page (the rules of a feature

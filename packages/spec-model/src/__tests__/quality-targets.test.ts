@@ -4,6 +4,7 @@ import { analyzeRequirements } from '../analyze.ts';
 import { runSpecChecks } from '../checks.ts';
 import { parseRequirementsMd } from '../ears.ts';
 import { parseRequirements } from '../grammar/spec/requirements.ts';
+import { answerQuestions, organisationCatalogue } from '../quality-entries.ts';
 import { formatQualityNote, qualityTopicOfVague, readQualityNote } from '../quality-note.ts';
 import { qualityTargetsOf } from '../quality-targets.ts';
 import { requirementItemsOf } from '../requirement-changes.ts';
@@ -123,5 +124,42 @@ describe('what the sentences needed of the checks', () => {
     expect(same.some((f) => /different limits/.test(f.message))).toBe(true);
     const equal = analyzeRequirements(doc('1. WHEN a person searches THEN THE shop SHALL answer within 10,000 ms\n2. WHEN a person searches THEN THE shop SHALL answer within 10 seconds\n')).findings;
     expect(equal.some((f) => /different limits/.test(f.message))).toBe(false);
+  });
+});
+
+describe('answers made into criteria', () => {
+  const entries = organisationCatalogue([{ entryId: 'page-load', hidden: true, entry: null }]);
+  const answer = (over: Partial<Parameters<typeof answerQuestions>[1]>) => answerQuestions(entries, { language: 'en', called: 'the shop', targets: [], notRelevant: [], ...over });
+  const FAST = { people: '500', action: 'search', share: '95', requests: 'searches', time: '800' };
+
+  test('three answers and a reason', () => {
+    const out = answer({
+      targets: [
+        { entry: 'answer-time', answers: FAST, measuredBy: ' nightly\nload test ' },
+        { entry: 'answer-time', answers: { ...FAST, action: 'pay', requests: 'payments', time: '10000' } },
+      ],
+      notRelevant: [{ entry: 'languages', reason: 'Everyone who uses it reads German.' }],
+    });
+    expect(out).toEqual({
+      targets: [
+        { entry: 'answer-time', name: 'Answer time', text: 'WHEN 500 people search at the same time THEN THE shop SHALL answer 95 of 100 searches within 800 ms', measuredBy: 'nightly load test' },
+        { entry: 'answer-time', name: 'Answer time', text: 'WHEN 500 people pay at the same time THEN THE shop SHALL answer 95 of 100 payments within 10,000 ms', measuredBy: null },
+      ],
+      notRelevant: [{ entry: 'languages', name: 'Languages', reason: 'Everyone who uses it reads German.' }],
+      issues: [],
+    });
+  });
+
+  test('what is wrong is said by entry and blank', () => {
+    const issues = (over: Parameters<typeof answer>[0]) => answer(over).issues.map((i) => [i.entry, i.blank ?? null, i.problem, i.detail ?? null]);
+    expect(issues({ targets: [{ entry: 'answer-time', answers: { ...FAST, share: '120', time: undefined, colour: 'red' } }] })).toEqual([
+      ['answer-time', 'colour', 'unknown_blank', null],
+      ['answer-time', 'share', 'too_large', null],
+      ['answer-time', 'time', 'empty', null],
+    ]);
+    expect(issues({ targets: [{ entry: 'answer-time', answers: { ...FAST, requests: 'fast searches' } }] })).toEqual([['answer-time', null, 'vague', 'fast']]);
+    expect(issues({ targets: [{ entry: 'page-load', answers: {} }, { entry: 'nothing', answers: {} }] })).toEqual([['page-load', null, 'unknown_entry', null], ['nothing', null, 'unknown_entry', null]]);
+    expect(issues({ notRelevant: [{ entry: 'languages', reason: ' ' }, { entry: 'languages', reason: 'x' }, { entry: 'gone', reason: 'x' }] })).toEqual([['languages', null, 'no_reason', null], ['languages', null, 'twice', null], ['gone', null, 'unknown_entry', null]]);
+    expect(issues({ targets: [{ entry: 'languages', answers: {} }], notRelevant: [{ entry: 'languages', reason: 'x' }] }).at(-1)).toEqual(['languages', null, 'twice', null]);
   });
 });

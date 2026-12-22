@@ -116,6 +116,11 @@ export function qualitySystemLine(line: string): string | undefined {
   return line.length > MAX_NOTE_LINE ? undefined : SYSTEM.exec(line.normalize('NFC'))?.[1];
 }
 
+/** Whether a document can hold quality targets: a spec's requirements, and the project's constraints (`name`). */
+export function holdsQualityTargets(kind: string, name: string | null | undefined): boolean {
+  return kind === 'requirements' || (kind === 'product' && name === 'constraints');
+}
+
 /** Where a quality word without a number leads (`reliable` → availability). */
 const QUALITY_WORD_TOPICS: ReadonlyArray<readonly [RegExp, QualityTopic]> = [
   [/^(?:robust|reliab|zuverlässig|fiable)/iu, 'availability'],

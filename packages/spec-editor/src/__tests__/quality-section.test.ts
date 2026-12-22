@@ -164,11 +164,29 @@ describe('as a suggestion', () => {
     docOf(place.markdown).forEach((node) => blocks.push(node))
     proposeBlockSuggestion(tr, { id: 's1', from: place.at, to: place.at, blocks })
     expect(serializeSpecDoc(tr.doc)).toBe(CHECKOUT)
-    expect(qualitySectionPending(tr.doc)).toBe(true)
+    expect(qualitySectionPending(tr.doc)).toBe('section')
     expect(qualitySection(tr.doc, 'requirements', input)).toEqual({ pending: true })
     decideSuggestion(tr, 's1', 'accept')
-    expect(qualitySectionPending(tr.doc)).toBe(false)
+    expect(qualitySectionPending(tr.doc)).toBeNull()
     expect(qualityTargetsOf(serializeSpecDoc(tr.doc))).toMatchObject({ system: 'Web shop', targets: [{ criterionId: '2.1', measuredBy: 'load test' }], notRelevant: [{ name: 'Languages', reason: 'All read German.' }] })
+  })
+
+  test('more targets for a section that is there wait too: only reasons, which have no ID, may be added meanwhile', () => {
+    const { doc } = insert(docOf(CHECKOUT), 'requirements', { language: 'en', system: 'Web shop', targets: [target('answer-time', 'en')], notRelevant: [] })
+    const more: QualitySectionInput = { language: 'en', system: null, targets: [target('page-load', 'en')], notRelevant: [] }
+    const out = qualitySection(doc, 'requirements', more)
+    if ('pending' in out) throw new Error('pending')
+    expect(out.criterionIds).toEqual(['2.2'])
+    const tr = EditorState.create({ doc }).tr
+    const blocks: ProseMirrorNode[] = []
+    docOf(out.places[0]!.markdown).forEach((node) => blocks.push(node))
+    proposeBlockSuggestion(tr, { id: 's2', from: out.places[0]!.at, to: out.places[0]!.at, blocks })
+    expect(qualitySectionPending(tr.doc)).toBe('targets')
+    expect(qualitySection(tr.doc, 'requirements', more)).toEqual({ pending: true })
+    expect(qualitySection(tr.doc, 'requirements', { ...more, targets: [], notRelevant: [{ name: 'Languages', reason: 'All read German.' }] })).toMatchObject({ criterionIds: [] })
+    decideSuggestion(tr, 's2', 'accept')
+    expect(qualitySectionPending(tr.doc)).toBeNull()
+    expect(qualityTargetsOf(serializeSpecDoc(tr.doc)).targets.map((t) => t.criterionId)).toEqual(['2.1', '2.2'])
   })
 })
 

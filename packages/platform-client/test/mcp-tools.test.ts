@@ -45,6 +45,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
+  list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   search_web: { query: 'GDPR data retention period ⏳' },
   read_web_page: { url: 'https://gdpr-info.eu/art-5-gdpr/' },
@@ -78,6 +79,14 @@ const VALID: Record<string, Record<string, unknown>> = {
     summary: 'Plan the first phase',
   },
   propose_wireframe: { document: DOC, quote: { exact: 'at its top' }, label: 'Wireframe: sign-in 🔐', html: '<!doctype html><main><button disabled>Sign in</button></main>', note: 'The three states of Requirement 1' },
+  suggest_quality_targets: {
+    document: DOC,
+    system: 'web_shop',
+    called: 'shop',
+    targets: [{ question: 'answer-time', answers: { people: '500', action: 'search', share: '95', requests: 'searches', time: '800' }, measuredBy: 'nightly load test' }],
+    notRelevant: [{ question: 'languages', reason: 'Everyone who uses it reads German.' }],
+    note: 'Your answers to the questions about speed',
+  },
   propose_terms: {
     terms: [{ term: 'customer', meaning: 'A person or company that buys from us.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer', language: 'en' }, { term: 'Vertrag', meaning: 'Was wir mit einem Kunden vereinbaren.' }],
   },
@@ -105,7 +114,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("sixty-one tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five, UX-3's one, IMP-10's one and DSI-4's two), snake_case, each read or write, with a title and a description", () => {
+  test("sixty-three tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two and SCP-5's two), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -124,6 +133,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_skills',
       'read_skill',
       'list_terms',
+      'list_quality_questions',
       'read_shared_chats',
       'search_web',
       'read_web_page',
@@ -152,6 +162,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_work_item_changes',
       'propose_wireframe',
       'propose_test_cases',
+      'suggest_quality_targets',
       'propose_terms',
       'ask_questions',
       'report_security_finding',
@@ -169,7 +180,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(61)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(63)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -536,7 +547,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'suggest_quality_targets', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -656,6 +667,26 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(input.safeParse({ ...base, changes: [{ ...one, status: 'done' }] }).success).toBe(false)
     expect(input.safeParse({ ...base, summary: '' }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.propose_work_item_changes.output.safeParse({ proposal: { id: 'p1', kind: 'work_item_changes' } }).success).toBe(true)
+  })
+
+  test('SCP-5: suggest_quality_targets takes answers or reasons, each for a question; list_quality_questions reads for every client', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('suggest_quality_targets')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('list_quality_questions')
+    const input = SPECS_MCP_TOOLS.suggest_quality_targets.input
+    const base = { document: DOC, system: 'web_shop', note: 'Your answers' }
+    const target = { question: 'answer-time', answers: { time: '800' } }
+    const takes = (over: Record<string, unknown>) => input.safeParse({ ...base, ...over }).success
+    expect(takes({ targets: [target] })).toBe(true)
+    expect(takes({ notRelevant: [{ question: 'languages', reason: 'All read German.' }] })).toBe(true)
+    expect(takes({})).toBe(false)
+    expect(takes({ targets: [], notRelevant: [] })).toBe(false)
+    expect(takes({ targets: Array.from({ length: SPECS_MCP_LIMITS.qualityTargets + 1 }, () => target) })).toBe(false)
+    expect(takes({ targets: [{ ...target, answers: { time: 'a\nb' } }] })).toBe(false)
+    expect(takes({ targets: [{ ...target, answers: { 'Not an id': '1' } }] })).toBe(false)
+    expect(takes({ targets: [target], system: 'spaceship' })).toBe(false)
+    expect(takes({ notRelevant: [{ question: 'languages', reason: ' ' }] })).toBe(false)
+    // the criterion's sentence is the catalogue's, not the agent's to write
+    expect(takes({ targets: [{ ...target, text: 'THE shop SHALL be fast' }] })).toBe(false)
   })
 
   test('DSI-4: propose_terms takes 1 to 30 terms, each with a word and a meaning; list_terms reads for every client', () => {
