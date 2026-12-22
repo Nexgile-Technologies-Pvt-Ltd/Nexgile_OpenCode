@@ -156,6 +156,20 @@ describe('which rule decides', () => {
     expect([rules.asksHeader('src/main.go'), rules.asksHeader('src/api.pb.go'), rules.asksHeader('gen2/a/b.ts'), rules.asksHeader('db/schema.sql')]).toEqual([true, false, false, false])
   })
 
+  test('code that Oracle encoded is left out as that, whatever a choice, an attribute or an ignore file says (CIX-4)', () => {
+    const plsql = ['db/pay.plb', 'db/pay.pks', 'db/pay.sql', 'db/gen.ts']
+    const content = contentFactsOf({ generated: ['db/pay.plb', 'db/gen.ts'] })
+    expect(plsql.map(verdicts(plsql, { content }))).toEqual(['generated:wrapped', 'indexed', 'indexed', 'generated'])
+    expect(new RepositoryRules({ files: plsql, content }).verdict('db/pay.plb', 10)).toEqual({ verdict: 'generated', label: 'wrapped', cause: 'type' })
+    expect(plsql.map(verdicts(plsql, { content, rules: { choices: [{ folder: 'db', choice: 'count' }] } }))).toEqual(['generated:wrapped', 'indexed', 'indexed', 'indexed'])
+    expect(plsql.map(verdicts(plsql, { content, ...root('* linguist-generated=false\n') }))).toEqual(['generated:wrapped', 'indexed', 'indexed', 'indexed'])
+    expect(verdicts(plsql, { content, ruleFiles: [{ path: '.nexgileignore', text: '!*.plb\n' }] })('db/pay.plb')).toBe('generated:wrapped')
+    expect(verdicts(plsql, { content, rules: { choices: [{ folder: 'db', choice: 'leave_out' }] } })('db/pay.plb')).toBe('setting:db')
+    // no folder's rule: the list of folders of the settings does not show it
+    expect(new RepositoryRules({ files: plsql, content }).ruleFolders(plsql.map(path => ({ path, size: 10 }))).map(r => r.files)).toEqual([1])
+    expect(verdicts(plsql, { content, rules: { choices: [], off: true } })('db/pay.plb')).toBe('indexed')
+  })
+
   test('switched off: only what held before the rules, and the ignore file', () => {
     const v = verdicts([...files, 'web/a.min.js'], {
       rules: { choices: [{ folder: 'src', choice: 'leave_out' }], off: true },

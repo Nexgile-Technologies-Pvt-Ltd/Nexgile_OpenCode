@@ -26,6 +26,7 @@ import {
   type CodeGraphTool,
   type GraphManifest,
 } from '@nexgile/code-graph'
+import { graphEndings } from '@nexgile/shared/codebase-index/file-rules'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { storeName } from './folders.ts'
 import { GraphReader, runBuild, type BuildHandle, type BuildOutcome } from './helper.ts'
@@ -418,6 +419,7 @@ export class CodeGraphs {
           timeoutMs: limits.timeoutMs,
           niceness: 10,
           env: limits.env,
+          endings: graphEndings(),
         },
         limits.heapMb,
         message => {

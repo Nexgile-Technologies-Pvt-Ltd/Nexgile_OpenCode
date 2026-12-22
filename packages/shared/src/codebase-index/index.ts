@@ -5,7 +5,7 @@
 
 export * from './codebase-index.ts'
 export * from './registry.ts'
-export { extractSymbols, type CodeSymbol, type SymbolKind } from './symbols.ts'
+export { extractSymbols, fileExtension, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
 export { chunkLines, type ChunkRange } from './chunker.ts'
 export { tokenize, queryTerms, splitIdentifier } from './tokenize.ts'
 export { IgnoreRules, walkIndexableFiles, isIndexableFileName, DEFAULT_WALK_LIMITS, type WalkLimits } from './walker.ts'

@@ -6,7 +6,7 @@
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
 import { fileTypeOf, INDEXED_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
-import { ATTRIBUTES_FILE, IGNORE_FILE } from '@nexgile/shared/codebase-index/repository-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
 /** Rows named in the text (the structured result has every one). */
@@ -41,6 +41,8 @@ function rowText(row: LeftOutRow): string {
       return inFolder(row.label, 'copied or downloaded libraries', 'in other folders of copied or downloaded libraries')
     case 'generated':
       if (row.label === ATTRIBUTES_FILE) return `generated (${codeSpan(ATTRIBUTES_FILE)} says so)`
+      // CIX-4: reading such a file would show letters only
+      if (row.label === WRAPPED_LABEL) return 'encoded by Oracle (wrapped PL/SQL: only the name of the package can be read, its code cannot)'
       return inFolder(row.label, 'generated', 'generated (by their name or first lines)')
     case 'setting':
       return inFolder(row.label, "left out by the project's settings", "left out by the project's settings")

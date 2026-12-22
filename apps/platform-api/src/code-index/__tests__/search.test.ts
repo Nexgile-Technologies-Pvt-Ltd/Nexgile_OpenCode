@@ -62,6 +62,18 @@ describe('snippetsOf', () => {
     expect(out[1]!.text).toContain('sk-ant-')
   })
 
+  test("names the other half of a package (CIX-4), and drops what is no such place", () => {
+    const answer = {
+      hits: [
+        { ...hit('hr/pay.pks', 'x'), related: [{ name: 'pay', half: 'body', path: 'hr/pay.pkb', line: 1 }] },
+        { ...hit('hr/pay.pkb', 'x'), related: [{ name: 'pay', half: 'spec', path: 'hr/pay.pks', line: 3 }, { half: 'body', path: '', line: 1 }, { half: 'other', path: 'a', line: 1 }, { half: 'spec', path: 'late', line: 1 }] },
+        { ...hit('hr/a.pks', 'x'), related: [null, 'x', { half: 'body', path: 'p'.repeat(1025), line: 1 }] },
+        { ...hit('hr/b.pks', 'x'), related: { half: 'body' } },
+      ],
+    }
+    expect(snippetsOf('acme/app', answer as never).map((s) => s.related)).toEqual([['body hr/pay.pkb:1'], ['specification hr/pay.pks:3'], undefined, undefined])
+  })
+
   test('an answer without hits gives none', () => {
     expect(snippetsOf('acme/app', null)).toEqual([])
     expect(snippetsOf('acme/app', {})).toEqual([])

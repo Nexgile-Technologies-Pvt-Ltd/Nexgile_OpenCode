@@ -10878,6 +10878,7 @@
   "specs.leftOut.dependency": "{{files}} in other folders of copied or downloaded libraries",
   "specs.leftOut.dependencyBy": "{{files}} copied libraries ({{label}} says so)",
   "specs.leftOut.dependencyIn": "{{files}} in {{label}} (copied or downloaded libraries)",
+  "specs.leftOut.encoded": "{{files}} encoded by Oracle (wrapped PL/SQL, not readable)",
   "specs.leftOut.first": "The first {{shown}} of {{files}} files.",
   "specs.leftOut.generated": "{{files}} generated (by their name or first lines)",
   "specs.leftOut.generatedBy": "{{files}} generated ({{label}} says so)",

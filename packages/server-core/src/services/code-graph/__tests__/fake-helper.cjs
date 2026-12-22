@@ -12,7 +12,7 @@ if (mode === 'build') {
   const request = JSON.parse(process.argv[3])
   const planFile = path.join(request.root, 'plan.json')
   const plan = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : {}
-  fs.appendFileSync(path.join(request.root, 'builds.log'), `${JSON.stringify({ force: request.force, commit: request.commit, maxRssMb: request.maxRssMb, env: request.env, secret: process.env.ANTHROPIC_API_KEY ?? null, gitHooks: process.env.GIT_CONFIG_VALUE_0 })}\n`)
+  fs.appendFileSync(path.join(request.root, 'builds.log'), `${JSON.stringify({ force: request.force, commit: request.commit, maxRssMb: request.maxRssMb, env: request.env, endings: request.endings, secret: process.env.ANTHROPIC_API_KEY ?? null, gitHooks: process.env.GIT_CONFIG_VALUE_0 })}\n`)
   send({ type: 'started', mode: 'full' })
   send({ type: 'progress', phase: 'parsing', current: 3, total: 10 })
   if (plan.hang) setInterval(() => {}, 1000)

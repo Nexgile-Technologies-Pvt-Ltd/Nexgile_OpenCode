@@ -19,7 +19,7 @@
 import { FILE_TYPES } from './file-types.ts'
 import { fileExtension } from './symbols.ts'
 
-export { FILE_TYPES, fileTypeOf, type FileGroup, type FileType } from './file-types.ts'
+export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } from './file-types.ts'
 
 /**
  * Why the index left a file out:
