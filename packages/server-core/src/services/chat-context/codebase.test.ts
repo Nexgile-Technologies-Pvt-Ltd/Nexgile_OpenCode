@@ -69,6 +69,15 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (hours_bi on overtime_hours)\n```sql')
   })
 
+  it('shows a JSP page as HTML with the rule and the form in it, and offers both by name (CIX-3)', async () => {
+    const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/jsp-demo')
+    const { body } = await resolveCodebaseContext('approve manager', undefined, desk)
+    expect(body).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve, if order\.total > 5000, if !hasRole\('MANAGER'\)\)\n```html\n/)
+    expect(body).toContain('Only managers can approve an order.')
+    expect((await suggestCodebaseArguments(desk, 'hasRole')).map(s => [s.value, s.detail])).toContainEqual(["hasRole('MANAGER')", 'condition · src/main/webapp/WEB-INF/views/orders/approve.jsp:18'])
+    expect((await suggestCodebaseArguments(desk, 'returnForm')).map(s => s.detail)).toEqual(['form · src/main/webapp/returns.xhtml:7'])
+  })
+
   it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
     const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
     expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')

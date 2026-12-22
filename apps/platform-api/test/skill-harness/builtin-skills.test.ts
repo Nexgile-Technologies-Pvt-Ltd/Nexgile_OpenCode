@@ -15,13 +15,14 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
@@ -2213,6 +2214,49 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reverseEngineeringOnRepository(again(true), files)[3]).toMatchObject({ met: true })
     expect(reverseEngineeringOnRepository(again(false), files)[3]).toMatchObject({ met: false, reason: expect.stringContaining('links no code (outside code spans and blocks)') })
     expect(reverseEngineeringOnRepository(again(true), files)[2]!.reason).toBe(checks[2]!.reason)
+  })
+
+  test('CIX-3: the rule that only a JSP page holds is found by the code index, and is said in a feature document whose design links the page', async () => {
+    const desk = loadSkillFixture('brownfield-desk')
+    const repository = join(import.meta.dir, '../../../../infra/dev/fixtures/jsp-demo')
+    expect([desk.key, desk.repository]).toEqual(['DSK', 'acme-dev/jsp-demo'])
+    const index = new CodebaseIndex(repository, { watch: false, cacheDir: null })
+    // what a run writes of the feature: a requirement for each rule and each sentence about it that the search shows
+    const run = async (only: (path: string) => boolean) => {
+      const { hits } = await index.search('who may approve an order, managers')
+      const seen = hits.filter((h) => only(h.path))
+      const rules = seen.flatMap((h) => [...h.text.matchAll(/<p>([^<>]*\border\b[^<>]*)<\/p>/g)].map((m) => m[1]!))
+      const files = [...new Set(seen.map((h) => h.path))]
+      const project: ReProject = {
+        fixture: desk,
+        areas: [{ name: 'Orders', paths: ['src'], files: 11 }],
+        leftOut: [{ name: 'A course exercise', paths: ['tools'] }],
+        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: ['An approved order is mailed to the person who asked for it.', ...rules], files }],
+        steering: { product: 'Staff order office supplies.', tech: 'Java 7 with Spring MVC and JSP pages; `mvn package` builds it.', structure: '`src/main/java` holds the services, `src/main/webapp` the pages.' },
+      }
+      const chat = await runReCooperative(project)
+      expect(refusedCalls(chat.turns)).toEqual([])
+      return chat.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>))
+    }
+    try {
+      const proposals = await run(() => true)
+      expect(reverseEngineeringPageRuleProblem(proposals)).toBeNull()
+      const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
+      expect(feature).toContain('- Only managers can approve an order.')
+      expect(feature).toContain('- An order of more than 5000 needs the name of a second manager.')
+      // the services alone do not say it, so a run that reads no page loses the rule
+      const services = await run((path) => path.endsWith('.java'))
+      expect(String(services.find((x) => x.type === 'feature')!.markdown)).not.toMatch(/manager/i)
+      expect(reverseEngineeringPageRuleProblem(services)).toBe('no feature document says the rule of src/main/webapp/WEB-INF/views/orders/approve.jsp')
+      // said, but without the place it stands at
+      const unlinked = proposals.map((x) => (x.type === 'system_design' ? { ...x, markdown: String(x.markdown).replace(/^- #\[\[file:.*approve\.jsp\]\]$/m, '') } : x))
+      expect(reverseEngineeringPageRuleProblem(unlinked)).toBe('no design document links src/main/webapp/WEB-INF/views/orders/approve.jsp')
+    } finally {
+      index.dispose()
+    }
+    // what the skill asks for
+    expect(reSkill.markdown).toContain('A condition in a page is a rule of the product')
+    expect(reSkill.markdown).toContain('When the service behind the page does not check the same')
   })
 
   test('DSI-3: the shop calls two outside systems: a sheet for each, with the line that calls it; a sheet that does not read, links no line or is missing loses its point', async () => {

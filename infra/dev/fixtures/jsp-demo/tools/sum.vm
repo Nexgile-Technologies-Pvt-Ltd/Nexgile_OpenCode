@@ -1,0 +1,14 @@
+// adds the numbers of an array
+function Main.sum 2
+push constant 0
+pop local 0
+label LOOP
+push local 1
+push argument 1
+lt
+not
+if-goto END
+goto LOOP
+label END
+push local 0
+return

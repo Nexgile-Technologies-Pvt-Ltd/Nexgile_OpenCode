@@ -46,6 +46,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   (three areas: the catalogue, the cart and checkout, accounts), the same starter documents, and the knowledge note
   "Old checkout spec", which says guests check out without an account and backorders are allowed (the code refuses
   both). The code calls two made-up outside systems, whose sheets the run proposes (DSI-3).
+- `brownfield-desk/`: **Order desk** (`DSK`), for Reverse engineering on a system whose pages hold rules of their own
+  (CIX-3): the `jsp-demo` repository, where only a JSP page says that managers approve orders, and the same starter
+  documents.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

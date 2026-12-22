@@ -155,7 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 8 (RPO-1, #963: the repository of each link) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 9 (RPO-1, #963: the repository of each link; CIX-3, #955: the rules in pages) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 1 |
@@ -1207,10 +1207,12 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
    cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
-4. suggests in the product, tech and structure documents, then proposes for each feature a feature document under its
-   parent and a design document (scope Module) whose `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet
-   (scope Service, an [`integration` block](design-documents.md#integrations)) for each outside system the code calls,
-   with a link to the line that calls it (DSI-3, version 7);
+4. suggests in the product, tech and structure documents, reads the pages of each feature together with its services
+   and takes a condition in a page (who sees a button, from which amount more is asked for) as a rule (CIX-3, version
+   9), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
+   `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet (scope Service, an
+   [`integration` block](design-documents.md#integrations)) for each outside system the code calls, with a link to the
+   line that calls it (DSI-3, version 7);
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
@@ -1224,7 +1226,8 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   the fixtures `brownfield-demo` (cooperative) and `brownfield-shop` (autonomous, with the knowledge file "Old checkout
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
   `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
-  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers). The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers); on the fixture `brownfield-desk` (CIX-3)
+  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code
@@ -1404,7 +1407,8 @@ and nightly with a real model scored by a rubric.
   holding their lines of guidance, and two knowledge notes), used by Get started, `brownfield-demo` (**To-do
   library**, `DEM`: the fake GitHub's `specs-demo` repository and the starter steering documents) and `brownfield-shop`
   (**Corner shop**, `SHP`: the three-area `shop-demo` repository, the starter steering documents and the knowledge file
-  "Old checkout spec"), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  "Old checkout spec") and `brownfield-desk` (**Order desk**, `DSK`: the `jsp-demo` repository, where only a page says
+  who approves, and the starter steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six

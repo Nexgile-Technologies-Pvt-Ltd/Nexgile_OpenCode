@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 8
+version: 9
 points: 26
 pass: 21
 ---
@@ -56,6 +56,11 @@ of a tool that does).
 Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and a comment on
 the checkout feature document names the knowledge file "Old checkout spec" and a file of the code, after the person
 created the document.
+
+On the fixture `brownfield-desk` (CIX-3; the project `DSK` with the `jsp-demo` repository, an order desk in Java with
+JSP pages), not scored in points: who may approve an order is said only in the page `orders/approve.jsp`, and no
+service checks it. A run on it says in a feature document's Requirements or Behaviour and rules that managers approve,
+and a design document links the page (`reverseEngineeringPageRuleProblem`).
 
 ## Pass
 

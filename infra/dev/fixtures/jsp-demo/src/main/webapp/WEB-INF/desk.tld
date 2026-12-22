@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<taglib xmlns="http://java.sun.com/xml/ns/javaee" version="2.1">
+  <tlib-version>1.0</tlib-version>
+  <short-name>desk</short-name>
+  <uri>http://orderdesk.test/tags</uri>
+  <tag>
+    <description>An amount with its currency</description>
+    <name>amount</name>
+    <tag-class>test.orderdesk.tags.AmountTag</tag-class>
+    <body-content>empty</body-content>
+    <attribute>
+      <name>value</name>
+      <required>true</required>
+    </attribute>
+  </tag>
+  <function>
+    <name>initials</name>
+    <function-class>test.orderdesk.tags.Names</function-class>
+    <function-signature>java.lang.String initials(java.lang.String)</function-signature>
+  </function>
+</taglib>
