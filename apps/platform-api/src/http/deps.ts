@@ -123,7 +123,7 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
-  /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
+  /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
   knowledgeConnectors: ConnectorRegistry
@@ -340,6 +340,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),

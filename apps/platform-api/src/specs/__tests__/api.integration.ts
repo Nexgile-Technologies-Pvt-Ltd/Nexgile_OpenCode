@@ -1027,6 +1027,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
   'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.retry': { action: 'workItem.write', ok: 202, fresh: { knowledge: 'failed' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/retry`, {}) },
+  // DRD-13: a file that needs no password answers 409 to whoever may enter one (knowledge-passwords.integration.ts)
+  'specs.knowledge.unlock': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/password`, { version: 1, password: 'maple' }) },
   'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
   // KB-1.3: the bytes of a version to show inline (its types, sizes and switch: knowledge-routes.integration.ts)
   'specs.knowledge.preview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/preview`) },

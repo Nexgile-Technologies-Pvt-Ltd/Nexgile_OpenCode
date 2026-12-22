@@ -779,7 +779,7 @@ export const AgentChatAttachment = z.strictObject({
   status: z.enum(AGENT_CHAT_ATTACHMENT_STATUSES),
   /**
    * Why it is `refused` (`upload_rejected`, `secret_in_attachment`) or `failed` (`timeout`, `too_large`,
-   * `convert_error`); null otherwise.
+   * `convert_error`, `needs_password`, `rights_protected`); null otherwise.
    */
   reason: z.string().max(40).nullable(),
   /** An image's size in pixels, when its header says. */

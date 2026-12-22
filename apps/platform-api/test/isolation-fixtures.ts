@@ -2914,6 +2914,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.pictures.confirm': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) }, body: { text: 'Written by B' } })),
   'specs.knowledge.pictures.forget': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.unlock': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { version: 1, password: 'tried-by-b' } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.document': knowledgeNoteFixture((note, orgId) => ({ params: { orgId, fileId: note.fileId } })),

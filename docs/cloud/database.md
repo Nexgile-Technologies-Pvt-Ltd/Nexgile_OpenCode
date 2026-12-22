@@ -832,6 +832,10 @@ The base tables:
   project, `opened` until it is `connected` or `cancelled`) and `org_git_settings.repository_name_rule` (how new names
   look), on the tenant convention. Rows go with the organisation, the Git connection and the project; people are set to
   null once they are deleted. Expand only.
+- `0195_knowledge_passwords.sql` (DRD-13, [../specs/knowledge.md](../specs/knowledge.md#files-with-a-password)) adds three
+  reasons a knowledge file is `failed` for (`needs_password`, `wrong_password`, `rights_protected`) and
+  `knowledge_files.password_tried_at`, when a password was entered for it in the last ten minutes. The password itself is
+  stored nowhere. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

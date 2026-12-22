@@ -23,6 +23,7 @@
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/password                    specs.knowledge.unlock              knowledge.manage (the password of a locked file, which is kept nowhere; 202; DRD-13)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download  specs.knowledge.download            knowledge.read (302 to a 5-minute link, as an attachment)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/document                    specs.knowledge.document            knowledge.read (a note's document, made on first open; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-note          specs.knowledge.note                specs.document.read (the note a knowledge document holds)
@@ -272,9 +273,40 @@ export const KnowledgePersonalDataDecision = z.discriminatedUnion('decision', [
 ])
 export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalDataDecision>
 
-/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, or an upload PLT-17 refused. */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
+/**
+ * DRD-13: a file that is locked: it needs a password, the one that was entered last is wrong, or it is under a company's
+ * rights management (Microsoft Purview), which no password opens.
+ */
+export const KNOWLEDGE_LOCKED_REASONS = ['needs_password', 'wrong_password', 'rights_protected'] as const
+export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
+
+/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, or a locked file. */
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
+
+/** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
+export const KNOWLEDGE_PASSWORD_CONTENT_TYPES: readonly KnowledgeContentType[] = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
+/** The longest password Office takes. */
+export const KNOWLEDGE_PASSWORD_MAX_CHARS = 255
+/** How often a password can be entered for one file in ten minutes. */
+export const KNOWLEDGE_PASSWORD_TRIES = 5
+export const KNOWLEDGE_PASSWORD_WINDOW_SECONDS = 600
+
+/** The password of one version of a locked file. The file is `processing` with it, then `ready`, or `failed` with `wrong_password`. */
+export const KnowledgePasswordBody = z.strictObject({
+  version: z.number().int().min(1),
+  password: z.string().min(1).max(KNOWLEDGE_PASSWORD_MAX_CHARS),
+})
+export type KnowledgePasswordBody = z.infer<typeof KnowledgePasswordBody>
+
+/** Whether a person can enter the password of this file. */
+export const knowledgePasswordAsked = (file: { status: string; failedReason: string | null; contentType: string }): boolean =>
+  file.status === 'failed' && (file.failedReason === 'needs_password' || file.failedReason === 'wrong_password') && (KNOWLEDGE_PASSWORD_CONTENT_TYPES as readonly string[]).includes(file.contentType)
 
 /**
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
@@ -1244,6 +1276,18 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     idempotency: 'supported',
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.unlock': defineRoute({
+    id: 'specs.knowledge.unlock',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/password',
+    params: FileParams,
+    body: KnowledgePasswordBody,
+    response: KnowledgeFileResult,
+    status: 202,
+    idempotency: { refuse: 'the body holds a password, and the stored key would keep a hash of it' },
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.download': defineRoute({

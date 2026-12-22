@@ -686,7 +686,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsLinkCheckGitlabCalls: registry.counter('specs_link_check_gitlab_calls_total', 'GitLab calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-2.1).', ['result']),
     specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
-    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
+    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, held, refused, failed, or locked for a file that needs a password; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeReadingNotes: registry.counter('knowledge_reading_notes_total', 'What reading a knowledge file found that its text does not say, by code (no_text, little_text, reconvert_failed), each code once a file (DRD-1).', ['code']),
     knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),

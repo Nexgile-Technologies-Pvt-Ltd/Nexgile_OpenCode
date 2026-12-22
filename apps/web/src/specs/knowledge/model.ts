@@ -7,9 +7,9 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
-import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -83,7 +83,7 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
 }
 
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
-export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason'>): { key: string; values?: Record<string, string | number> } | null {
+export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
     if (file.refused?.page) return { key: 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
@@ -97,9 +97,21 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
       return { key: 'specs.knowledge.errors.failedTooLarge' }
     case 'upload_rejected':
       return { key: 'specs.knowledge.errors.failedUpload' }
+    // DRD-13: a locked file; the password of an old Office or OpenDocument file cannot be entered
+    case 'needs_password':
+      return { key: knowledgePasswordAsked(file) ? 'specs.knowledge.errors.needsPassword' : 'specs.knowledge.errors.needsPasswordOld' }
+    case 'wrong_password':
+      return { key: 'specs.knowledge.errors.wrongPassword' }
+    case 'rights_protected':
+      return { key: 'specs.knowledge.errors.rightsProtected' }
     default:
       return { key: 'specs.knowledge.errors.failedConvert' }
   }
+}
+
+/** DRD-13: a file that converting again changes nothing about: it is locked, and stays so until its password is entered. */
+export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): boolean {
+  return file.status === 'failed' && (KNOWLEDGE_LOCKED_REASONS as readonly (string | null)[]).includes(file.failedReason)
 }
 
 /** A file still on its way: the list is read again until none is. */
@@ -146,6 +158,9 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   held: 'specs.personalData.errors.held',
   nothing_to_decide: 'specs.personalData.errors.decided',
   cannot_hide: 'specs.personalData.errors.cannotHide',
+  // DRD-13: somebody else replaced the file, or entered the password
+  newer_version: 'specs.knowledge.errors.newerVersion',
+  no_password_needed: 'specs.knowledge.errors.noPasswordNeeded',
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
@@ -164,10 +179,13 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'secret_in_description') return { key: 'specs.knowledge.pictures.errors.secret' }
   // DRD-11: a type Knowledge takes, but not on this server
   if (code === 'unsupported_media_type') return { key: detailString(error, 'reason') === 'cannot_read_here' ? 'specs.knowledge.errors.cannotReadHere' : 'specs.knowledge.errors.unsupportedType' }
+  // DRD-13: one file's password, whoever enters it
+  if (code === 'rate_limited' && detailString(error, 'reason') === 'password_tries') return { key: 'specs.knowledge.errors.passwordTries', values: { count: Math.ceil(retryAfterOf(error) / 60) } }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
   if (code === 'feature_disabled') {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }
+    if (flag === 'specs.knowledge_passwords') return { key: 'specs.knowledge.errors.passwordsDisabled' }
     return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
   }
   // KB-2: folders

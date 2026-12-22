@@ -102,6 +102,7 @@ import {
   WORK_ITEM_STATUSES,
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
+  KNOWLEDGE_LOCKED_REASONS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -2922,6 +2923,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person asked to convert a failed knowledge file again.',
     sample: { version: 2 },
   },
+  'specs.knowledge.password_entered': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count }),
+    description: 'A person entered a password for a locked knowledge file, which is then converted with it. The password is kept nowhere; a wrong one is followed by `specs.knowledge.file_failed` with the reason `wrong_password`.',
+    sample: { version: 1 },
+  },
   'specs.knowledge.file_downloaded': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count, size_bytes: Bytes }),
@@ -2965,8 +2972,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error']) }),
-    description: 'The ingest job could not convert a version: it took too long, its text or memory was over the limit, or the converter could not read it. The file stays downloadable.',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS]) }),
+    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
     sample: { version: 1, reason: 'timeout' },
   },
   'specs.knowledge.note_document_created': {

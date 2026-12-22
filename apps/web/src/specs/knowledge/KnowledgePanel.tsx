@@ -28,6 +28,8 @@
  *   keyboard's way). On a project's page the folders and the list follow the project's event stream, so another
  *   person's change shows at once; the organisation's page reads them again every 30 seconds and on focus.
  *
+ * - DRD-13: a PDF or an Office file that needs a password says so, and people who may change files enter it
+ *   (FilePassword.tsx);
  * - DRD-8: a file with pictures that its text does not hold has a button that opens them (FilePictures.tsx).
  * - DSI-6: a file with personal data says what was found and what became of it (PersonalDataLine.tsx); people who may
  *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
@@ -42,7 +44,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -50,7 +52,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { knowledgeNotePath } from '../paths'
 import { navigateShell } from '../../shell/router'
 import { loadOrgPeople } from '../org-people'
-import { detailString } from '../../shell/errors'
+import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -58,6 +60,7 @@ import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
+import { FilePassword } from './FilePassword'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
@@ -66,7 +69,7 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, TONES, type KnowledgeScope } from './model'
+import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, TONES, type KnowledgeScope } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -136,6 +139,8 @@ export interface FileRowProps {
   onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
   /** DSI-6: opens the decision about the personal data in the file. */
   onDecide?(): void
+  /** DRD-13: reads a locked file with its password; answers why it was not taken, or null. */
+  onPassword?(password: string): Promise<string | null>
   /** DRD-8: opens the pictures in the file; without it a file with pictures has no button. */
   onPictures?(): void
   /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
@@ -252,6 +257,7 @@ export function FileRow(p: FileRowProps) {
           {t(reason.key, reason.values)}
         </p>
       )}
+      {p.canManage && p.onPassword && knowledgePasswordAsked(p.file) && <FilePassword file={p.file} busy={p.busy} onSend={p.onPassword} />}
       <PersonalDataLine file={p.file} canManage={p.canManage} locale={p.locale} busy={p.busy} {...(p.onDecide ? { onDecide: p.onDecide } : {})} />
       <ReadingNotes name={p.file.name} report={p.file.readingReport} />
       {p.file.status === 'ready' && <FileLanguage file={p.file} locale={p.locale} busy={p.busy} {...(p.canManage && p.onLanguage ? { onChange: p.onLanguage } : {})} />}
@@ -316,7 +322,7 @@ export function FileRow(p: FileRowProps) {
             {t('specs.knowledge.folders.move')}
           </SecondaryButton>
         )}
-        {p.canManage && p.file.status === 'failed' && (
+        {p.canManage && p.file.status === 'failed' && !isLocked(p.file) && (
           <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
           </SecondaryButton>
@@ -658,7 +664,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
         setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
         // DRD-1: with what reading it left out, which the row shows
         const readOut = (f: KnowledgeFile) =>
-          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
+          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(isLocked(f) ? [t(reasonWords(f)!.key)] : []), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
         if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
         if (done.some((f) => f.personalData)) void loadUndecided()
       })
@@ -814,6 +820,28 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
         setActionProblem(problem)
         refreshQuietly()
       }
+      return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  /** DRD-13: the file is read with its password; the list is read again until it is known what became of it. */
+  async function unlock(file: KnowledgeFile, password: string): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.unlock', { params: { orgId, fileId: file.id }, body: { version: file.currentVersion, password } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setAnnouncement(t('specs.knowledge.announce.unlocking', { name: file.name }))
+      // the form is gone: its row has the focus
+      setShown({ fileId: file.id })
+      return null
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) setActionProblem(problem)
+      if (problem.gone || codeOf(error) === 'conflict') refreshQuietly()
       return t(problem.key, problem.values)
     } finally {
       setBusyFile(null)
@@ -1305,6 +1333,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
+                    onPassword={(password) => unlock(file, password)}
                     onDecide={() => setDeciding(file)}
                     {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}
                     onDiscardVersion={(version) => void discardVersion(file, version)}

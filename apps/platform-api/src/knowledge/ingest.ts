@@ -30,6 +30,9 @@
  *    `knowledge.recognise` (recognise-job.ts), queued here; what was read of this version before is part of its text and
  *    of the checks of step 3.
  *
+ * DRD-13: a locked file ends `failed` with the reason (`needs_password`, `wrong_password`, `rights_protected`). When a
+ * person entered its password, `passwords.ts` calls this handler with it, in memory and without a job.
+ *
  * At most KNOWLEDGE_INGEST_CONCURRENCY conversions run at a time per instance; more wait here for a place. A file a sync
  * copied (SRC-5) has the same job under the name `knowledge.ingest_synced`, which gets a place when nobody else waits. Logs hold
  * ids, counts, reason codes and the codes of the reading notes, never a note's places, a file name or its text; each
@@ -38,7 +41,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
-import type { KnowledgeReadingNote } from '@nexgile/platform-client'
+import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
@@ -352,7 +355,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
   const get = typeof deps === 'function' ? deps : () => deps
   const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
-  return async function ingest(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>): Promise<IngestOutcome> {
+  return async function ingest(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>, given: { password?: string } = {}): Promise<IngestOutcome> {
     const d = get()
     if (!ctx.orgId) throw new TypeError(`${INGEST_JOB}: the job has no organisation`)
     const orgId = ctx.orgId
@@ -385,7 +388,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
         if (ctx.attempt >= Math.min(ctx.maxAttempts, INGEST_MAX_ATTEMPTS)) {
           ctx.log.warn('Knowledge ingest gave up after its last attempt', { event: 'knowledge.ingest_gave_up', file_id: fileId, version, error: err instanceof Error ? err.name : 'error' })
-          return await finishFailed('convert_error')
+          // DRD-13: a password that no converter took is asked for again
+          return await finishFailed(given.password === undefined ? 'convert_error' : 'needs_password')
         }
         throw err
       }
@@ -458,7 +462,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         let read: ExtractResult | null = null
         let failed: ExtractError | null = null
         try {
-          read = await d.extractor.extract(bytes, row!.contentType, { signal: ctx.signal })
+          read = await d.extractor.extract(bytes, row!.contentType, { signal: ctx.signal, ...given })
         } catch (err) {
           if (!(err instanceof ExtractError)) throw err
           failed = err
@@ -618,9 +622,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished(status, { chars: fields.chars, chunks: fields.chunks, ...('pruned' in fields ? { pruned: fields.pruned } : {}) })
     }
 
-    function finished(status: 'ready' | 'held' | 'refused' | 'failed', fields: Record<string, unknown>): IngestOutcome {
+    function finished(status: 'ready' | 'held' | 'refused' | 'failed', fields: Record<string, unknown>, counted: string = status): IngestOutcome {
       const seconds = (performance.now() - started) / 1000
-      d.metrics?.ingest.inc({ status })
+      d.metrics?.ingest.inc({ status: counted })
       d.metrics?.seconds.observe({ content_type: row!.contentType }, seconds)
       ctx.log.info('Knowledge ingest finished', { event: 'knowledge.ingest_finished', file_id: fileId, version, status, duration_ms: Math.round(seconds * 1000), ...fields })
       return status
@@ -644,7 +648,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         { name: 'knowledge.ingest.fail' },
       )
       if (!done) return 'skipped'
-      return finished('failed', { reason, chars: 0, chunks: 0 })
+      // a locked file is no fault of the converter, which the alert on failed files is about
+      const isLocked = (KNOWLEDGE_LOCKED_REASONS as readonly string[]).includes(reason)
+      return finished('failed', { reason, chars: 0, chunks: 0 }, isLocked ? 'locked' : 'failed')
     }
   }
 }

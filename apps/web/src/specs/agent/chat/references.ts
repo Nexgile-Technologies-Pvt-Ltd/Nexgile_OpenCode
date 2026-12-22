@@ -322,6 +322,9 @@ const FILE_REASON_KEYS: Readonly<Record<string, string>> = {
   timeout: 'specs.agent.chat.files.reason.timeout',
   too_large: 'specs.agent.chat.files.reason.too_large',
   convert_error: 'specs.agent.chat.files.reason.convert_error',
+  // DRD-13: a locked file; its password is entered for a knowledge file only
+  needs_password: 'specs.agent.chat.files.reason.needs_password',
+  rights_protected: 'specs.agent.chat.files.reason.rights_protected',
   upload: 'specs.agent.chat.files.reason.upload',
   disabled: 'specs.agent.chat.files.reason.disabled',
   quota: 'specs.agent.chat.files.reason.quota',

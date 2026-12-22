@@ -490,6 +490,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/object-class.ts olderFilesOff (each upload, through the object classes knowledge and agent_chat_attachment, and each file of a sync) and knowledge/attachments.ts (each job knowledge.attachments), per organisation',
   },
   {
+    key: 'specs.knowledge_passwords',
+    description:
+      "Entering the password of a locked knowledge file (DRD-13): while off, the route answers 403 feature_disabled. A locked file is still named as one, with the advice to upload a copy without a password, and files that were opened before stay as they are.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.unlock'] },
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",

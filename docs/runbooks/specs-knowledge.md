@@ -57,6 +57,8 @@ A file ends in one of these states; only the first two are outages:
   fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
   Failed with Retry; it stays downloadable.
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
+- `failed` / `needs_password`, `wrong_password` or `rights_protected`: the file is locked
+  ([below](#files-with-a-password)). Not an outage, and not counted by `SpecsKnowledgeIngestFailing`.
 - `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
   personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
@@ -207,6 +209,23 @@ seconds and at the end. An image is read in the same way. The version stays the 
 5. For `SpecsKnowledgeJobsDead`: `begin; set local app.org_id = '<org>'; select id, kind, payload, attempts,
    last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
    20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
+
+## Files with a password
+
+DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
+and the platform-api instance that got the request converts the file itself: a job's payload is a row of the database, and
+a password must be in none. It goes to the converter before the file's bytes, on the standard input of the process or in
+the body of `POST /v1/extract-locked`, never in an argument, a header or an environment. The audit log has
+`specs.knowledge.password_entered` with the file and the version.
+
+- **A file stays Processing after a password was entered**: the instance that converted it is gone. The job queued for it
+  15 minutes after the password was entered ends it `needs_password`, and people enter it again. An instance that is
+  stopped in order gives its files back at once.
+- **`knowledge.unlock_retried` in the log**: the extract service did not answer; the instance tries three times with the
+  password it holds, then asks again.
+- **A deploy**: platform-api and the extract service can be deployed in either order. An extract service from before
+  DRD-13 answers 404 to `/v1/extract-locked`, and the file asks for its password again.
+- **Nobody can get a password back from us.** To look into one file, ask the person for an unlocked copy.
 
 ## Mitigations
 

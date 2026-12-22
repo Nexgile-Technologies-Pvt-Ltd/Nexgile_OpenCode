@@ -1831,7 +1831,10 @@
                                   "timeout",
                                   "too_large",
                                   "convert_error",
-                                  "upload_rejected"
+                                  "upload_rejected",
+                                  "needs_password",
+                                  "wrong_password",
+                                  "rights_protected"
                                 ]
                               },
                               {
@@ -2429,7 +2432,10 @@
                                   "timeout",
                                   "too_large",
                                   "convert_error",
-                                  "upload_rejected"
+                                  "upload_rejected",
+                                  "needs_password",
+                                  "wrong_password",
+                                  "rights_protected"
                                 ]
                               },
                               {
@@ -6756,7 +6762,10 @@
                                 "timeout",
                                 "too_large",
                                 "convert_error",
-                                "upload_rejected"
+                                "upload_rejected",
+                                "needs_password",
+                                "wrong_password",
+                                "rights_protected"
                               ]
                             },
                             {
@@ -7527,7 +7536,10 @@
                                 "timeout",
                                 "too_large",
                                 "convert_error",
-                                "upload_rejected"
+                                "upload_rejected",
+                                "needs_password",
+                                "wrong_password",
+                                "rights_protected"
                               ]
                             },
                             {
@@ -8321,7 +8333,10 @@
                                 "timeout",
                                 "too_large",
                                 "convert_error",
-                                "upload_rejected"
+                                "upload_rejected",
+                                "needs_password",
+                                "wrong_password",
+                                "rights_protected"
                               ]
                             },
                             {
@@ -9095,7 +9110,10 @@
                                 "timeout",
                                 "too_large",
                                 "convert_error",
-                                "upload_rejected"
+                                "upload_rejected",
+                                "needs_password",
+                                "wrong_password",
+                                "rights_protected"
                               ]
                             },
                             {
@@ -12136,7 +12154,10 @@
                                   "timeout",
                                   "too_large",
                                   "convert_error",
-                                  "upload_rejected"
+                                  "upload_rejected",
+                                  "needs_password",
+                                  "wrong_password",
+                                  "rights_protected"
                                 ]
                               },
                               {
@@ -12744,7 +12765,10 @@
                                   "timeout",
                                   "too_large",
                                   "convert_error",
-                                  "upload_rejected"
+                                  "upload_rejected",
+                                  "needs_password",
+                                  "wrong_password",
+                                  "rights_protected"
                                 ]
                               },
                               {
@@ -14754,7 +14778,10 @@
                                 "timeout",
                                 "too_large",
                                 "convert_error",
-                                "upload_rejected"
+                                "upload_rejected",
+                                "needs_password",
+                                "wrong_password",
+                                "rights_protected"
                               ]
                             },
                             {

@@ -7,9 +7,12 @@
  * - `POST /v1/extract` with `Authorization: Bearer <KNOWLEDGE_EXTRACT_TOKEN>` (compared with
  *   `crypto.timingSafeEqual`), `Content-Type: <the file's type>` and the bytes: 200
  *   `{ markdown, report, converterVersion, pictures }` (the reading report and the converter's version, DRD-1; the
- *   pictures nobody read, DRD-8), 422 `{ reason }` (`timeout`, `too_large`, `convert_error`), 401 without the right token (nothing converted), 413 above
+ *   pictures nobody read, DRD-8), 422 `{ reason }` (`timeout`, `too_large`,
+ *   `convert_error`, and `needs_password`, `wrong_password`, `rights_protected` for a locked file, DRD-13), 401 without the right token (nothing converted), 413 above
  *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
  *   Both answers carry `personalData`, the kinds and counts that were found (DSI-6), when the file could be looked at.
+ * - `POST /v1/extract-locked`: the same for a file with a password, which comes before the bytes in the body
+ *   (`password-frame.ts`). It is written nowhere.
  * - `POST /v1/personal-data/hide` with what to hide in `x-nexgile-hide`: 200 with the file without those values, 422
  *   `{ reason }` (`cannot_hide` for a type whose values cannot be hidden); `POST /v1/personal-data/examples`: 200 with
  *   a few values of each kind, partly covered. The other answers are those of `/v1/extract`.
@@ -42,6 +45,7 @@ import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
 import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PICTURE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
+import { PASSWORD_FRAME_BYTES, splitPassword } from './password-frame.ts'
 import { parsePageNumbers, type PageResult } from './recognise/pages.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
@@ -77,7 +81,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/extract-locked', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -140,12 +144,16 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       await req.body?.cancel().catch(() => undefined)
       return json(415, { error: 'unsupported_media_type' })
     }
+    const isLocked = url.pathname === '/v1/extract-locked'
     const declared = Number(req.headers.get('content-length') ?? '0')
-    if (declared > options.maxBytes) {
+    if (declared > options.maxBytes + (isLocked ? PASSWORD_FRAME_BYTES : 0)) {
       await req.body?.cancel().catch(() => undefined)
       return json(413, { error: 'payload_too_large' })
     }
-    const bytes = new Uint8Array(await req.arrayBuffer())
+    const body = new Uint8Array(await req.arrayBuffer())
+    const locked = isLocked ? splitPassword(body) : null
+    if (isLocked && !locked) return json(400, { error: 'validation_failed' })
+    const bytes = locked?.bytes ?? body
     if (bytes.byteLength > options.maxBytes) return json(413, { error: 'payload_too_large' })
     try {
       if (url.pathname === '/v1/personal-data/examples') return json(200, await options.extractor.examples(bytes, contentType))
@@ -170,7 +178,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         if (contentType !== 'application/pdf' && !isKnowledgeImageType(contentType)) return json(415, { error: 'unsupported_media_type' })
         return await pageLines(options.extractor.recognise(bytes, contentType, pages, { signal: req.signal }))
       }
-      const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType)
+      const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType, locked ? { password: locked.password } : {})
       return json(200, answer)
     } catch (err) {
       if (err instanceof CannotHide) return json(422, { reason: 'cannot_hide' })
@@ -229,7 +237,7 @@ async function main(): Promise<void> {
     maxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
-  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(e.KNOWLEDGE_FILE_MAX_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(e.KNOWLEDGE_FILE_MAX_BYTES + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()

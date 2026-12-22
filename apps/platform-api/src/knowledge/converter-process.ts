@@ -10,9 +10,10 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { KNOWLEDGE_LOCKED_REASONS } from '@nexgile/platform-client/schemas/specs-knowledge'
 
 /** Why a converter was stopped, or could not read the file. */
-export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error'] as const
+export const EXTRACT_FAILURES = ['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type ExtractFailure = (typeof EXTRACT_FAILURES)[number]
 
 export interface ConverterLimits {

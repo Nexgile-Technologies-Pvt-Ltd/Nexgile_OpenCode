@@ -746,6 +746,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
 
+### specs.knowledge_passwords
+
+- **When**: entering the password of a locked file (DRD-13) misbehaves: a password turns up where it must not, or files that
+  were unlocked endanger the converter.
+- **What people see**: a PDF or an Office file with a password still says that it needs one; **Enter the password**
+  answers "…turned off for now…" (403 `feature_disabled`). **Keeps working**: the files that were read with their
+  password, which stay in search, and every file without one. What is being read with a password now is read to its end.
+- **Command and back on**: `kill specs.knowledge_passwords`, then `set specs.knowledge_passwords --enabled true`; the next
+  password is taken again. Runbook: [specs-knowledge.md](specs-knowledge.md#files-with-a-password).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a

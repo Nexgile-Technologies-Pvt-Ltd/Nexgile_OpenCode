@@ -408,6 +408,27 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
 
+## Files with a password
+
+A PDF, Word, Excel or PowerPoint file that needs a password to open says so on its row. An Editor and above press **Enter the
+password**; the file is then read with it and becomes Ready, or the row says that the password was not right.
+
+- The password is used once and kept nowhere: not with the file, not in a log and not in the audit log, which only says
+  who entered one, and when. The stored file stays locked, so whoever downloads it needs the password too. The text read
+  from it is stored, searched and shown to agents like the text of any other file.
+- A new version of the file asks again. So does a file whose personal data somebody decided about after it was read, and
+  one whose reading was cut off by a restart.
+- A file's password can be entered 5 times in 10 minutes, whoever enters it.
+- What needs the file itself later is not there: its pictures, its scanned pages and a preview of a PDF.
+- A PDF that anyone can open, but only its owner may print or change, and an Excel file that is only protected against
+  changes need no password here.
+- An old Office or OpenDocument file (`.doc`, `.xls`, `.ppt`, `.odt` and so on) only says that it needs one: save a copy
+  without it.
+- A file under your company's rights management (Microsoft Purview, "sensitivity labels" that encrypt) opens for the
+  people it names, on their own devices, and for no password. Save a copy without that protection, if your company's
+  rules allow it, and upload the copy.
+- In a chat with the agent there is nowhere to enter a password: attach a copy without it.
+
 ## How drawings and pictures are read
 
 - **Where the arrows lead** is read from the file itself, without a model. Each arrow is one step, with the words beside it:
@@ -619,7 +640,11 @@ are looked at, by words and by meaning.
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
-| Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
+| This file needs a password to open… | The file is locked with a password. | Press **Enter the password**, or save a copy without it ([Files with a password](#files-with-a-password)). |
+| The password was not right… | The password entered last does not open the file. | Enter it again: capitals and spaces count. |
+| This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
+| This file is protected by your company's rights management… | Only the people it names can open it, and no password does. | Upload an unprotected copy. |
+| Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |

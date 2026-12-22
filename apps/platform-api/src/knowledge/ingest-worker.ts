@@ -11,7 +11,8 @@
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
  * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
  * prints the picture of the file with that key (exit 5 when there is none). DRD-11: `… attachments` prints the files
- * attached to a saved email (`attached-files.ts`).
+ * attached to a saved email (`attached-files.ts`). DRD-13: `… <characters> password` reads a file with a password, which
+ * comes before the bytes on stdin (`password-frame.ts`); a locked file ends with an exit code that says why it is locked.
  *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
  * environment, so a parser bug in a crafted file reaches no database URL, storage key or token; it kills it after
@@ -31,10 +32,12 @@ import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataF
 import { packFiles } from './attached-files.ts'
 import { isMessageType, isOldOfficeType } from './convert/file-types.ts'
 import type { Converted } from './convert/pictures.ts'
-import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
+import { FileLocked } from './convert/locked.ts'
+import { CANNOT_HIDE_EXIT, CONVERT_ERROR_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
 import type { ExtractResult, HideRequest } from './extractor.ts'
 import type { FilePages } from './file-pages.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
+import { splitPassword } from './password-frame.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile, withConverted } from './personal-data/file.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, readingReport } from './reading-report.ts'
 
@@ -45,8 +48,10 @@ const VSDX = 'application/vnd.ms-visio.drawing.main+xml'
 const DRAWIO = 'application/vnd.jgraph.mxfile'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
-export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType)): Promise<ExtractResult> {
-  const { markdown, pages, notes = [], pictures = [], whole = markdown, filePages } = await read(bytes, contentType, maxChars)
+export async function convertFile(bytes: Uint8Array, contentType: string, maxChars = Infinity, own: PersonalDataFinding[] | null = lookAt(bytes, contentType), password: string | null = null): Promise<ExtractResult> {
+  const { markdown, pages, notes = [], pictures: all = [], whole = markdown, filePages } = await read(bytes, contentType, maxChars, password)
+  // nobody can be shown a picture of a file that is locked again after this
+  const pictures = password === null ? all : []
   // a text is its own conversion; for the others the text can show what the file's markup does not (a formatted number)
   const personalData = own && isPlainText(contentType) ? own : withConverted(own, findPersonalData(whole))
   const report = [...readingReport({ markdown, contentType, pages }), ...notes]
@@ -54,8 +59,8 @@ export async function convertFile(bytes: Uint8Array, contentType: string, maxCha
 }
 
 /** The file's text, a PDF's number of pages and which of them are scans, and the notes and pictures its own reader found. */
-async function read(bytes: Uint8Array, contentType: string, maxChars: number): Promise<Partial<Converted> & { markdown: string; pages?: number; filePages?: FilePages | null }> {
-  if (contentType === 'application/pdf') return (await import('./convert/pdf.ts')).convertPdf(bytes)
+async function read(bytes: Uint8Array, contentType: string, maxChars: number, password: string | null = null): Promise<Partial<Converted> & { markdown: string; pages?: number; filePages?: FilePages | null }> {
+  if (contentType === 'application/pdf') return (await import('./convert/pdf.ts')).convertPdf(bytes, password)
   if (contentType === DOCX) return (await import('./convert/docx.ts')).convertDocx(bytes)
   if (contentType === PPTX) return (await import('./convert/pptx.ts')).convertPptx(bytes)
   if (contentType === XLSX) return (await import('./convert/xlsx.ts')).convertXlsx(bytes, { maxChars })
@@ -82,8 +87,12 @@ async function textOf(bytes: Uint8Array, contentType: string, maxChars: number):
   return whole
 }
 
-/** The file as a type the converter reads itself: an old Office file becomes one of today's (DRD-11). */
-const readable = async (bytes: Uint8Array, contentType: string): Promise<{ bytes: Uint8Array; contentType: string }> => (isOldOfficeType(contentType) ? (await import('./convert/old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType })
+/** The file as a type the converter reads itself: an Office file with a password without it (DRD-13), an old one as one of today's (DRD-11). */
+async function readable(file: Uint8Array, contentType: string, password: string | null): Promise<{ bytes: Uint8Array; contentType: string }> {
+  if (isPlainText(contentType) || isMessageType(contentType)) return { bytes: file, contentType }
+  const bytes = (await import('./convert/office-lock.ts')).openOffice(file, password)
+  return isOldOfficeType(contentType) ? (await import('./convert/old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType }
+}
 
 /** A few values of each kind, partly covered, from the file's text. */
 async function examplesOf(bytes: Uint8Array, contentType: string, maxChars: number): Promise<ReturnType<typeof coveredExamples>> {
@@ -110,8 +119,10 @@ async function main(): Promise<void> {
   console.info = toStderr
   console.warn = toStderr
   console.debug = toStderr
-  const file = new Uint8Array(await Bun.stdin.arrayBuffer())
+  const input = new Uint8Array(await Bun.stdin.arrayBuffer())
   try {
+    const locked = process.argv[4] === 'password' ? splitPassword(input) : null
+    const [file, password] = locked ? [locked.bytes, locked.password] : [input, null]
     if (!isKnowledgeContentType(given) || isKnowledgeImageType(given)) throw new Error('unsupported content type')
     if (process.argv[3] === 'hide') {
       const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest
@@ -123,7 +134,7 @@ async function main(): Promise<void> {
       await Bun.write(Bun.stdout, packFiles(await (await import('./convert/message.ts')).attachedFiles(file, given)))
       return
     }
-    const { bytes, contentType } = await readable(file, given)
+    const { bytes, contentType } = await readable(file, given, password)
     if (process.argv[3] === 'picture') {
       const picture = await (await import('./convert/picture-bytes.ts')).pictureIn(bytes, contentType, process.argv[4] ?? '')
       if (picture) await Bun.write(Bun.stdout, picture)
@@ -136,11 +147,11 @@ async function main(): Promise<void> {
     }
     const own = lookAt(bytes, contentType)
     if (own) await Bun.write(Bun.stdout, `${JSON.stringify({ personalData: own })}\n`)
-    await Bun.write(Bun.stdout, JSON.stringify(await convertFile(bytes, contentType, Number(process.argv[3]) || Infinity, own)))
+    await Bun.write(Bun.stdout, JSON.stringify(await convertFile(bytes, contentType, Number(process.argv[3]) || Infinity, own, password)))
   } catch (err) {
     // The error's name only: a message can quote the file.
     process.stderr.write(`convert_error: ${err instanceof Error ? err.name : 'unknown'}\n`)
-    process.exitCode = err instanceof HideError ? CANNOT_HIDE_EXIT : CONVERT_ERROR_EXIT
+    process.exitCode = err instanceof FileLocked ? LOCKED_EXITS[err.reason] : err instanceof HideError ? CANNOT_HIDE_EXIT : CONVERT_ERROR_EXIT
   }
 }
 
