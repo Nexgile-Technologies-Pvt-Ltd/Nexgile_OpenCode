@@ -562,6 +562,8 @@ describe('what a run may cost (RPO-7.2)', () => {
     const six = await Promise.all(Array.from({ length: 6 }, () => started(areasOf(1))))
     await Promise.all(six.map((ids) => workRun(env(), A, ids.runId)))
     expect((await Promise.all(six.map(jobs))).flat()).toHaveLength(2)
+    // (both have reached the runner before the next test ends the answers of this one: nothing would end a later one)
+    await until(async () => turns.length === 2)
 
     // answers that nobody ever settled do not hold the money of a day for ever
     expect(await inOrg((tx) => recoverySpendToday(tx, w.clock.now + 50 * MINUTE))).toMatchObject({ reservedUsd: 10 })
