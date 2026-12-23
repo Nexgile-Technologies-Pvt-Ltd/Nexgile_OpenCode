@@ -24,7 +24,7 @@ import { addProjectMember, clientOf, createProject, expect, openShown, reloadSho
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const m = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.mapping.${key}`, values)
+const m = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.mapping.${key}`, { tracker: 'Jira', ...values })
 const SITE = 'https://fabrikam.atlassian.net'
 
 /** An epic with three tickets, one of them done, and two tickets in none. */
@@ -168,7 +168,7 @@ test('the import: the request and the skill are filled in, two tickets become wo
   await openShown(page, team, mapping, page.locator('[data-tracker-import]'))
   await page.locator('[data-tracker-import]').click()
   await expect(chat(page).locator('[data-chat-skill="import-from-jira"]')).toBeVisible()
-  await expect(chat(page).locator('[data-chat-question]')).toHaveValue(en('specs.trackers.import.request', { key: jira.key }))
+  await expect(chat(page).locator('[data-chat-question]')).toHaveValue(en('specs.trackers.import.request', { tracker: 'Jira', key: jira.key }))
   await expect(chat(page).locator('[data-chat-message]')).toHaveCount(0)
   await chat(page).locator('[data-chat-send]').click()
   await expect(chat(page).locator('[data-chat-message="person"]')).toHaveCount(1)

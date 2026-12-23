@@ -1,4 +1,4 @@
-/** What the pages of one copied Jira project share (JSY-1.2, JSY-2): a section, and a row with a name, facts and a choice. */
+/** What the pages of one copied project share (JSY-1.2, JSY-2): a section, and a row with a name, facts and a choice. */
 import { useId, type ReactNode } from 'react'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 

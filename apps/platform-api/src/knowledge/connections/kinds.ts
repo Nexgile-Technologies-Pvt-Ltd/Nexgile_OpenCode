@@ -1,5 +1,5 @@
 /**
- * SRC-2 (#893): the kinds of connection to a document system, to Jira (JSY-1) or to Figma (DSI-5), and what may be known of
+ * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4) or to Figma (DSI-5), and what may be known of
  * one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
@@ -8,6 +8,7 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto'
 import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { AZURE_DEVOPS_HOST, organisationOf } from '../../modules/git/azure-devops/names.ts'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
 
 export const MICROSOFT_LOGIN_HOST = 'login.microsoftonline.com'
@@ -41,14 +42,19 @@ export interface ServiceAccount {
   /** PEM. */
   privateKey: string
 }
+/** An app that writes in Azure DevOps (JSY-4) is another one than the connection's, so its credential names it. */
+interface NamedApp {
+  tenant?: string
+  clientId?: string
+}
 export type ConnectionCredential =
-  | { secret: string }
-  | { certificate: string; privateKey: string }
+  | ({ secret: string } & NamedApp)
+  | ({ certificate: string; privateKey: string } & NamedApp)
   /** `organisationKey` (SRC-6.3, Confluence Cloud): a key of the Atlassian organisation, which tells the addresses that people hide. */
   | { token: string; email?: string; organisationKey?: string }
   | ServiceAccount
 
-/** A chosen site, space or Jira project: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
+/** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
   /** Its id there; null until it was read once. */
   id: string | null
@@ -56,10 +62,10 @@ export interface StoredPlace extends KnowledgeConnectionPlace {
 
 /** What `knowledge_connections.config` holds: everything but the credential. */
 export interface ConnectionConfig {
-  /** SharePoint: the tenant as the person gave it (its id or a domain name), and the app's id. */
+  /** SharePoint, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
   tenant?: string
   clientId?: string
-  /** Confluence and Jira: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`), and Cloud's id of the site. */
+  /** Confluence, Jira and Azure DevOps: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`), and Atlassian's id of the site. */
   address?: string
   cloudId?: string
   /** Google Drive: the service account's address, which a shared drive has as a member. */
@@ -210,8 +216,27 @@ export function projectKeyOf(text: string): string | null {
   return plain && /^\p{L}[\p{L}\p{N}_]{0,254}$/u.test(plain) ? plain : null
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
-export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+/** What Azure DevOps lets nobody have in a project's name (https://learn.microsoft.com/en-us/azure/devops/organizations/settings/naming-restrictions). */
+const NOT_IN_A_PROJECT = /[\\/:*?"<>|;#${},+=[\]\p{Cc}]|^[_.]|\.$/u
+
+/** The project's name from what a person gives: the name, or an address of something in the project. */
+export function azureProjectOf(text: string): string | null {
+  const url = /^https?:\/\//i.test(text) ? URL.parse(text) : null
+  // `dev.azure.com/<organisation>/<project>/…`, or the older `<organisation>.visualstudio.com/<project>/…`
+  const parts = url?.pathname.split('/').filter(Boolean)
+  const name = parts ? decoded(parts[url!.hostname.toLowerCase() === AZURE_DEVOPS_HOST ? 1 : parts[0]?.toLowerCase() === 'defaultcollection' ? 1 : 0] ?? '') : text
+  return name.trim() !== '' && name.length <= 64 && !NOT_IN_A_PROJECT.test(name) ? name.trim() : null
+}
+
+/** `https://dev.azure.com/<organisation>`, in small letters: Azure DevOps reads the name in any case. */
+export function organisationAddressOf(text: string): string {
+  const found = organisationOf(text)
+  if ('problem' in found) throw new ConnectionProblem('address_invalid', `The address ${found.problem}.`)
+  return found.baseUrl.toLowerCase()
+}
+
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops'>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma' && kind !== 'azure_devops'
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -240,11 +265,12 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
   google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
   notion: { read: () => null, refused: 'The pages are those that were shared with the connection in Notion.' },
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
+  azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
 }
@@ -267,6 +293,7 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
   if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST
   if (kind === 'notion') return host === NOTION_API_HOST
+  if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')
   return host === own || (isCloud(kind) && (host === ATLASSIAN_API_HOST || (kind === 'confluence_cloud' && host === ATLASSIAN_MEDIA_HOST)))

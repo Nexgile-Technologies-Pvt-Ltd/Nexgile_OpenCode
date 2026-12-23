@@ -7,7 +7,8 @@
  * - `dev.azure.com/{organisation}`: `_apis/connectionData`, `_apis/projects`, `_apis/git/repositories` (all of them, or a
  *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`, `peelTags`;
  *   the header `x-ms-continuationtoken`), `_apis/security/permissionevaluationbatch`, and the inside of a repository
- *   (`fake-azure-git.ts`), which is a real Git repository from the first file that is written into it;
+ *   (`fake-azure-git.ts`), which is a real Git repository from the first file that is written into it; work items and
+ *   service hooks (`fake-azure-boards.ts`, JSY-4, #1093);
  * - the repositories themselves at `dev.azure.com/{organisation}/{project}/_git/{repository}` (or `{organisation}/_git/{repository}`
  *   where both names are the same), over Git's smart HTTP: with `Basic`, any user name and an access token of the sign-in or a
  *   personal token as the password; a sign-in that is refused gets 401 with a challenge, a push without the permission 403;
@@ -17,7 +18,7 @@
  * gets what the option `signInPage` says: 401, or the sign-in page as Azure DevOps also answers (203, or 302 to it). An
  * identity that is no user of the organisation, or whose organisation belongs to another tenant, gets 401 with
  * `TF401444`. Repositories are seen by the members of their project; an identity with the access level Stakeholder sees
- * none. `throttle` adds `Retry-After` to answers with status 200, as Azure DevOps does when it holds a caller back;
+ * none, but the work items. A personal token is refused where its scopes do not reach. `throttle` adds `Retry-After` to answers with status 200, as Azure DevOps does when it holds a caller back;
  * refusals with 429 are ordered at the server (`fail`).
  *
  * Shapes and numbers are of https://learn.microsoft.com/en-us/rest/api/azure/devops/ (7.1) and
@@ -29,6 +30,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { assertionHolds, type AppCertificate } from './certificate.ts'
+import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { answerGit, completePullRequest, makePullRequest, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
@@ -103,6 +105,8 @@ export interface FakeAzureOrganisation {
   /** A service principal (by its client id) or a person (by e-mail address) as a user, with the projects it is in. */
   user(identity: string, options?: { level?: AccessLevel; licensingSource?: string; projects?: Record<string, ProjectRole> }): void
   removeUser(identity: string): void
+  /** Its work items and service hooks. */
+  readonly boards: FakeAzureBoards
   /** A person's own token. */
   token(value: string, options: { person: string; expiresAt?: number; scopes?: string[] }): void
   revoke(value: string): void
@@ -118,6 +122,8 @@ export interface FakeAzureDevOps extends SourceFake {
   /** An app with a made-up certificate. */
   certificateApp(clientId: string, certificate: AppCertificate): void
   organisation(name: string, options?: { tenant?: string }): FakeAzureOrganisation
+  /** What the service hooks of every organisation have to send, which is then gone. */
+  messages(): AzureMessage[]
   /** Every access token given until now ends, as when Microsoft revokes them. */
   endTokens(): void
   /** Access tokens given since the start. */
@@ -149,6 +155,17 @@ interface Organisation {
   repositories: Array<FakeAzureRepository & { projectId: string; context: GitContext }>
   users: Map<string, Membership>
   tokens: Map<string, { person: string; expiresAt?: number; scopes: string[]; revoked: boolean }>
+  boards: ReturnType<typeof createFakeAzureBoards>
+}
+
+/** What a personal token needs for this request, one of them: the scopes that the page of each call names. */
+function scopesFor(request: SourceRequest, area: string | undefined, resource: string | undefined): RegExp {
+  // a query and a list of ids are asked for with POST, and read
+  const reads = request.method === 'GET' || /\/(?:permissionevaluationbatch|pullrequestquery|wiql|workitemsbatch)$/i.test(request.url.pathname)
+  if (area === 'wit') return reads ? /^vso\.work(?:_write|_full)?$/ : /^vso\.work_(?:write|full)$/
+  if (area === 'hooks') return /^vso\.(?:work|code|build)/
+  if (area === 'projects') return /^vso\.(?:project|code|profile)/
+  return reads ? /^vso\./ : /^vso\.code_write$/
 }
 
 export function createFakeAzureDevOps(options: { now?: () => number; tenantName?: string } = {}): FakeAzureDevOps {
@@ -222,19 +239,21 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
   }
 
   /** The user of the organisation that asks, or the refusal. */
-  function userOf(request: SourceRequest, org: Organisation): Membership | SourceAnswer {
-    const writes = request.method !== 'GET' && !/\/(?:permissionevaluationbatch|pullrequestquery)$/.test(request.url.pathname)
+  function userOf(request: SourceRequest, org: Organisation, parts: string[]): (Membership & { scopes: readonly string[] | null }) | SourceAnswer {
+    const at = parts.indexOf('_apis')
+    const wanted = scopesFor(request, parts[at + 1], parts[at + 2])
     const header = request.headers.authorization ?? null
     const bearer = /^Bearer (.+)$/i.exec(header ?? '')?.[1]
     if (bearer) {
       const token = given.get(bearer)
       if (!token || token.endsAt <= now()) return refused()
       const user = org.tenant === token.tenantId ? org.users.get(token.clientId) : undefined
-      return user ?? failed(401, `TF401444: Please sign-in at least once as ${token.clientId} in a web browser to enable access to the service.`, 'UnauthorizedRequestException')
+      return user ? { ...user, scopes: null } : failed(401, `TF401444: Please sign-in at least once as ${token.clientId} in a web browser to enable access to the service.`, 'UnauthorizedRequestException')
     }
     const token = org.tokens.get(basicOf(header)?.token ?? '')
-    if (!token || token.revoked || (token.expiresAt !== undefined && token.expiresAt <= now()) || (writes && !token.scopes.includes('vso.code_write'))) return refused()
-    return org.users.get(token.person.toLowerCase()) ?? refused()
+    if (!token || token.revoked || (token.expiresAt !== undefined && token.expiresAt <= now()) || !token.scopes.some((s) => wanted.test(s))) return refused()
+    const user = org.users.get(token.person.toLowerCase())
+    return user ? { ...user, scopes: token.scopes } : refused()
   }
 
   const roleIn = (user: Membership, project: Project): ProjectRole | null => (user.level === 'stakeholder' || user.level === 'none' ? null : (user.projects.get(project.id) ?? (project.visibility === 'public' ? 'reader' : null)))
@@ -265,7 +284,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
   const sees = (user: Membership, org: Organisation, repo: { projectId: string }) => roleIn(user, org.projects.find((p) => p.id === repo.projectId)!) !== null
   const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-  function answer(request: SourceRequest, org: Organisation, user: Membership, parts: string[]): SourceAnswer {
+  function answer(request: SourceRequest, org: Organisation, user: Membership & { scopes: readonly string[] | null }, parts: string[]): SourceAnswer {
     const query = request.url.searchParams
     // `{project}/_apis/...` and `_apis/...` both exist; the project narrows
     const at = parts.indexOf('_apis')
@@ -274,7 +293,20 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     const [area, resource, id, sub] = parts.slice(at + 1)
     if (at < 0 || at > 1) return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
     if (area === 'connectionData' && !resource) return { status: 200, body: { authenticatedUser: { id: user.id, descriptor: `Microsoft.VisualStudio.Services.Claims.AadServicePrincipal;${org.tenant}\\${user.id}`, subjectDescriptor: `aadsp.${user.id}`, providerDisplayName: apps.get(user.identity)?.name ?? user.identity, isActive: true, properties: { Account: { $type: 'System.String', $value: user.identity } } }, authorizedUser: { id: user.id }, instanceId: guidOf(`instance:${org.name}`), deploymentId: guidOf('deployment'), deploymentType: 'hosted' } }
-    if (area === 'projects' && !resource) return listOf(org.projects.filter((p) => roleIn(user, p) !== null || user.projects.has(p.id)).map((p) => ({ id: p.id, name: p.name, state: 'wellFormed', visibility: p.visibility })))
+    if (area === 'projects') {
+      const mine = org.projects.filter((p) => roleIn(user, p) !== null || user.projects.has(p.id)).map((p) => ({ id: p.id, name: p.name, url: `https://${DEVOPS_HOST}/${org.name}/_apis/projects/${p.id}`, state: 'wellFormed', revision: 11, visibility: p.visibility, lastUpdateTime: '2026-11-02T09:15:00.000Z' }))
+      if (resource) {
+        const found = mine.find((p) => p.id === resource.toLowerCase() || sameName(p.name, resource))
+        return found ? { status: 200, body: found } : failed(404, `TF200016: The following project does not exist: ${resource}. Verify that the name of the project is correct and that the project exists on the specified Azure DevOps Server.`, 'ProjectDoesNotExistWithNameException')
+      }
+      const skip = countOf(query.get('$skip'), 0, 1_000_000, 0)
+      return listOf(mine.slice(skip, skip + countOf(query.get('$top'), mine.length || 1, 1_000_000)))
+    }
+    if (area === 'wit' || area === 'hooks') {
+      // a Stakeholder has work items also in a private project
+      const may = (id: string) => (user.level === 'none' ? null : (user.projects.get(id) ?? (org.projects.find((p) => p.id === id)?.visibility === 'public' ? ('reader' as const) : null)))
+      return org.boards.answer(request, { id: user.id, identity: user.identity, name: apps.get(user.identity)?.name ?? user.identity, scopes: user.scopes, may }, project, parts.slice(at + 1))
+    }
     if (area === 'security' && resource === 'permissionevaluationbatch' && request.method === 'POST') {
       const body = JSON.parse(Buffer.from(request.body).toString()) as { evaluations: Array<{ securityNamespaceId: string; token: string; permissions: number }> }
       return {
@@ -337,7 +369,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     if (!password) return challenge
     // the password is an access token of the sign-in, or a person's own token
     const entra = given.get(password)
-    const user = userOf({ ...request, method: 'GET', headers: { authorization: entra ? `Bearer ${password}` : request.headers.authorization! } }, org)
+    const user = userOf({ ...request, method: 'GET', headers: { authorization: entra ? `Bearer ${password}` : request.headers.authorization! } }, org, [])
     if ('status' in user) return challenge
     const project = org.projects.find((p) => sameName(p.name, at === 0 ? name : parts[0]!))
     const repo = org.repositories.find((r) => r.projectId === project?.id && sameName(r.name, name))
@@ -460,6 +492,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         const token = org.tokens.get(value)
         if (token) token.revoked = true
       },
+      boards: org.boards.boards,
     }
     return handle
   }
@@ -479,9 +512,13 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     },
     organisation(name, o = {}) {
       let org = organisations.get(name.toLowerCase())
-      if (!org) organisations.set(name.toLowerCase(), (org = { name, tenant: o.tenant ? (tenants.get(o.tenant.toLowerCase()) ?? makeTenant(o.tenant)) : tenantId, projects: [], repositories: [], users: new Map(), tokens: new Map() }))
+      if (!org) {
+        const projects: Project[] = []
+        organisations.set(name.toLowerCase(), (org = { name, tenant: o.tenant ? (tenants.get(o.tenant.toLowerCase()) ?? makeTenant(o.tenant)) : tenantId, projects, repositories: [], users: new Map(), tokens: new Map(), boards: createFakeAzureBoards({ organisation: name, projects: () => projects, now }) }))
+      }
       return handleOf(org)
     },
+    messages: () => [...organisations.values()].flatMap((org) => org.boards.boards.messages()),
     endTokens() {
       given.clear()
     },
@@ -511,7 +548,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       if (!org) return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
       const git = request.host === ENTITLEMENTS_HOST ? null : await gitOver(request, org, parts)
       if (git) return git
-      const user = userOf(request, org)
+      const user = userOf(request, org, parts)
       if ('status' in user) return user
       const result = request.host === ENTITLEMENTS_HOST ? level(org, user, parts) : answer(request, org, user, parts)
       if (result.status !== 200 || !hold || hold.left <= 0) return result

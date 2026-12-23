@@ -1,21 +1,21 @@
 /**
- * **Import with the agent** (JSY-1.2): opens Ask the agent on a new chat with the request for this Jira project filled in
+ * **Import with the agent** (JSY-1.2): opens Ask the agent on a new chat with the request for this project filled in
  * and the project's copy of the skill **Import from Jira or old documents** chosen. Nothing is sent: the person reads the
  * request and sends it.
  *
  * Shown to people who may create work items, once tickets are copied, while the switches it needs are on.
  */
 import { useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, Tracker } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { projectAllows } from '../permissions'
 import { openChatWithSkill } from '../tests/draft-with-agent'
 import { canImport, IMPORT_FLAGS, IMPORT_FROM_JIRA_SOURCE } from './mapping-model'
+import { useTrackerWords } from './words'
 
-export function ImportButton({ orgId, project, tracker }: { orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'>; tracker: Pick<Tracker, 'key' | 'name' | 'tickets'> }) {
-  const { t } = useTranslation()
+export function ImportButton({ orgId, project, tracker }: { orgId: string; project: Pick<SpecProjectDetail, 'id' | 'allowed'>; tracker: Pick<Tracker, 'kind' | 'key' | 'name' | 'tickets'> }) {
+  const { t } = useTrackerWords(tracker.kind)
   const on = [useFlag(IMPORT_FLAGS[0], orgId), useFlag(IMPORT_FLAGS[1], orgId), useFlag(IMPORT_FLAGS[2], orgId), useFlag(IMPORT_FLAGS[3], orgId)].every(Boolean)
   const [noSkill, setNoSkill] = useState(false)
   const running = useRef(false)

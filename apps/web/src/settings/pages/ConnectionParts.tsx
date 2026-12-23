@@ -7,14 +7,14 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, tellsReaders, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, tellsReaders, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess } from './connection-model'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
@@ -131,7 +131,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             ))}
           </ul>}
           {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(words.noPlaces)}</p>}
-          {familyOf(c.kind) === 'jira' && <p className="text-label-sm text-secondary" data-connection-next="">{t('web.settings.connections.jira.next')}</p>}
+          {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(c.kind === 'azure_devops' ? 'web.settings.connections.azureDevOps.next' : 'web.settings.connections.jira.next')}</p>}
         </div>
       </SettingsCard>
     </div>
@@ -346,7 +346,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. */
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -359,7 +359,13 @@ export function AddressFields(props: FormFieldsProps) {
       maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
     })
   }
-  if (props.form.kind !== 'sharepoint') return null
+  return props.form.kind === 'sharepoint' ? <AppFields {...props} /> : null
+}
+
+/** The tenant of an app of Microsoft Entra ID, and its id there. */
+function AppFields(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
   return (
     <>
       {field('tenant', t('web.settings.connections.form.tenant'), { hint: t('web.settings.connections.form.tenantHint'), mono: true })}
@@ -368,7 +374,7 @@ export function AddressFields(props: FormFieldsProps) {
   )
 }
 
-/** SharePoint: the app's id. */
+/** The app's id. */
 export function ClientIdField(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -412,42 +418,52 @@ function KeyFileField(props: FormFieldsProps) {
   )
 }
 
+/** The ways to sign in: where a person's token is one of them, each with what speaks for it. */
+const PROOF_KEYS: Readonly<Record<Proof, { label: string; long: string; hint: string }>> = {
+  certificate: { label: 'web.settings.connections.credential.certificate', long: 'web.settings.git.azure.method.certificate', hint: 'web.settings.git.azure.method.certificateHint' },
+  secret: { label: 'web.settings.connections.credential.secret', long: 'web.settings.git.azure.method.secret', hint: 'web.settings.git.azure.method.secretHint' },
+  token: { label: 'web.settings.connections.credential.token', long: 'web.settings.git.azure.method.token', hint: 'web.settings.git.azure.method.tokenHint' },
+}
+
 /**
- * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again. `tokenHint` and
- * `endsHint`: other words under the two, where the token is not the one that reads (JSY-2.2). `toPublish`: it only writes (SRC-17).
+ * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again.
+ * `tokenHint` and `endsHint`: other words under the two, where the credential is not the one that reads (JSY-2.2).
+ * `toPublish`: it only writes (SRC-17). `keeps`: what a connection signs in with whose credential is replaced; an app stays
+ * an app, and a token a token.
  */
-export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean }) {
+export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean; keeps?: KnowledgeConnection['credential'] }) {
   const { t } = useTranslation()
   const field = useLine(props)
-  const { form, busy, onChange } = props
-  const certificate = form.kind === 'sharepoint' && form.proof === 'certificate'
+  const { form, busy, keeps, onChange } = props
+  const way = signsInWith(form)
+  const all = PROOFS_OF[form.kind] ?? []
+  const proofs = keeps === undefined ? all : all.filter(proof => (proof === 'token') === (keeps === 'token'))
+  const long = proofs.includes('token')
   return (
     <>
-      {form.kind === 'sharepoint' && (
+      {proofs.length > 1 && (
         <Choice
-          legend={t('web.settings.connections.form.proof')}
+          legend={t(long ? 'web.settings.git.azure.method.legend' : 'web.settings.connections.form.proof')}
           name="proof"
           value={form.proof}
           busy={busy}
           onPick={proof => onChange({ proof })}
-          options={[
-            { value: 'secret', label: t('web.settings.connections.credential.secret') },
-            { value: 'certificate', label: t('web.settings.connections.credential.certificate') },
-          ]}
+          options={proofs.map(proof => (long ? { value: proof, label: t(PROOF_KEYS[proof].long), hint: t(PROOF_KEYS[proof].hint) } : { value: proof, label: t(PROOF_KEYS[proof].label) }))}
         />
       )}
-      {form.kind === 'google_drive' ? <KeyFileField {...props} /> : form.kind !== 'sharepoint'
-        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })
-        : !certificate && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
+      {form.kind === 'azure_devops' && isApp(form) && (keeps === undefined ? <AppFields {...props} /> : <ClientIdField {...props} />)}
+      {way === 'key' && <KeyFileField {...props} />}
+      {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
+      {way === 'secret' && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
       {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
-      {certificate && (
+      {way === 'certificate' && (
         <>
           <TextArea {...props} field="certificate" rows={4} label={t('web.settings.connections.form.certificate')} hint={t('web.settings.connections.form.certificateHint')} />
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+      {way !== 'certificate' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
     </>
   )
 }

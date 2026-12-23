@@ -1,8 +1,8 @@
 /**
  * JSY-2.1 (#1090): the job `trackers.hear` `{ trackerId, failures }` reads the tickets that a webhook named (webhook.ts), 50
  * at a time, stores them in the copy like a run does and applies them. It asks for a ticket once, however many messages
- * named it. A ticket that Jira does not show in the project any more is marked as gone, after a look that the project
- * itself is still shown. When Jira wants us to wait, the job waits as long as a run would; when that does not help, or
+ * named it. A ticket that the tracker does not show in the project any more is marked as gone, after a look that the project
+ * itself is still shown. When the tracker wants us to wait, the job waits as long as a run would; when that does not help, or
  * only a person can, the names are dropped: the runs go on, and they find every change.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
@@ -16,10 +16,10 @@ import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf, readingOf } from '../comments.ts'
 import { markTheseGone, rowOf, storeTickets } from '../items.ts'
-import { jiraClient, RECONCILED } from '../jira/client.ts'
 import { mayReadProject } from '../places.ts'
+import { clientOf as productClient, READ_NOW } from '../products.ts'
 import { connectionProblem, NOT_THE_CONNECTION, PASSES, waitUntil, type TrackerMetrics } from '../read.ts'
-import { commentsMissed, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { commentsMissed, copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
 import { applyTickets, type ApplyDeps } from './apply.ts'
 import { enqueueHear, TRACKER_HEAR_JOB } from './queue.ts'
 import { forgetHints, hearNext, hints, moreToHear, stopHearing, syncOf } from './store.ts'
@@ -47,7 +47,7 @@ type HearContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 
 
 export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
   const random = options.random ?? Math.random
-  const clientOf = options.client ?? jiraClient
+  const clientOf = options.client ?? productClient
 
   return async function hear(payload: Record<string, unknown>, ctx: HearContext): Promise<HearOutcome> {
     const { trackerId, failures } = payload
@@ -85,7 +85,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
     try {
       const client = await openClient(tracker)
       for (;;) {
-        const named = await inTx('hints', (tx) => hints(tx, trackerId, RECONCILED))
+        const named = await inTx('hints', (tx) => hints(tx, trackerId, READ_NOW))
         if (named.length > 0) await readThese(client, tracker, named, policy)
         const applied = await applyTickets(deps.apply, { ...ctx, orgId }, trackerId)
         if (applied.results.failed > 0) ctx.log.warn('Work items could not be changed as their tickets say', { event: 'trackers.hear_failed', tracker_id: trackerId, pairs: applied.results.failed })
@@ -118,7 +118,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const client = clientOf(of.kind, session)
       return {
         some: client.some,
-        /** Whether Jira shows the project, and the connection may read it: no ticket of another is marked. */
+        /** Whether the tracker shows the project, and the connection may read it: no ticket of another is marked. */
         async shows(): Promise<boolean> {
           const project = await client.project(of.externalId)
           return project !== null && mayReadProject(session.config, project)
@@ -131,7 +131,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const on = deps.comments(orgId)
       const comments = on && readingOf(of.config) !== 'none'
       const ids = named.map((h) => h.externalId)
-      const tickets = await client.some(ids, { project: of.externalId, fields: of.config.fields ?? [], epicField: of.shape.epicField ?? null, sprintField: of.shape.sprintField ?? null, comments })
+      const tickets = await client.some(ids, { project: of.externalId, fields: copiedFieldsOf(of).map((f) => f.id), epicField: of.shape.epicField ?? null, sprintField: of.shape.sprintField ?? null, comments })
       const found = new Set(tickets.map((t) => t.externalId))
       const missing = ids.filter((id) => !found.has(id))
       if (missing.length > 0 && !(await client.shows())) throw new TrackerError('project_gone')

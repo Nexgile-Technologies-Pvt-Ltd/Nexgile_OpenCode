@@ -4588,8 +4588,8 @@ anyone else gets 404, signed out 401.
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
   pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
-    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
-    credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
+    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
+    chosen places) and the credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
   - *Calls* (`session.ts`): `openSession(...).request(path)` signs in (client secret or certificate at Entra ID; a
@@ -4970,7 +4970,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   tickets by id. Jira Cloud is asked with REST v3 (`/search/jql`, page tokens, descriptions as ADF), Jira Data Center with
   REST v2 (`/search`, the HTML that Jira renders). Both page by `id`, never by an offset, so a ticket that changes meanwhile
   moves nothing. `jira/adf.ts` and `jira/fields.ts` make Markdown and plain values of what they answer. A tracker of another
-  kind is another client.
+  kind is another client ([Azure DevOps Boards](#azure-devops-boards)); `products.ts` says what each kind brings.
 - **The connection** is one of [Connections to document systems](#knowledge-files) (kinds `jira_cloud`, `jira_datacenter`):
   the same store, encryption, check, address rules and page. Its `places` are the only Jira projects that may be read; none
   means every project the account sees (`places.ts`).
@@ -5025,7 +5025,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
 - **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` and those of a
   mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
-- **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **In the web app**: **Project settings, Tickets** (`apps/web/src/specs/trackers`; `words.ts` gives each sentence the tracker's name).
 - **Work items that follow** (JSY-2.1, #1090, `sync/`, migration `0226_tracker_sync.sql`). Whatever tells of a change only
   brings the ticket into the copy; from there on there is one way:
   - *The question*: while the sync is on, `trackers.due` reads the project every 5 minutes (`everyMinutes`) and compares all
@@ -5085,6 +5085,35 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
   the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
   `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
+
+### Azure DevOps Boards
+
+JSY-4 (#1093): `src/trackers/azure`. The work items of Azure DevOps Services are tickets like those of Jira: the same tables, jobs, routes,
+kill switches, audit events and metrics, with no migration. For people: [docs/specs/azure-boards.md](../../docs/specs/azure-boards.md), and for a
+customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/connect-azure-boards.md).
+
+- **What differs is behind three interfaces**: `client.ts` (reading), `writer.ts` (writing) and `webhooks.ts`, chosen in `products.ts`
+  by the kind of the connection. Nothing else in `src/trackers` asks which tracker it is.
+- **The connection** has the kind `azure_devops`: an application of the customer's Entra ID (certificate or secret) or a personal access
+  token, asked at `dev.azure.com`. The sign-in and the names of organisations are those of the repositories (`src/modules/git/azure-devops`),
+  the credential is another one, and both spend the pace of their own identity (`pace.ts`).
+- **Reading** (`azure/client.ts`): a query (WIQL) gives ids only and refuses more than 20,000, so a project is asked for in slices of the ids;
+  200 work items a call; the changes and comments of one only when it has some. 45,000 made-up ones are read in
+  `azure-many.integration.ts`, with a stop and a limit answer.
+- **Ready mappings** (`azure/processes.ts`): the processes Agile, Scrum, CMMI and Basic, found by the reference names of the types, with a
+  version. `mapping.ts` begins with them; `TrackerMappingView.ready` and `readyMapping` of `list_tracker_items` name them. Raise `VERSION` when
+  you change what is in them.
+- **Texts** (`azure/texts.ts`): HTML or Markdown there, as `multilineFieldsFormat` says; a field keeps the form it has when it is written.
+- **Writing** (`azure/writer.ts`): one call of field changes, the state in another, a comment as `System.History`. Whether an account may write
+  is asked with `validateOnly`, which saves nothing. Refusals carry Azure DevOps' words.
+- **Service hooks** (`azure/webhooks.ts`, `POST /api/v1/webhooks/azure-boards/:hookId`): five subscriptions with the header
+  `X-Nexgile-Secret`. A message is not signed and the header can be read by who may see the subscriptions there, so all that is taken from a
+  message is the number of the work item, which is then read with our own sign-in.
+- **ServiceNow and Rally** (`exports.ts`): the columns of an exported list, known by their names, for the skill Import from Jira.
+  `read_chat_attachment`, `read_knowledge_file` and the chat's prompt say them.
+- **Tests**: `azure/__tests__` (texts, processes, client, writer, webhooks; `azure.integration.ts`: the four processes, both ways, a
+  message with a wrong secret, both kinds of credential), `__tests__/exports.test.ts`, `test/skill-harness/import-exports.test.ts`. The made-up
+  boards are `test/fakes/fake-azure-boards.ts`, in the local stack `infra/dev/fake-azure-devops.ts`.
 
 ## Frames from Figma
 

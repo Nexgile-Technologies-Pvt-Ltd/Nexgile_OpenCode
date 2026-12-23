@@ -410,16 +410,16 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
   item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
   chat names it by key ("Created SHOP-7. SHOP-1 is there for the same work already, so that item was left out."). So is
-  one for a copied Jira ticket that got its work item meanwhile. A document deleted since answers "What this proposal changes is no longer there, or you can
+  one for a copied ticket that got its work item meanwhile. A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
   **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
   the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
   the connected repository's code and the work items first, lists what the code already builds with its files, and
   proposes items only for the parts left.
-  **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with a Jira
-  export attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
+  **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with an
+  export of Jira, ServiceNow or Rally attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
   each item shows the ticket it links to (its key and the site's host), and **Create work items** links it to the
-  item as a web address. Without a file it goes through the tickets copied from the organisation's Jira, group by group
+  item as a web address. Without a file it goes through the tickets copied from the organisation's Jira or Azure DevOps, group by group
   (JSY-1, [the import](jira.md#the-import)); an item for work that is under way says the status it starts in, and a
   blocked one why.
 - **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and

@@ -53,7 +53,7 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rul
   }
   const row = {
     key: ticket.key,
-    number: /-(\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
+    number: /[-#](\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
     title: may(ticket.title, TITLE_CHARS, ticket.key) || ticket.key,
     type_id: ticket.typeId,
     status_id: ticket.statusId,
@@ -175,6 +175,13 @@ export async function markTheseGone(tx: OrgTx, trackerId: string, ids: readonly 
   const rows = await tx.named('trackers.these_gone')`
     update tracker_items set state = 'gone', read_at = ${now} where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and read_at <= ${asked} and external_id = any(${bigints(ids)}::bigint[])`
   return rows.count ?? 0
+}
+
+/** Which of these copied projects have a ticket with this key. */
+export async function trackersWith(tx: OrgTx, trackerIds: readonly string[], key: string): Promise<string[]> {
+  const rows = await tx.named('trackers.with_key')<{ id: string }>`
+    select distinct tracker_id::text as id from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${trackerIds.join(',')}}`}::uuid[]) and key = ${key} and state = 'here'`
+  return rows.map((row) => row.id)
 }
 
 export async function countHere(tx: OrgTx, trackerId: string): Promise<number> {

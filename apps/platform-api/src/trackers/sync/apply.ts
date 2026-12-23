@@ -22,7 +22,7 @@ import type { Counter } from '../../observability/metrics.ts'
 import { findOpenProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
-import { ticketAddress } from '../client.ts'
+import { ticketsBelow } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { stateOf } from '../mapping.ts'
@@ -73,7 +73,7 @@ async function keptInStep(tx: OrgTx, trackerId: string): Promise<{ tracker: Trac
 /** Takes the pairs apart whose link is gone, and makes those that are missing. */
 export async function pairUp(tx: OrgTx, tracker: TrackerRow, now: Date): Promise<void> {
   await dropUnlinked(tx, tracker.id)
-  const links = (await linksWithoutPair(tx, tracker, ticketAddress(tracker.address, ''))).flatMap(({ id, itemId, url }) => {
+  const links = (await linksWithoutPair(tx, tracker, ticketsBelow(tracker.address))).flatMap(({ id, itemId, url }) => {
     const key = ticketKeyOf(tracker.address, url)
     return key ? [{ id, itemId, key }] : []
   })

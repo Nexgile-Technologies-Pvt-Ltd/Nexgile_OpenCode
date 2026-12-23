@@ -9,7 +9,7 @@ import { signedInWith } from '../../../apps/platform-api/test/fakes/certificate.
 import { DEV_AZURE_DEVOPS, FAKE_AZURE_DEVOPS_PORT, parseArgs, startFakeAzureDevOps, type FakeAzureDevOpsServer } from '../fake-azure-devops.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
-const { app, certificateApp, stakeholder, person } = DEV_AZURE_DEVOPS
+const { app, certificateApp, stakeholder, person, boards, boardsWriter } = DEV_AZURE_DEVOPS
 
 let made: FakeAzureDevOpsServer
 beforeAll(async () => { made = await startFakeAzureDevOps({ port: 0 }) })
@@ -36,13 +36,81 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each way to sign in works', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ organisation: 'https://dev.azure.com/fabrikam', tenant: made.azure.tenantName, tenantId: made.azure.tenantId, apps: { app, stakeholder }, person })
-    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'board', 'work_item', 'service_hook', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toContain('Rückgaben & Zahlung/Rückgaben')
     const signIns = [await signIn(app.clientId, { client_secret: app.secret }), await signIn(certificateApp.clientId, signedInWith(body.apps.certificateApp, certificateApp.clientId, made.azure.tenantId, Date.now())), basic(person.token)]
     for (const authorization of signIns) expect(names((await azure('/_apis/git/repositories', authorization)).body)).toEqual(all)
     // without a licence there is an organisation, and nothing in it
     expect((await azure('/_apis/git/repositories', await signIn(stakeholder.clientId, { client_secret: stakeholder.secret }))).body.value).toEqual([])
+  })
+})
+
+describe('work items (JSY-4)', () => {
+  const titles = async (authorization: string, project: string, organisation?: string) => {
+    const at = `/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=7.1`
+    const found = await made.server.ask(`https://dev.azure.com/${organisation ?? DEV_AZURE_DEVOPS.organisation}${at}`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify({ query: 'SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project ORDER BY [System.Id]' }) })
+    return ((await found.json()) as { workItems: Array<{ id: number }> }).workItems.map(i => i.id)
+  }
+
+  it('the made-up shop: each account sees the three projects, and a token of the one that reads cannot write', async () => {
+    const { body } = await own('/_dev')
+    expect([body.boards, body.boardsWriter]).toEqual([boards, boardsWriter])
+    for (const authorization of [basic(boards.token), basic(boardsWriter.token), await signIn(boards.app.clientId, { client_secret: boards.app.secret }), await signIn(boardsWriter.app.clientId, { client_secret: boardsWriter.app.secret })]) {
+      expect((await azure('/_apis/projects', authorization)).body.value.map((p: any) => p.name).sort()).toEqual(['Old shop, 2016 to 2024', 'Rückgaben & Zahlung', 'Shop'])
+    }
+    const [invoice] = (await titles(basic(boards.token), 'Shop')).slice(3)
+    expect((await own('/_dev/work_item', { organisation: 'fabrikam', id: invoice })).body).toMatchObject({ title: 'Pay with an invoice', type: 'User Story', state: 'Active', assignee: 'Eddie Editor', tags: ['pay', 'invoice'] })
+    const change = (token: string) => made.server.ask(`https://dev.azure.com/fabrikam/_apis/wit/workitems/${invoice}?api-version=7.1&validateOnly=true`, { method: 'PATCH', headers: { authorization: basic(token), 'content-type': 'application/json-patch+json' }, body: JSON.stringify([{ op: 'add', path: '/fields/System.Title', value: 'Another' }]) })
+    expect((await change(boards.token)).status).toBe(401)
+    expect((await change(boardsWriter.token)).status).toBe(200)
+  })
+
+  it('a project of its own: thousands, one more, changed, moved, deleted and restored; what a rule refuses', async () => {
+    const mine = { organisation: 'e2e-boards' }
+    await own('/_dev/user', { ...mine, identity: 'e2e@fabrikam.test', projects: { 'My shop': 'reader', Other: 'reader' } })
+    await own('/_dev/token', { ...mine, token: 'boards', person: 'e2e@fabrikam.test', scopes: ['vso.project', 'vso.work'] })
+    const { body: board } = await own('/_dev/board', { ...mine, project: 'My shop', process: 'CMMI', items: 3_000, state: { type: 'Requirement', name: 'In Test', category: 'InProgress' } })
+    expect(board).toMatchObject({ made: 3_000, subscriptions: [] })
+    await own('/_dev/board', { ...mine, project: 'Other', process: 'CMMI', state: { type: 'Requirement', name: 'In Test', category: 'InProgress' } })
+    const { body: one } = await own('/_dev/work_item', { ...mine, project: 'My shop', title: 'Größe & "Farbe"', state: 'In Test', tags: ['a'], priority: 1, due: '2027-01-31', assignee: { name: 'Mia Member', email: 'mia@fabrikam.test' } })
+    expect((await titles(basic('boards'), 'My shop', 'e2e-boards')).at(-1)).toBe(one.id)
+    expect((await own('/_dev/work_item', { ...mine, id: one.id })).body).toMatchObject({ type: 'Requirement', state: 'In Test', assignee: 'Mia Member' })
+    const { body: said } = await own('/_dev/work_item', { ...mine, id: one.id, comment: 'First' })
+    await own('/_dev/work_item', { ...mine, id: one.id, comment: 'Second', commentId: said.id })
+    expect((await own('/_dev/work_item', { ...mine, id: one.id, title: 'Size', assignee: null })).body).toMatchObject({ title: 'Size', assignee: null, comments: ['Second'] })
+    await own('/_dev/work_item', { ...mine, id: one.id, removeComment: said.id })
+    expect((await own('/_dev/work_item', { ...mine, id: one.id, moveTo: 'Other' })).body.comments).toEqual([])
+    expect(await titles(basic('boards'), 'Other', 'e2e-boards')).toEqual([one.id])
+    await own('/_dev/work_item', { ...mine, id: one.id, remove: true })
+    expect(await titles(basic('boards'), 'Other', 'e2e-boards')).toEqual([])
+    await own('/_dev/work_item', { ...mine, id: one.id, restore: true })
+    expect(await titles(basic('boards'), 'Other', 'e2e-boards')).toEqual([one.id])
+    expect((await own('/_dev/work_item', { ...mine, project: 'My shop' })).body.error).toBe('title is missing')
+    expect((await own('/_dev/work_item', { ...mine, id: 999_999 })).status).toBe(400)
+  })
+
+  it('service hooks made by hand: a change comes to this machine with the header and no word of the work item, and to no other', async () => {
+    const got: Array<{ secret: string | null; body: any }> = []
+    const here = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (got.push({ secret: request.headers.get('x-nexgile-secret'), body: await request.json() }), new Response(null, { status: 202 })) })
+    try {
+      const mine = { organisation: 'e2e-hooks', project: 'My shop' }
+      await own('/_dev/board', mine)
+      const url = `http://127.0.0.1:${here.port}/api/v1/webhooks/azure-boards/made-up`
+      await own('/_dev/service_hook', { ...mine, url, header: 'X-Nexgile-Secret:made-up' })
+      await own('/_dev/service_hook', { ...mine, url: 'https://elsewhere.fabrikam.test/hook', header: 'X-Nexgile-Secret:made-up', events: ['workitem.updated'] })
+      const { body: one } = await own('/_dev/work_item', { ...mine, title: 'A secret plan' })
+      await own('/_dev/work_item', { ...mine, id: one.id, state: 'Active' })
+      for (let waited = 0; got.length < 2 && waited < 3_000; waited += 20) await Bun.sleep(20)
+      expect(got.map(g => [g.secret, g.body.eventType])).toEqual([['made-up', 'workitem.created'], ['made-up', 'workitem.updated']])
+      expect(JSON.stringify(got)).not.toContain('secret plan')
+      await own('/_dev/service_hook', { ...mine, url, status: 'disabledBySystem' })
+      expect((await own('/_dev/board', mine)).body.subscriptions.map((s: any) => s.status)).toEqual([...Array(5).fill('disabledBySystem'), 'enabled'])
+      await own('/_dev/service_hook', { ...mine, url, remove: true })
+      expect((await own('/_dev/board', mine)).body.subscriptions).toHaveLength(1)
+    } finally {
+      await here.stop(true)
+    }
   })
 })
 

@@ -1,10 +1,9 @@
 /**
- * Which side sets each field of the work items and tickets of one Jira project that are kept in step, what its priorities
+ * Which side sets each field of the work items and tickets of one project that are kept in step, what its priorities
  * mean, who its people are, which status a ticket gets, and which new tickets become work items (JSY-2). Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
- * same rows with the choice as words. Names come from Jira: they are shown as text.
+ * same rows with the choice as words. Names come from the tracker: they are shown as text.
  */
 import { useId, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -12,12 +11,13 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import { FIELD_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Row, Section } from './parts'
 import { labelsProblem, nobodyYet, sameNames, type Member, type SyncDraft } from './sync-model'
+import { useTrackerWords } from './words'
 
 /** People shown at first, and with each press of the button below them. */
 export const PEOPLE_STEP = 25
 
 const OWNER_KEYS: Readonly<Record<TrackerFieldOwner, string>> = { jira: 'specs.trackers.sync.owner.jira', nexgile: 'specs.trackers.sync.owner.nexgile', none: 'specs.trackers.sync.owner.none' }
-/** What a field needs to know of Jira, under its name. */
+/** What a field needs to know of the tracker, under its name. */
 const FIELD_HINTS: Partial<Record<(typeof WORK_ITEM_TICKET_FIELDS)[number], string>> = {
   status: 'specs.trackers.sync.hint.status',
   title: 'specs.trackers.sync.hint.title',
@@ -29,6 +29,7 @@ const SENT_HINTS: typeof FIELD_HINTS = {
   priority: 'specs.trackers.sync.hint.prioritySent',
   labels: 'specs.trackers.sync.hint.labelsSent',
 }
+const AZURE_SENT_HINTS: typeof FIELD_HINTS = { ...SENT_HINTS, labels: 'specs.trackers.sync.hint.labelsSentAzure' }
 
 export interface SyncFormProps {
   view: TrackerSync
@@ -41,7 +42,8 @@ export interface SyncFormProps {
 }
 
 export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncFormProps) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(view.tracker.kind)
+  const sentHints = view.tracker.kind === 'azure_devops' ? AZURE_SENT_HINTS : SENT_HINTS
   const [shown, setShown] = useState(PEOPLE_STEP)
   const editable = view.canManage && view.enabled && view.tracker.state !== 'disconnected'
   const tickets = (count: number) => t('specs.trackers.tickets', { count, number: formatNumber(count, { locale }) })
@@ -70,7 +72,7 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
           {WORK_ITEM_TICKET_FIELDS.map((field) => {
             const name = t(FIELD_KEYS[field] as string)
-            const hint = (draft.owners[field] === 'nexgile' ? SENT_HINTS : FIELD_HINTS)[field]
+            const hint = (draft.owners[field] === 'nexgile' ? sentHints : FIELD_HINTS)[field]
             return (
               <Row key={field} id={field} name={name} facts={[hint ? t(hint) : null]}>
                 {choice(t('specs.trackers.sync.ownerOf', { field: name }), draft.owners[field], trackerOwnersOf(field).map((owner) => [owner, t(OWNER_KEYS[owner])] as const), (owner) => onChange({ owners: { ...draft.owners, [field]: owner as TrackerFieldOwner } }))}
@@ -136,9 +138,9 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
   )
 }
 
-/** The rule by which tickets that are made in Jira become work items. */
+/** The rule by which tickets that are made in the tracker become work items. */
 function NewTickets({ view, rule, editable, busy, locale, onChange }: { view: TrackerSync; rule: SyncDraft['newTickets']; editable: boolean; busy: boolean; locale: string; onChange(rule: SyncDraft['newTickets']): void }) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(view.tracker.kind)
   const id = useId()
   const types = view.types.filter((type) => type.level === 'item' || rule.types.includes(type.id))
   const problem = labelsProblem(rule.labels)
