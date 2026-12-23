@@ -179,7 +179,8 @@ export function outcomeOf(row: PlacingRow, tree: FolderTree, full: boolean): Out
   const base = { external_id: row.externalId, item: 'path' in place ? { ...item, folders: place.path } : item }
   const code = place.zone === 'left_out' ? 'filter_folder' : row.problem
   if (place.zone === 'outside' || (code !== null && isFiltered(code) && row.heldState === 'current')) {
-    return { ...base, action: row.heldState === 'current' ? 'withdraw' : 'drop', state: 'pending', code: null }
+    // a filter's reason stays with it, for the numbers of a count (sync-preview.ts)
+    return { ...base, action: row.heldState === 'current' ? 'withdraw' : 'drop', state: 'pending', code: place.zone === 'outside' ? null : code }
   }
   if (code !== null) return { ...base, action: 'copy', state: 'left_out', code }
   const unchanged = row.heldState === 'current' && !row.refused && row.heldListed !== null && row.heldListed === listedDigest(base.item)

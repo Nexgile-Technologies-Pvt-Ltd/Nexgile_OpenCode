@@ -113,8 +113,8 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
-described; none can in this release. For these files:
+the organisation's files, asks for it (at most every 5 minutes). From SharePoint and OneDrive for work
+[libraries and folders](#choose-what-is-copied-from-sharepoint) can be copied. For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -173,6 +173,36 @@ versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
 Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
+### Choose what is copied from SharePoint
+
+A connection copies nothing by itself. An Owner or Admin of the organisation chooses a library, or a folder in one, for a
+project's files or for the organisation's own (SRC-3). Nexgile turns this on for each organisation; until then the page has
+no **Add a source**.
+
+1. On the Knowledge page, under **Connected sources**, press **Add a source**. Open a site, then **Choose this library**,
+   or go on into its folders and press **Choose this folder**. OneDrive for work is a site too. A site that is missing in
+   the list is found by its address.
+2. **What is copied?** Give the source a name, and leave out what you do not need: types of files, files over a size,
+   files nobody changed since a day, or folders with everything in them.
+3. **Count the files.** Nexgile reads the whole list and copies nothing. You see how many files there are, how large they
+   are, and every reason why some are left out: "4,000 files, 3.1 GB, 120 left out (90 pictures of an unknown type, 30
+   over 50 MB)". The files that are copied and those left out add up to the first number.
+4. **Start copying**, or **Discard**. You can close the page while it counts: the numbers wait under **Connected sources**
+   for a day, and after that the files are counted again.
+
+- **A site you cannot choose.** It says **No access to site (name)** and what your SharePoint administrator has to do. After
+  they did it, press **Check again**.
+- **Too much for one source.** A source has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)). A place with
+  more cannot be started: choose a smaller folder, or leave more out. Nothing was copied then. When a source grows past the
+  limit later, its next sync ends before it copies, and the source says so.
+- **Change what is copied.** The files are counted again with the new choice. Until you press **Use this from now on**,
+  the files stay as they are, and the source is not synced. Files that are no longer among them are marked **No longer at
+  the source**; their copies stay until someone deletes them.
+- **Stop copying…** ends a source and asks what happens to its copies: keep them, or delete them.
+- **What cannot be read:** notebooks of OneNote, shortcuts to other libraries, videos, sound recordings, and pictures of
+  other types than PNG, JPEG, WebP and GIF.
+- Editors and Viewers see the source and how it is going, and cannot choose or start anything.
 
 ## Folders
 
@@ -673,6 +703,11 @@ are looked at, by words and by meaning.
 | `"a phrase"` in quotes | By words only, exactly as written |
 | `refund -deposit` | By words only, without passages that have the excluded word |
 | Only codes or numbers, such as `ERR-4711` | By words only |
+
+**Very many files.** Up to 10,000 passages (some 500 long files), every passage with your words is compared. Where you may
+read more, the search looks at the 10,000 most promising ones: those with the rarest words of your question, and those near
+the start of their files. A rare word, a number or a phrase in quotes finds its passage wherever it stands. For a question
+made only of words that are in most files, name one that is not.
 
 | What you see | Why | What to do |
 | --- | --- | --- |

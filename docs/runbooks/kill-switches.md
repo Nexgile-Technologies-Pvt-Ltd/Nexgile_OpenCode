@@ -1037,7 +1037,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places and changing its credential answer
-  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document
+  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. On the Knowledge page nobody can look
+  through a system's libraries or connect one. Nothing calls a customer's document
   system. **Keeps working**: the list of connections; pausing and removing one, with or without its copies, so that an
   Admin can always take a credential away; the files that were copied, search and the agents' reads.
 - **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
@@ -1045,6 +1046,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_connections` (or `set specs.knowledge_connections --deny-org <slug>` for
   one organisation), then `set specs.knowledge_connections --enabled true`. Credentials stay stored, so every connection
   goes on as it was. Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-to-a-document-system-does-not-work).
+
+### specs.knowledge_places
+
+Not a kill switch: the rollout of copying whole libraries and folders of a connected document system (SRC-3), off by
+default and off for everyone until the copies follow the permissions of the system they come from (SRC-6).
+
+- **To offer it**: to one organisation, `set specs.knowledge_places --allow-org <slug>`; to everyone,
+  `set specs.knowledge_places --enabled true --percent 100`. Before SRC-6 is done, only for organisations that know that
+  everybody who sees a project's files sees its copies, whoever may open the original.
+- **When to turn it off**: people connect places they should not, or a count of a large library loads the customer's
+  system. `kill specs.knowledge_places`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see then**: no **Add a source** and no **Change what is copied** on the Knowledge page. Listing places,
+  connecting one, changing its filters and confirming its numbers answer 403 `feature_disabled` (`details.flag`).
+  **Keeps working**: a source that was connected goes on being synced (`specs.knowledge_sync` stops that); a count can
+  be discarded, and **Stop copying…** ends a source; the copies stay readable.
+- **Back on**: `set specs.knowledge_places --enabled true` (with the earlier `--percent` or allow-list). A count that waited
+  meanwhile can be confirmed for a day after it was made.
 
 ### specs.knowledge_documents
 

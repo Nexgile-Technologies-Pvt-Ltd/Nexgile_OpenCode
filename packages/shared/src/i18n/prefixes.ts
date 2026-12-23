@@ -348,6 +348,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
+  'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/places/places-model.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.

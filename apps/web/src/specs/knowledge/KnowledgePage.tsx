@@ -7,7 +7,7 @@
  * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one.
  */
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { roleAllows, type SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -32,7 +32,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} client={client} />
+        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={roleAllows(org.role, 'knowledge.connect')} orgSlug={org.slug} client={client} />
         <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
       </section>
     </ProjectFrame>

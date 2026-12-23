@@ -217,9 +217,9 @@ describe('kill switches inside the runner and the runner start', () => {
       await change('cloud.terminal', () => ({ enabled: true, denyOrgs: [ctx.orgA.id] }))
       const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
-      // the two rollout flags that are off by default (the beta allow-list, ACC-5's Nexgile's model) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.terminal', 'specs.hosted_model'])
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'specs.hosted_model'])
+      // the three rollout flags that are off by default (the beta allow-list, SRC-3's choosing of places, ACC-5's Nexgile's model) are off for both
+      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_places'])
+      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'specs.hosted_model', 'specs.knowledge_places'])
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

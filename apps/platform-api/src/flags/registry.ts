@@ -595,8 +595,21 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
-    enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgePlaces.list', 'specs.knowledgePlaces.find', 'specs.knowledgePlaces.connect'] },
+    enforcedIn: 'the route gate of the eight routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+  },
+  {
+    key: 'specs.knowledge_places',
+    description:
+      "Choosing a site, a library or a folder of a connected document system and copying it (SRC-3): off for every organisation until the copied documents follow the permissions of the system they come from (SRC-6), then turned on per organisation. While off, the pages do not offer it, and listing the places, connecting one, changing its filters and confirming its numbers answer 403 feature_disabled. A source that was connected goes on being synced (specs.knowledge_sync stops that), its choice can be read, a count can be discarded, and copying from it can be stopped.",
+    owner: OWNER,
+    killSwitch: false,
+    // Off until SRC-6 (#906), as the epic asks: no connector is switched on for customers before it
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    gates: { routes: ['specs.knowledgePlaces.list', 'specs.knowledgePlaces.find', 'specs.knowledgePlaces.connect', 'specs.knowledgePlaces.change', 'specs.knowledgePlaces.confirm'] },
+    enforcedIn: 'the five route gates above, per organisation and person',
   },
   {
     key: 'specs.trackers',

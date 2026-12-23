@@ -47,6 +47,8 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       locale="en-GB"
       canManage
       canDecide
+      canChoose={false}
+      canChange={false}
       busy={false}
       problem={null}
       confirming={false}
@@ -60,6 +62,8 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       onMoreNotCopied={none}
       onReadNotCopied={none}
       onRetry={none}
+      onChoose={none}
+      onLeave={none}
       {...overrides}
     />,
   )

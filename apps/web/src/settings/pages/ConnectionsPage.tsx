@@ -6,6 +6,7 @@
  * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
  *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
+ * - A SharePoint connection links to where the files to copy are chosen (SRC-3), while that is switched on.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
  * - The list is read again after a change and when a dialog closes, so two Admins see each other's changes.
  */
@@ -18,6 +19,8 @@ import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { SOURCES_ANCHOR } from '../../specs/knowledge/sources-model'
+import { orgKnowledgePath } from '../../specs/paths'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { ListEmpty } from '../components/SettingsList'
@@ -37,6 +40,7 @@ export default function ConnectionsPage() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const enabled = useFlag('specs.knowledge_connections', org.orgId)
+  const placesOn = useFlag('specs.knowledge_places', org.orgId)
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
@@ -134,6 +138,7 @@ export default function ConnectionsPage() {
             now={Date.now()}
             running={running?.id === connection.id ? running.action : null}
             enabled={enabled}
+            chooseHref={placesOn ? `${orgKnowledgePath(org.slug)}#${SOURCES_ANCHOR}` : null}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}

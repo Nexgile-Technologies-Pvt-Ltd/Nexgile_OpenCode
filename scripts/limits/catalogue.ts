@@ -51,6 +51,7 @@ import {
   KNOWLEDGE_FOLDERS_PER_PLACE,
   KNOWLEDGE_QUOTES_MAX,
   KNOWLEDGE_PICTURES_MAX,
+  KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SEEN_MAX_IDS,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
@@ -135,6 +136,8 @@ import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/module
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
+import { PLACE_COUNTS_PER_ORG_HOUR, PLACE_LOOKUPS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/place-routes.ts'
+import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
@@ -301,6 +304,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.sources.*', 'SRC-1'],
   ['specs.knowledge.sources.sync', 'SRC-5'],
   ['specs.knowledgeConnections.*', 'SRC-2'],
+  ['specs.knowledgePlaces.*', 'SRC-3'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.guests.*', 'SGN-2'],
@@ -1205,11 +1209,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count)', key: 'source', limit: num(SOURCE_FILES_PER_HOUR), window: '1 hour from the first', over: '429 `rate_limited` with `Retry-After`; nothing of the request is changed', owner: 'SRC-1' },
     { what: 'Sources of knowledge files', key: "project (and the organisation's own files)", limit: num(KNOWLEDGE_SOURCES_PER_PLACE), window: '—', over: reachedAt('knowledge_sources'), owner: 'SRC-1' },
     {
-      ...row('Files copied from one connected source (not counted in the files of the project)', 'source', num(k.sourceMaxFiles), 'KNOWLEDGE_SOURCE_MAX_FILES', '—', 'a further original is told as failed, `source_max_files`; files that are here still change'),
+      ...row('Files copied from one connected source (not counted in the files of the project)', 'source', num(k.sourceMaxFiles), 'KNOWLEDGE_SOURCE_MAX_FILES', '—', 'a new choice of place or filters that finds more cannot be confirmed (422 `limit_reached`, `details.limit`: `knowledge_source_files`); a later sync that finds more ends as failed, `source_max_files`, before it copies'),
       owner: 'SRC-5',
     },
     {
-      ...row('Bytes copied from one connected source, every version (not counted in the bytes of the organisation)', 'source', bytes(k.sourceMaxBytes), 'KNOWLEDGE_SOURCE_MAX_BYTES', '—', 'a further original is told as failed, `source_max_bytes`'),
+      ...row('Bytes copied from one connected source, every version (not counted in the bytes of the organisation)', 'source', bytes(k.sourceMaxBytes), 'KNOWLEDGE_SOURCE_MAX_BYTES', '—', 'the same with `knowledge_source_bytes` and `source_max_bytes`'),
       owner: 'SRC-5',
     },
     { what: 'How often a connected source is synced', key: 'source', limit: `every ${duration(KNOWLEDGE_SYNC_MINUTES.min * 60)} to ${duration(KNOWLEDGE_SYNC_MINUTES.max * 60)}, ${duration(KNOWLEDGE_SYNC_MINUTES.default * 60)} at first`, window: '—', over: '400 `validation_failed`', owner: 'SRC-5' },
@@ -1222,6 +1226,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Sites, spaces or Jira projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
     { what: 'Checks of connections (**Check**, resuming, choosing other places)', key: 'organisation', limit: num(CONNECTION_CHECKS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
+    { what: 'Searches for a place by its address (**Find**)', key: 'organisation', limit: num(PLACE_LOOKUPS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-3' },
+    { what: 'Counts of the files of a place, before the first sync and for other filters', key: 'organisation', limit: num(PLACE_COUNTS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is listed', owner: 'SRC-3' },
+    { what: 'How long a count can be confirmed', key: 'source', limit: duration(KNOWLEDGE_PLACE_LIMITS.countHours * 3600), window: '—', over: 'it is over: nothing was copied, and the files are counted again', owner: 'SRC-3' },
+    { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3' },
+    { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3' },
     { what: 'Jira projects that are copied', key: 'project', limit: num(TRACKER_LIMITS.perProject), window: '—', over: reachedAt('trackers_per_project'), owner: 'JSY-1' },
     { what: 'Tickets of one Jira project', key: 'Jira project', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
     { what: "A ticket's text, and one of its own fields", key: 'ticket', limit: `${num(TRACKER_LIMITS.bodyChars)} and ${num(TRACKER_LIMITS.fieldChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-1' },

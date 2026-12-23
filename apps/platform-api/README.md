@@ -3804,7 +3804,7 @@ anyone else gets 404, signed out 401.
     the 5 minutes of Sync now; `POST …/withdrawal` answers the question, with a session only (409 `withdrawal_answered`,
     `withdrawal_changed`).
   - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
-    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    the limits of files that people add; looked at before a run copies. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
     `specs.knowledge.source_synced` for a run that changed something and `source_withdrawal_asked` for one that asks, by
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
@@ -3832,6 +3832,31 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **Places, and the count before the first copy** (SRC-3, `places.ts`, `place-routes.ts`, `sync-preview.ts`, migration
+  `0216_knowledge_source_preview.sql`). Eight routes `specs.knowledgePlaces.*`, for Owners and Admins of the organisation
+  with a session: `GET` and `POST …/knowledge-connections/:connectionId/places` (list; look up an address),
+  `POST …/knowledge-connections/:connectionId/sources` (connect and count), `GET|PUT|DELETE …/knowledge-sources/:sourceId/choice`
+  (read, change the filters, discard a count), `POST …/choice/confirm` and `DELETE …/knowledge-sources/:sourceId/place`
+  (stop, `copies=keep|delete`).
+  - *A count* is an ordinary full run with `preview`: it lists and places everything, then stops as `counted` before the first
+    copy, with the numbers by type and reason in `found`. Confirming names the count the person read (`countId`; 409
+    `count_changed` for another) and lets that same run copy, so what was counted is what is copied. The source is `preview`
+    until then: nothing is scheduled. After 24 hours the count is `over` and its list is deleted.
+  - *Other filters* of a source in use are counted the same way, beside the ones in force, which the source keeps until the
+    new ones are confirmed. While a count is open nothing of the source is synced.
+  - *Limits* are looked at before the first copy, with what the source holds already: a count over them cannot be confirmed
+    (422 `limit_reached`, `knowledge_source_files` or `knowledge_source_bytes`), and a later run ends as `source_max_files` or
+    `source_max_bytes` before it copies. An organisation starts 60 counts and looks up 60 addresses in an hour.
+  - *Problems* are 409 `knowledge_place` with `details.reason` (`KNOWLEDGE_PLACE_PROBLEMS`); a closed place says in `closed`
+    what the administrator must do. Rollout `specs.knowledge_places` (default **off** until SRC-6), beside the switch
+    `specs.knowledge_connections`. Audit: `specs.knowledge.source_connected`, `source_confirmed`, with counts and never a name.
+  - *The next connector* adds its kind to `KNOWLEDGE_PLACE_KINDS` and answers `places` and `find`. Tests:
+    `__tests__/knowledge-places.integration.ts`, `apps/web/src/specs/knowledge/__tests__/places.test.tsx`, and
+    `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` in the browser.
+- **Search over very many passages** (SRC-3, migration `0217_knowledge_search_many.sql`, which says how it chooses). `bun
+  scripts/knowledge-bench.ts --chunks 1000000` fills a database of its own and measures it. 23 December 2026, 4 vCPU at 2.1 GHz with
+  everything on one machine, PostgreSQL 16: 50,000 files with 1,000,000 passages, 200 questions: p50 62 ms, p95 194 ms, the
+  slowest 277 ms (p95 was 3,589 ms before). Tests: `__tests__/knowledge-search-many.integration.ts`.
 - **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
   for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
   later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.
