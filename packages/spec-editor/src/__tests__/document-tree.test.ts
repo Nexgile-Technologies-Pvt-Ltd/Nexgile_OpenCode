@@ -58,7 +58,7 @@ const CASES: Record<TreeBlockType, { markdown: string; block: unknown; kind?: 't
       type: 'tasks',
       lines: [
         { type: 'task', place: 0, depth: 0, state: 'done', optional: false, id: '1.', inline: [text('Build')] },
-        { type: 'line', place: 1, depth: 1, bullet: true, inline: [text('Steps first')] },
+        { type: 'line', place: 1, depth: 1, mark: '•', inline: [text('Steps first')] },
         { type: 'meta', place: 2, depth: 1, key: 'Requirements', value: '1.1' },
         { type: 'task', place: 3, depth: 1, state: 'doing', optional: true, id: '1.1', inline: [text('Part')] },
         { type: 'code', depth: 1, block: { type: 'code', place: 4, language: 'ts', text: 'x' } },
@@ -85,6 +85,13 @@ const CASES: Record<TreeBlockType, { markdown: string; block: unknown; kind?: 't
 }
 
 describe('documentTree', () => {
+  it('a numbered line of a list that is kept line by line has its number (SCP-10)', () => {
+    const { doc } = parseSpecMarkdown('3) THE shop SHALL refund it\n   _Variants: DE_', 'requirements')
+    expect(documentTree(doc)).toEqual([
+      { type: 'tasks', lines: [{ type: 'line', place: 0, depth: 0, mark: '3)', inline: [text('THE shop SHALL refund it')] }, { type: 'meta', place: 1, depth: 1, key: 'Variants', value: 'DE' }] },
+    ])
+  })
+
   for (const [type, { markdown, block, kind }] of Object.entries(CASES)) {
     it(`reads a ${type}`, () => {
       expect(tree(markdown, kind)).toEqual([block] as never)
@@ -186,7 +193,7 @@ describe('suggestions', () => {
       { type: 'quote', blocks: documentTree(doc) },
       { type: 'list', ordered: false, start: 1, delimiter: '.', items: [documentTree(doc)] },
       { type: 'table', rows: [{ header: false, cells: [{ place: 9, align: null, inline: inlineOf(documentTree(doc)[0]) }] }] },
-      { type: 'tasks', lines: [{ type: 'line', place: 10, depth: 0, bullet: true, inline: inlineOf(documentTree(doc)[0]) }] },
+      { type: 'tasks', lines: [{ type: 'line', place: 10, depth: 0, mark: '•', inline: inlineOf(documentTree(doc)[0]) }] },
     ]
     expect(JSON.stringify(acceptedTree(nested))).not.toMatch(/change|now/)
   })

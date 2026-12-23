@@ -477,8 +477,8 @@ export class WordBody {
     }
     const rightToLeft = isRightToLeft(inlineText(line.inline))
     if (line.type === 'line') {
-      const p = this.properties({ style: 'task', indent: line.bullet ? { left: left + LIST_HANGING, hanging: LIST_HANGING } : { left, hanging: 0 }, rightToLeft, change, ...this.pageBreak() })
-      return this.paragraph(p, this.placed(line.place, line.inline, { change, before: line.bullet ? plain('•') + tab : '' }))
+      const p = this.properties({ style: 'task', indent: line.mark !== null ? { left: left + LIST_HANGING, hanging: LIST_HANGING } : { left, hanging: 0 }, rightToLeft, change, ...this.pageBreak() })
+      return this.paragraph(p, this.placed(line.place, line.inline, { change, before: line.mark !== null ? plain(line.mark) + tab : '' }))
     }
     const { words } = this.parts
     const state = { open: '', queued: words.taskQueued, doing: words.taskDoing, done: '' }[line.state]

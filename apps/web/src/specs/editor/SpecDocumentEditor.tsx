@@ -371,7 +371,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
         {other}
-        {canShowVariant && <VariantReading editor={checkedEditor === editor ? editor : null} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
+        {canShowVariant && <VariantReading client={platform} editor={checkedEditor === editor ? editor : null} orgId={orgId} projectId={projectId} documentId={documentInfo.id} kind={documentInfo.kind} title={documentInfo.title} variants={variants} shown={shownVariant} />}
         <div className={view.kind === 'live' && other === null && !(canShowVariant && shownVariant.codes.length > 0) ? 'contents' : 'hidden'} data-live-editor-area="">
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />

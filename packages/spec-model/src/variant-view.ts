@@ -11,7 +11,7 @@
  * A rule inside another (a criterion of a requirement, an item of a section) holds only where the outer one does.
  * Pure and browser-safe.
  */
-import { VARIANT_WORDS, VariantIndex, formatVariantMark, formatVariantValue, holdsFor, readVariantMark, readVariantValue, valueFor, variantKey, type Holds, type ProjectVariants, type VariantMark, type VariantSelection, type VariantValue } from './variant-marks.ts';
+import { LINE_BREAK, VARIANT_WORDS, VariantIndex, formatVariantMark, formatVariantValue, holdsFor, isVariantLine, readVariantMark, readVariantValue, valueFor, variantKey, type Holds, type ProjectVariants, type VariantMark, type VariantSelection, type VariantValue } from './variant-marks.ts';
 import { parseRequirementsMd, type ParsedRequirementsMd } from './ears.ts';
 import type { SpecLanguage } from './ears-languages.ts';
 import { parseFeatureRules, plainRuleText, splitRuleRef } from './feature-rules.ts';
@@ -61,12 +61,12 @@ function idsByLine(markdown: string, kind: string, parsed: ParsedRequirementsMd 
   return { ids, requirements };
 }
 
-/** A line of the marks: one of the two, or neither. */
-const isMarkLine = (line: string): boolean => /^\s*(?:[-*+]\s+)?[_*]/.test(line) && (readVariantMark(line) !== undefined || readVariantValue(line) !== undefined);
+/** A rule's first line as it reads: without its id, and without the sign of a line break. */
+const wordsOf = (source: string): string => plainRuleText(splitRuleRef(source.replace(LINE_BREAK, '$1')).rest);
 
 /** Whether a text has any mark at all: most documents have none, and then nothing here is worked out. */
 export function hasVariantMarks(markdown: string): boolean {
-  return /^[ \t]*(?:[-*+][ \t]+)?[_*](?:vari|val|wert)/im.test(markdown) && markdown.split(/\r?\n/).some(isMarkLine);
+  return /^[ \t]*(?:[-*+][ \t]+)?[_*](?:vari|val|wert)/im.test(markdown) && markdown.split(/\r?\n/).some(isVariantLine);
 }
 
 /** The parts of a document that can have marks, in its order. `parsed`: the requirements document, when it was read already. */
@@ -129,7 +129,7 @@ export function variantUnits(markdown: string, kind: string, parsed?: ParsedRequ
       else if (before && units[before.at]!.parent === units[at]!.parent) before = null;
       continue;
     }
-    if (isMarkLine(line)) {
+    if (isVariantLine(line)) {
       const indent = indentOf(line);
       const inside = items.filter((item) => item.indent < indent).at(-1) ?? items[0];
       // below a list of notes, after a blank line and not indented: the requirement's
@@ -147,7 +147,7 @@ export function variantUnits(markdown: string, kind: string, parsed?: ParsedRequ
     if (item && !/^\s{0,3}(?:[-*_][ \t]*){3,}$/.test(line)) {
       const indent = indentOf(line);
       items = items.filter((open) => open.indent < indent);
-      const at = add({ kind: 'item', line: i, text: plainRuleText(splitRuleRef(item[3]!).rest), parent: items.at(-1)?.at ?? section() }, item[3]!);
+      const at = add({ kind: 'item', line: i, text: wordsOf(item[3]!), parent: items.at(-1)?.at ?? section() }, item[3]!);
       items.push({ indent, at });
       paragraph = null;
       sawBlank = false;
@@ -159,7 +159,7 @@ export function variantUnits(markdown: string, kind: string, parsed?: ParsedRequ
       continue;
     }
     items = [];
-    if (paragraph === null || sawBlank) paragraph = add({ kind: 'paragraph', line: i, text: plainRuleText(splitRuleRef(line.trim()).rest), parent: section() }, line);
+    if (paragraph === null || sawBlank) paragraph = add({ kind: 'paragraph', line: i, text: wordsOf(line.trim()), parent: section() }, line);
     sawBlank = false;
   }
 
@@ -310,7 +310,7 @@ export function variantView(markdown: string, kind: string, variants: ProjectVar
   const units = variantUnits(markdown, kind);
   const finder = new ValueFinder(units);
   const lines = markdown.split(/(?<=\n)/);
-  const ending = (i: number) => /\r?\n$/.exec(lines[i]!)?.[0] ?? '';
+  const ending = (i: number) => /\\?\r?\n$/.exec(lines[i]!)?.[0] ?? '';
   const missing = new Map<string, { rule: string; name: string }>();
   const unknown = new Set<string>();
 
@@ -328,6 +328,17 @@ export function variantView(markdown: string, kind: string, variants: ProjectVar
     while (prev >= 0 && drop.has(prev)) prev--;
     const keepGap = prev >= 0 && !blank(lines[prev]);
     for (let i = from; i < (keepGap ? end : Math.max(end, after)); i++) drop.add(i);
+  };
+
+  /** A line break in front of a mark is one no more when nothing of its paragraph follows. */
+  const endBreak = (from: number) => {
+    let at = from;
+    while (at >= 0 && drop.has(at)) at--;
+    if (at < 0 || !LINE_BREAK.test(lines[at]!)) return;
+    let next = at + 1;
+    while (next < lines.length && drop.has(next)) next++;
+    const after = lines[next]?.split('\n', 1)[0];
+    if (blank(after) || [ITEM, HEADING, FENCE].some((begin) => begin.test(after!))) lines[at] = lines[at]!.replace(LINE_BREAK, '$1');
   };
 
   let left = 0;
@@ -382,6 +393,10 @@ export function variantView(markdown: string, kind: string, variants: ProjectVar
     }
   });
 
+  units.forEach((unit, at) => {
+    if (gone[at]) return;
+    for (const { line } of [...(unit.mark ? [unit.mark] : []), ...unit.values]) for (const from of [line - 1, line]) endBreak(from);
+  });
   if (options.forOthers) keepNumbers(units, gone, lines);
   // what ends the text stays as it was
   let text = lines.filter((_, i) => !drop.has(i)).join('');

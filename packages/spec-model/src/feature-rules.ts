@@ -9,6 +9,7 @@
  */
 import { STABLE_REQUIREMENT_ID_SOURCE } from './requirement-ids.ts';
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
+import { isVariantLine, LINE_BREAK } from './variant-marks.ts';
 
 /** The two sections of a feature document whose lines are rules. */
 export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const;
@@ -148,7 +149,7 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
     }
     // a list item or a paragraph, with the lines that go on with it
     const item = ITEM.exec(line);
-    if (!item && isItalicNote(line.trim())) {
+    if (!item && (isItalicNote(line.trim()) || isVariantLine(line))) {
       i++;
       continue;
     }
@@ -156,6 +157,10 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
     let j = i + 1;
     while (j < lines.length) {
       const next = lines[j]!;
+      if (isVariantLine(next)) {
+        parts.push(parts.pop()!.replace(LINE_BREAK, '$1'));
+        break;
+      }
       if (!next.trim() || HEADING.test(next) || FENCE.test(next) || ITEM.test(next) || /^\s*(?:>|\|)/.test(next) || isItalicNote(next.trim())) break;
       parts.push(next.trim());
       j++;

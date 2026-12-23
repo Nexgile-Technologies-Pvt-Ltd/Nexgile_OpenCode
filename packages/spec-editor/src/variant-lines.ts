@@ -16,7 +16,7 @@
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { formatVariantMark, formatVariantValue, readVariantMark, readVariantValue, type VariantMark, type VariantValue } from '@nexgile/spec-model/variant-marks'
+import { formatVariantMark, formatVariantValue, isVariantLine, readVariantMark, readVariantValue, type VariantMark, type VariantValue } from '@nexgile/spec-model/variant-marks'
 import { variantUnits, withVariantLines, type VariantUnit } from '@nexgile/spec-model/variant-view'
 import { parseSpecMarkdown, serializeSpecDocWithLines } from './codec.ts'
 import type { SpecDocumentKind } from './kinds.ts'
@@ -49,8 +49,6 @@ export interface VariantRules {
   tops: VariantRule['top'][]
 }
 
-const isMark = (text: string) => readVariantMark(text) !== undefined || readVariantValue(text) !== undefined
-
 /** The lines of a text block that are all in italics, as the Markdown has them. */
 function* italicLines(block: ProseMirrorNode, pos: number): Generator<{ text: string; from: number; start: number; to: number }> {
   let line = { text: '', from: pos + 1, start: pos + 1, italic: true, any: false }
@@ -69,7 +67,8 @@ function* italicLines(block: ProseMirrorNode, pos: number): Generator<{ text: st
         const one = done()
         if (one) found.push(one)
         line = { text: '', from: here, start: here + 1, italic: true, any: false }
-      } else if (piece !== '') {
+      } else if (piece !== '' && piece !== '\\') {
+        // a lone `\` is the sign of a line break that a list of criteria keeps as it is written
         line.text += piece
         if (piece.trim() !== '') {
           line.any = true
@@ -100,8 +99,8 @@ export function variantRules(doc: ProseMirrorNode, kind: SpecDocumentKind): Vari
     const mine = units.map((unit, at) => ({ unit, at })).filter(({ unit }) => unit.line >= top.line && unit.line < end)
     const blocks: Array<{ pos: number; node: ProseMirrorNode }> = []
     const visit = (node: ProseMirrorNode, pos: number) => {
-      if (node.type.name === N.specMetaLine && isMark(`_${String(node.attrs.key)}: ${String(node.attrs.value)}_`)) places.push({ type: 'meta', pos, node })
-      if (node.isTextblock && !node.type.spec.code) for (const line of italicLines(node, pos)) if (isMark(line.text)) places.push({ type: 'text', from: line.from, start: line.start, to: line.to, block: pos })
+      if (node.type.name === N.specMetaLine && isVariantLine(`_${String(node.attrs.key)}: ${String(node.attrs.value)}_`)) places.push({ type: 'meta', pos, node })
+      if (node.isTextblock && !node.type.spec.code) for (const line of italicLines(node, pos)) if (isVariantLine(line.text)) places.push({ type: 'text', from: line.from, start: line.start, to: line.to, block: pos })
     }
     if (top.node.type.name === N.heading || top.node.type.name === N.paragraph) blocks.push(top)
     visit(top.node, top.pos)

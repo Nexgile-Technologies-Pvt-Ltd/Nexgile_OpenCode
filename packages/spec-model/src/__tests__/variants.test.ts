@@ -180,10 +180,25 @@ describe('reading a document', () => {
     expect(units.filter((u) => u.mark || u.values.length > 0).map((u) => [u.id, u.mark?.mark.codes, u.values.map((v) => v.value.name)])).toEqual([['1', ['DE', 'AT'], []], ['1.1', undefined, ['Days to return']], ['1.2', ['DE'], []]]);
   });
 
+  test('typed after a line break (Shift and Enter), the lines are read, and the break goes with them', () => {
+    const typed = requirement('1. THE shop SHALL refund within {Days} days\\\n   _Variants: DE_\\\n   _Value: Days: 14; DE: 30_\n2. THE shop SHALL answer');
+    expect(parseRequirementsMd(typed).requirements[0]!.criteria.map((c) => [c.text, c.variants?.codes])).toEqual([['THE shop SHALL refund within {Days} days', ['DE']], ['THE shop SHALL answer', undefined]]);
+    expect(parseRequirements(typed).criteria.map((c) => c.text)).toEqual(['THE shop SHALL refund within {Days} days', 'THE shop SHALL answer']);
+    expect(text(typed, 'DE')).toBe(requirement('1. THE shop SHALL refund within 30 days\n2. THE shop SHALL answer'));
+    expect(text(typed, 'AT')).toBe(requirement('2. THE shop SHALL answer'));
+    // more of the paragraph follows: its break stays; and two signs are one that somebody wrote
+    expect(text('One\\\n_Variants: DE_\\\nmore\n', 'DE', COUNTRIES, 'design')).toBe('One\\\nmore\n');
+    expect(text('One\\\n_Value: Days: 14; DE: 30_\n', 'DE', COUNTRIES, 'design')).toBe('One\n\nDays: 30\n');
+    expect(text('C:\\\\\n_Variants: DE_\n', 'DE', COUNTRIES, 'design')).toBe('C:\\\\\n');
+  });
+
   test('a mark is not a rule of a feature document, and does not change the rule above it', () => {
     const feature = '## Requirements\n\n- REQ-RET-001: Refunds within {Days} days.\n  _Variants: DE_\n  _Value: Days: 14; DE: 30_\n- REQ-RET-002: A receipt.\n';
     expect(parseFeatureRules(feature).map((r) => [r.ref, r.text])).toEqual([['REQ-RET-001', 'Refunds within {Days} days.'], ['REQ-RET-002', 'A receipt.']]);
     expect(variantUnits(feature, 'feature').map((u) => [u.id, u.mark?.mark.codes])).toEqual([[null, undefined], ['REQ-RET-001', ['DE']], ['REQ-RET-002', undefined]]);
+    const typed = feature.replace('days.\n', 'days.\\\n').replace('DE_\n', 'DE_\\\n');
+    expect(parseFeatureRules(typed).map((r) => r.text)).toEqual(parseFeatureRules(feature).map((r) => r.text));
+    expect(text(typed, 'AT', COUNTRIES, 'feature')).toBe('## Requirements\n\n- REQ-RET-002: A receipt.\n');
   });
 });
 

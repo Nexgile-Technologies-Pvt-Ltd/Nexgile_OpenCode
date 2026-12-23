@@ -397,8 +397,8 @@ export function squashedPlace(block: PlacedText): PlacedText {
   return { ...block, text, positions, fingerprint: placeFingerprint(text) }
 }
 
-/** What a page of ours writes around the text of a task: its box, its number, and its state behind it. */
-const TASK = /^[☐☒] (?:[\d.]+\.? )?/
+/** What a page of ours writes around the text of a task: its box, its number, and its state behind it; and before a numbered line of such a list. */
+const TASK = /^(?:[☐☒] (?:[\d.]+\.? )?|\d{1,9}[.)] )/
 
 /** The text of each block of the page as its document has it, and how many characters of the page stand before that. */
 export function ownTexts(published: readonly string[], live: readonly PlacedText[]): Array<{ text: string; before: number }> {

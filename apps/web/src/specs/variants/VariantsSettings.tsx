@@ -22,6 +22,7 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
@@ -134,6 +135,8 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   )
 }
 
+const COLUMNS = ['specs.variants.state.rulesOnly', 'specs.variants.state.rulesNot', 'specs.variants.state.missing', 'specs.variants.state.tests'] as const
+
 /** What each variant lacks, its tests, and the documents with marks. */
 export function VariantsState({ state, dimensions, place }: { state: SpecVariantStates; dimensions: readonly SpecVariantDimension[]; place: { orgSlug: string; projectKey: string } }) {
   const { t } = useTranslation()
@@ -148,8 +151,8 @@ export function VariantsState({ state, dimensions, place }: { state: SpecVariant
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="px-3 py-2 text-start font-medium">{t('specs.variants.state.variant')}</th>
-                {(['rulesOnly', 'rulesNot', 'missing', 'tests'] as const).map((key) => (
-                  <th key={key} scope="col" className="px-3 py-2 text-end font-medium">{t(`specs.variants.state.${key}`)}</th>
+                {COLUMNS.map((key) => (
+                  <th key={key} scope="col" className="px-3 py-2 text-end font-medium">{t(key)}</th>
                 ))}
               </tr>
             </thead>
@@ -178,10 +181,13 @@ export function VariantsState({ state, dimensions, place }: { state: SpecVariant
         ) : (
           <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border" data-variants-documents={state.documents.length}>
             {state.documents.map((document) => {
+              // the title of its spec, which has several documents
+              const kind = document.specSlug === null ? undefined : DOCUMENT_KIND_KEYS[document.kind]
+              const title = kind ? t('specs.agent.drawer.specDocument', { spec: document.title, document: t(kind) }) : document.title
               const href = documentPath({ documentId: document.id, kind: document.kind, name: document.name, specSlug: document.specSlug }, place)
               return (
                 <li key={document.id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-variants-document={document.id}>
-                  <span className="min-w-0 wrap-anywhere" dir="auto">{href ? <ShellLink href={href}>{document.title}</ShellLink> : document.title}</span>
+                  <span className="min-w-0 wrap-anywhere" dir="auto">{href ? <ShellLink href={href}>{title}</ShellLink> : title}</span>
                   <span>
                     {t('specs.variants.state.rules', { count: document.rules })}
                     {document.errors > 0 && <span className="text-destructive">{` · ${t('specs.variants.state.errors', { count: document.errors })}`}</span>}
