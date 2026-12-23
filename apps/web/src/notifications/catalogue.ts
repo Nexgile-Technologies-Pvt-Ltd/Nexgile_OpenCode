@@ -26,11 +26,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
  * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has no guests
- * (SGN-2), and each of their sentences speaks of an organisation or of its other people. The preferences page leaves
- * them out where its settings are for a personal space, so no row there is about an organisation the person does not
- * have.
+ * (SGN-2) and nobody to pass things on to (SGN-9), and each of their sentences speaks of an organisation or of its
+ * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
+ * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'member.joined', 'org.deletion_scheduled', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'handover.left', 'handover.passed_on', 'member.joined', 'org.deletion_scheduled', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
 
 /** The types to list for a space: all of them, or in a personal space those it can be sent. */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean } | null | undefined): readonly T[] {

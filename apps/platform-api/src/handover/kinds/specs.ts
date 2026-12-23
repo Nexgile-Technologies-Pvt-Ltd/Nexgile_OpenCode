@@ -1,0 +1,314 @@
+/** A project and its specs: who owns the project, who wrote most of a spec or feature, who approves, whose view it is. */
+import type { OrgTx } from '@nexgile/db'
+import type { ApprovalPolicy, HandoverRefusal, SpecPhase } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
+import { policyOf } from '../../specs/approval-policy.ts'
+import { mayApprove, updatePolicyOf } from '../../specs/approvals.ts'
+import { notifyRightsChanged } from '../../specs/collab/rights.ts'
+import { uuidArray } from '../../specs/work-items/rules.ts'
+import { columnKind, NONE, textArray, totalOf, type Fragment, type OwnedKind, type Thing } from '../kind.ts'
+import { placesIn, placesOf, withPlaces } from '../places.ts'
+
+const inScope = (tx: OrgTx, column: Fragment, projectId: string | null): Fragment => (projectId ? tx.fragment`and ${column} = ${projectId}` : tx.fragment``)
+
+// ── a project whose only Owner they are ─────────────────────────────────────
+
+const project: OwnedKind = (() => {
+  const columns = (tx: OrgTx) => tx.fragment`p.id::text as id, p.id::text as "projectId", p.name as title, p.key as ref`
+  const otherOwner = (tx: OrgTx, userId: string | null) => tx.fragment`exists (
+    select 1 from spec_project_members o join memberships m on m.org_id = o.org_id and m.user_id = o.user_id
+    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
+  return {
+    kind: 'project',
+    covers: ['spec_project_members.user_id'],
+    needs: 'org_editor',
+    nobody: false,
+    async owned(tx, { userId, scope, limit }) {
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          select ${columns(tx)}, count(*) over ()::int as total from spec_projects p
+          join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${userId}::uuid and pm.role = 'owner'
+          where p.org_id = ${tx.orgId} and p.archived_at is null ${inScope(tx, tx.fragment`p.id`, scope.projectId)} and not ${otherOwner(tx, userId)}
+          order by p.id limit ${limit}`,
+      )
+    },
+    async left(tx, rows) {
+      return tx.named('handover.left')<Thing>`
+        select ${columns(tx)} from spec_projects p
+        where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and p.archived_at is null and not ${otherOwner(tx, null)}
+        order by p.id`
+    },
+    async give(tx, env, g) {
+      for (const p of g.things) {
+        const [before] = await tx.named('handover.project_member')<{ role: string }>`select role from spec_project_members where project_id = ${p.id} and user_id = ${g.to}::uuid for update`
+        await tx.named('handover.project_owner')`
+          insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
+          values (${tx.orgId}, ${p.id}, ${g.to}::uuid, 'owner', ${g.actor.userId}::uuid, ${g.at}, ${g.at})
+          on conflict (project_id, user_id) do update set role = 'owner', updated_at = excluded.updated_at`
+        await recordSpecsEvent(tx, env.approvals.events, {
+          projectId: p.id,
+          verb: before ? 'specs.member.role_changed' : 'specs.member.added',
+          objectType: 'user',
+          objectId: g.to!,
+          ...eventActor(g.actor),
+          data: before ? { project_id: p.id, from: before.role, to: 'owner' } : { project_id: p.id, role: 'owner' },
+          meta: g.actor.meta,
+        } as Parameters<typeof recordSpecsEvent>[2])
+        await notifyRightsChanged(tx, p.id)
+      }
+      return NONE
+    },
+  }
+})()
+
+// ── a spec, a feature: who wrote most of it in the last year ────────────────
+
+const authored = (kind: 'spec' | 'feature'): OwnedKind => {
+  const spec = kind === 'spec'
+  const table = (tx: OrgTx) => (spec ? tx.fragment`specs x` : tx.fragment`spec_documents x`)
+  const open = (tx: OrgTx) => (spec ? tx.fragment`x.deleted_at is null and x.finished_at is null` : tx.fragment`x.deleted_at is null and x.kind = 'feature'`)
+  const columns = (tx: OrgTx) => tx.fragment`x.id::text as id, x.project_id::text as "projectId", x.title, ${spec ? tx.fragment`x.slug` : tx.fragment`null::text`} as ref`
+  const live = (tx: OrgTx) => tx.fragment`join spec_projects p on p.org_id = x.org_id and p.id = x.project_id and p.archived_at is null`
+  return {
+    kind,
+    covers: ['spec_document_versions.created_by'],
+    needs: 'editor',
+    nobody: true,
+    kept: true,
+    async owned(tx, { userId, scope, limit }) {
+      // Each version names everybody who wrote since the one before it; what is not in a version yet counts as one more.
+      // The first version of a document has no authors: while nobody wrote in it, it is with the person who made it.
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          with wrote as materialized (
+            select distinct ${spec ? tx.fragment`d.spec_id` : tx.fragment`d.id`} as id
+            from spec_documents d
+            where d.org_id = ${tx.orgId} and d.deleted_at is null ${inScope(tx, tx.fragment`d.project_id`, scope.projectId)}
+              and ${spec ? tx.fragment`d.spec_id is not null` : tx.fragment`d.kind = 'feature'`}
+              and (d.authors_since_version @> array[${userId}::uuid] or exists (
+                select 1 from spec_document_versions v
+                where v.org_id = d.org_id and v.document_id = d.id and v.created_at > now() - interval '1 year'
+                  and (v.authors @> array[${userId}::uuid] or (v.authors = '{}' and v.created_by = ${userId}::uuid))))
+          ), first_author as (
+            select w.id, (
+              select a.user_id from (
+                select who.user_id, v.created_at as at, who.changes from spec_documents d
+                  join spec_document_versions v on v.org_id = d.org_id and v.document_id = d.id and v.created_at > now() - interval '1 year'
+                  cross join lateral (select unnest(v.authors), 1 union all select v.created_by, 0 where v.authors = '{}' and v.created_by is not null) who (user_id, changes)
+                  where d.org_id = ${tx.orgId} and ${spec ? tx.fragment`d.spec_id = w.id` : tx.fragment`d.id = w.id`}
+                union all
+                select unnest(d.authors_since_version), d.updated_at, 1 from spec_documents d
+                  where d.org_id = ${tx.orgId} and ${spec ? tx.fragment`d.spec_id = w.id` : tx.fragment`d.id = w.id`}
+              ) a group by a.user_id order by sum(a.changes) desc, max(a.at) desc, a.user_id limit 1
+            ) as user_id from wrote w
+          )
+          select ${columns(tx)}, count(*) over ()::int as total from ${table(tx)} ${live(tx)}
+            left join handover_things h on h.org_id = x.org_id and h.kind = ${kind} and h.object_id = x.id::text
+          where x.org_id = ${tx.orgId} and ${open(tx)} ${inScope(tx, tx.fragment`x.project_id`, scope.projectId)}
+            and (h.owner_user_id = ${userId}::uuid or (h.id is null and exists (select 1 from first_author f where f.id = x.id and f.user_id = ${userId}::uuid)))
+          order by x.id limit ${limit}`,
+      )
+    },
+    async left(tx, rows) {
+      return tx.named('handover.left')<Thing>`
+        select ${columns(tx)} from ${table(tx)} ${live(tx)}
+        where x.org_id = ${tx.orgId} and x.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and ${open(tx)}
+        order by x.id`
+    },
+    // handover_things keeps the new person
+    give: async () => NONE,
+  }
+}
+
+// ── approval steps that name them ───────────────────────────────────────────
+
+const approvalStep: OwnedKind = {
+  kind: 'approval_step',
+  covers: [],
+  // whoever only reads or comments counts for no approval
+  needs: 'editor',
+  nobody: false,
+  async owned(tx, { userId, scope, limit }) {
+    const rows = await tx.named('handover.owned')<Thing & { total: number; policy: unknown; steps: unknown }>`
+      select s.id::text as id, s.project_id::text as "projectId", s.title, s.slug as ref, s.approval_policy as policy, s.approval_steps as steps, count(*) over ()::int as total
+      from specs s join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
+      where s.org_id = ${tx.orgId} and s.deleted_at is null and s.finished_at is null ${inScope(tx, tx.fragment`s.project_id`, scope.projectId)}
+        and (s.approval_policy -> 'approvers' @> to_jsonb(array[${userId}::text]) or strpos(s.approval_steps::text, ${userId}) > 0)
+      order by s.id limit ${limit}`
+    return totalOf(rows.map(({ policy, steps, ...t }) => ({ ...t, detail: { places: placesOf(policyOf(policy, steps), userId) } })))
+  },
+  // once somebody changed the policy after they left, the step was looked at
+  async left(tx, rows) {
+    return tx.named('handover.left')<Thing>`
+      select s.id::text as id, s.project_id::text as "projectId", s.title, s.slug as ref, n.detail
+      from unnest(${uuidArray(rows.map((r) => r.objectId))}::uuid[], ${textArray(rows.map((r) => r.createdAt.toISOString()))}::text[], ${textArray(rows.map((r) => JSON.stringify(r.detail ?? {})))}::text[]) as raw (id, at, detail)
+      cross join lateral (select raw.at::timestamptz as at, raw.detail::jsonb as detail) n
+      join specs s on s.org_id = ${tx.orgId} and s.id = raw.id
+      join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
+      where s.deleted_at is null and s.finished_at is null
+        and not exists (select 1 from spec_activity a where a.org_id = s.org_id and a.spec_id = s.id and a.verb = 'specs.approval_policy.changed' and a.at > n.at)
+      order by s.id`
+  },
+  async give(tx, env, g) {
+    const stayed = new Map<string, HandoverRefusal>()
+    for (const t of g.things) {
+      const [row] = await tx.named('handover.policy')<{ policy: unknown; steps: unknown }>`select approval_policy as policy, approval_steps as steps from specs where org_id = ${tx.orgId} and id = ${t.id} for no key update`
+      if (!row) continue
+      const policy = policyOf(row.policy, row.steps)
+      const live = g.from ? placesOf(policy, g.from) : []
+      const patch = withPlaces(policy, live.length > 0 ? live : placesIn(t.detail), g.from, g.to!)
+      if (!patch) continue
+      if (!(await tried(() => updatePolicyOf(env.approvals, tx, g.actor, t.id, patch)))) stayed.set(t.id, 'refused')
+    }
+    return stayed
+  },
+}
+
+/** False when the change was refused before it wrote anything, as the checks of these modules do. */
+export async function tried(change: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await change()
+    return true
+  } catch (err) {
+    if (err instanceof ApiError) return false
+    throw err
+  }
+}
+
+// ── review requests ─────────────────────────────────────────────────────────
+
+const reviewRequest: OwnedKind = (() => {
+  const from = (tx: OrgTx) => tx.fragment`specs s join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null`
+  /** Phases of a spec that wait for an approval. */
+  const waits = (tx: OrgTx, phase: Fragment) => tx.fragment`s.deleted_at is null and s.finished_at is null and s.workflow -> 'approvals' -> ${phase} is null`
+  return {
+    kind: 'review_request',
+    covers: ['spec_review_requests.requested_of'],
+    needs: 'role',
+    nobody: false,
+    async owned(tx, { userId, scope, limit }) {
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          select s.id || ':' || r.phase as id, s.project_id::text as "projectId", s.title, s.slug as ref, count(*) over ()::int as total
+          from ${from(tx)} join lateral (
+            select distinct q.phase from spec_review_requests q where q.org_id = s.org_id and q.spec_id = s.id and q.closed_at is null and ${userId}::uuid = any(q.requested_of)
+          ) r on true
+          where s.org_id = ${tx.orgId} ${inScope(tx, tx.fragment`s.project_id`, scope.projectId)} and ${waits(tx, tx.fragment`r.phase`)}
+          order by s.id, r.phase limit ${limit}`,
+      )
+    },
+    // a request of only them goes with them: it still is one until somebody else of the organisation is asked
+    async left(tx, rows) {
+      return tx.named('handover.left')<Thing>`
+        select n.id, s.project_id::text as "projectId", s.title, s.slug as ref
+        from unnest(${textArray(rows.map((r) => r.objectId))}::text[]) as n (id)
+        join ${from(tx)} on s.org_id = ${tx.orgId} and s.id = split_part(n.id, ':', 1)::uuid
+        where ${waits(tx, tx.fragment`split_part(n.id, ':', 2)`)} and not exists (
+          select 1 from spec_review_requests q join memberships m on m.org_id = q.org_id and m.user_id = any(q.requested_of)
+          where q.org_id = s.org_id and q.spec_id = s.id and q.phase = split_part(n.id, ':', 2) and q.closed_at is null)
+        order by n.id`
+    },
+    async give(tx, _env, g) {
+      const stayed = new Map<string, HandoverRefusal>()
+      for (const t of g.things) {
+        const [specId, phase] = t.id.split(':') as [string, SpecPhase]
+        const [spec] = await tx.named('handover.policy')<{ policy: unknown; steps: unknown }>`select approval_policy as policy, approval_steps as steps from specs where org_id = ${tx.orgId} and id = ${specId}`
+        if (!spec || !t.projectId) continue
+        const approvalPolicy: ApprovalPolicy = policyOf(spec.policy, spec.steps)
+        if (!(await mayApprove(tx, { userId: g.to!, source: 'person' }, { id: specId, projectId: t.projectId, approvalPolicy }, phase))) {
+          stayed.set(t.id, 'may_not_approve')
+          continue
+        }
+        const moved = await tx.named('handover.review_request')`
+          update spec_review_requests set requested_of = (select array_agg(distinct case when who = ${g.from}::uuid then ${g.to}::uuid else who end) from unnest(requested_of) as who)
+          where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and closed_at is null and ${g.from}::uuid = any(requested_of) returning id`
+        if (moved.length > 0) continue
+        await tx.named('handover.review_request_new')`
+          insert into spec_review_requests (id, org_id, project_id, spec_id, phase, requested_by, requested_of, created_at)
+          values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${t.projectId}, ${specId}, ${phase}, ${g.actor.userId}, array[${g.to}::uuid], ${g.at})`
+      }
+      return stayed
+    },
+  }
+})()
+
+// ── security contacts, shared views ─────────────────────────────────────────
+
+const securityContact: OwnedKind = (() => {
+  const columns = (tx: OrgTx) => tx.fragment`p.id::text as id, p.id::text as "projectId", p.name as title, p.key as ref`
+  return {
+    kind: 'security_contact',
+    covers: ['spec_security_contacts.user_id'],
+    needs: 'role',
+    nobody: true,
+    async owned(tx, { userId, scope, limit }) {
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          select ${columns(tx)}, count(*) over ()::int as total from spec_projects p join spec_security_contacts c on c.org_id = p.org_id and c.project_id = p.id and c.user_id = ${userId}::uuid
+          where p.org_id = ${tx.orgId} and p.archived_at is null ${inScope(tx, tx.fragment`p.id`, scope.projectId)} order by p.id limit ${limit}`,
+      )
+    },
+    async left(tx, rows) {
+      return tx.named('handover.left')<Thing>`
+        select ${columns(tx)} from spec_projects p
+        where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and p.archived_at is null and not exists (
+          select 1 from spec_security_contacts c join memberships m on m.org_id = c.org_id and m.user_id = c.user_id where c.org_id = p.org_id and c.project_id = p.id)
+        order by p.id`
+    },
+    async give(tx, _env, g) {
+      const ids = uuidArray(g.things.map((t) => t.id))
+      if (g.to) {
+        await tx.named('handover.security_contact')`
+          insert into spec_security_contacts (org_id, project_id, user_id, added_by, created_at)
+          select ${tx.orgId}, n.id, ${g.to}::uuid, ${g.actor.userId}::uuid, ${g.at} from unnest(${ids}::uuid[]) as n (id) on conflict do nothing`
+      }
+      await tx.named('handover.security_contact_gone')`delete from spec_security_contacts where org_id = ${tx.orgId} and project_id = any(${ids}::uuid[]) and user_id = ${g.from}::uuid`
+      return NONE
+    },
+  }
+})()
+
+/** Whom a project names for the requests of others (SGN-5); its Owners and Admins answer when it names nobody. */
+const requestContact: OwnedKind = (() => {
+  const columns = (tx: OrgTx) => tx.fragment`p.id::text as id, p.id::text as "projectId", p.name as title, p.key as ref`
+  const named = (tx: OrgTx) => tx.fragment`p.settings #>> '{requests,personId}'`
+  return {
+    kind: 'request_contact',
+    covers: [],
+    needs: 'editor',
+    nobody: true,
+    async owned(tx, { userId, scope, limit }) {
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          select ${columns(tx)}, count(*) over ()::int as total from spec_projects p
+          where p.org_id = ${tx.orgId} and p.archived_at is null and ${named(tx)} = ${userId}::text ${inScope(tx, tx.fragment`p.id`, scope.projectId)} order by p.id limit ${limit}`,
+      )
+    },
+    async left(tx, rows) {
+      return tx.named('handover.left')<Thing>`
+        select ${columns(tx)} from spec_projects p
+        where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and p.archived_at is null
+          and not exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id::text = ${named(tx)})
+        order by p.id`
+    },
+    async give(tx, _env, g) {
+      await tx.named('handover.request_contact')`
+        update spec_projects p set settings = jsonb_set(p.settings, '{requests,personId}', coalesce(to_jsonb(${g.to}::text), 'null'::jsonb)), updated_at = greatest(p.updated_at, ${g.at})
+        where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(g.things.map((t) => t.id))}::uuid[]) and p.settings ? 'requests'`
+      return NONE
+    },
+  }
+})()
+
+const savedView = columnKind({
+  kind: 'saved_view',
+  covers: 'spec_saved_views.owner_user_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`spec_saved_views`,
+  owner: (tx) => tx.fragment`owner_user_id`,
+  open: (tx) => tx.fragment`x.shared`,
+  title: (tx) => tx.fragment`x.name`,
+})
+
+export const SPEC_KINDS: readonly OwnedKind[] = [project, authored('spec'), authored('feature'), approvalStep, reviewRequest, securityContact, requestContact, savedView]

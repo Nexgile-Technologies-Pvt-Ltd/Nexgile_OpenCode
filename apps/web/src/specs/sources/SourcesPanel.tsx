@@ -4,9 +4,10 @@
  * who may edit the document (not while it is approved). While a version is shown in place of the text, the tab lists
  * the sources that version had.
  *
- * RUL-1.2: when a push changed the lines that a rule rests on, the tab says at the top how many sources there are to
- * check, and shows only those on a press; **Still right** takes the new lines over. Of a feature it also says how many of
- * its files hold evidence (`EvidenceFiles`). DBR-4: under the lines of a rule, **Uses** says what else uses their routine.
+ * RUL-1.2, TRC-2: when a push changed the lines that a rule rests on, or a new version of a file the passage, the tab
+ * says at the top how many sources there are to check, and shows only those on a press; **Still right** takes the new
+ * lines or words over. Of a feature it also says how many of its files hold evidence (`EvidenceFiles`). DBR-4: under the
+ * lines of a rule, **Uses of** its routine says what else uses it.
  *
  * The list lives in the document's store (`store.ts`), which the marks in the text share: a pressed mark opens the tab
  * with the focus on its place, and a place's name leads back to the text.
@@ -15,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
+import { useShellSearch } from '../../shell/router'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { UsesPanel, usesOfCode } from '../code-uses/UsesPanel'
@@ -22,18 +24,18 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import type { SpecDocumentContext } from '../editor/registries'
-import { projectOfPath } from '../paths'
+import { placeOf, projectOfPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
-import { groupSources, groupsToCheck, isSource, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
+import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
 import { goToPlace, startAddingSource } from './useRequirementSources'
 
 /**
- * RUL-1.2: whether this person may say that changed lines are still right: who may edit the document, also while it is
+ * RUL-1.2, TRC-2: whether this person may say that what changed is still right: who may edit the document, also while it is
  * approved (its text stays), and is in the project (nobody else sees the code).
  */
 export const mayConfirmSources = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared'>): boolean => ctx.allowed.includes('document.edit') && ctx.shared !== true
@@ -148,6 +150,17 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     at?.scrollIntoView({ block: 'nearest' })
   }, [onlyToCheck, shown])
 
+  // TRC-2: the address asks for a place (a link of the page "Sources to check"): once, when there is a list to show it in
+  const linked = placeOf(useShellSearch())
+  const followed = useRef<string | null>(null)
+  useEffect(() => {
+    if (linked === null) followed.current = null
+    else if (snapshot.status === 'ready' && followed.current !== linked) {
+      followed.current = linked
+      store.show(linked)
+    }
+  }, [linked, snapshot.status, store])
+
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
   useEffect(() => {
@@ -162,17 +175,18 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId && !c.deletedAt))
 
   const stillRight = (source: RequirementSource) => {
-    if (confirming || !source.code?.changedAt) return
+    const changedAt = changedAtOf(source)
+    if (confirming || changedAt === null) return
     setConfirming(source.id)
     setConfirmProblem(null)
     setNotice(null)
-    client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt: source.code.changedAt } }).then(
+    client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt } }).then(
       (next) => {
         setConfirming(null)
         // the button goes: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed
         const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
         store.put(next)
-        setNotice(t('specs.sources.code.confirmed'))
+        setNotice(t(source.code ? 'specs.sources.code.confirmed' : 'specs.sources.change.confirmed'))
         ;(group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
       },
       (error: unknown) => {
@@ -218,7 +232,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         }}
         onPlace={version ? null : (anchor) => goToPlace(editor, kind, anchor)}
         onRemove={mayEdit && !version ? setRemoving : null}
-        onStillRight={evidence && !version && mayConfirmSources(ctx) ? stillRight : null}
+        onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        codeOn={evidence}
         confirming={confirming}
         confirmProblem={confirmProblem}
         usesOf={page && ((code) => {

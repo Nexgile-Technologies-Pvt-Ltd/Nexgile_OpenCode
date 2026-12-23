@@ -48,10 +48,12 @@ export function lastDay(day: string, locale: string): string {
   return Number.isFinite(at) ? dateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(at)) : day
 }
 
-/** Why the policy lets nobody approve yet: open comments, pending suggestions; null when nothing is in the way. */
+/** Why the policy lets nobody approve yet: open comments, pending suggestions, open points (REG-1.3), sources that changed (TRC-2); null when nothing is in the way. */
 export function blockedKey(blockedBy: GuestSigningView['blockedBy']): string | null {
   if (blockedBy.comments > 0) return 'web.guest.signing.blockedByComments'
-  return blockedBy.suggestions > 0 ? 'web.guest.signing.blockedBySuggestions' : null
+  if (blockedBy.suggestions > 0) return 'web.guest.signing.blockedBySuggestions'
+  if (blockedBy.openPoints > 0) return 'web.guest.signing.blockedByPoints'
+  return blockedBy.sources ? 'web.guest.signing.blockedBySources' : null
 }
 
 export interface GuestProblem extends ApprovalProblem {

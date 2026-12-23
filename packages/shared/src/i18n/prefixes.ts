@@ -256,6 +256,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   skillsLibrary: 'specs',
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
+  sourcesToCheck: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
@@ -269,13 +270,17 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3).
   parity: 'specs',
   transition: 'specs',
-  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2).
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
+  // passing on what somebody looks after, SGN-9).
   docFiles: 'specs',
   projectRequests: 'specs',
   guests: 'specs',
-  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
+  handover: 'specs',
+  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
+  // specs that change the same, IMP-6).
   security: 'specs',
   urgentFixes: 'specs',
+  overlaps: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).
@@ -353,6 +358,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
+  'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.

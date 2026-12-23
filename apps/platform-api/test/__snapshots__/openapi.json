@@ -7841,6 +7841,9 @@
                           "downloadable": {
                             "type": "boolean"
                           },
+                          "comparable": {
+                            "type": "boolean"
+                          },
                           "personalData": {
                             "anyOf": [
                               {
@@ -7923,6 +7926,7 @@
                           "uploadedBy",
                           "uploadedAt",
                           "downloadable",
+                          "comparable",
                           "personalData"
                         ],
                         "additionalProperties": false

@@ -9,6 +9,8 @@
  * - `CopyQuestionLine` asks on a file's own row whether it replaces the one that counts, when it came later;
  *   `ReplacedLine` says there what a file was replaced by.
  *
+ * TRC-2: `CompareVersionsDialog` shows an earlier version of one file beside the one of now, in the same view.
+ *
  * After each decision the dialog says what changed and takes the focus there, since the button that was pressed may be gone.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType } from 'react'
@@ -190,20 +192,30 @@ export function CopyGroup({ group, projectId, locale, busy, onDecide, onCompare 
   )
 }
 
-/** Where the texts of two files differ. */
-export function CompareFiles({ client, orgId, from, to, backLabel, problemOf, onBack }: { client: Client; orgId: string; from: Pick<KnowledgeCopy, 'id'>; to: Pick<KnowledgeCopy, 'id'>; backLabel: string; problemOf(error: unknown): SpecsProblem; onBack(): void }) {
+interface ComparisonViewProps {
+  /** Reads the two texts; the same function as long as they are the same two. */
+  read(): Promise<KnowledgeComparison>
+  /** What the two sides are called: the files' names when absent. */
+  names?: { from: string; to: string }
+  backLabel: string
+  problemOf(error: unknown): SpecsProblem
+  onBack(): void
+}
+
+/** Where two texts differ, in the view of a document's versions. */
+export function ComparisonView({ read, names, backLabel, problemOf, onBack }: ComparisonViewProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; both: KnowledgeComparison } | { status: 'error'; problem: SpecsProblem }>({ status: 'loading' })
   useEffect(() => {
     let live = true
-    client.call('specs.knowledge.copies.compare', { params: { orgId, fileId: from.id, otherId: to.id } }).then(
+    read().then(
       (both) => live && setState({ status: 'ready', both }),
       (error) => live && setState({ status: 'error', problem: problemOf(error) }),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, from.id, to.id, problemOf])
+  }, [read, problemOf])
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.versions.compare.loading')} />
   if (state.status === 'error')
     return (
@@ -216,8 +228,47 @@ export function CompareFiles({ client, orgId, from, to, backLabel, problemOf, on
   return (
     <div className="flex min-w-0 flex-col gap-2" data-knowledge-comparison="">
       {(both.from.cut || both.to.cut) && <p role="note" className="text-label-sm text-foreground/70">{t('specs.knowledge.copies.cut', { max: KNOWLEDGE_COMPARE_MAX_CHARS })}</p>}
-      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={{ from: both.from.name, to: both.to.name }} onBack={onBack} backLabel={backLabel} />
+      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={names ?? { from: both.from.name, to: both.to.name }} onBack={onBack} backLabel={backLabel} />
     </div>
+  )
+}
+
+/** Where the texts of two files differ. */
+export function CompareFiles({ client, orgId, from, to, ...view }: { client: Client; orgId: string; from: Pick<KnowledgeCopy, 'id'>; to: Pick<KnowledgeCopy, 'id'> } & Omit<ComparisonViewProps, 'read' | 'names'>) {
+  const read = useCallback(() => client.call('specs.knowledge.copies.compare', { params: { orgId, fileId: from.id, otherId: to.id } }), [client, orgId, from.id, to.id])
+  return <ComparisonView read={read} {...view} />
+}
+
+export interface CompareVersionsDialogProps {
+  client: Client
+  orgId: string
+  file: Pick<KnowledgeFile, 'id' | 'name' | 'currentVersion'>
+  /** The earlier version. */
+  version: number
+  problemOf(error: unknown): SpecsProblem
+  onClose(): void
+  /** The dialog itself; tests that render without a page give their own. */
+  Frame?: ComponentType<SettingsDialogProps>
+}
+
+/** TRC-2: an earlier version of a file beside the one that is searched now. */
+export function CompareVersionsDialog({ client, orgId, file, version, problemOf, onClose, Frame = SettingsDialog }: CompareVersionsDialogProps) {
+  const { t } = useTranslation()
+  const read = useCallback(() => client.call('specs.knowledge.versions.compare', { params: { orgId, fileId: file.id, version }, query: {} }), [client, orgId, file.id, version])
+  const nameOf = (n: number) => t('specs.knowledge.versions.version', { version: n })
+  return (
+    <Frame
+      name="knowledge-versions"
+      title={t('specs.knowledge.versions.compareTitle', { name: file.name })}
+      description={<p>{t('specs.knowledge.versions.compareIntro', { from: version, to: file.currentVersion })}</p>}
+      wide="xl"
+      scrollBody
+      busy={false}
+      onClose={onClose}
+      actions={<SecondaryButton onClick={onClose} data-knowledge-versions-close="">{t('specs.knowledge.copies.close')}</SecondaryButton>}
+    >
+      <ComparisonView read={read} names={{ from: nameOf(version), to: nameOf(file.currentVersion) }} problemOf={problemOf} backLabel={t('specs.knowledge.copies.close')} onBack={onClose} />
+    </Frame>
   )
 }
 

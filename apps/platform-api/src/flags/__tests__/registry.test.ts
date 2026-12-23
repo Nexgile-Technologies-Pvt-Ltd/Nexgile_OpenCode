@@ -65,6 +65,7 @@ describe('the registry', () => {
       'specs.knowledge.org.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
+      'specs.knowledge.versions.compare': 'specs.source_changes',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
@@ -89,8 +90,11 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      // IMP-6: open specs that change the same
+      'specs.overlaps.list': 'specs.overlaps',
+      'specs.overlaps.agree': 'specs.overlaps',
+      'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
-      'specs.sources.confirm': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
@@ -140,8 +144,10 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
-      // SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
+      // SRC-3, SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.findPlace': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.recount': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
@@ -337,6 +343,10 @@ describe('the registry', () => {
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    // SGN-9: passing on, its lists too
+    for (const id of ['handover.org.people', 'handover.org.things', 'handover.org.passOn', 'handover.project.people', 'handover.project.things', 'handover.project.passOn', 'handover.requests.list', 'handover.requests.answer']) {
+      expect(routes.get(id)).toEqual(['specs.handover'])
+    }
     // SAG-03: publishing and installing library skills are behind the Skills Library's kill switch (browsing, review,
     // deprecation and uninstalling are not; the lists answer revision `disabled` instead)
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
@@ -350,6 +360,15 @@ describe('the registry', () => {
       'guest.documents.list',
       'guest.documents.sendBack',
       'guest.documents.withdrawApproval',
+      // SGN-9: passing on
+      'handover.org.passOn',
+      'handover.org.people',
+      'handover.org.things',
+      'handover.project.passOn',
+      'handover.project.people',
+      'handover.project.things',
+      'handover.requests.answer',
+      'handover.requests.list',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

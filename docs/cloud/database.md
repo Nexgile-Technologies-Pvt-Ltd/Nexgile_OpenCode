@@ -978,6 +978,31 @@ The base tables:
   account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
   read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
   `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
+- `0228_handover.sql` (SGN-9, [../specs/handover.md](../specs/handover.md)) adds `handover_things` on the tenant convention:
+  a thing somebody looked after that nobody took yet (they left, or it was given to nobody), a connection somebody was asked
+  to look after, and who looks after what has no column for its person (specs, features, connections). `kind` and `object_id`
+  name the thing without a foreign key; what is gone, closed or taken is left out when the rows are read. Rows go with their
+  project; deleted people are set to null, with the name kept for the list. Expand only.
+- `0229_knowledge_source_preview.sql` (SRC-3, [../specs/knowledge.md](../specs/knowledge.md#choose-what-is-copied-from-sharepoint))
+  lets a run of a source stop before its first copy, for a person to confirm its numbers. `knowledge_sync_runs` gets `preview`,
+  `filters`, `found` (files and bytes by type and by reason, no name), `counted_at`, `confirmed_at` and `confirmed_by` (set to
+  null once the person is deleted); `knowledge_sources.place` keeps the chosen place as a person knows it. Expand only.
+- `0230_knowledge_search_many.sql` (SRC-3) replaces both functions `knowledge_search_languages` (0160, 0209), with the same
+  parameters and columns, so that a search over a million passages answers in 0.3 s. While the files a person may read have at
+  most 10,000 passages, all that match are ranked, as before; above that 10,000 are, chosen by the rarest words and by how near
+  they are to the start of their files. `knowledge_search_passages` does it for one language and `search_rows_expected` asks
+  the planner how common a word is; neither is granted to anyone. The words of the passages written from now on are kept
+  in the row (`knowledge_chunks.tsv`, storage `main`); no row is rewritten. Measure it with `bun
+  apps/platform-api/scripts/knowledge-bench.ts --files 50000 --chunks 1000000`. Expand only.
+- `0231_spec_overlaps.sql` (IMP-6, [../specs/overlaps.md](../specs/overlaps.md)) adds two tables on the tenant convention:
+  `spec_design_files`, the files a spec's design names with the repository each is in, and `spec_overlaps`, one row for a
+  pair of open specs that were found to change the same, with what a person says was agreed. What the two share is worked out
+  when it is read, never stored. `specs.design_files_at` says that a design's files were read once; null for a spec from
+  before. Rows go with either spec. Expand only.
+- `0232_sources_to_check.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#sources-to-check)) adds to `requirement_sources` who said
+  last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
+  `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
+  already). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -2,7 +2,8 @@
  * The sources of a document by place (TRC-1.3), as the Sources tab lists them: what each one names, with its version,
  * the headings above the words and the words themselves, who named it and when. A source whose file or item the reader
  * may not open is "A source you cannot open" and nothing more: the server sends no more either. Lines of code (RUL-1)
- * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`).
+ * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
+ * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`).
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +17,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
 import { groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
+import { PassageChange, StillRight } from './PassageChange'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
 export function workItemHref(name: string | null, pathname: string): string | null {
@@ -41,8 +43,10 @@ export interface SourceItemProps {
   onRemove: ((source: RequirementSource) => void) | null
   /** The thread of a comment in this document opens; null when it is not known here. */
   onOpenComment?: ((commentId: string) => void) | null
-  /** RUL-1.2: the lines of code that a push changed are still what the place rests on; null when this person may not say so. */
+  /** RUL-1.2, TRC-2: what changed is still what the place rests on; null when this person may not say so. */
   onStillRight?: ((source: RequirementSource) => void) | null
+  /** `specs.rule_evidence`: off, nothing is said of lines of code. */
+  codeOn?: boolean
   /** The source whose "still right" is on its way. */
   confirming?: string | null
   /** Why the last "still right" was refused, and of which source. */
@@ -53,7 +57,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, codeOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -65,7 +69,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
   if (!source.readable)
     return (
       <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-readable="false">
-        <p>{name}</p>
+        <p>{source.change ? t('specs.sourcesToCheck.hidden') : name}</p>
         {remove}
       </li>
     )
@@ -112,17 +116,30 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
           {source.headingPath.join(' › ')}
         </p>
       )}
-      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && (() => onStillRight(source))} busy={confirming === source.id} />}
+      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.code && usesOf?.(source.code)}
       {confirmProblem?.sourceId === source.id && (
         <div data-source-confirm-problem={confirmProblem.problem.key}>
           <SpecsProblemNotice problem={confirmProblem.problem} />
         </div>
       )}
-      {source.quote && (
+      {source.change && (
+        <>
+          <PassageChange change={source.change} version={version} />
+          {onStillRight && source.change.now && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} />}
+        </>
+      )}
+      {source.quote && !source.change?.was && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
           {source.quote}
         </blockquote>
+      )}
+      {/* TRC-2: it was looked at after a change */}
+      {source.confirmed && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-confirmed="">
+          {t('specs.sources.confirmedBy', { name: source.confirmed.byName ?? t('specs.members.unnamed'), date: formatDate(source.confirmed.at) })}
+          {source.confirmed.note && <> <span dir="auto">{t('specs.sources.confirmedNote', { note: source.confirmed.note })}</span></>}
+        </p>
       )}
       {source.origin === 'note' && <p className="text-foreground/70" data-source-origin="note">{t('specs.sources.foundInNote')}</p>}
       {source.origin === 'imported' && <p className="text-foreground/70" data-source-origin="imported">{t('specs.sources.imported')}</p>}

@@ -551,7 +551,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    enforcedIn: 'specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file), per organisation',
+    gates: { routes: ['specs.knowledge.versions.compare'] },
+    enforcedIn: 'also specs/source-changes/switch.ts (sourceChangesOn: the conversion of a file, and the job knowledge.source_changed for each file; fileChangesShown: the sources to check, Still right, the count before an approval and what read_spec_document says), per organisation',
   },
   {
     key: 'specs.knowledge_previews',
@@ -616,8 +617,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
-    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting a new source, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
+    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting what a person chose, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -627,8 +628,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource'] },
-    enforcedIn: 'the route gate of the seven routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount'] },
+    enforcedIn: 'the route gate of the nine routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
   },
   {
     key: 'specs.trackers',
@@ -736,6 +737,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.overlaps',
+    description:
+      'Open specs that change the same (IMP-6): the line on top of a spec that names the other open specs with the same rule, feature or file, the notices to their authors, and We have agreed. While off, its routes answer 403 feature_disabled, the pages show no line, the Approve dialog names no conflict and nothing is looked for. What was agreed stays; the pairs of a spec are looked for again with its next change once it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.overlaps.list', 'specs.overlaps.agree', 'specs.overlaps.withdraw'] },
+    enforcedIn: 'also specs/overlaps/job.ts (the subscriber after a change), per organisation',
+  },
+  {
     key: 'specs.rule_evidence',
     description:
       'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',
@@ -743,7 +755,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
+    gates: { routes: ['specs.ruleIds.create', 'specs.sources.codeFiles'] },
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
@@ -803,6 +815,28 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
+    key: 'specs.handover',
+    description:
+      'Passing on what somebody looks after (SGN-9). While off, every route of it answers 403 feature_disabled, the pages have no Pass on, and nothing is written down when somebody leaves the organisation: what they looked after keeps their name, as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'handover.org.people',
+        'handover.org.things',
+        'handover.org.passOn',
+        'handover.project.people',
+        'handover.project.things',
+        'handover.project.passOn',
+        'handover.requests.list',
+        'handover.requests.answer',
+      ],
+    },
+    enforcedIn: 'also handover/index.ts (when somebody leaves, and the notice to the owners), per organisation',
   },
   {
     key: 'specs.guests',
@@ -1360,13 +1394,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connected_sources',
     description:
-      'Choosing a place of a connected document system to copy (SRC-4.2): while on for an organisation, its Owners and Admins find a space or a page through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
+      'Choosing a place of a connected document system to copy (SRC-3.2, SRC-4.2): while on for an organisation, its Owners and Admins find a site, a library or a folder, or a space or a page, through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
+    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
   },
   {
     key: 'cloud.uploads',

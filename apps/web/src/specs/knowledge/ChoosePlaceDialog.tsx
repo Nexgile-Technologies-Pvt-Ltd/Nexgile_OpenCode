@@ -3,6 +3,10 @@
  * everything, one page with everything below it, or the pages with a label. Then the files are counted, and only when the
  * person has seen the numbers and presses **Start copying** is anything copied.
  *
+ * In SharePoint (SRC-3.2, #899) it is a library or a folder (`SiteBrowser`), and what is left out of it (`FiltersFields`).
+ * `change` opens the same fields for a source that is copied already: its files are counted with the other filters, and
+ * until the person confirms the new numbers everything stays as it is.
+ *
  * - The spaces are read once and found here by name or key; what matches none of them is looked up in the document system,
  *   where an address works too. Pages are looked for there.
  * - The count goes on when the dialog closes: it is a row of **Connected sources** then, and `review` opens it again.
@@ -11,17 +15,21 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/pages/ConnectionParts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { byName, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, type ChooseProblem, type Part, type Words } from './choose-model'
+import { byName, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
+import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
+import { EVERYTHING, filtersOf, formOf, formProblems, type FiltersForm } from './filters-model'
+import { FiltersFields } from './FiltersFields'
 import type { KnowledgeScope } from './model'
 import { PlacePicker } from './PlacePicker'
+import { SiteBrowser } from './SiteBrowser'
 import { whenWords } from './sources-model'
 import { usePlaces } from './use-places'
 
@@ -31,19 +39,31 @@ export interface ChoosePlaceDialogProps {
   client: Pick<PlatformClient, 'call'>
   /** A source that was counted, or is being counted: the dialog opens with its numbers. */
   review?: string
+  /** A source that is copied from SharePoint, to leave other files of it out. */
+  change?: Pick<KnowledgeSource, 'id' | 'name'>
   /** A count was started or given up: the list of sources is not what it was. */
   onChanged(): void
-  onStarted(source: KnowledgeSource): void
+  /** `first` is false when a source that was copied already has other filters now. */
+  onStarted(source: KnowledgeSource, first: boolean): void
+  /** The other filters of a source were given up: it stays as it was. */
+  onKept(name: string): void
   onClose(): void
 }
 
 type Connections = { status: 'loading' } | { status: 'failed'; problem: ChooseProblem } | { status: 'ready'; items: KnowledgeConnection[] }
-type Field = 'connection' | 'space' | 'page' | 'label' | 'name'
+type Field = 'connection' | 'space' | 'page' | 'label' | 'place' | 'name'
+/** What is copied of SharePoint: a library or a folder by its id and its names from the site down; `trail` where it was opened here. */
+interface ChosenPlace {
+  id: string
+  names: readonly string[]
+  trail: Trail
+}
+const NOWHERE: Trail = []
 
 /** A connection has at most some thousands of spaces; a list that never ends is not read for ever. */
 const SPACE_PARTS = 100
 
-export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, onStarted, onClose }: ChoosePlaceDialogProps) {
+export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, onChanged, onStarted, onKept, onClose }: ChoosePlaceDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -57,6 +77,15 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
   const [typedPage, setTypedPage] = useState('')
   const [page, setPage] = useState<KnowledgePlace | null>(null)
   const [label, setLabel] = useState('')
+  const [place, setPlace] = useState<ChosenPlace | null>(null)
+  const [form, setForm] = useState<FiltersForm>(EVERYTHING)
+  /** The source that is copied already and gets other filters; null for a new one. */
+  const [changing, setChanging] = useState<{ id: string; name: string } | null>(change ?? null)
+  /** What is copied of `change` now is read, or could not be. */
+  const [reading, setReading] = useState<{ problem: ChooseProblem | null } | null>(change ? { problem: null } : null)
+  const [readingRound, setReadingRound] = useState(0)
+  /** What the browser has open when the person wants another place. */
+  const [opened, setOpened] = useState<Trail>(NOWHERE)
   /** The source whose count is shown; null while the place is chosen. */
   const [counting, setCounting] = useState<string | null>(review ?? null)
   const [preview, setPreview] = useState<KnowledgeSourcePreview | null>(null)
@@ -67,13 +96,15 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
   const [busy, setBusy] = useState<'count' | 'start' | 'back' | null>(null)
   const [problem, setProblem] = useState<ChooseProblem | null>(null)
   const running = useRef(false)
+  const connectionWas = useRef(connectionId)
+  connectionWas.current = connectionId
   const changed = useRef(onChanged)
   changed.current = onChanged
   const step = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    // Someone who only looks at a count needs no list of connections
-    if (counting) return
+    // Someone who only looks at a count, or changes what a source copies, needs no list of connections
+    if (counting || changing) return
     let gone = false
     setConnections({ status: 'loading' })
     client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
@@ -82,7 +113,10 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
         const items = choosable(answer.connections, locale)
         setConnections({ status: 'ready', items })
         const open = items.filter((c) => c.state !== 'paused')
-        setConnectionId((had) => (had && open.some((c) => c.id === had) ? had : open.length === 1 ? open[0]!.id : null))
+        const had = connectionWas.current
+        if (had && open.some((c) => c.id === had)) return
+        setConnectionId(open.length === 1 ? open[0]!.id : null)
+        setPlace(null)
       },
       (error: unknown) => {
         if (!gone) setConnections({ status: 'failed', problem: chooseProblem(error) })
@@ -91,21 +125,41 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
     return () => {
       gone = true
     }
-  }, [client, orgId, locale, connectionsRound, counting])
+  }, [client, orgId, locale, connectionsRound, counting, changing])
+
+  const changeId = change?.id
+  useEffect(() => {
+    if (!changeId) return
+    const stop = new AbortController()
+    setReading({ problem: null })
+    client.call('specs.knowledgeConnections.choice', { params: { orgId, sourceId: changeId } }, { signal: stop.signal }).then(
+      ({ choice: now }) => {
+        if (stop.signal.aborted || !('place' in now.choice)) return
+        takeUp(now.connectionId, now.choice.place, now.filters)
+        setReading(null)
+      },
+      (error: unknown) => {
+        if (!stop.signal.aborted) setReading({ problem: chooseProblem(error) })
+      },
+    )
+    return () => stop.abort()
+  }, [client, orgId, changeId, readingRound])
 
   // ── the space ──
   const choosing = counting === null
-  const all = usePlaces({ client, orgId, connectionId: choosing ? connectionId : null, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
+  const connection = connections.status === 'ready' ? (connections.items.find((c) => c.id === connectionId) ?? null) : null
+  const inSharePoint = changing !== null || connection?.kind === 'sharepoint'
+  const all = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint ? connectionId : null, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
   const sorted = useMemo(() => byName(all?.places ?? [], locale), [all?.places, locale])
   const wanted = typedSpace.trim()
   const found = useMemo(() => matching(sorted, wanted), [sorted, wanted])
   const unknown = wanted !== '' && found.length === 0
-  const looked = usePlaces({ client, orgId, connectionId: choosing && unknown ? connectionId : null, question: { kind: 'space', q: wanted }, until: SHOWN_PLACES, parts: 1, delayMs: LOOK_AFTER_MS })
+  const looked = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint && unknown ? connectionId : null, question: { kind: 'space', q: wanted }, until: SHOWN_PLACES, parts: 1, delayMs: LOOK_AFTER_MS })
   const spaces = unknown ? (looked?.places ?? []) : found
 
   // ── the page ──
   const wantedPage = typedPage.trim()
-  const pages = usePlaces({ client, orgId, connectionId: choosing && space && part === 'page' ? connectionId : null, question: { kind: 'page', in: space?.id ?? '', q: wantedPage }, until: SHOWN_PLACES, parts: PAGE_PARTS, delayMs: wantedPage ? LOOK_AFTER_MS : 0 })
+  const pages = usePlaces({ client, orgId, connectionId: choosing && !inSharePoint && space && part === 'page' ? connectionId : null, question: { kind: 'page', in: space?.id ?? '', q: wantedPage }, until: SHOWN_PLACES, parts: PAGE_PARTS, delayMs: wantedPage ? LOOK_AFTER_MS : 0 })
 
   const number = (n: number) => formatNumber(n, { locale })
   const split = (places: readonly KnowledgePlace[]) => {
@@ -158,8 +212,16 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
     was.current = counting
   }, [counting])
 
+  // A place was chosen, or another one is wanted: the button that was pressed is gone, and what came says what is there
+  const placeId = place?.id ?? null
+  const placeWas = useRef(placeId)
+  useLayoutEffect(() => {
+    if (placeWas.current !== placeId && (!document.activeElement || document.activeElement === document.body)) document.getElementById(`${id}-place`)?.focus()
+    placeWas.current = placeId
+  }, [placeId, id])
+
   // The dialog opens before its first field is there: that takes the focus when it comes, unless the person moved on
-  const fieldsReady = choosing && connections.status === 'ready'
+  const fieldsReady = choosing && (changing ? reading === null : connections.status === 'ready')
   /** What each browser gives the focus to when the dialog opens: the content, the dialog itself or its first button. */
   const focusedFirst = useRef<Element | null>(null)
   useEffect(() => {
@@ -167,32 +229,42 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
   }, [])
   useEffect(() => {
     const at = document.activeElement
-    if (fieldsReady && (at === step.current || at === focusedFirst.current)) step.current?.querySelector<HTMLElement>('select, a[href]')?.focus()
-  }, [fieldsReady])
+    if (fieldsReady && (at === step.current || at === focusedFirst.current)) step.current?.querySelector<HTMLElement>(placeId ? '[data-place-chosen]' : 'select, a[href]')?.focus()
+  }, [fieldsReady, placeId])
 
-  const faults: Partial<Record<Field, string | null>> = {
-    connection: connectionId ? null : 'specs.knowledge.choose.connectionRequired',
-    space: space ? null : 'specs.knowledge.choose.space.required',
-    ...(part === 'page' ? { page: page ? null : 'specs.knowledge.choose.page.required' } : {}),
-    ...(part === 'label' ? { label: labelFault(label) } : {}),
-  }
+  const leftOutFaults = inSharePoint && place ? formProblems(form, Date.now()) : {}
+  const faults: Partial<Record<Field, string | null>> = inSharePoint
+    ? { place: place ? null : 'specs.knowledge.choose.place.required' }
+    : {
+        connection: connectionId ? null : 'specs.knowledge.choose.connectionRequired',
+        space: space ? null : 'specs.knowledge.choose.space.required',
+        ...(part === 'page' ? { page: page ? null : 'specs.knowledge.choose.page.required' } : {}),
+        ...(part === 'label' ? { label: labelFault(label) } : {}),
+      }
   const words = (field: Field): string | null => {
     if (problem?.about === field) return t(problem.key, problem.values)
     const fault = asked && choosing ? faults[field] : null
     return fault ? t(fault) : null
   }
+  const leftOutWords = (field: 'types' | 'since'): string | null => (asked && leftOutFaults[field] ? t(leftOutFaults[field].key, leftOutFaults[field].values) : null)
   const shownPreview = state === null ? null : preview
-  const nameBlank = shownPreview?.state === 'counted' && name !== null && name.trim() === ''
+  const nameBlank = shownPreview?.state === 'counted' && shownPreview.first && name !== null && name.trim() === ''
   const nameWords = words('name') ?? (nameBlank ? t('specs.knowledge.choose.nameRequired') : null)
   const errors = useErrorSummary([
-    ...(choosing
-      ? [
-          { id: `${id}-connection`, label: t('specs.knowledge.choose.connection'), message: words('connection') },
-          ...(connectionId ? [{ id: `${id}-space`, label: t('specs.knowledge.choose.space.legend'), message: words('space') }] : []),
-          ...(space && part === 'page' ? [{ id: `${id}-page`, label: t('specs.knowledge.choose.page.legend'), message: words('page') }] : []),
-          ...(space && part === 'label' ? [{ id: `${id}-label`, label: t('specs.knowledge.choose.label'), message: words('label') }] : []),
-        ]
-      : [{ id: `${id}-name`, label: t('specs.knowledge.choose.name'), message: nameWords }]),
+    ...(!choosing
+      ? [{ id: `${id}-name`, label: t('specs.knowledge.choose.name'), message: nameWords }]
+      : inSharePoint
+        ? [
+            { id: `${id}-place`, label: t('specs.knowledge.choose.place.legend'), message: words('place') },
+            { id: `${id}-types`, label: t('specs.knowledge.places.form.types'), message: leftOutWords('types') },
+            { id: `${id}-since`, label: t('specs.knowledge.places.form.since'), message: leftOutWords('since') },
+          ]
+        : [
+            { id: `${id}-connection`, label: t('specs.knowledge.choose.connection'), message: words('connection') },
+            ...(connectionId ? [{ id: `${id}-space`, label: t('specs.knowledge.choose.space.legend'), message: words('space') }] : []),
+            ...(space && part === 'page' ? [{ id: `${id}-page`, label: t('specs.knowledge.choose.page.legend'), message: words('page') }] : []),
+            ...(space && part === 'label' ? [{ id: `${id}-label`, label: t('specs.knowledge.choose.label'), message: words('label') }] : []),
+          ]),
   ])
 
   /** One request that changes something at a time. */
@@ -226,42 +298,69 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
     setAsked(false)
     onChanged()
   }
+  /** The fields of a place in SharePoint as they are now, of a source or of a count. */
+  function takeUp(from: string, chosen: { id: string; names: readonly string[] }, filters: KnowledgeStoredFilters) {
+    setConnectionId(from)
+    setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, names: chosen.names, trail: NOWHERE }))
+    setForm(formOf(filters))
+    setAsked(false)
+  }
   const count = () => {
-    if (Object.values(faults).some(Boolean)) {
+    if (Object.values(faults).some(Boolean) || Object.keys(leftOutFaults).length > 0) {
       setAsked(true)
       errors.show(true)
       return
     }
     void run('count', async () => {
+      if (changing) return showCount((await client.call('specs.knowledgeConnections.recount', { params: { orgId, sourceId: changing.id }, body: { filters: filtersOf(form) } })).preview)
+      if (inSharePoint) {
+        const answer = await client.call('specs.knowledgeConnections.createSource', { params: { orgId, connectionId: connectionId! }, body: { projectId, choice: { place: place!.id }, filters: filtersOf(form) } }, { idempotencyKey: createIdempotencyKey() })
+        return showCount(answer.preview)
+      }
       const answer = await client.call('specs.knowledgeConnections.createSource', { params: { orgId, connectionId: connectionId! }, body: { projectId, choice: choiceOf(space!, part, page, label) } }, { idempotencyKey: createIdempotencyKey() })
       showCount(answer.preview)
     })
   }
   const countAgain = (before: KnowledgeSourcePreview) =>
     run('count', async () => {
-      const answer = await client.call('specs.knowledgeConnections.createSource', { params: { orgId, connectionId: before.connectionId }, body: { projectId, choice: choiceAgain(before.choice) } }, { idempotencyKey: createIdempotencyKey() })
+      const filters = filtersOf(formOf(before.filters))
+      if (!before.first) return showCount((await client.call('specs.knowledgeConnections.recount', { params: { orgId, sourceId: before.sourceId }, body: { filters } })).preview)
+      const answer = await client.call('specs.knowledgeConnections.createSource', { params: { orgId, connectionId: before.connectionId }, body: { projectId, choice: choiceAgain(before.choice), ...('place' in before.choice ? { filters } : {}) } }, { idempotencyKey: createIdempotencyKey() })
       showCount(answer.preview)
     })
   const start = (counted: KnowledgeSourcePreview) =>
     run('start', async () => {
       const wantedName = name?.trim()
-      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {} })
-      onStarted(answer.source)
+      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
+      onStarted(answer.source, counted.first)
     })
-  const chooseAnother = () =>
+  /** The count is given up: another place is chosen then, or a source that is copied already stays as it is. */
+  const giveUp = () =>
     run('back', async () => {
       // One that is gone already is what the person wants
-      await client.call('specs.knowledge.sources.delete', { params: { orgId, sourceId: counting! }, query: {} }).catch((error: unknown) => {
+      await client.call('specs.knowledgeConnections.discard', { params: { orgId, sourceId: counting! } }).catch((error: unknown) => {
         if (!chooseProblem(error).gone) throw error
       })
+      if (preview && !preview.first) return onKept(preview.name)
       setCounting(null)
       setPreview(null)
+      setPlace(null)
       onChanged()
     })
+  /** The same place, with other files left out. The count stays until the next one takes its place. */
+  const changeFilters = ({ choice, connectionId: from, filters, first, sourceId, name: called }: KnowledgeSourcePreview) => {
+    if (!('place' in choice)) return
+    takeUp(from, choice.place, filters)
+    setChanging(first ? null : { id: sourceId, name: called })
+    setReading(null)
+    setProblem(null)
+    setCounting(null)
+    setPreview(null)
+  }
 
   const canStart = shownPreview?.state === 'counted' && shownPreview.limits.over === null
   /** A refused space is said under its field, but the count that is made again shows no such field. */
-  const atField = problem?.about !== undefined && (choosing ? problem.about !== 'name' : problem.about === 'name' && canStart)
+  const atField = problem?.about !== undefined && problem.about !== 'leaveOut' && (choosing ? problem.about !== 'name' : problem.about === 'name' && canStart)
   const close = () => {
     if (!busy) onClose()
   }
@@ -271,14 +370,29 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
     if (canStart && nameBlank) return errors.show(true)
     if (canStart) void start(shownPreview)
   }
-  const none = connections.status === 'ready' && connections.items.length === 0
+  const none = changing === null && connections.status === 'ready' && connections.items.length === 0
+  const canCount = changing ? reading === null : connections.status === 'ready' && !none
+  const keeps = shownPreview !== null && !shownPreview.first
+  const titleKey =
+    shownPreview === null
+      ? changing
+        ? 'specs.knowledge.choose.changeTitle'
+        : 'specs.knowledge.choose.title'
+      : shownPreview.state === 'counted'
+        ? keeps
+          ? 'specs.knowledge.choose.changedTitle'
+          : 'specs.knowledge.choose.countedTitle'
+        : shownPreview.state === 'failed'
+          ? 'specs.knowledge.choose.failedTitle'
+          : 'specs.knowledge.choose.countingTitle'
+  const system = shownPreview ? t(systemKey(shownPreview.choice)) : ''
 
   return (
     <SettingsDialog
       name="choose-place"
       wide="lg"
       scrollBody
-      title={!shownPreview ? t('specs.knowledge.choose.title') : t(shownPreview.state === 'counted' ? 'specs.knowledge.choose.countedTitle' : shownPreview.state === 'failed' ? 'specs.knowledge.choose.failedTitle' : 'specs.knowledge.choose.countingTitle', { source: shownPreview.name })}
+      title={t(titleKey, { source: shownPreview?.name ?? changing?.name ?? '' })}
       busy={busy !== null}
       onClose={close}
       onSubmit={submit}
@@ -289,16 +403,21 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
               {t('specs.knowledge.cancel')}
             </SecondaryButton>
             {!none && (
-              <PrimaryButton type="submit" disabled={busy !== null || connections.status !== 'ready'} data-choose-count="">
+              <PrimaryButton type="submit" disabled={busy !== null || !canCount} data-choose-count="">
                 {t(busy === 'count' ? 'specs.knowledge.choose.countingNow' : 'specs.knowledge.choose.count')}
               </PrimaryButton>
             )}
           </>
         ) : (
           <>
-            <SecondaryButton onClick={() => void chooseAnother()} disabled={busy !== null} data-choose-back="">
-              {t('specs.knowledge.choose.another')}
+            <SecondaryButton onClick={() => void giveUp()} disabled={busy !== null} data-choose-back="">
+              {t(keeps ? 'specs.knowledge.choose.keepOld' : 'specs.knowledge.choose.another')}
             </SecondaryButton>
+            {shownPreview && 'place' in shownPreview.choice && shownPreview.state !== 'counting' && (
+              <SecondaryButton key="filters" onClick={() => changeFilters(shownPreview)} disabled={busy !== null} data-choose-filters="">
+                {t('specs.knowledge.choose.changeFilters')}
+              </SecondaryButton>
+            )}
             <SecondaryButton onClick={close} disabled={busy !== null} data-choose-close="">
               {t('specs.knowledge.choose.close')}
             </SecondaryButton>
@@ -309,7 +428,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
             )}
             {canStart && (
               <PrimaryButton type="submit" disabled={busy !== null} data-choose-start="">
-                {t(busy === 'start' ? 'specs.knowledge.choose.starting' : 'specs.knowledge.choose.start')}
+                {t(busy === 'start' ? 'specs.knowledge.choose.starting' : keeps ? 'specs.knowledge.choose.startChange' : 'specs.knowledge.choose.start')}
               </PrimaryButton>
             )}
           </>
@@ -318,7 +437,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
     >
       <div ref={step} tabIndex={-1} className="flex min-w-0 flex-col gap-4 outline-none" data-choose-step={choosing ? 'choose' : (state ?? 'counting')}>
         {errors.summary}
-        {choosing && (
+        {choosing && changing && reading && (reading.problem ? <SpecsProblemNotice problem={reading.problem} onRetry={reading.problem.gone ? undefined : () => setReadingRound((n) => n + 1)} /> : <SkeletonRows rows={3} label={t('specs.knowledge.places.loading')} />)}
+        {choosing && !changing && (
           <>
             <p className="text-label-sm">{t('specs.knowledge.choose.help')}</p>
             {connections.status === 'loading' && <SkeletonRows rows={2} label={t('specs.knowledge.choose.loadingConnections')} />}
@@ -342,13 +462,34 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
                   setConnectionId(next)
                   setSpace(null)
                   setPage(null)
+                  setPlace(null)
+                  setForm(EVERYTHING)
                   setTypedSpace('')
                   setTypedPage('')
+                  setAsked(false)
                   setProblem(null)
                 }}
               />
             )}
-            {connectionId && connections.status === 'ready' && (
+            {connection?.kind === 'sharepoint' && !place && (
+              <SiteBrowser
+                key={connection.id}
+                id={`${id}-place`}
+                orgId={orgId}
+                connection={connection}
+                client={client}
+                start={opened}
+                error={words('place')}
+                onChoose={(trail) => {
+                  const chosen = trail[trail.length - 1]!
+                  setPlace({ id: chosen.id, names: trail.map((p) => p.name), trail })
+                  setForm(EVERYTHING)
+                  setAsked(false)
+                  setProblem(null)
+                }}
+              />
+            )}
+            {connectionId && connections.status === 'ready' && !inSharePoint && (
               <PlacePicker
                 id={`${id}-space`}
                 name="space"
@@ -375,7 +516,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
                 {unknown && looked?.state === 'failed' && all?.state !== 'failed' && <SpecsProblemNotice problem={looked.problem} onRetry={looked.goOn} />}
               </PlacePicker>
             )}
-            {space && connectionId && (
+            {space && connectionId && !inSharePoint && (
               <Choice
                 legend={t('specs.knowledge.choose.part.legend')}
                 name="part"
@@ -392,7 +533,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
                 ]}
               />
             )}
-            {space && connectionId && part === 'page' && (
+            {space && connectionId && !inSharePoint && part === 'page' && (
               <PlacePicker
                 id={`${id}-page`}
                 name="page"
@@ -421,7 +562,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
                 )}
               </PlacePicker>
             )}
-            {space && connectionId && part === 'label' && (
+            {space && connectionId && !inSharePoint && part === 'label' && (
               <TextField
                 id={`${id}-label`}
                 label={t('specs.knowledge.choose.label')}
@@ -439,11 +580,54 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
             )}
           </>
         )}
+        {choosing && inSharePoint && place && connectionId && !reading && (
+          <>
+            <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+                <h3 id={`${id}-place`} tabIndex={-1} aria-describedby={words('place') ? `${id}-place-error` : undefined} className="min-w-0 rounded text-label font-semibold outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-place-chosen="">
+                  {place.names.join(' / ')}
+                </h3>
+                {words('place') && (
+                  <p id={`${id}-place-error`} className="text-label-sm text-destructive">
+                    {words('place')}
+                  </p>
+                )}
+                {changing && <p className="text-label-sm">{t('specs.knowledge.choose.changeHelp')}</p>}
+              </div>
+              {!changing && (
+                <SecondaryButton
+                  className="min-h-9 !px-3 !text-label-sm"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setOpened(place.trail.slice(0, -1))
+                    setPlace(null)
+                    setProblem(null)
+                  }}
+                  data-place-another=""
+                >
+                  {t('specs.knowledge.choose.place.another')}
+                </SecondaryButton>
+              )}
+            </div>
+            <FiltersFields
+              id={id}
+              form={form}
+              problems={asked ? leftOutFaults : {}}
+              busy={busy !== null}
+              now={Date.now()}
+              onChange={(next) => {
+                setForm(next)
+                if (problem?.about === 'leaveOut') setProblem(null)
+              }}
+              folders={{ client, orgId, connectionId, within: place.id }}
+            />
+          </>
+        )}
         {!choosing && (
           <>
             {/* The number changes every two seconds: only what the count became is read out */}
             <p role="status" className={shownPreview?.state === 'counted' ? 'sr-only' : 'text-label-sm'} data-choose-status="">
-              {shownPreview?.state === 'counted' ? t('specs.knowledge.choose.counted') : shownPreview?.state === 'failed' ? `${t(countErrorKey(shownPreview.errorCode), { files: number(shownPreview.limits.files) })} ${t('specs.knowledge.choose.failed.nothingCopied')}` : problem?.gone ? '' : t('specs.knowledge.choose.countingHelp')}
+              {shownPreview?.state === 'counted' ? `${t('specs.knowledge.choose.counted')}${'place' in shownPreview.choice ? ` ${countSentence(shownPreview, t, locale)}` : ''}` : shownPreview?.state === 'failed' ? `${t(countErrorKey(shownPreview.errorCode, shownPreview.choice), { files: number(shownPreview.limits.files), system })} ${t(keeps ? 'specs.knowledge.choose.failed.staysAsIs' : 'specs.knowledge.choose.failed.nothingCopied')}` : problem?.gone ? '' : t('specs.knowledge.choose.countingHelp')}
             </p>
             {shownPreview?.state === 'counting' && (
               <p className="text-label-sm font-medium tabular-nums" data-choose-found={shownPreview.found}>
@@ -452,13 +636,13 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
             )}
             {shownPreview?.state === 'counting' && shownPreview.waitUntil && Date.parse(shownPreview.waitUntil) > Date.now() && (
               <p className="text-label-sm" data-choose-wait="">
-                {t('specs.knowledge.choose.waitUntil', { when: whenWords(shownPreview.waitUntil, Date.now(), locale) })}
+                {t('specs.knowledge.choose.waitUntil', { system, when: whenWords(shownPreview.waitUntil, Date.now(), locale) })}
               </p>
             )}
             {shownPreview?.state === 'counted' && (
               <>
                 <CountedFiles preview={shownPreview} locale={locale} />
-                {canStart && (
+                {canStart && !keeps && (
                   <TextField
                     id={`${id}-name`}
                     label={t('specs.knowledge.choose.name')}
@@ -475,7 +659,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, onChanged, o
                     data-choose-name=""
                   />
                 )}
-                <p className="text-label-sm text-foreground/70">{t('specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, Date.now(), locale) })}</p>
+                <p className="text-label-sm text-foreground/70">{t(keeps ? 'specs.knowledge.choose.expiresChange' : 'specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, Date.now(), locale) })}</p>
               </>
             )}
           </>

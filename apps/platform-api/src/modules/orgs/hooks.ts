@@ -51,6 +51,8 @@ export interface MemberRemoved {
   orgId: string
   /** The person who is no longer a member. */
   userId: string
+  /** Their name: the organisation does not read their account any more. */
+  name: string | null
   /** Their organisation role before. */
   role: OrgRole
   /** `left`: they removed themselves; `removed`: an owner or admin removed them. */
@@ -66,16 +68,22 @@ export type MemberRemovedHook = (tx: OrgTx, event: MemberRemoved) => Promise<voi
 
 const MEMBER_REMOVED_HOOKS = new Map<string, MemberRemovedHook>()
 
-/** Register an `onMemberRemoved` hook under a unique name. Returns a function that removes it (tests). */
-export function registerOnMemberRemoved(name: string, hook: MemberRemovedHook): () => void {
+/**
+ * Register an `onMemberRemoved` hook under a unique name. Returns a function that removes it (tests). `first`: it runs
+ * before the others, whenever they were registered, since it reads what they forget (SGN-9).
+ */
+export function registerOnMemberRemoved(name: string, hook: MemberRemovedHook, o: { first?: true } = {}): () => void {
   if (MEMBER_REMOVED_HOOKS.has(name)) throw new Error(`an onMemberRemoved hook named "${name}" is already registered`)
+  const others = o.first ? [...MEMBER_REMOVED_HOOKS] : []
+  if (o.first) MEMBER_REMOVED_HOOKS.clear()
   MEMBER_REMOVED_HOOKS.set(name, hook)
+  for (const [other, theirs] of others) MEMBER_REMOVED_HOOKS.set(other, theirs)
   return () => {
     if (MEMBER_REMOVED_HOOKS.get(name) === hook) MEMBER_REMOVED_HOOKS.delete(name)
   }
 }
 
-/** Runs every `onMemberRemoved` hook in registration order, in the removal's transaction. */
+/** Runs every `onMemberRemoved` hook in registration order (`first` ones before), in the removal's transaction. */
 export async function runMemberRemovedHooks(tx: OrgTx, event: MemberRemoved): Promise<void> {
   for (const [name, hook] of MEMBER_REMOVED_HOOKS) {
     try {

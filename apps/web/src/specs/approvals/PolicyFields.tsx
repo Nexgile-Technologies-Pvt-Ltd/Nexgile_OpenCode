@@ -51,6 +51,8 @@ export interface PolicyFieldsProps {
   short: readonly ShortRule[]
   /** The kill switch `specs.approval_steps`: while off no steps can be set up, and the ones there are can go. */
   stepsAllowed: boolean
+  /** REG-1.3: shows "open points block an approval" among what blocks one (the kill switch `specs.open_points`). */
+  openPoints?: boolean
   /** RPL-2: shows "a rehearsal in which every check held" among what blocks an approval. */
   rehearsal?: boolean
   /** DSI-1: shows "a reason for each breaking change of an API contract" among them. */
@@ -61,7 +63,7 @@ export interface PolicyFieldsProps {
   peopleHint: string
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], rehearsal = false, contracts = false, busy = false, peopleHint }: PolicyFieldsProps) {
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
@@ -143,6 +145,14 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
         </Check>
         <Check checked={draft.blockOnOpenComments} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnOpenComments: on })} data-policy-block="comments">
           {t('specs.approvals.policy.blockComments')}
+        </Check>
+        {openPoints && (
+          <Check checked={draft.blockOnOpenPoints} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnOpenPoints: on })} data-policy-block="open-points">
+            {t('specs.approvals.policy.blockPoints')}
+          </Check>
+        )}
+        <Check checked={draft.blockOnChangedSources} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnChangedSources: on })} data-policy-block="changed-sources">
+          {t('specs.approvals.policy.blockSources')}
         </Check>
         {rehearsal && (
           <Check checked={draft.requireRehearsal} disabled={busy} onChange={(on) => onChange({ ...draft, requireRehearsal: on })} data-policy-block="rehearsal">

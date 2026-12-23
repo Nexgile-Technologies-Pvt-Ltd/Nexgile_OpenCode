@@ -16,12 +16,13 @@ import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/tem
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
@@ -145,10 +146,10 @@ export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
   id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
-/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time). */
+/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time), but not against the foreign keys of rows that others add. */
 export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow | null> {
   const rows = opts.forUpdate
-    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.project.get')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null
 }
@@ -445,8 +446,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const workflow = newWorkflow(input.type, input, nowMs)
   const id = Bun.randomUUIDv7()
   const specRows = await tx.named('specs.spec.insert')<SpecRow>`
-    insert into specs (id, org_id, project_id, slug, title, type, workflow, repository_id, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${slug}, ${title}, ${input.type}, ${workflow}::jsonb, ${input.repositoryId ?? null}::uuid, ${actor.userId}, ${at}, ${at})
+    insert into specs (id, org_id, project_id, slug, title, type, workflow, approval_steps, repository_id, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${slug}, ${title}, ${input.type}, ${workflow}::jsonb, ${stepRulesOf(DEFAULT_APPROVAL_POLICY)}::jsonb, ${input.repositoryId ?? null}::uuid, ${actor.userId}, ${at}, ${at})
     on conflict (project_id, slug) where deleted_at is null do nothing
     returning ${SPEC_COLUMNS(tx)}`
   const spec = specRows[0]

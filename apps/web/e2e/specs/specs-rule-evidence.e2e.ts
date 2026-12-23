@@ -235,7 +235,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await expect(changed.locator('[data-source-code="now"] [data-source-code-differs]')).toHaveText(['+   const limitInEuros = 300'])
   await expect(changed.locator('[data-source-open="named"]')).toHaveAttribute('href', new RegExp(`/blob/${first}/${REFUND}#L2-L3$`))
   await expect(changed.locator('[data-source-open="now"]')).toHaveAttribute('href', new RegExp(`/blob/${second}/${REFUND}#L4-L5$`))
-  await expect(editor.locator('[data-sources-to-check="1"]')).toContainText('1 source to check: a push changed its code.')
+  await expect(editor.locator('[data-sources-to-check="1"]')).toContainText('1 source to check: what it says changed.')
   const only = editor.locator('[data-sources-only-to-check]')
   await only.focus()
   await editor.keyboard.press('Space')

@@ -340,6 +340,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
@@ -381,7 +382,13 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
+  'specs.overlap.conflict': (data, ctx) => overlapEmail('conflict', data, { count: data.others }, ctx),
+  'specs.overlap.reworded': (data, ctx) => overlapEmail('reworded', data, { count: data.others }, ctx),
+  'specs.overlap.area': (data, ctx) => overlapEmail('area', data, { count: data.others }, ctx),
+  'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
+  'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
+  'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -447,6 +454,19 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** TRC-2: a file that requirements of the project quote has other words now. Never which file, or a word of it. */
+function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, count: data.count }
+  const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.source.changed.body`, params }],
+    action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
+    reason: reason(ctx),
+  }
 }
 
 /** RPL-1: the recipient is the second person for a drop in a parity plan. Never what is dropped, or why. */
@@ -621,6 +641,34 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-9: how much and whose it was; what it is, the page says. */
+function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.suggestion.someone`))
+  const params = { count: data.count, name: data.personName ?? someone, actorName: actorName ?? someone, projectKey: data.projectKey ?? '' }
+  const subject: Msg = { key: `${P}.handover.${kind}.subject`, params }
+  const place = data.projectKey ? `/specs/${enc(data.projectKey)}` : kind === 'passed' ? '/specs/my-work' : '/settings/members'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
+    action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+/** IMP-6: which spec of the recipient's others overlap with, and how many; which they are is read on its page, with the rights the person has. */
+function overlapEmail(kind: 'conflict' | 'reworded' | 'area' | 'asked', data: Pick<NotificationPayload<'specs.overlap.conflict'>, 'projectKey' | 'specSlug'>, more: Record<string, string | number>, ctx: RenderContext): EmailBody {
+  const params = { spec: data.specSlug, projectKey: data.projectKey, ...more }
+  const subject: Msg = { key: `${P}.specs.overlap.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.overlap.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.overlap.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/s/${enc(data.specSlug)}` },
     reason: reason(ctx),
   }
 }

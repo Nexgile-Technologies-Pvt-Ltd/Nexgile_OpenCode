@@ -1,10 +1,11 @@
 /**
- * The words and rules of **Connect a place** (SRC-4.2, #902), with no React so the tests read them directly: which spaces
- * match what a person types, why a place cannot be chosen, what a count says, and the sentence of a failed call.
+ * The words and rules of **Connect a place** (SRC-4.2, #902; SRC-3.2, #899), with no React so the tests read them directly:
+ * which spaces match what a person types, why a place cannot be chosen, what a count says, and the sentence of a failed
+ * call. What is left out in SharePoint is in `filters-model.ts`, and the words of the numbers in `counted-model.ts`.
  *
  * The server decides everything: it looks up the choice once more when it counts, and refuses what is over a limit.
  */
-import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeConnection, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type SharePointChoice } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -97,7 +98,22 @@ export function choiceOf(space: KnowledgePlace, part: Part, page: KnowledgePlace
 }
 
 /** The same choice again, from what was counted. */
-export const choiceAgain = (choice: KnowledgeSourcePreview['choice']): ConfluenceChoice => ({ space: choice.space.key, ...(choice.page ? { page: choice.page.id } : {}), ...(choice.label ? { label: choice.label } : {}) })
+export const choiceAgain = (choice: KnowledgeChosen): ConfluenceChoice | SharePointChoice =>
+  'place' in choice ? { place: choice.place.id } : { space: choice.space.key, ...(choice.page ? { page: choice.page.id } : {}), ...(choice.label ? { label: choice.label } : {}) }
+
+/** The document system a choice is from: its own name, which no language changes. */
+export const systemKey = (choice: KnowledgeChosen): string => ('place' in choice ? 'specs.knowledge.choose.system.sharepoint' : 'specs.knowledge.choose.system.confluence')
+
+/** What the person has opened in SharePoint, from the site down; empty at the list of sites. */
+export type Trail = readonly KnowledgePlace[]
+
+const PLACE_KINDS: Readonly<Record<string, string>> = {
+  site: 'specs.knowledge.places.kind.site',
+  library: 'specs.knowledge.places.kind.library',
+  folder: 'specs.knowledge.places.kind.folder',
+}
+/** What a place in SharePoint is, in one word. The list of kinds is open. */
+export const placeKindKey = (kind: string): string => (Object.hasOwn(PLACE_KINDS, kind) ? PLACE_KINDS[kind]! : 'specs.knowledge.places.kind.other')
 
 const SPACE_REASONS: Readonly<Record<KnowledgePlaceReason, string>> = {
   personal: 'specs.knowledge.choose.space.personal',
@@ -159,7 +175,13 @@ const OVER: Readonly<Record<NonNullable<KnowledgeSourcePreview['limits']['over']
   bytes: 'specs.knowledge.choose.over.bytes',
   storage: 'specs.knowledge.choose.over.storage',
 }
-export const overKey = (over: NonNullable<KnowledgeSourcePreview['limits']['over']>): string => OVER[over]
+/** In SharePoint a person can take a smaller folder, or leave more out. */
+const OVER_IN_SHAREPOINT: typeof OVER = {
+  files: 'specs.knowledge.choose.over.filesFolder',
+  bytes: 'specs.knowledge.choose.over.bytesFolder',
+  storage: 'specs.knowledge.choose.over.storage',
+}
+export const overKey = (over: NonNullable<KnowledgeSourcePreview['limits']['over']>, choice?: KnowledgeChosen): string => (choice && 'place' in choice ? OVER_IN_SHAREPOINT : OVER)[over]
 
 /** Why the count stopped: the words of a failed sync say what happened, but nothing "was copied before" here. */
 const COUNT_ERRORS: Readonly<Record<string, string>> = {
@@ -171,14 +193,19 @@ const COUNT_ERRORS: Readonly<Record<string, string>> = {
   source_paused: 'specs.knowledge.choose.failed.paused',
   too_many_files: 'specs.knowledge.choose.failed.tooMany',
 }
-export const countErrorKey = (code: string | null): string => (code !== null && Object.hasOwn(COUNT_ERRORS, code) ? COUNT_ERRORS[code]! : 'specs.knowledge.choose.failed.other')
+export function countErrorKey(code: string | null, choice?: KnowledgeChosen): string {
+  if (code === 'too_many_files' && choice && 'place' in choice) return 'specs.knowledge.choose.failed.tooManyFolder'
+  return code !== null && Object.hasOwn(COUNT_ERRORS, code) ? COUNT_ERRORS[code]! : 'specs.knowledge.choose.failed.other'
+}
 
 /** A failed call of the dialog; `about` when it is about one of its fields. */
 export interface ChooseProblem extends SpecsProblem {
-  about?: 'space' | 'page' | 'name'
+  about?: 'space' | 'page' | 'place' | 'leaveOut' | 'address' | 'name'
   /** The count is not what the page shows any more: it is read again. */
   stale?: boolean
 }
+
+const isConnectionProblem = (reason: string): boolean => (KNOWLEDGE_CONNECTION_PROBLEMS as readonly string[]).includes(reason)
 
 export function chooseProblem(error: unknown): ChooseProblem {
   const code = codeOf(error)
@@ -187,12 +214,22 @@ export function chooseProblem(error: unknown): ChooseProblem {
     if (reason === 'connection_failed') return { key: problemKey(detailString(error, 'problem')) }
     if (reason === 'connection_paused') return { key: 'specs.knowledge.choose.errors.paused' }
     if (reason === 'source_exists') return { key: 'specs.knowledge.choose.errors.exists', values: { source: detailString(error, 'name') ?? '' } }
-    if (reason === 'preview_not_ready' || reason === 'preview_failed') return { key: 'specs.knowledge.choose.errors.countChanged', stale: true }
+    if (reason === 'kind_not_supported') return { key: 'specs.knowledge.choose.errors.kind' }
+    if (reason === 'sync_open') return { key: 'specs.knowledge.choose.errors.syncOpen' }
+    if (reason === 'preview_not_ready' || reason === 'preview_failed' || reason === 'count_changed') return { key: 'specs.knowledge.choose.errors.countChanged', stale: true }
   }
   if (code === 'validation_failed') {
     const issues = (error as { details?: unknown }).details
     for (const issue of Array.isArray(issues) ? (issues as Array<{ path?: unknown; reason?: unknown }>) : []) {
+      const path = typeof issue?.path === 'string' ? issue.path.replace(/^body\./, '') : ''
+      if (path.startsWith('filters.leaveOut')) return { key: 'specs.knowledge.choose.errors.folderGone', about: 'leaveOut' }
+      if (path === 'address' || path.startsWith('places')) {
+        // an address that is one, but the connection does not work: its own words
+        const own = typeof issue.reason === 'string' && isConnectionProblem(issue.reason) && issue.reason !== 'place_invalid' && !issue.reason.startsWith('address_')
+        return { key: own ? problemKey(issue.reason as string) : 'specs.knowledge.places.form.addressInvalid', about: 'address' }
+      }
       if (typeof issue?.reason !== 'string') continue
+      if (issue.path === 'choice.place') return { key: 'specs.knowledge.choose.place.noAccess', about: 'place' }
       if (issue.path === 'choice.space') return { key: reasonKey('space', issue.reason), about: 'space' }
       if (issue.path === 'choice.page') return { key: reasonKey('page', issue.reason), about: 'page' }
     }
@@ -201,6 +238,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     if (limit === 'knowledge_sources') return { key: 'specs.knowledge.choose.errors.tooManySources', values: { max: KNOWLEDGE_SOURCES_PER_PLACE } }
+    if (limit === 'knowledge_connection_places') return { key: 'specs.knowledge.choose.errors.tooManySites', values: { max: KNOWLEDGE_CONNECTION_LIMITS.places } }
     if (limit === 'knowledge_source_files' || limit === 'knowledge_source_bytes') return { key: 'specs.knowledge.choose.errors.countChanged', stale: true }
   }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.choose.over.storage', stale: true }

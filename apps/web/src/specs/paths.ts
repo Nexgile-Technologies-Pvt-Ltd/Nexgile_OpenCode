@@ -168,6 +168,8 @@ export type SpecsRoute =
   | { page: 'securityFinding'; key: string; findingId: string }
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
+  /** TRC-2: the sources whose file or code changed since somebody looked. */
+  | { page: 'sourcesToCheck'; key: string }
   | { page: 'openPoint'; key: string; number: number }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
@@ -334,6 +336,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
+  if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -608,6 +611,20 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`
+}
+
+/** The project's sources to check (TRC-2), or those of one document. */
+export function sourcesToCheckPath(orgSlug: string, key: string, documentId: string | null = null): string {
+  return `${projectPath(orgSlug, key)}/sources-to-check${documentId ? `?document=${enc(documentId)}` : ''}`
+}
+
+/** A document's page with its Sources tab open at a place (TRC-2). */
+export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`
+
+/** The place a document's address asks for; null without one. */
+export function placeOf(search: string): string | null {
+  const place = new URLSearchParams(search).get('place')
+  return place && place.length <= 200 ? place : null
 }
 
 /** The project's parity plans (RPL-1.2). */

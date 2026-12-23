@@ -94,7 +94,8 @@ credentials and sees the same chats. So:
 - Organisation owners and admins get `workspace.manage` (see, stop, delete, transfer) but never `workspace.connect`
   unless the owner adds them: they cannot open sessions they were not given.
 - When the owner leaves the organisation, the workspace stops (`owner_left`) and an admin transfers it to one of its
-  editors or an organisation editor (`POST …/transfer`).
+  editors or an organisation editor (`POST …/transfer`), or passes it on with everything else that person looked after
+  ([../specs/handover.md](../specs/handover.md)).
 - **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
   `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
   have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for

@@ -74,7 +74,7 @@ import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
-import { CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
+import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
@@ -123,6 +123,8 @@ export interface FileRowProps {
   onSaveDescription?(text: string): void
   onCancelDescribe?(): void
   onToggleVersions(): void
+  /** TRC-2: shows an earlier version beside the one of now; absent while `specs.source_changes` is off. */
+  onCompareVersion?(version: number): void
   onRetry(): void
   onAskDelete(): void
   onDelete(): void
@@ -417,6 +419,18 @@ export function FileRow(p: FileRowProps) {
                   ) : (
                     <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : 'specs.knowledge.versions.notStored')}</span>
                   )}
+                  {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
+                    <button
+                      type="button"
+                      className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      onClick={() => p.onCompareVersion?.(v.version)}
+                      aria-haspopup="dialog"
+                      aria-label={t('specs.knowledge.versions.compareOf', { name: p.file.name, version: v.version })}
+                      data-knowledge-version-compare={v.version}
+                    >
+                      {t('specs.knowledge.versions.compare')}
+                    </button>
+                  )}
                   {v.personalData?.state === 'listed' && <span className="text-foreground/70">{t('specs.personalData.versions.listed', { found: foundWords(t, v.personalData.found, p.locale) })}</span>}
                   {p.canManage && p.onDiscardVersion && v.version !== p.file.currentVersion && (v.personalData?.state === 'listed' || v.personalData?.state === 'held') &&
                     (discarding === v.version ? (
@@ -672,6 +686,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
+  // TRC-2: an earlier version beside the one of now
+  const changesOn = useFlag('specs.source_changes', orgId)
+  const [comparedVersion, setComparedVersion] = useState<{ file: KnowledgeFile; version: number } | null>(null)
   const filesKey = files.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const filesRead = useRef<string | null>(null)
   useEffect(() => {
@@ -1467,6 +1484,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     onSaveDescription={(text) => void describe(file, text)}
                     onCancelDescribe={() => setDescribing(null)}
                     onToggleVersions={() => void toggleVersions(file)}
+                    {...(changesOn ? { onCompareVersion: (version: number) => setComparedVersion({ file, version }) } : {})}
                     onRetry={() => void retry(file)}
                     onAskDelete={() => setConfirming(file.id)}
                     onDelete={() => void remove(file)}
@@ -1531,6 +1549,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
           onClose={() => setCopiesOpen(null)}
         />
       )}
+      {comparedVersion && <CompareVersionsDialog client={client} orgId={orgId} file={comparedVersion.file} version={comparedVersion.version} problemOf={knowledgeProblem} onClose={() => setComparedVersion(null)} />}
       {deciding && (
         <PersonalDataDialog
           orgId={orgId}

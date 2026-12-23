@@ -109,7 +109,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, and SCP-1's columns", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, and SRC-3's types of files", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -138,6 +138,7 @@ describe("prefix registry", () => {
       "specs.contracts.read.in.*": "apps/web/src/specs/contracts/ContractReading.tsx",
       "specs.demands.export.columns.*": "apps/platform-api/src/specs/demands/export.ts",
       "specs.contracts.view.*": "apps/web/src/specs/contracts/ContractDocument.tsx",
+      "specs.knowledge.places.types.*": "apps/web/src/specs/knowledge/filters-model.ts",
       "specs.migration.checks.*": "packages/spec-model/src/checks.ts",
       "specs.productDocs.insertEars.description.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",
       "specs.productDocs.insertEars.field.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",

@@ -41,6 +41,7 @@ import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
+import { handoverHandlers } from './handover/routes.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
@@ -83,6 +84,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
     ...automationHandlers(deps),
+    ...handoverHandlers(deps),
     ...handoffHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),

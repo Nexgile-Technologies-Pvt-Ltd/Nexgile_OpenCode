@@ -130,8 +130,42 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
 /** RUL-2: why the agent concluded a rule stands with the sources of its place and is none: it is listed, not counted. */
 export const isSource = (source: Pick<RequirementSource, 'kind'>): boolean => source.kind !== 'conclusion'
 
-/** Whether a source has to be looked at: what it rested on is not there any more, or is not what it was. */
-export const toCheck = (source: RequirementSource): boolean => source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')
+/** Whether a source has to be looked at: what it rested on is not there any more, or is not what it was (TRC-2: of a file too). */
+export const toCheck = (source: RequirementSource): boolean => source.change !== null || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong'))
+
+/** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
+export const changedAtOf = (source: Pick<RequirementSource, 'change' | 'code'>): string | null => (source.code ? (source.code.now ? source.code.changedAt : null) : source.change?.now ? source.change.changedAt : null)
+
+/** A passage in pieces, those that the other one does not have marked. The space before a marked piece is not marked. */
+export interface WordsPart {
+  text: string
+  changed: boolean
+}
+
+const WORDS_COMPARED = 1200
+const joined = (words: readonly string[], changed: readonly boolean[]): WordsPart[] => {
+  const out: WordsPart[] = []
+  words.forEach((word, i) => {
+    const last = out.at(-1)
+    if (last && last.changed === changed[i]) last.text += word
+    else if (last && changed[i]) {
+      const own = word.trimStart()
+      last.text += word.slice(0, word.length - own.length)
+      out.push({ text: own, changed: true })
+    } else out.push({ text: word, changed: changed[i]! })
+  })
+  return out
+}
+
+/** TRC-2: which words of two passages the other one does not have. Texts too long to compare here are shown without marks. */
+export function changedWords(before: string, after: string): { before: WordsPart[]; after: WordsPart[] } {
+  const wordsOf = (text: string): string[] => text.match(/\s*\S+/g) ?? []
+  const a = wordsOf(before)
+  const b = wordsOf(after)
+  if (a.length > WORDS_COMPARED || b.length > WORDS_COMPARED) return { before: [{ text: before, changed: false }], after: [{ text: after, changed: false }] }
+  const { before: was, after: now } = different(a.map((x) => x.trim()), b.map((x) => x.trim()))
+  return { before: joined(a, was), after: joined(b, now) }
+}
 
 /** The groups with only the sources that have to be looked at. */
 export const groupsToCheck = (groups: readonly SourceGroup[]): SourceGroup[] => groups.map((g) => ({ ...g, sources: g.sources.filter(toCheck) })).filter((g) => g.sources.length > 0)
@@ -139,7 +173,11 @@ export const groupsToCheck = (groups: readonly SourceGroup[]): SourceGroup[] => 
 /** Which lines of two pieces of code the other one does not have, in their order; spaces at the ends do not count. */
 export function changedLines(before: string, after: string): { before: boolean[]; after: boolean[] } {
   const [a, b] = [before, after].map((text) => text.split('\n').map((line) => line.trim())) as [string[], string[]]
-  // the longest run of lines both have (at most 20 lines each)
+  return different(a, b)
+}
+
+/** Of two lists, what the other one does not have: all but the longest run both hold, in its order. */
+function different(a: readonly string[], b: readonly string[]): { before: boolean[]; after: boolean[] } {
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) common[i]![j] = a[i] === b[j] ? common[i + 1]![j + 1]! + 1 : Math.max(common[i + 1]![j]!, common[i]![j + 1]!)
   const out = { before: a.map(() => true), after: b.map(() => true) }
@@ -181,6 +219,13 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   lines_too_long: 'specs.sources.errors.linesTooLong',
 }
 
+/** Why "Still right" was refused, by the reason of the conflict. */
+const CONFLICT_KEYS: Readonly<Record<string, string>> = {
+  changed_again: 'specs.sources.errors.changedAgain',
+  no_lines: 'specs.sources.errors.noLines',
+  no_passage: 'specs.sources.errors.noPassage',
+}
+
 /** The words for a source that could not be added, read or taken away. */
 export function sourceProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
@@ -188,8 +233,12 @@ export function sourceProblem(error: unknown): SpecsProblem {
     const problem = detailString(error, 'problem')
     return { key: problem && Object.hasOwn(SOURCE_PROBLEM_KEYS, problem) ? SOURCE_PROBLEM_KEYS[problem as RequirementSourceProblem] : 'specs.sources.errors.refused' }
   }
-  if (code === 'conflict' && detailString(error, 'reason') === 'changed_again') return { key: 'specs.sources.errors.changedAgain' }
-  if (code === 'conflict' && detailString(error, 'reason') === 'no_lines') return { key: 'specs.sources.errors.noLines' }
+  const reason = code === 'conflict' ? detailString(error, 'reason') : undefined
+  if (reason === 'removed') {
+    const name = detailString(error, 'by')
+    return name ? { key: 'specs.sources.errors.removedBy', values: { name } } : { key: 'specs.sources.errors.removed' }
+  }
+  if (reason && Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]! }
   if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
   if (code === 'limit_reached') return { key: 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }

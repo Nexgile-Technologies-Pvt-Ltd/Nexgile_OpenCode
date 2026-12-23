@@ -1,14 +1,15 @@
 /**
  * Approve, Finish approval and Withdraw (SPC-07 step 9). The Approve dialog shows the revision being approved (the
  * document's text as the page shows it), how many approvals the phase has and needs, and the document's pending
- * suggestions and open comments, saying when the policy blocks on them; an optional note (at most 2,000 characters).
+ * suggestions, open comments, sources that changed (TRC-2) and the open points that concern the spec (REG-1.3,
+ * `PointsToDecide`), saying when the policy blocks on them; an optional note (at most 2,000 characters).
  * The revision is the page's latest read of the approvals, which the workflow bar takes again as the dialog opens (a
  * save of the text moves the revision without a project event). When the document changed since (409
  * `stale_revision`), the dialog says so and its button approves the newer revision the refusal names, once the person
  * has looked again. Finish completes a phase whose open approvals already
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * and requirements what they say about quality targets (SCP-5, `QualityApproveNotice`), which never keeps anyone from
- * approving. Every refusal keeps the dialog open with its sentence (`approvalProblem`).
+ * approving, and which open specs change the same rule without an agreement (IMP-6). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
@@ -17,7 +18,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApprovals, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -25,9 +26,11 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContractsToApprove, useContractComparisons } from './ContractsToApprove'
 import { approveContracts, missingReasons, reasonAsks, type Reasons } from './contracts-model'
 import { ChangesSinceApproval } from './ChangesSinceApproval'
+import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
-import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
+import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
+import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -35,11 +38,14 @@ export interface ApprovalCallTarget {
   specId: string
 }
 
+/** The open points that concern the spec, and where their pages are. */
+export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
+
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null }) {
   const { t } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
-  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0)
+  const blocked = (rehearsal !== null && rehearsal !== 'held') || (policy.blockOnPendingSuggestions && step.pendingSuggestions > 0) || (policy.blockOnOpenComments && step.openComments > 0) || (policy.blockOnOpenPoints === true && (points?.count ?? 0) > 0) || (policy.blockOnChangedSources === true && step.changedSources > 0)
   return (
     <div className="flex flex-col gap-2 text-label-sm" data-approve-summary="">
       <p data-approve-revision={revision ?? ''}>
@@ -57,12 +63,21 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           {t('specs.approvals.approve.openComments', { count: step.openComments })}
           {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
+        {/* TRC-2: said when there are any; it stops the approval only where the policy says so */}
+        {step.changedSources > 0 && (
+          <li data-approve-changed-sources={step.changedSources}>
+            {t('specs.approvals.approve.changedSources', { count: step.changedSources })}
+            {policy.blockOnChangedSources && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
+          </li>
+        )}
         {/* REG-3: it does not keep anyone from approving */}
         {restsOnLines(step).map(({ state, key, count }) => (
           <li key={state} className="text-info" data-approve-rests-on={state}>
             {t(key, { count })}
           </li>
         ))}
+        {/* REG-1.3: what is not settled about the spec */}
+        {points && <PointsToDecide points={points} at={points.at} blocks={policy.blockOnOpenPoints === true} />}
         {/* RPL-2: the policy asks for a rehearsal in which every check held */}
         {rehearsal && (
           <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>
@@ -86,14 +101,16 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, step, policy, rehearsal, points, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   step: StepView
   policy: ApprovalPolicy
   rehearsal: RehearsalState | null
+  /** Null while open points are switched off. */
+  points: PointsOfSpec | null
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
-  /** An API contract changed, came or went since: the page reads the approvals again. */
+  /** An API contract changed, came or went since, or an open point came: the page reads the approvals again. */
   onStale?(): void
 }) {
   const { t } = useTranslation()
@@ -137,6 +154,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
         setRound((n) => n + 1)
         onStale?.()
       }
+      if (next.key === APPROVAL_CODE_KEYS.open_points) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -172,12 +190,13 @@ export function ApproveDialog({ target, step, policy, rehearsal, onClose, onDone
           ))}
         </fieldset>
       )}
-      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} />
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}
       {step.phase === 'requirements' && step.documentId && <QualityApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
+      <OverlapsApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} />
       {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>

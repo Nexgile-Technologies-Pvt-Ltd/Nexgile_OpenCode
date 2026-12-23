@@ -72,6 +72,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
   'specs.spec.restored': 'specs.project.activity.specRestored',
   'specs.document.changed': 'specs.project.activity.documentChanged',
+  // IMP-6: other open specs that change the same (the entry names no other spec)
+  'specs.overlap.found': 'specs.project.activity.overlapFound',
+  'specs.overlap.agreed': 'specs.project.activity.overlapAgreed',
+  'specs.overlap.agreement_withdrawn': 'specs.project.activity.overlapAgreementWithdrawn',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -163,6 +167,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
   'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  // SGN-9: what somebody looked after, passed on in one step
+  'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
+  // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
+  'specs.source.changed': 'specs.project.activity.sourceChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
@@ -198,7 +206,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
@@ -218,6 +226,10 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  if (entry.verb === 'specs.handover.passed_on') {
+    const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
+    return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
+  }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }

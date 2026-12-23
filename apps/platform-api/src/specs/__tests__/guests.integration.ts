@@ -655,6 +655,25 @@ describe('approving', () => {
     expect(entry?.details.guest_id ?? entry?.details.guestId).toBeString()
   })
 
+  test('REG-1.3: an open point about the spec keeps a guest from approving too: they are told how many there are, never what they are about', async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { specId: s.id, role: 'approver' }, { name: 'Gina Customer' })
+    const title = 'Which discount do we hide from the customer?'
+    const said = (statement: string) => ({ target: { kind: 'statement', statement } })
+    const point = await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/open-points`, { title, sides: [said('Ten percent for them'), said('Five percent for them')], links: [{ specId: s.id }] })
+    expect(point.status).toBe(201)
+    const seen = await one(guest, doc)
+    expect(seen).toMatchObject({ approval: 'turn', signing: { blockedBy: { comments: 0, suggestions: 0, openPoints: 1 } } })
+    const refused = await approveAs(guest, doc)
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([409, 'open_points', { count: 1 }])
+    expect(JSON.stringify([seen, refused.body])).not.toContain('percent')
+    expect(JSON.stringify([seen, refused.body])).not.toContain('discount')
+    const { number, updatedAt } = point.body.point
+    expect((await w.call(P.lead, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/${number}/decisions`, { outcome: 'decided', decision: 'Five', reason: 'Agreed', updatedAt })).status).toBe(200)
+    expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
+  })
+
   test('one guest approval is enough where one is asked for; taking it back; a new name later changes nothing on what was signed', async () => {
     const s = await newSpec()
     const doc = s.docs.requirements!

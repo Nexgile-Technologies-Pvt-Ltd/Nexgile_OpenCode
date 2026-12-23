@@ -494,7 +494,9 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   creator, for a new one.
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** and its
   creator, the run-as person and the project's Admins and Owners are told. Another member takes it over, then **Turn
-  on** starts it again ("Ask a member to take it over first" until then).
+  on** starts it again ("Ask a member to take it over first" until then). **Pass on** asks one person to take over
+  everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay paused until
+  that person presses **Take over**.
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 

@@ -8,6 +8,7 @@ import { createElement } from 'react'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { placeOf } from '../paths'
 import { SOURCED_KINDS } from './model'
 import { mayEditSources, SourcesPanel } from './SourcesPanel'
 import { resetSourcesStores, sourcesStoreFor } from './store'
@@ -26,6 +27,8 @@ if (typeof window !== 'undefined') {
       component: ({ ctx }) => createElement(SourcesPanel, { ctx, deps }),
       visible: shows,
       shared: true,
+      // TRC-2: a link from the page of the sources to check
+      openOnLoad: (search) => placeOf(search) !== null,
     }),
     ...(['toolbar', 'selection'] as const).map((placement) =>
       registerSpecDocumentAction({

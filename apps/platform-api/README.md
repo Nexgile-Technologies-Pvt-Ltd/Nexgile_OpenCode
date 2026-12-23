@@ -1048,6 +1048,42 @@ Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security
 organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
 `test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
+**When somebody leaves (SGN-9, `src/handover/`, migration `0228_handover.sql`).** Lists what a person looks after and gives
+it to others in one step, before or after they leave. People read about it in
+[docs/specs/handover.md](../../docs/specs/handover.md). `:from` is a person's id, or `deleted` for everybody whose account is
+gone.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /orgs/:orgId/handover` | `handover.org.people` | `member.remove` |
+| `GET /orgs/:orgId/handover/:from` `?left=` | `handover.org.things` | `member.remove` |
+| `POST /orgs/:orgId/handover/:from` `{ groups: [{ kind, to }], left?, remove? }` | `handover.org.passOn` | `member.remove` |
+| `GET …/spec-projects/:projectId/handover` | `handover.project.people` | `specs.project.view` |
+| `GET …/spec-projects/:projectId/handover/:from` `?left=` | `handover.project.things` | `specs.members.manage` |
+| `POST …/spec-projects/:projectId/handover/:from` `{ groups, left? }` | `handover.project.passOn` | `specs.members.manage` |
+| `GET /orgs/:orgId/handover-requests` | `handover.requests.list` | `org.read`, the caller's own questions |
+| `POST /orgs/:orgId/handover-requests/:requestId` `{ accept }` (204) | `handover.requests.answer` | `org.read`, the person asked |
+
+- **One function per kind** (`kind.ts`, `kinds/`): what of it a person has, what is still open of what they left, how it is
+  given to somebody, and the columns it `covers`. `__tests__/columns.integration.ts` reads every column with a person from
+  the migrated schema and fails for one that neither a kind covers nor `person-columns.ts` explains.
+- **`handover_things`** has a row for each thing somebody left, that was given to nobody, or that waits for a yes. It is a
+  note, never the truth: a thing that was assigned, finished or deleted meanwhile is no longer listed, and its row goes.
+- **Leaving.** `registerOnMemberRemoved` with `first` writes these rows in the transaction that ends the membership, before
+  the other hooks unassign anything, so all three ways (removed, left, taken out by the system) are the same step. The job
+  `handover.left` tells the project's Owners and Admins, or the organisation's, what was not passed on in the same action.
+- **Who may take what** is asked per thing and person with the rules of its own module (`rolesOn`, the approval rules); what
+  they cannot take is in `stayed` with a reason and a count, and keeps its place.
+- **Never silent.** An automation is paused and asks its new person (the module of automations does both); a connection
+  writes a row in state `asked`. Private chats and private views are no kind, so nothing names or counts them.
+- **At once.** An advisory lock on the person passed on from makes two presses one after the other; the second finds nothing
+  and answers zeros. 1,000 things of a kind an action, then `more: true`.
+- **Audit and switch.** `member.work_passed_on` and `member.handover_answered` in the organisation's log,
+  `specs.handover.passed_on` once for each project (kinds, counts and ids, never titles); kill switch `specs.handover`.
+
+Tests: `src/handover/__tests__/` (each kind, three ways to leave, roles, 200 items, two at once, the columns),
+`test/isolation-fixtures.ts`, the web app's `src/specs/handover/__tests__/` and `e2e/specs/specs-handover.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
@@ -1130,6 +1166,30 @@ it in [docs/specs/features.md](../../docs/specs/features.md#everything-connected
 unlinked items leaving, rights per role, a share only, another organisation, signed out, not a feature, `specs.tests`
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
+
+### Open specs that change the same (IMP-6)
+
+`src/specs/overlaps/`, migration `0231_spec_overlaps.sql`, guide [docs/specs/overlaps.md](../../docs/specs/overlaps.md),
+kill switch `specs.overlaps`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/overlaps` | `specs.overlaps.list` | `specs.document.read` |
+| `PUT /specs/:specId/overlaps/:overlapId/agreement` `{ how, key }` | `specs.overlaps.agree` | `specs.document.edit` |
+| `DELETE /specs/:specId/overlaps/:overlapId/agreement` | `specs.overlaps.withdraw` | `specs.document.edit` |
+
+- **Finding** (`job.ts`): the subscriber `overlaps` of `onSpecsActivity` runs after a change of a spec's rule links, features,
+  documents or state, and after a repository is connected or disconnected. It reads the files of the design again
+  (`files.ts`, `filesOfDesign` of `@nexgile/spec-model/spec-overlaps`), compares the spec with every other one in three
+  queries, and adds a row to `spec_overlaps` for each pair it finds the first time. The jobs of an organisation take an
+  advisory lock, so two changes at once tell of a pair once.
+- **Reading** (`store.ts`): what a pair shares, whether both are open (`specRuleState`) and the verdict on two wordings
+  (`compareRuleChanges`) are worked out for each answer, so nothing has to be taken back when a spec is finished or a link
+  is removed. At most 50 pairs are listed, conflicts nobody agreed on first.
+- **Telling** (`people.ts`): `specs.overlap.conflict`, `.area` (in the app only), `.reworded`, once for each pair, and
+  `.asked` to the managers of a project whose spec an author may not see. A notice names the recipient's own spec only.
+- **Agreeing** (`service.ts`): `key` is a digest of the shared rules' wordings; 409 `conflict` with `details.reason`
+  `wording_changed` when it is not the one the server has; 403 for somebody who may not see the other spec.
 
 ## System design documents
 
@@ -2099,7 +2159,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 |---|---|---|
 | `GET /approvals` | `specs.approvals.get` | anyone who can read the spec |
 | `GET /approval-candidates` | `specs.approvals.candidates` (the people a policy can name and count: Editors and up) | owners and admins |
-| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
+| `PATCH /approval-policy` `{ approverRoles?, approvers?, required?, blockOnOpenComments?, blockOnPendingSuggestions?, blockOnOpenPoints?, requireRehearsal?, steps?, phases?, allowSamePerson?, earlierApprovals?, remindAfterDays? }` (`null` takes `steps`, `phases` or the reminder away) | `specs.approvals.updatePolicy` (the policy, and `dropped`) | owners and admins (a person) |
 | `POST /phases/:phase/approve` `{ revision, note?, stepId? }` | `specs.phases.approve` | the policy's approvers, with steps those of an open one |
 | `POST /phases/:phase/send-back` `{ reason }` | `specs.phases.sendBack` | the people of an open step |
 | `POST /phases/:phase/approvals/withdraw` | `specs.phases.withdrawApproval` | the approver, before the phase is approved |
@@ -2109,7 +2169,8 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 
 - **`GET /approvals`** is the web app's workflow bar and Approvals tab: per phase of the flow its state, open
   approvals and review requests, the document's `revision`, `pendingSuggestions` and `openComments` (the Approve
-  dialog), and what the caller may do (`mayApprove`, `mayFinish`, `mayReopen`, `approvedByMe`); the people who may
+  dialog), `openPoints` (REG-1.3: how many open points concern the spec and the first 20, absent while
+  `specs.open_points` is off), and what the caller may do (`mayApprove`, `mayFinish`, `mayReopen`, `approvedByMe`); the people who may
   approve (`approverCount`, and `approvers` by name for Request review, at most 500); the history, newest first.
 - **Who may approve.** The person's effective project role is in `approverRoles` (default owner and admin), or their
   id is in `approvers` and their role is at least editor. A person always may; an API token or MCP client only with
@@ -2117,11 +2178,15 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
 - **Approve** locks the spec row and then the document row (`for no key update`), so two approvers are counted one
   after the other: with `required: 2` both are stored and the phase is approved once. Refusals, in order: 409
   `already_approved` (`details.approvalId`), 409 `not_current_phase` (`details.currentPhase`; a Quick spec has no
-  gates), 409 `pending_suggestions` or `open_comments` when the policy blocks on them (`details.count`), 409
+  gates), 409 `pending_suggestions`, `open_comments` or `open_points` when the policy blocks on them
+  (`details.count`; the last for every phase and for Finish too, see `blockOnOpenPoints` below), 409
   `rehearsal_missing` for the last phase when the policy's `requireRehearsal` is on and the latest rehearsal did not
   hold (`details.reason`: `no_checks`, `none` or `failed`; [Rehearsals](#rehearsals-of-a-data-migration)), 422
   `limit_reached` when the version cannot be written, 409 `stale_revision` when the document changed after the
   revision the person looked at (`details.revision`: the one to look at again). Nothing is stored on a refusal.
+- **`blockOnOpenPoints`** (REG-1.3) is kept in `specs.approval_steps`, not in `approval_policy`: a release that does
+  not know a field there leaves it out, where one in `approval_policy` would make it read none of the policy. `createSpec`
+  writes it for every new spec; a spec without it has it off, a template without it starts its specs with it on.
 - **Withdraw** takes back one's own open approval (404 without one); after the phase is approved it is 409
   `phase_approved` (reopen instead). **Finish** completes a phase whose open approvals already reach a lowered
   `required` (409 `approvals_missing` otherwise); lowering `required` approves nothing by itself.
@@ -3566,6 +3631,13 @@ anyone else gets 404, signed out 401.
   transaction and writes only while `sources_due_at` is what it was, so a version that comes meanwhile wins. `tellChanged` records
   `specs.knowledge.file_changed` once for each new version of a project's file, when its text was read: the automation trigger
   `knowledge_file_changed`. Kill switch: `specs.source_changes`.
+- **Sources to check** (TRC-2, `../specs/source-changes/to-check.ts`, `rows.ts`, `tell.ts` and `note.ts`, migration `0232_sources_to_check.sql`).
+  `rows.ts` is the one place that says which sources wait for a person: a passage that changed or is gone, and lines of code that a
+  push changed. The list of a project (`specs.sources.toCheck`) reads it with the reader's rights on each file and each document, the
+  approvals count it by document (`changedSourcesOf`, and 409 `changed_sources` while the policy asks for it), and `read_spec_document` tells the agent
+  (`changedSources`). `specs.sources.confirm` takes the passage of now over (`takePassageOfNow`) under the row's lock and names who was first;
+  an accepted suggestion that names the new words closes the entry (`closeTakenOver`). `tellOfChanges` tells the author and the approvers,
+  once for a file and day (`specs.source.changed`).
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3833,23 +3905,35 @@ anyone else gets 404, signed out 401.
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
   - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
-    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`; so far
-    only Confluence has one (`connectors/confluence-picker.ts`). `find` answers one part of a list of spaces, or of pages
-    in one, with the document system's own cursor (never a path or an address), and says of a place that cannot be chosen
-    why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
+    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`:
+    Confluence (`connectors/confluence-picker.ts`) and SharePoint (SRC-3.2, `connectors/sharepoint-picker.ts`: the sites of
+    the connection, their libraries and folders). `find` answers one part of a list of spaces, of pages in one, or of what is
+    in a site, library or folder, with the document system's own cursor (never a path or an address), and says of a place that
+    cannot be chosen why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
     it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
     - Counting stores a source in the state `preview`, which `listSources` leaves out for everybody but Owners and Admins.
       Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
-      limit they are over; each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
+      limit they are over (`sync-preview.ts`); each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
       run copy what it listed. A count that nobody started is deleted after 24 hours.
+    - *What is left out* (SRC-3.2, SharePoint only): `filters` with types, a largest size, a day of the last change and folders.
+      `recount` counts a source in use with other filters, beside the ones in force (`knowledge_sync_runs.filters`, `0229_knowledge_source_preview.sql`), which it keeps
+      until `start`; `discard` drops the count. While one is open nothing of the source is synced. `start` names the numbers the
+      person read (`countId`; 409 `count_changed` for others), so what was counted is what is copied.
+    - *Limits* are looked at before the first copy, with what the source holds already: a count over one cannot be started (422
+      `limit_reached`, `details.limit`: `knowledge_source_files` or `knowledge_source_bytes`; over the plan's storage it is refused
+      as an upload is), and a later run ends as `source_max_files` or `source_max_bytes` before it copies.
+    - *A site without access* is in the list with `no_access`. `findPlace` looks a site up by its address, names the right the app
+      lacks (`missingRights`), and adds a site that can be read to the places of the connection.
     - One choice is one source in a place (409 `source_exists`); counting it again replaces a count nobody started.
     - Removing one source: `specs.knowledge.sources.delete` with `copies=keep|delete`, for Owners and Admins, session only.
-    - Routes: `specs.knowledgeConnections.{places,createSource,preview,start}`. Limits: 1,200 requests for places and 60
-      counts an hour for an organisation. Audit: `specs.knowledge.source_counted`, `source_created`, `source_removed`. What a
+    - Routes: `specs.knowledgeConnections.{places,findPlace,createSource,choice,preview,recount,discard,start}`. Limits: 1,200
+      requests for places and 60 counts an hour for an organisation; looking up an address counts as a check. Audit:
+      `specs.knowledge.source_counted`, `source_created`, `source_filters_changed`, `source_removed`. What a
       person looked for, and names and titles, are in no log and no audit row.
-    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`, and
-      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` in the browser. In `apps/web`, the dialog is
-      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts`.
+    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`,
+      `__tests__/knowledge-places.integration.ts` (SharePoint), and in the browser
+      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` and `specs-knowledge-sharepoint.e2e.ts`. In `apps/web`, the dialog is
+      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts` and `filters-model.ts`.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
@@ -3930,7 +4014,7 @@ anyone else gets 404, signed out 401.
     the 5 minutes of Sync now; `POST …/withdrawal` answers the question, with a session only (409 `withdrawal_answered`,
     `withdrawal_changed`).
   - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
-    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    the limits of files that people add; looked at before a run copies. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
     `specs.knowledge.source_synced` for a run that changed something and `source_withdrawal_asked` for one that asks, by
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
@@ -3958,6 +4042,10 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **Search over very many passages** (SRC-3, migration `0230_knowledge_search_many.sql`, which says how it chooses). `bun
+  scripts/knowledge-bench.ts --chunks 1000000` fills a database of its own and measures it. 23 December 2026, 4 vCPU at 2.1 GHz with
+  everything on one machine, PostgreSQL 16: 50,000 files with 1,000,000 passages, 200 questions: p50 62 ms, p95 194 ms, the
+  slowest 277 ms (p95 was 3,589 ms before). Tests: `__tests__/knowledge-search-many.integration.ts`.
 - **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
   for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
   later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.

@@ -105,6 +105,7 @@ import {
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
+  HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
@@ -137,6 +138,10 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** What an action of passing on did with the things of one kind (SGN-9): how many, never which. */
+const HandoverLines = z
+  .array(z.strictObject({ kind: z.enum(HANDOVER_KINDS), to_user_id: Uuid.nullable(), outcome: z.enum(['passed', 'asked', 'nobody']), count: z.number().int().min(1) }))
+  .max(HANDOVER_KINDS.length * 2)
 /** An `authorize()` action (authz/actions.ts): lower-case words, and camelCase ones such as SPC-01's `specs.workItem.write`. */
 const ActionName = z.string().max(64).regex(/^[a-z][a-zA-Z0-9_.:-]{0,63}$/)
 const Role = z.enum(ORG_ROLES)
@@ -621,6 +626,18 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.removed', visibility: 'org' },
     description: 'A member was removed by an owner or admin.',
     sample: { role: 'viewer' },
+  },
+  'member.work_passed_on': {
+    targetType: 'organization',
+    details: z.strictObject({ from_user_id: Uuid.nullable(), removed: z.boolean(), projects: z.number().int().min(0), groups: HandoverLines }),
+    description: 'An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it.',
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c90', removed: true, projects: 2, groups: [{ kind: 'work_item', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', outcome: 'passed', count: 12 }] },
+  },
+  'member.handover_answered': {
+    targetType: 'user',
+    details: z.strictObject({ kind: z.enum(HANDOVER_KINDS), object_id: z.string().max(200), from_user_id: Uuid.nullable(), accepted: z.boolean() }),
+    description: 'Somebody who was asked to look after a connection said yes or no (SGN-9).',
+    sample: { kind: 'connection', object_id: 'knowledge:01a2273d-97a2-7000-9e62-918f72541c95', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c90', accepted: true },
   },
   'invitation.created': {
     targetType: 'invitation',
@@ -1438,6 +1455,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person took back the confirmation of a rule of a feature document (RUL-2).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
+  // IMP-6: two open specs that change the same (specs/overlaps/)
+  'specs.overlap.found': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, conflicts: Count, areas: Count }),
+    description: 'Other open specs were found that change a rule this spec changes (`conflicts`, also a wording that changed after an agreement), or a feature or file it works on (`areas`): how many. Written by the job that compares them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', conflicts: 1, areas: 0 },
+  },
+  'specs.overlap.agreed': {
+    targetType: 'spec_overlap',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, other_spec_id: Uuid }),
+    description: 'A person said that two open specs that change the same were settled. Never how.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.overlap.agreement_withdrawn': {
+    targetType: 'spec_overlap',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, other_spec_id: Uuid }),
+    description: 'What was agreed about two open specs that change the same was taken back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),
@@ -1601,6 +1637,12 @@ export const AUDIT_ACTIONS = {
     description: "A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['allowed'], allowed: true },
   },
+  'specs.handover.passed_on': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, from_user_id: Uuid.nullable(), groups: HandoverLines }),
+    description: 'What a person looks after in a project, or looked after before they left, was passed on in one action (SGN-9): how many things of each kind and to whom. Never what they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c91', groups: [{ kind: 'work_item', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', outcome: 'passed', count: 12 }] },
+  },
   'specs.spec.deleted': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid }),
@@ -1694,8 +1736,14 @@ export const AUDIT_ACTIONS = {
   'specs.source.confirmed': {
     targetType: 'requirement_source',
     details: RequirementSourceDetails,
-    description: 'A person looked at lines of code that a push had changed and said that the place of the document rests on them still.',
+    description: 'A person looked at lines of code that a push had changed, or at the passage of a new version of a file (TRC-2), and said that the place of the document rests on them still.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'code', proposed: false },
+  },
+  'specs.source.changed': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'A knowledge file has other words where a document quotes it (TRC-2): once for the document and the new text, with how many of its sources are to be looked at; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2 },
   },
 
   // REG-1: the open points of a project (ids, the point's key, codes and counts; never its title, a decision or a quote).
@@ -2210,7 +2258,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireBreakingChangeReasons', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(12),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(14),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
@@ -3538,7 +3586,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.source_counted': {
     targetType: 'knowledge_source',
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, of: Code }),
-    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, or a `label`. Nothing is copied before the source is made (`source_created`). No name, title or key is recorded.',
+    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library` or a `folder`; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', of: 'space' },
   },
   'specs.knowledge.source_renamed': {
@@ -3633,6 +3681,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable() }),
     description: 'SRC-5: a person started a sync of a connected source (Sync now).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.knowledge.source_filters_changed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, files: Count, bytes: Bytes, left_out: Count, gone: Count, filters: z.array(Code).max(10) }),
+    description:
+      'SRC-3: an Owner or Admin changed what a source of a connection leaves out, after they saw the numbers: `files` files with `bytes` bytes are copied, `left_out` are not, and `gone` were here and are marked as gone. `filters`: which ones are set, never their values.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', files: 3880, bytes: 1503238553, left_out: 120, gone: 0, filters: ['max_bytes'] },
   },
   'specs.knowledge.source_sync_set': {
     targetType: 'knowledge_source',

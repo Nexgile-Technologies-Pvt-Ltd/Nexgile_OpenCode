@@ -99,6 +99,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
+/** TRC-2: a project, and how many of its requirements quote a file that changed. Never the file's name or its words. */
+export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1) })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -108,6 +110,14 @@ export const ParityAskedPayload = z.strictObject({
   actorName: z.string().max(200).nullable(),
 })
 
+/** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
+const HandoverPayload = z.strictObject({
+  projectId: Id.nullable(),
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
+  /** Null: their account is gone. */
+  personName: Display.nullable(),
+  count: z.number().int().min(1),
+})
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
   projectId: Id,
@@ -148,6 +158,13 @@ export const SpecsUrgentFixPayload = z.strictObject({
   /** The bug made for it; null once it is deleted. */
   itemKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/).nullable(),
   dueOn: z.iso.date(),
+})
+/** IMP-6: a spec of the recipient that other open specs overlap with, and how many; never which, as the recipient may not be allowed to see them. */
+export const SpecsOverlapPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  others: z.number().int().min(1),
 })
 /** SGN-5: a request between projects as the recipient's own project shows it: ids, keys, dates and the other project's name; never what is needed or why it was refused. */
 export const SpecsProjectRequestPayload = z.strictObject({
@@ -547,6 +564,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
   },
+  // TRC-2: a file that requirements quote has other words now: to the author of each spec and the people who may approve
+  // the document, once a day for a file. To people who may still see the project.
+  'specs.source.changed': {
+    category: 'specs',
+    owner: 'TRC-2',
+    payload: SourceChangedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // RPL-1: someone named the recipient as the second person for a drop in a parity plan. Never the feature's name or the
   // reason. To people who may still see the project.
   'specs.parity.asked': {
@@ -769,6 +795,37 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // IMP-6: another open spec changes a rule that the recipient's changes (`conflict`), or its wording changed after they
+  // had agreed (`reworded`), or works on the same feature or file (`area`): to the authors of both, once for each pair.
+  'specs.overlap.conflict': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.reworded': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.area': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-6: someone whose spec overlaps with one of the recipient's project may not see that project: to its Owners and Admins.
+  'specs.overlap.asked': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload.omit({ others: true }).extend({ personName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SAG-04: a member was asked to run an automation as themselves (`new_person`), or the person it runs as to agree to
   // wider restrictions (`wider_restrictions`); nothing changes until they press Take over. Ids, the project's key, the
   // automation's name and who asked; never its prompt, body template or URL. To that member, while they may read the
@@ -802,6 +859,23 @@ export const NOTIFICATION_TYPES = {
       automationName: Display,
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each
+  // project it is of, and to the organisation's of what belongs to no project (`projectId` null). The one task of a
+  // departure, whichever way they left. Counts and their name, never what it is.
+  'handover.left': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
+  // their yes (`asked`), or the one they asked said no (`declined`).
+  'handover.passed_on': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

@@ -89,6 +89,7 @@ import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
 import { wordingKey } from './rule-certainty.ts'
+import { changeJson, changesOf, takePassageOfNow, type StoredChange } from './source-changes/rows.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -431,13 +432,18 @@ export interface SourceRow {
   createdAt: Date
   activatedAt: Date | null
   removedAt: Date | null
+  confirmedAt: Date | null
+  confirmedBy: string | null
+  confirmedByName: string | null
+  confirmNote: string | null
 }
 
 export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.id, r.project_id as "projectId", r.document_id as "documentId", r.anchor, r.anchor_text as "anchorText", r.anchor_gone_at as "anchorGoneAt", r.kind,
   r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
   r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
-  r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt"`
+  r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt",
+  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName"`
 
 export interface NewSource {
   /** Its id, when that says where it came from (an import); otherwise a new one. */
@@ -545,7 +551,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   if (rows.length === 0) return []
   const role = await hasProjectRole(tx, reader, projectId)
   const knowledge = mayReadKnowledge(reader)
-  const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, rows.flatMap((r) => (r.fileId ? [r.fileId] : []))) : new Map<string, ReadableKnowledgeFile>()
+  // TRC-2: a source as it is today; one of a past version counted with the words it had then
+  const changes = at ? new Map<string, StoredChange>() : await changesOf(tx, rows.flatMap((r) => (r.kind === 'knowledge' && !r.removedAt ? [r.id] : [])))
+  const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
+  const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
   const states = await stateMarksOf(tx, [...files.keys()])
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
@@ -615,12 +624,14 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       source: r.source,
       sourceRef: r.sourceRef ?? {},
       code: null,
+      change: null,
+      confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
       ...over,
     })
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name) })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -660,7 +671,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         break
       }
     }
-    return { ...HIDDEN, ...base }
+    const change = changeJson(changes.get(r.id), () => undefined)
+    return { ...HIDDEN, ...base, change: change && { ...change, was: null } }
   })
 }
 
@@ -717,6 +729,7 @@ const HIDDEN = {
   source: null,
   sourceRef: null,
   code: null,
+  confirmed: null,
 } as const
 
 const invalidCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
@@ -914,7 +927,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
   )
 }
 
-async function readRows(tx: OrgTx, ids: readonly string[]): Promise<SourceRow[]> {
+export async function readRows(tx: OrgTx, ids: readonly string[]): Promise<SourceRow[]> {
   return tx.named('specs.sources.rows')<SourceRow>`
     select ${SOURCE_COLUMNS(tx)} from requirement_sources r left join users u on u.id = r.created_by
     where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ids)}::uuid[]) order by r.id`
@@ -943,24 +956,51 @@ export async function removeSource(env: RequirementSourcesEnv, principal: Princi
   )
 }
 
-/** RUL-1.2: a person looked at lines that a push changed, and the place rests on them still. Saying it twice is fine. */
-export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, changedAt: Date): Promise<{ projectId: string; source: RequirementSource }> {
-  if (!(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+/** Who may say that a place is still right: who edits the document, or could were it not approved, and has a role on the project. */
+export const mayConfirmSources = (access: { actions: ReadonlySet<string>; locked: boolean }) => access.actions.has('specs.document.edit') || (access.locked && access.actions.has('specs.suggestion.decide'))
+
+/** The person who took a source away, for one who was looking at it still. */
+async function removedBy(tx: OrgTx, documentId: string, sourceId: string): Promise<ApiError> {
+  const [row] = await tx.named('specs.sources.removed_by')<{ name: string | null }>`
+    select u.display_name as name from requirement_sources r left join users u on u.id = r.removed_by
+    where r.org_id = ${tx.orgId} and r.id = ${sourceId} and r.document_id = ${documentId} and r.removed_at is not null`
+  return row ? new ApiError('conflict', 'This source was taken away meanwhile.', { details: { reason: 'removed', by: row.name?.slice(0, 200) ?? null } }) : new ApiError('not_found')
+}
+
+/**
+ * RUL-1.2, TRC-2: a person looked at lines that a push changed, or at the passage of a new version of the file, and the
+ * place rests on them still. Saying it twice is fine: the second answer has who said it first (`confirmed`).
+ */
+export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
       const access = await documentActionsOf(tx, principal, documentId)
       const doc = access ? await readSourceDocument(tx, documentId) : null
-      const row = doc ? (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null) : undefined
-      if (!access || !doc || !row) throw new ApiError('not_found')
+      if (!access || !doc) throw new ApiError('not_found')
       const reader = readerOf(principal)
-      // who could edit the document were it not approved, and sees the code (a person it is shared with does not)
-      if (!(access.actions.has('specs.document.edit') || (access.locked && access.actions.has('specs.suggestion.decide'))) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
-      const said = row.kind === 'code' ? await takeLinesOfNow(tx, sourceId, changedAt, new Date(env.now())) : 'gone'
-      if (said === 'again') throw new ApiError('conflict', 'A push changed these lines again. Look at them once more.', { details: { reason: 'changed_again' } })
-      if (said === 'gone') throw new ApiError('conflict', 'There are no new lines to take over: the code of this source is no longer there.', { details: { reason: 'no_lines' } })
-      if (said === 'taken') await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
-      return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, await readRows(tx, [sourceId])))[0]! }
+      // a person the document is shared with sees neither the project's code nor its files
+      if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+      const read = async () => (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+      const row = await read()
+      if (!row) throw await removedBy(tx, documentId, sourceId)
+      const isCode = row.kind === 'code'
+      if (isCode && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+      const [before] = await sourcesFor(tx, reader, doc.id, doc.projectId, [row])
+      // nobody says of words they cannot read that they are still right
+      if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
+      const at = new Date(env.now())
+      const changedAt = new Date(body.changedAt)
+      const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at) : row.kind === 'knowledge' ? await takePassageOfNow(tx, sourceId, changedAt) : 'gone'
+      if (said === 'again') throw new ApiError('conflict', isCode ? 'A push changed these lines again. Look at them once more.' : 'The file changed again. Look at the passage once more.', { details: { reason: 'changed_again' } })
+      if (said === 'gone') throw new ApiError('conflict', isCode ? 'There are no new lines to take over: the code of this source is no longer there.' : 'There are no new words to take over: the passage is no longer in the file.', { details: { reason: isCode ? 'no_lines' : 'no_passage' } })
+      if (said === 'taken') {
+        await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = ${at}, confirmed_by = ${actor.userId}, confirm_note = ${body.note ?? null} where org_id = ${tx.orgId} and id = ${sourceId}`
+        await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+      }
+      const now = await read()
+      if (!now) throw await removedBy(tx, documentId, sourceId)
+      return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [now]))[0]! }
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
   )
@@ -968,7 +1008,8 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
 
 // ── the routes ──────────────────────────────────────────────────────────────
 
-type R = typeof SPECS_SOURCES_ROUTES
+/** `specs.sources.toCheck` is in source-changes/to-check.ts. */
+type R = Omit<typeof SPECS_SOURCES_ROUTES, 'specs.sources.toCheck'>
 
 /** One rule only: two with the same key and window share one bucket, so each read would count twice. */
 const FILE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: L.filesPerMinute, windowSeconds: 60 }]
@@ -1019,7 +1060,7 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { projectId, source } = await confirmSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, new Date(body.changedAt))
+        const { projectId, source } = await confirmSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, body)
         traceProject(ctx, projectId)
         return source
       },

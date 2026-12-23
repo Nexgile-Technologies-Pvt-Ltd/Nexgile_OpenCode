@@ -23,6 +23,9 @@
  * `requireBreakingChangeReasons` the approver gives a reason for each of them (409 `conflict`, reason
  * `breaking_change_reasons_missing`).
  *
+ * TRC-2: with `blockOnChangedSources` a phase is not approved while the file or the lines of code that a source of its
+ * document names changed and nobody looked at it (409 `changed_sources`); `changedSources` says how many there are.
+ *
  * SGN-1: a policy may have `steps`, for every phase or for one (`phases`): ordered groups with a number of approvals
  * each (the rules are @nexgile/spec-model's `approval-steps`). Every field of it is optional, in the policy and in the
  * answers, so a spec without steps reads as it did before; `required` and `count` are then the totals of all steps.
@@ -65,6 +68,8 @@ export const APPROVAL_LIMITS = {
   reminderDaysMax: 30,
   /** The approvals of all steps of a phase together (`steps` × `requiredMax`). */
   requiredInAll: 50,
+  /** REG-1.3: the open points of a spec that its approvals name (`openPoints.count` counts them all). */
+  openPointsListed: 20,
 } as const
 
 const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
@@ -120,6 +125,12 @@ const STEP_RULES = {
   remindAfterDays: z.number().int().min(1).max(APPROVAL_LIMITS.reminderDaysMax).optional(),
 } as const
 
+/**
+ * REG-1.3: nobody approves while an open point concerns the spec (409 `open_points`). On for every new spec; absent in a
+ * spec from before it, which is false.
+ */
+const blockOnOpenPoints = z.boolean().optional()
+
 /** Who may approve a spec's phases and how many approvals a phase needs. */
 export const ApprovalPolicy = z.strictObject({
   ...WHO,
@@ -127,19 +138,23 @@ export const ApprovalPolicy = z.strictObject({
   blockOnPendingSuggestions: z.boolean(),
   /** DSI-1: who approves the Design phase gives a reason for each breaking change of an API contract; absent is false. */
   requireBreakingChangeReasons: z.boolean().optional(),
+  /** TRC-2: no approval while a source of the document changed and nobody looked at it; absent is false. */
+  blockOnChangedSources: z.boolean().optional(),
   /**
    * RPL-2: the spec's last phase is approved only while its latest rehearsal held every check (409
    * `rehearsal_missing`). Only for a spec that moves data; a policy stored before it has none.
    */
   requireRehearsal: z.boolean().default(false),
+  blockOnOpenPoints,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
-/** The step fields of a policy as they are stored beside it (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object(STEP_RULES)
+/** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
+/** Standard: the policy of a new spec whose project chose no template. */
 export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
   approverRoles: ['owner', 'admin'],
   approvers: [],
@@ -147,6 +162,7 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
   blockOnOpenComments: false,
   blockOnPendingSuggestions: true,
   requireRehearsal: false,
+  blockOnOpenPoints: true,
 }) as ApprovalPolicy
 
 /**
@@ -308,6 +324,8 @@ export const SpecPhaseStatus = z.strictObject({
    * count; absent when there are none.
    */
   restsOn: z.strictObject({ draft: z.number().int().min(0), replaced: z.number().int().min(0), likely: z.number().int().min(0) }).optional(),
+  /** TRC-2: how many sources of the document (of the contracts too) changed since somebody looked, also those the caller may not open; absent when there are none. */
+  changedSources: z.number().int().min(1).optional(),
   /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
   contracts: z
     .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))
@@ -336,6 +354,10 @@ export const SpecApprovals = z.strictObject({
    * for before the last approval: `none` entered, `failed`, `held`, or `no_checks` named. Null for a spec that moves no data.
    */
   rehearsal: z.enum(REHEARSAL_STATES).nullable(),
+  /** REG-1.3: the open points that concern the spec, the next due date first (absent while open points are switched off, and for a Quick spec). */
+  openPoints: z
+    .strictObject({ count: z.number().int().min(0), items: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(1200) })).max(APPROVAL_LIMITS.openPointsListed) })
+    .optional(),
   /** The caller may change the policy (owners and admins of the project). */
   mayManagePolicy: z.boolean(),
   /** The caller may ask for review (editors and up). */

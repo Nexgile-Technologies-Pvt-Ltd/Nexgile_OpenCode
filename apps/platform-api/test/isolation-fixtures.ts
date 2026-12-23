@@ -62,6 +62,7 @@ import { indexSpec } from '../src/specs/search/indexer.ts'
 import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
+import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
@@ -529,6 +530,22 @@ function sourceFixture(make: (source: { id: string; documentId: string; versionI
   }
 }
 
+/** TRC-2: a source of A's requirement that quotes a file whose words changed. */
+const changedSourceFixture: IsolationFixture = {
+  setup: async (ctx) => {
+    const f = await aKnowledgeFile(ctx)
+    const id = Bun.randomUUIDv7()
+    const was = `A secret of 14 days ${++n}`
+    const now = `A secret of 7 days ${n}`
+    await ctx.world.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, quote, quote_sha256, origin, source, activated_at)
+      values (${id}, ${A(ctx)}, ${f.projectId}, ${f.documentId}, '1.1', 'A secret place', 'knowledge', ${f.fileId}, 1, ${was}, ${'a'.repeat(64)}, 'named', 'person', now())`
+    await ctx.world.t.admin`insert into requirement_source_files (source_id, org_id, project_id, file_id, state, was, now_file_id, now_version, now_heading_path, now_passage, now_key, now_quote, changed_at)
+      values (${id}, ${A(ctx)}, ${f.projectId}, ${f.fileId}, 'changed', ${was}, ${f.fileId}, 2, '{}', ${now}, ${'b'.repeat(64)}, ${now}, now())`
+    const input = { params: { orgId: A(ctx), projectId: f.projectId } }
+    return { input, ids: [...f.ids, id, was, now], mixed: underB(ctx, input) }
+  },
+}
+
 /** REG-1: an open point of A's project with a statement on each side, a comment, and A's spec as what it concerns. */
 async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; number: string; linkId: string; updatedAt: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
@@ -662,6 +679,25 @@ function codeImportFixture(make: (i: { importId: string; projectId: string }, ct
   }
 }
 
+/** IMP-6: two open specs of A on one feature, with an agreement only A knows. */
+function overlapFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const how = `Agreed ${crypto.randomUUID()}`
+      const { overlapId, otherId } = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => anOverlap(tx, sctx, { userId: owner, source: 'person' }, { projectId: f.projectId, specId: f.specId, featureId: f.id, agreedHow: how }),
+        { userId: owner },
+      )
+      const input = { params: { orgId: A(ctx), specId: f.specId, ...(body === null ? {} : { overlapId }) }, ...(body ? { body } : {}) }
+      return { input, ids: [...f.ids, otherId, overlapId, how], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 const AN_EXPORT = { fileName: 'by-b.txt', contentType: 'text/plain', sizeBytes: 10, sha256: 'a'.repeat(64) }
 
 /** SGN-5: a request from one project of A to another, with words only A knows; `side` is the project in the path. */
@@ -681,6 +717,33 @@ function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: 
       )
       const input = { params: { orgId: A(ctx), projectId: (side === 'asked' ? from : to).projectId, ...(own ? { requestId: id } : {}) }, ...(query ? { query } : {}), ...(body ? { body: body(to.projectId) } : {}) }
       return { input, ids: [...from.ids, ...to.ids, id, words], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/**
+ * SGN-9: a work item of A nobody looks after since somebody left, and a connection the caller of A was asked to look
+ * after. No mixed ids for the two lists that name nothing of A, nor for passing on in the organisation: for a person B
+ * has nothing of, it does nothing and answers zeros, as for a second click (handover.integration.ts).
+ */
+function handoverFixture(make: (f: { projectId: string; from: string; requestId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [item, connection] = [await aWorkItem(ctx), await aDocumentConnection(ctx)]
+      const { owner, editor: member } = ctx.members.A
+      const [leftId, requestId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const name = `A secret person ${crypto.randomUUID()}`
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('tests.handover')`
+          insert into handover_things (id, org_id, project_id, kind, object_id, state, from_user_id, from_name, asked_user_id, changed_by, created_at, updated_at) values
+            (${leftId}, ${tx.orgId}, ${item.projectId}, 'work_item', ${item.ids[item.ids.indexOf(item.key) - 2]!}, 'left', ${member.userId}, ${name}, null, null, ${at}, ${at}),
+            (${requestId}, ${tx.orgId}, null, 'connection', ${`knowledge:${connection.id}`}, 'asked', ${member.userId}, ${name}, ${owner.userId}, ${owner.userId}, ${at}, ${at})`,
+        { userId: owner.userId },
+      )
+      const input = make({ projectId: item.projectId, from: member.userId, requestId }, ctx)
+      return { input, ids: [...item.ids, ...connection.ids, leftId, requestId, member.userId, name], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
     },
   }
 }
@@ -1958,6 +2021,21 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** SRC-3.2: a source of A's connection that is copied, with a chosen place, a filter and the numbers of another one, all secret. */
+function startedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aDocumentConnection(ctx)
+      const [placeId, name, folder, runId] = [`a-secret-place-${++n}`, `A secret library ${n}`, `a-secret-folder-id-${n}`, Bun.randomUUIDv7()]
+      const sourceId = ((await ctx.world.t.admin`
+        update knowledge_sources set place = ${JSON.stringify({ id: placeId, names: [name], url: null })}::text::jsonb, filters = ${JSON.stringify({ leaveOut: [folder] })}::text::jsonb
+        where connection_id = ${c.id} returning id`) as Array<{ id: string }>)[0]!.id
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, started_at, next_step_at, preview, filters, counted_at) values (${runId}, ${A(ctx)}, ${sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, now())`
+      return { input: { params: { orgId: A(ctx), sourceId }, ...more }, ids: [...c.ids, placeId, name, folder, runId], mixed: { params: { orgId: B(ctx), sourceId }, ...more } }
+    },
+  }
+}
+
 /** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2012,7 +2090,8 @@ function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
       const c = await aDocumentConnection(ctx)
       const space = { id: '1', key: `ASECRET${++n}`, name: `a-secret-space-${n}` }
       await ctx.world.t.admin`update knowledge_sources set kind = 'confluence_cloud', state = 'preview', connection_id = ${c.id}, settings = ${{ space }}::jsonb where id = ${s.sourceId}`
-      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now())`
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at, preview, filters, found)
+        values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, ${{ files: [], leftOut: [], sizeUnknown: 0, gone: 0, room: { files: 0, bytes: 0, newFiles: 0, newBytes: 0 } }}::jsonb)`
       return { input: { params: { orgId: A(ctx), sourceId: s.sourceId }, ...more }, ids: [...s.ids, ...c.ids, space.key, space.name], mixed: { params: { orgId: B(ctx), sourceId: s.sourceId }, ...more } }
     },
   }
@@ -2884,6 +2963,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
   'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
+  'specs.sources.toCheck': changedSourceFixture,
   'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
@@ -2967,7 +3047,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  // IMP-6: another organisation's overlapping specs, and what was agreed about them
+  'specs.overlaps.list': overlapFixture(null),
+  'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),
+  'specs.overlaps.withdraw': overlapFixture(),
   // SGN-5: another organisation's requests between projects answer not_found, on both sides
+  'handover.org.people': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'handover.org.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, query: { left: 'true' } })),
+  'handover.org.passOn': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, body: { groups: [{ kind: 'work_item', to: null }], left: true } }), { mixed: false }),
+  'handover.project.people': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'handover.project.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, from: f.from }, query: { left: 'true' } })),
+  'handover.project.passOn': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, from: f.from }, body: { groups: [{ kind: 'work_item', to: null }], left: true } })),
+  'handover.requests.list': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'handover.requests.answer': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), requestId: f.requestId }, body: { accept: true } })),
   'specs.projectRequests.list': projectRequestFixture('asked', undefined, { side: 'asked' }, false),
   'specs.projectRequests.create': projectRequestFixture('asked', (toProjectId) => ({ toProjectId, title: 'Sent by B', need: 'All of it', neededBy: '2099-01-01', item: 'BB-1' }), undefined, false),
   'specs.projectRequests.targets': projectRequestFixture('asked', undefined, { q: 'secret' }, false),
@@ -3257,6 +3349,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.org.copies.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeFile(ctx)).ids }) },
   'specs.knowledge.project.copies.list': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId } })),
   'specs.knowledge.copies.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, otherId: f.fileId } })),
+  'specs.knowledge.versions.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
@@ -3296,7 +3389,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
+  'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),
+  'specs.knowledgeConnections.choice': startedSourceFixture(),
+  'specs.knowledgeConnections.recount': startedSourceFixture({ body: { filters: { maxBytes: 1024 } } }),
+  'specs.knowledgeConnections.discard': countedSourceFixture(),
   'specs.knowledgeConnections.preview': countedSourceFixture(),
   'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),

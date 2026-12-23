@@ -24,6 +24,9 @@
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
  * the agent drawer. This page is the project's Specs tab too, so the button shows once.
  *
+ * SGN-9: above the list, what nobody looks after since somebody left, with **Pass on** for the project's Owners and
+ * Admins (`handover/LeftBehind.tsx`), while there is something.
+ *
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
@@ -47,7 +50,7 @@ import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { SPECS_CONTROL, SPECS_PAGE } from '../components/SpecsScreen'
+import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
@@ -59,6 +62,7 @@ import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
 import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
+import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
@@ -226,6 +230,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
   const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
+  // SGN-9: what nobody looks after since somebody left
+  const left = useLeftBehind(client, org.orgId, project.id, !org.personal)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
   const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id)
   const userId = session?.user.id ?? null
@@ -265,6 +271,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     void store.refresh()
     void activityList.refresh()
     void refreshHome()
+    left.refresh()
     void refreshGetStarted()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
@@ -322,6 +329,15 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
       </div>
       <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
+      <LeftBehindBlock
+        client={client}
+        orgId={org.orgId}
+        project={project}
+        left={left}
+        mayPassOn={projectAllows(project, 'members.manage')}
+        frame={list => <LeftBehindPanel className={SPECS_PANEL}>{list}</LeftBehindPanel>}
+        onChanged={refreshAll}
+      />
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}

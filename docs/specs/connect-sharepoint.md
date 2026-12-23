@@ -96,6 +96,20 @@ Microsoft describes both steps in
 Your colleague enters them in Nexgile under **Settings, Connections**. Nexgile tries them at once and says what does not
 work, for example that it has no access to one of the sites.
 
+## What your colleague does then
+
+Opening a site copies nothing. Your colleague chooses a library or a folder, sees how many files there are and which
+ones are left out, and starts the copying after that.
+
+They may come back to you when Nexgile says **No access to site** for one of them. It then names what is missing:
+
+| Nexgile says | What to do |
+| --- | --- |
+| Your SharePoint administrator has not opened this site for Nexgile yet. | Do step 4 for this site. |
+| The app lacks the permission `Sites.Selected`. | Do step 2, with **Grant admin consent**, and then step 4 for this site. |
+
+A new right can take a few minutes to work. Your colleague presses **Check again** then; nothing has to be entered twice.
+
 ## What the check does
 
 When a connection is made, and each time somebody presses **Check now**, Nexgile

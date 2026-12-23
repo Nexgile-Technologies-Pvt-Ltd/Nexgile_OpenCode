@@ -11,6 +11,7 @@
  * - The texts are compared outside of a transaction. Each page of results is written under the file's lock, and only while
  *   `sources_due_at` is what it was at the start: a version that came meanwhile wins, and the file is looked at again.
  * - `read_better`: the bytes are the same, only the text was read again.
+ * - What is new is told in the transaction of the last page (tell.ts).
  * - Files of an organisation whose kill switch is off keep waiting.
  */
 import type { Db, OrgTx } from '@nexgile/db'
@@ -21,6 +22,7 @@ import { replacedDue, versionPassages } from '../../knowledge/version-texts.ts'
 import { headingsOf } from '../requirement-sources.ts'
 import { IndexedText, passageOf, TextChange, type Followed, type KeptPassage, type QuotedPassage } from './passages.ts'
 import { sourceChangesOn } from './switch.ts'
+import { tellOfChanges, type TellEnv } from './tell.ts'
 
 export const SOURCE_CHANGES_JOB = 'knowledge.source_changed'
 export const SOURCE_CHANGES_EVERY_SECONDS = 15
@@ -143,7 +145,7 @@ function compare(source: SourceToCompare, change: TextChange, isOwn: boolean, re
 }
 
 /** Writes a page of results; false when the file changed since the run began. */
-async function store(tx: OrgTx, fileId: string, texts: Texts, results: readonly Result[], isLast: boolean): Promise<boolean> {
+async function store(tx: OrgTx, env: TellEnv, fileId: string, texts: Texts, results: readonly Result[], isLast: boolean): Promise<boolean> {
   const locked = await tx.named('knowledge.source_changes.lock')`
     select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status = 'ready' and ${dueAt(tx)} = ${texts.due} for no key update`
   if (locked.length === 0) return false
@@ -178,13 +180,18 @@ async function store(tx: OrgTx, fileId: string, texts: Texts, results: readonly 
         now_key = excluded.now_key, now_quote = excluded.now_quote, checked_at = now(),
         -- what still says the same is not a new change
         changed_at = case when s.state = excluded.state and s.read_better = excluded.read_better and s.now_file_id is not distinct from excluded.now_file_id and s.now_key is not distinct from excluded.now_key
-          then s.changed_at else excluded.changed_at end`
+          then s.changed_at else excluded.changed_at end,
+        told_at = case when s.state = excluded.state and s.read_better = excluded.read_better and s.now_file_id is not distinct from excluded.now_file_id and s.now_key is not distinct from excluded.now_key
+          then s.told_at end`
   }
-  return isLast ? done(tx, fileId, texts.due) : true
+  if (!isLast) return true
+  if (!(await done(tx, fileId, texts.due))) return false
+  await tellOfChanges(tx, env, fileId)
+  return true
 }
 
 /** Compares what requirements quote from one file with its text of today; null when there was nothing to do, or it changed meanwhile. */
-export async function compareSources(db: Database, orgId: string, fileId: string): Promise<Compared | null> {
+export async function compareSources(db: Database, orgId: string, fileId: string, env: TellEnv = {}): Promise<Compared | null> {
   // what this file counts instead of is looked at after it, each file in its own turn
   await db.withOrg(orgId, (tx) => replacedDue(tx, fileId), { name: 'knowledge.source_changes.replaced' })
   const texts = await db.withOrg(orgId, (tx) => readTexts(tx, fileId), { name: 'knowledge.source_changes.texts' })
@@ -201,7 +208,7 @@ export async function compareSources(db: Database, orgId: string, fileId: string
       results.push(compare(source, change, texts.now.fileId === fileId, readBetter))
     }
     const isLast = sources.length < PAGE
-    if (!(await db.withOrg(orgId, (tx) => store(tx, fileId, texts, results, isLast), { name: 'knowledge.source_changes.store' }))) return null
+    if (!(await db.withOrg(orgId, (tx) => store(tx, env, fileId, texts, results, isLast), { name: 'knowledge.source_changes.store' }))) return null
     for (const r of results) out[r.state]++
     if (isLast) return out
     after = sources.at(-1)!.id
@@ -222,7 +229,7 @@ async function waiting(db: Pick<Db, 'system'>, leaveOut: { orgs: readonly string
 }
 
 /** Compares the files that wait, each at most once; answers how many, and what became of their sources. One that fails is left for the next run. */
-export async function runSourceChanges(ctx: Pick<JobContext, 'db' | 'signal' | 'log'>, runMs = SOURCE_CHANGES_RUN_MS): Promise<Compared & { files: number }> {
+export async function runSourceChanges(ctx: Pick<JobContext, 'db' | 'signal' | 'log'>, runMs = SOURCE_CHANGES_RUN_MS, env: TellEnv = {}): Promise<Compared & { files: number }> {
   const until = performance.now() + runMs
   const leaveOut = { orgs: [] as string[], files: [] as string[] }
   const out = { files: 0, same: 0, changed: 0, gone: 0 }
@@ -235,7 +242,7 @@ export async function runSourceChanges(ctx: Pick<JobContext, 'db' | 'signal' | '
     }
     leaveOut.files.push(next.fileId)
     try {
-      const compared = await compareSources(ctx.db, next.orgId, next.fileId)
+      const compared = await compareSources(ctx.db, next.orgId, next.fileId, env)
       if (!compared) continue
       out.files += 1
       for (const state of ['same', 'changed', 'gone'] as const) out[state] += compared[state]
@@ -246,14 +253,14 @@ export async function runSourceChanges(ctx: Pick<JobContext, 'db' | 'signal' | '
   return out
 }
 
-export function registerSourceChangesJob(registry: JobRegistry): void {
+export function registerSourceChangesJob(registry: JobRegistry, env: TellEnv = {}): void {
   if (registry.has(SOURCE_CHANGES_JOB)) return
   registry.register(SOURCE_CHANGES_JOB, {
     samplePayload: {},
     schedule: { everySeconds: SOURCE_CHANGES_EVERY_SECONDS },
     maxAttempts: 3,
     async handler(_payload, ctx) {
-      const compared = await runSourceChanges(ctx)
+      const compared = await runSourceChanges(ctx, SOURCE_CHANGES_RUN_MS, env)
       if (compared.files > 0) ctx.log.info('What requirements quote compared with the knowledge files', { event: 'knowledge.source_changes', ...compared })
     },
   })

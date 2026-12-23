@@ -29,8 +29,8 @@ const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
 const NOW = '2026-12-02T12:00:00.000Z'
 
 describe('the policy', () => {
-  test('the stored default: owners and admins, one approval, pending suggestions block, open comments do not', () => {
-    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false })
+  test('the stored default: owners and admins, one approval, pending suggestions and open points block, open comments do not', () => {
+    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false, blockOnOpenPoints: true })
     expect(policyOf(DEFAULT_APPROVAL_POLICY)).toEqual(DEFAULT_APPROVAL_POLICY)
   })
 
@@ -43,9 +43,26 @@ describe('the policy', () => {
     expect(UpdateApprovalPolicyBody.safeParse({}).success).toBe(false)
   })
 
-  test('a stored policy that does not parse reads as the default (never a wider one)', () => {
+  test('REG-1.3: open points block where the policy says so, kept beside the policy: one from before says nothing, a new spec has it on, and off stays off', () => {
+    const { blockOnOpenPoints: _, ...before } = DEFAULT_APPROVAL_POLICY
+    expect(policyOf(before, null)).toEqual(before)
+    expect(policyOf(before, null)).not.toHaveProperty('blockOnOpenPoints')
+    expect(stepRulesOf(before)).toBeNull()
+    expect(stepRulesOf(DEFAULT_APPROVAL_POLICY)).toEqual({ blockOnOpenPoints: true })
+    // a release that does not know it reads the whole policy: it is not among the policy's own fields
+    expect(basePolicyOf(DEFAULT_APPROVAL_POLICY)).not.toHaveProperty('blockOnOpenPoints')
+    expect(policyOf(basePolicyOf(DEFAULT_APPROVAL_POLICY), stepRulesOf(DEFAULT_APPROVAL_POLICY))).toEqual(DEFAULT_APPROVAL_POLICY)
+    const off = patchedPolicy(DEFAULT_APPROVAL_POLICY, { blockOnOpenPoints: false })
+    expect(stepRulesOf(off)).toEqual({ blockOnOpenPoints: false })
+    expect(policyOf(basePolicyOf(off), stepRulesOf(off))).toEqual({ ...DEFAULT_APPROVAL_POLICY, blockOnOpenPoints: false })
+    expect(patchedPolicy(before, { required: 2 })).not.toHaveProperty('blockOnOpenPoints')
+    expect(UpdateApprovalPolicyBody.parse({ blockOnOpenPoints: false })).toEqual({ blockOnOpenPoints: false })
+  })
+
+  test('a stored policy that does not parse reads as the default (never a wider one), and open points do not block then', () => {
+    const { blockOnOpenPoints: _, ...standard } = DEFAULT_APPROVAL_POLICY
     for (const raw of [null, undefined, 'owner', {}, { approverRoles: ['viewer'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true }, { ...DEFAULT_APPROVAL_POLICY, required: 0 }]) {
-      expect(policyOf(raw)).toEqual(DEFAULT_APPROVAL_POLICY)
+      expect(policyOf(raw)).toEqual(standard)
     }
     const custom = { ...DEFAULT_APPROVAL_POLICY, approverRoles: ['owner', 'admin', 'editor'], required: 3 }
     expect(policyOf(custom)).toEqual(custom as never)
@@ -79,9 +96,10 @@ const security = { id: 'security', name: 'Security', order: 2, approverRoles: ['
 
 describe('the steps of a policy (SGN-1)', () => {
   test('a policy stored before steps reads as it did, without a new field', () => {
-    expect(policyOf(DEFAULT_APPROVAL_POLICY, null)).toEqual(DEFAULT_APPROVAL_POLICY)
-    expect(Object.keys(policyOf(DEFAULT_APPROVAL_POLICY, null)).sort()).toEqual(Object.keys(DEFAULT_APPROVAL_POLICY).sort())
-    expect(stepRulesOf(DEFAULT_APPROVAL_POLICY)).toBeNull()
+    const { blockOnOpenPoints: _, ...stored } = DEFAULT_APPROVAL_POLICY
+    expect(policyOf(stored, null)).toEqual(stored)
+    expect(Object.keys(policyOf(stored, null)).sort()).toEqual(Object.keys(stored).sort())
+    expect(stepRulesOf(stored)).toBeNull()
   })
 
   test('steps are stored beside the policy; an old reader gets their people and total, never fewer approvals than it can say', () => {

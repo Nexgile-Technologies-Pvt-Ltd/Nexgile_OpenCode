@@ -5,6 +5,7 @@ import type { ConnectionDeps } from '../connections/service.ts'
 import { confluencePicker } from './confluence-picker.ts'
 import { ConfluenceConnector } from './confluence.ts'
 import { ConnectorRegistry } from './connector.ts'
+import { sharepointPicker } from './sharepoint-picker.ts'
 import { SharePointConnector } from './sharepoint.ts'
 
 export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
@@ -17,5 +18,6 @@ export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
 
 /** Null for a kind whose places cannot be chosen yet (`KNOWLEDGE_CHOOSABLE_KINDS`). */
 export function pickerOf(kind: KnowledgeConnectionKind, calls: PickerCalls): SourcePicker | null {
+  if (kind === 'sharepoint') return sharepointPicker(calls)
   return kind === 'confluence_cloud' || kind === 'confluence_datacenter' ? confluencePicker(kind, calls) : null
 }

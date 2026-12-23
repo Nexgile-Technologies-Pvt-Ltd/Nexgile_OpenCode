@@ -668,8 +668,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
   off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
-  `propose_open_point`, drafts are not asked where their sources contradict each other, and nobody is reminded of a due
-  date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  `propose_open_point`, drafts are not asked where their sources contradict each other, nobody is reminded of a due
+  date, and no approval waits for an open point (nobody could decide one). **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
@@ -932,6 +932,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   worked out from what is stored at the next look. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
 
+### specs.overlaps
+
+- **When**: the warning that two open specs change the same (IMP-6) misbehaves: authors get too many notices or the wrong
+  ones, a spec is named to somebody who may not see it, or the job `specs.activity.overlaps` uses up the database.
+- **What people see**: the line on top of specs and **We have agreed** are gone, the **Approve** dialog names no other
+  spec, and the routes (`.../overlaps`) answer 403 `feature_disabled`. Nothing is compared and nobody is told.
+  **Keeps working**: links to rules and features, and everything else on a spec's page. What was agreed stays.
+- **Command and back on**: `kill specs.overlaps`, then `set specs.overlaps --enabled true`. The pairs found before are
+  back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
+  with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -957,6 +968,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.project_requests`, then `set specs.project_requests --enabled true`. Notices of
   requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
   **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
+
+### specs.handover
+
+- **When**: passing on what somebody looks after (SGN-9) misbehaves: things go to the wrong person, a list shows somebody
+  what they should not see, or removing a member fails because of it.
+- **What people see**: **Pass on**, **Nobody looks after these** and the questions about connections are gone, and their
+  routes (`.../handover`, `.../handover-requests`) answer 403 `feature_disabled`. **Remove** and **Leave** work as before
+  SGN-9: the person goes, their work items, approvals and views keep or lose their name as each part always did, and
+  nobody is told. **Keeps working**: what was passed on stays with its new person, and an automation still runs only once
+  somebody took it over.
+- **Command and back on**: `kill specs.handover`, then `set specs.handover --enabled true`. What was on the lists is there
+  again. What people who left meanwhile looked after is on no list: look for it by their name in the project. Per
+  organisation with a rule. Guide: [../specs/handover.md](../specs/handover.md).
 
 ### specs.guests
 
@@ -987,9 +1011,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
-  changed passage that is the same, the job takes the database's time, or automations start by mistake for changed files.
+  changed passage that is the same, the job takes the database's time, people are told of changes by mistake, or automations start by mistake for changed files.
 - **What people see**: nothing new is found when a file changes, and no automation starts with "A knowledge file has a new version".
-  **Keeps working**: the files, their versions, and the sources of requirements. What was found before stays.
+  Files are not under **Sources to check** any more (lines of code are), nothing is said of them in the Sources tab, before an approval
+  or in `read_spec_document`, and none of them blocks an approval; an earlier version cannot be compared with the one of now (403
+  `feature_disabled`), and nobody is notified. **Keeps working**: the files, their versions, and the sources of requirements. What was found
+  before stays, and is shown once it is on again.
 - **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
   then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
   alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
@@ -1086,8 +1113,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now**, **Try the failed ones again**, and counting and starting a new source (SRC-4.2)
-  answer 403 `feature_disabled` (`details.flag`), which the page says in words, and no source is synced on its schedule.
+- **What people see**: **Sync now**, **Try the failed ones again**, and counting and starting a new source or other
+  filters of one that is copied (SRC-4.2, SRC-3) answer 403 `feature_disabled` (`details.flag`), which the page says in words, and no source is synced on its schedule.
   A sync or a count that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
   how often a source is synced can still be changed, and the question before many files are marked as gone can be
@@ -1102,8 +1129,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
-  finding or counting a space or page through it (SRC-4.2) answer 403 `feature_disabled` (`details.flag`), and a sync
-  cannot open its connection. Nothing calls a customer's document system. **Keeps working**: the list of connections;
+  finding or counting a space, page, library or folder through it (SRC-4.2, SRC-3), also a site by its address and with
+  other filters, answer 403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document system. **Keeps working**: the list of connections;
   pausing and removing one, with or without its copies, so that an Admin can always take a credential away; removing one
   of its sources; starting one that was counted (its files wait); the files that were copied, search and the agents' reads.
 - **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
@@ -1114,18 +1141,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connected_sources
 
-Not a kill switch: the rollout of **Connect a place** (SRC-4.2), off by default. While it is on for an organisation, its
-Owners and Admins choose a space or page of a connected Confluence, see how many files would be copied, and start the
-copying. The copies are for everyone who reads the project, whoever may open the page in Confluence: do not turn it on for
-customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3), off by default. While it is on for an organisation,
+its Owners and Admins choose a space or page of a connected Confluence, or a library or folder of a connected SharePoint, see
+how many files would be copied, and start the copying; in SharePoint they can change later what is left out. The copies are
+for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
   `set specs.knowledge_connected_sources --enabled true --percent 100`.
-- **When to take it away**: people choose places they should not, or the search for spaces and pages troubles a customer's
-  Confluence. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
-- **What people see**: the button **Connect a place** is gone after a reload (at most a minute without one), and finding a
-  place, counting and starting answer 403 `feature_disabled`. **Keeps working**: every source that was started goes on,
-  and can be paused with its connection or removed. A count that nobody started is deleted after a day. To stop the
+- **When to take it away**: people choose places they should not, or finding and counting places troubles a customer's
+  document system. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the buttons **Connect a place** and **Change what is copied** are gone after a reload (at most a minute
+  without one), and finding a place, counting and starting answer 403 `feature_disabled`. **Keeps working**: every source that
+  was started goes on with the filters it has, and can be paused with its connection or removed. A count can be dropped, and
+  one that nobody started is deleted after a day. To stop the
   copying too, use `specs.knowledge_sync`.
 - **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 

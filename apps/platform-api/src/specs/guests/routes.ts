@@ -19,6 +19,7 @@ import { registerQuotaCounter } from '../../modules/usage/quotas.ts'
 import { APPROVAL_CALLS, approvalsEnv, approvePhaseOf, sendBackPhaseOf, withdrawApprovalOf } from '../approvals.ts'
 import { commentsEnv } from '../comments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, WRITES } from '../http.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
 import { acceptInvitation, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
@@ -81,10 +82,14 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
   const requireGuest = (ctx: RequestContext) => {
     if (!ctx.org?.guest) throw new ApiError('not_found')
   }
+  const detailOf = (ctx: RequestContext, orgId: string, documentId: string) => {
+    const actor = actorOf(ctx)
+    return getGuestDocument(deps.db, orgId, actor, documentId, deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId: actor.userId }))
+  }
   /** The phase and the spec of a document a guest approves; 404 when an approval of it is not asked of them. */
   const phaseOf = async (ctx: RequestContext, orgId: string, documentId: string) => {
     requireGuest(ctx)
-    const document = await getGuestDocument(deps.db, orgId, actorOf(ctx), documentId)
+    const document = await detailOf(ctx, orgId, documentId)
     if (!document.signing || !document.specId) throw new ApiError('forbidden', 'You were not asked to approve this document.')
     return { specId: document.specId, phase: document.signing.phase }
   }
@@ -249,7 +254,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       audit: null,
       async handle(ctx, { params }) {
         requireGuest(ctx)
-        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+        return detailOf(ctx, params.orgId, params.documentId)
       },
     },
 
@@ -260,7 +265,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params, body }) {
         const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
         await approvePhaseOf(approvalsEnv(deps), actorOf(ctx), params.orgId, specId, phase, { ...body, asGuest: true })
-        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+        return detailOf(ctx, params.orgId, params.documentId)
       },
     },
 
@@ -271,7 +276,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params }) {
         const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
         await withdrawApprovalOf(approvalsEnv(deps), actorOf(ctx), params.orgId, specId, phase, { asGuest: true })
-        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+        return detailOf(ctx, params.orgId, params.documentId)
       },
     },
 
@@ -282,7 +287,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params, body }) {
         const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
         await sendBackPhaseOf(approvalsEnv(deps), commentsEnv(deps), actorOf(ctx), params.orgId, specId, phase, body.reason, { asGuest: true })
-        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+        return detailOf(ctx, params.orgId, params.documentId)
       },
     },
   }

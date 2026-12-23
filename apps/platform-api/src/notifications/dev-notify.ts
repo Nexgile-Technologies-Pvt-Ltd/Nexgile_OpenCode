@@ -100,6 +100,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.source.changed':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), level: 'feature', actorName: 'A development owner' }
     case 'specs.open_point.assigned':
@@ -151,10 +153,20 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { ...requestOf(), kind: 'accepted', date: at(2 * day).slice(0, 10) }
     case 'specs.project_request.warning':
       return { ...requestOf(), kind: 'late', date: at(9 * day).slice(0, 10) }
+    case 'specs.overlap.conflict':
+    case 'specs.overlap.reworded':
+    case 'specs.overlap.area':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', others: 1 }
+    case 'specs.overlap.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', personName: 'A development owner' }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', reason: 'run_as_no_access' }
+    case 'handover.left':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', count: 16 }
+    case 'handover.passed_on':
+      return { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'A development owner' }
     default:
       return {}
   }

@@ -72,6 +72,8 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     fileState: 'here',
     documentState: null,
     code: null,
+    change: null,
+    confirmed: null,
     origin: 'named',
     changedAfterNamed: false,
     source: 'person',

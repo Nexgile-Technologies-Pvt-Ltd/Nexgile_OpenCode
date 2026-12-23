@@ -9,13 +9,13 @@
 }
 
 @media print {
-  body:has([data-print-sheet]) *:not(:has([data-print-sheet]), [data-print-sheet], [data-print-sheet] *) {
+  body:has(.print-sheet) *:not(:has(.print-sheet), [data-print-sheet], [data-print-sheet] *) {
     display: none !important;
   }
 
   /* the frames around it scroll and are as high as the screen */
-  :root:has([data-print-sheet]),
-  :root:has([data-print-sheet]) :has([data-print-sheet]) {
+  :root:has(.print-sheet),
+  :root:has(.print-sheet) :has(.print-sheet) {
     display: block !important;
     position: static !important;
     width: auto !important;
@@ -30,7 +30,7 @@
     background: #fff !important;
   }
   /* the browser paints the margin of a sheet in the colour scheme of the page */
-  :root:has([data-print-sheet]) {
+  :root:has(.print-sheet) {
     color-scheme: light !important;
   }
 

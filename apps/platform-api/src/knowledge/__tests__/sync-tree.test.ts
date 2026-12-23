@@ -93,7 +93,7 @@ describe('outcomeOf', () => {
     expect(outcomeOf(row({ problem: 'too_large' }), all, true)).toMatchObject({ action: 'copy', state: 'left_out', code: 'too_large', item: { folders: ['HR', 'Pay', '2026'] } })
     expect(outcomeOf(row({ problem: 'too_large', heldState: 'current' }), all, true)).toMatchObject({ action: 'copy', state: 'left_out', code: 'too_large' })
     expect(outcomeOf(row({ problem: 'filter_size' }), all, true)).toMatchObject({ action: 'copy', state: 'left_out', code: 'filter_size' })
-    expect(outcomeOf(row({ problem: 'filter_size', heldState: 'current' }), all, true)).toMatchObject({ action: 'withdraw', code: null })
+    expect(outcomeOf(row({ problem: 'filter_size', heldState: 'current' }), all, true)).toMatchObject({ action: 'withdraw', state: 'pending', code: 'filter_size' })
     expect(outcomeOf(row({ problem: 'filter_size', heldState: 'withdrawn' }), all, true)).toMatchObject({ action: 'copy', state: 'left_out' })
     const without = treeWith(LIBRARY, null, ['pay'])
     // the folder is the reason a person knows best

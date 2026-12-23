@@ -10,6 +10,8 @@
  * to building the spec: its work items (`buildHref`), and says how many are done (`items`). While another document is on
  * the screen than the one to write next (`shown`), its step leads there.
  *
+ * TRC-2: a phase with sources that changed since somebody looked says how many, with a link to them.
+ *
  * SGN-1: a phase whose policy has steps lists them in order with where each stands ("Legal ✓, Security: 1 of 2,
  * Business: waiting"), says to someone whose step waits what it waits for, and names the approvals given for an earlier
  * text. Owners and admins also see which steps the project's people cannot complete.
@@ -33,6 +35,8 @@ export interface WorkflowBarProps {
   onManagePolicy?(): void
   /** The spec's work items, where it is built from once every phase is approved. */
   buildHref?: string
+  /** TRC-2: the page of the sources to check, of one document or (null) of the project. */
+  sourcesHref?(documentId: string | null): string
   /** How many of the spec's work items are done, once every phase is approved; null until that is known. */
   items?: SpecItems | null
   /** The document on the screen. */
@@ -70,7 +74,7 @@ const STATE_KEYS: Record<StepView['state'], string> = {
 
 const MARKS: Record<StepView['state'], string> = { approved: '✓', current: '●', inReview: '●', waiting: '○' }
 
-export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, sourcesHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
   const { t } = useTranslation()
   const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
@@ -126,6 +130,16 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                 {(step.steps.length === 0 || words.key !== 'specs.approvals.step.current') && <p className="text-foreground/70" data-step-words="">{t(words.key, words.values)}</p>}
                 {/* DSI-1: they are approved with the Design phase */}
                 {step.contracts.length > 0 && <p className="text-foreground/70" data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
+                {/* TRC-2: before an approval, and of an approved document too: nobody opens that one by the way */}
+                {step.changedSources > 0 && (
+                  <p data-step-changed-sources={step.changedSources}>
+                    {sourcesHref ? (
+                      <ShellLink href={sourcesHref(step.contracts.length > 0 ? null : step.documentId)} className="rounded-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                        {t('specs.approvals.step.changedSources', { count: step.changedSources })}
+                      </ShellLink>
+                    ) : t('specs.approvals.step.changedSources', { count: step.changedSources })}
+                  </p>
+                )}
                 {shown !== undefined && step.phase !== shown && step.state === 'current' && unwritten(step) && (
                   <div><ShellLink href={hrefOf(step.phase)} className={`${PRIMARY_BUTTON_CLASS} h-7 px-2 text-label-sm`} data-step-open="">{t('specs.approvals.actions.openFile', { file: step.file })}</ShellLink></div>
                 )}

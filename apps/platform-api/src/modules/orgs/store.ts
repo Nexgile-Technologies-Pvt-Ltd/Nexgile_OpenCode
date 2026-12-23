@@ -578,12 +578,14 @@ export class OrgStore {
       throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
     }
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    const name = (await this.member(tx, targetId))?.displayName ?? null
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
     await notifyMembershipChanged(tx, targetId)
     await runMemberRemovedHooks(tx, {
       orgId: tx.orgId,
       userId: targetId,
+      name,
       role: target.role,
       reason: self ? 'left' : 'removed',
       actor: { userId: actor.userId, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
