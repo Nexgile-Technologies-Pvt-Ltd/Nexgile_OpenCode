@@ -91,6 +91,7 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
+import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
 import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
@@ -656,6 +657,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.feature_rechecks', async () => stopRechecks())
     const stopOldSpecs = startOldSpecs(deps)
     deps.lifecycle.onShutdown('specs.old_specs', async () => stopOldSpecs())
+    // RPO-15: the agent reads what the fork of a customer does differently
+    const stopProductForks = startProductForks(deps)
+    deps.lifecycle.onShutdown('specs.product_forks', async () => stopProductForks())
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
@@ -1064,6 +1068,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)
+    registerProductForkJobs(registry, deps)
     // RPO-16: the look for features of several projects that are the same capability
     registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it

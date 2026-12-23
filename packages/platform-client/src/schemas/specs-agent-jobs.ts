@@ -501,6 +501,13 @@ export const FeatureRecheckJobReport = z.object({
 })
 export type FeatureRecheckJobReport = z.infer<typeof FeatureRecheckJobReport>
 
+/** RPO-15's `fork_difference` report (what a fork does differently in a feature or a folder of code): counts. What was found is in `specs.forks.cell`. */
+export const ForkDifferenceJobReport = z.object({
+  kind: z.literal('fork_difference'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type ForkDifferenceJobReport = z.infer<typeof ForkDifferenceJobReport>
+
 /** RUL-6's `feature_second_look` report: counts only here. What was found is beside its feature (`specs.secondLook.get`). */
 export const SecondLookJobReport = z.object({
   kind: z.literal('feature_second_look'),
@@ -533,7 +540,7 @@ export const CompareOldSpecsJobReport = z.object({
 })
 export type CompareOldSpecsJobReport = z.infer<typeof CompareOldSpecsJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, ClearedReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

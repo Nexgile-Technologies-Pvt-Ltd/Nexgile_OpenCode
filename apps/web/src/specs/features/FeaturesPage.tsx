@@ -30,7 +30,7 @@ import { LOST_PROGRAMS_FLAG } from '../lost-programs/flag'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import { PLATFORM_UPGRADES_FLAG } from '../platform-upgrades/flag'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
-import { compareSystemsPath, cutoverPath, featurePath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
+import { compareSystemsPath, cutoverPath, featurePath, forksPath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
@@ -199,6 +199,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   // RUL-7: while the switch is off nobody can look, and what was found before is not offered
   const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
   const compareOn = useFlag('specs.compare_systems', org.orgId)
+  const forksOn = useFlag('specs.product_forks', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -240,6 +241,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     ...(lostOn ? [{ id: 'lost-programs', href: lostProgramsPath(org.slug, project.key), label: t('specs.lostPrograms.title') }] : []),
     ...(upgradesOn ? [{ id: 'upgrades', href: platformUpgradesPath(org.slug, project.key), label: t('specs.upgrades.link') }] : []),
     ...(rechecksOn ? [{ id: 'what-changed', href: whatChangedPath(org.slug, project.key), label: t('specs.whatChanged.link') }] : []),
+    ...(forksOn ? [{ id: 'forks', href: forksPath(org.slug, project.key), label: t('specs.forks.title') }] : []),
     ...(compareOn ? [{ id: 'compare-systems', href: compareSystemsPath(org.slug, [project.key]), label: t('specs.compareSystems.linkFromFeatures') }] : []),
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
     ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),

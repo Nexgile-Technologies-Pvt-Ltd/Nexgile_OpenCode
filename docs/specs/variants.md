@@ -135,6 +135,9 @@ with the copy that was made for one variant, also when the copy is in another pr
 All of it comes as suggestions in the common document. Nothing changes until a person accepts them, and the copy is never
 changed: compare **Show for** that variant with it, then archive it yourself. The agent takes one copy after the other.
 
+When it is the code that was copied for a customer, **Forks** on the Features page finds what each copy does differently, and
+suggests it in the common feature for the variant with the name of the fork: [product-forks.md](product-forks.md).
+
 ## Who may do what
 
 | | Viewer, Commenter | Editor and above | A part of the project, guest |

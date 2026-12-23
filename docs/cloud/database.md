@@ -1438,7 +1438,13 @@ The base tables:
   of the program that used it, and what the program said last (its version, the names of its sources, when). `relay_orders`: what a sync
   waits for, encrypted with its answer; a row goes when its answer was fetched, or after its time. `relay_nonces`: the requests of the last minutes, so
   that none counts twice. Two unique indexes find a relay by its id or its code before its organisation is known. Expand only.
-- `0339_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+- `0339_product_forks.sql` (RPO-15, [../specs/product-forks.md](../specs/product-forks.md)) adds three tables on the tenant
+  convention, with `area_limit`. `project_forks`: which connected repository of a project is a fork of which other one, and who it
+  is for. `fork_comparisons`: a comparison of a fork with its base, with the two commits, the last one that both have, and how far they
+  are apart; two of one fork are never at work together. `fork_comparison_items`: what the fork does with each feature or folder,
+  the names of the files that differ, the places in the code, and what the agent said of it. No line of code is kept.
+  Everything goes with its repository, comparison, document or project. Expand only.
+- `0340_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
   `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
   `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
   calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported

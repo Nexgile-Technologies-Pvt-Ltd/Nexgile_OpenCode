@@ -331,6 +331,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Settings: members, a role below owner, leaving, deleting or handing over the space, and a workspace whose owner left
   'web.privacy.export.bySomeoneElse': 'team',
   'web.privacy.export.notAllowed': 'team',
+  // RPO-15: read by editors and viewers of a project, who may not say which repositories are forks
+  'specs.forks.noneReader': 'team',
   // SCP-9: read by members and project admins who may not change the templates, or who may use a template
   'specs.newRepository.errors.templateForAdmins': 'team',
   'specs.newRepository.none': 'team',

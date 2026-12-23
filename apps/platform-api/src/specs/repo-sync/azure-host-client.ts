@@ -42,7 +42,7 @@ import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type RepoRef } from './git-host.ts'
 import { outermost, rootsOf } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
@@ -538,6 +538,15 @@ export class AzureDevOpsHostClient implements GitHostClient {
     if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
     const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=true&$top=1&baseVersion=${a}&baseVersionType=commit&targetVersion=${b}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
     return page ? sha(page.commonCommit) : null
+  }
+
+  async historyPage(_repo: RepoRef, commitSha: string, cursor: string | null): Promise<HistoryPage | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('historyPage takes a commit id')
+    const skip = Number(cursor ?? 0)
+    const page = await this.find('commits.list', `/commits?searchCriteria.itemVersion.version=${commitSha}&searchCriteria.itemVersion.versionType=commit&searchCriteria.$top=${HISTORY_PAGE}&searchCriteria.$skip=${skip}`)
+    if (!page || !Array.isArray(page.value)) return null
+    const list = page.value.map(obj)
+    return historyOf(list.map((c) => ({ sha: sha(c.commitId), date: obj(c.committer).date })), list.length < HISTORY_PAGE ? null : String(skip + HISTORY_PAGE))
   }
 
   async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {

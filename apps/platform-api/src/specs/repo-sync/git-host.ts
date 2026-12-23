@@ -41,6 +41,15 @@ export interface TreePage {
   truncated?: boolean
 }
 
+/** RPO-15: some commits of a history, with the time each was made. */
+export interface HistoryPage {
+  commits: Array<{ sha: string; at: Date }>
+  next: string | null
+}
+
+/** Commits of one page of a history. */
+export const HISTORY_PAGE = 100
+
 /** What is known of the tree of an earlier commit, for a host that reads one folder by folder. */
 export interface KnownTree {
   /** The tree of the folder at `path`. */
@@ -172,6 +181,11 @@ export interface GitHostClient {
   parentsOf?(repo: RepoRef, commitSha: string): Promise<string[] | null>
   /** RPO-14: the last commit that both have; null when they have none, or when either is not there. */
   mergeBaseOf?(repo: RepoRef, a: string, b: string): Promise<string | null>
+  /**
+   * RPO-15: a commit and those before it, the newest first, some at a time. `cursor` is null for the first page, else the `next`
+   * of the page before (null after the last); null when the commit is not there.
+   */
+  historyPage?(repo: RepoRef, commitSha: string, cursor: string | null): Promise<HistoryPage | null>
   /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
   lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
   /**
@@ -211,6 +225,17 @@ const enc = encodeURIComponent
 const SHA = /^[0-9a-f]{40,64}$/
 /** The commit ids among what a host answered. */
 export const commitIds = (values: readonly unknown[]): string[] => values.filter((v): v is string => typeof v === 'string' && SHA.test(v))
+
+/** A page of a history from what a host lists; one without a time that can be read counts as made with the one before it. */
+export function historyOf(list: ReadonlyArray<{ sha: unknown; date: unknown }>, next: string | null): HistoryPage {
+  let last = new Date(0)
+  const commits = list.flatMap(({ sha, date }) => {
+    const at = typeof date === 'string' ? new Date(date) : last
+    if (!Number.isNaN(at.getTime())) last = at
+    return commitIds([sha]).map((id) => ({ sha: id, at: last }))
+  })
+  return { commits, next }
+}
 /** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
 export const INLINE_TREE_BYTES = 256 * 1024
 
@@ -314,6 +339,19 @@ export class GitHubHostClient implements GitHostClient {
       // the files are on the first page only, and nothing here needs them
       const c = await this.call<{ merge_base_commit?: { sha?: unknown } }>(repo, { endpoint: 'repos.compare', path: `/compare/${a}...${b}`, query: { per_page: 1, page: 2 } })
       return commitIds([c.merge_base_commit?.sha])[0] ?? null
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  async historyPage(repo: RepoRef, commitSha: string, cursor: string | null): Promise<HistoryPage | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('historyPage takes a commit id')
+    const page = Number(cursor ?? 1)
+    try {
+      const body = await this.call<unknown>(repo, { endpoint: 'repos.commits', path: '/commits', query: { sha: commitSha, per_page: HISTORY_PAGE, page } })
+      const list = (Array.isArray(body) ? body : []) as Array<{ sha?: unknown; commit?: { committer?: { date?: unknown } | null } | null } | null>
+      return historyOf(list.map((c) => ({ sha: c?.sha, date: c?.commit?.committer?.date })), list.length < HISTORY_PAGE ? null : String(page + 1))
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

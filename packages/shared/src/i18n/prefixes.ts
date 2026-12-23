@@ -381,6 +381,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
   codeOwners: 'specs',
   compareSystems: 'specs',
+  forks: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

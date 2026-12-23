@@ -49,10 +49,13 @@ function folderJson(row: StoredFolder, page: Page, people: ReadonlyMap<string, s
   }
 }
 
+/** RPO-15: folders of a fork wait for nothing: the documents describe its base. */
+const notOfForks = (rows: readonly StoredFolder[], project: Pick<ProjectLinks, 'repositories'>) => rows.filter((r) => !project.repositories.some((c) => c.id === r.repositoryId && c.forkOf))
+
 /** The folders that wait for a document now, the longest waiting first; none for a project whose documents link no code. */
 export async function waitingFolders(tx: OrgTx, projectId: string, project?: ProjectLinks): Promise<StoredFolder[]> {
   const links = project ?? (await readProject(tx, projectId))
-  return links.links.length === 0 ? [] : uncoveredNow(await foldersOfProject(tx, projectId), links).filter((r) => !r.leftOut)
+  return links.links.length === 0 ? [] : uncoveredNow(notOfForks(await foldersOfProject(tx, projectId), links), links).filter((r) => !r.leftOut)
 }
 
 /**
@@ -70,7 +73,7 @@ export async function newCodeView(tx: OrgTx, projectId: string, enabled: boolean
   const links = [...project.links, ...also]
   if (links.length === 0) return nothing('no_links')
   const pages = await pagesOf(tx, projectId)
-  const rows = uncoveredNow(await foldersOfProject(tx, projectId), { links }).filter((r) => pages.has(r.repositoryId))
+  const rows = uncoveredNow(notOfForks(await foldersOfProject(tx, projectId), project), { links }).filter((r) => pages.has(r.repositoryId))
   const open = rows.filter((r) => !r.leftOut)
   const left = rows.filter((r) => r.leftOut).sort((a, b) => (b.leftOutAt?.getTime() ?? 0) - (a.leftOutAt?.getTime() ?? 0))
   const shownLeft = left.slice(0, NEW_CODE_LIMITS.folders)

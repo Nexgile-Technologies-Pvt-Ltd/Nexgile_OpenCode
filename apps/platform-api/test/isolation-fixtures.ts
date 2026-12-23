@@ -40,6 +40,8 @@ import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
 import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.ts'
 import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
+import { insertCells, insertComparison, readCells, readComparisons, writeCell, writeComparison } from '../src/specs/product-forks/store.ts'
+import { setForks } from '../src/specs/product-forks/service.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
 import { addDate as addClosingDate, addPoint as addClosingPoint, closeSystem, propose as proposeClosing, startClosing } from '../src/specs/parity/closing/service.ts'
@@ -1609,6 +1611,41 @@ function oldSpecsFixture(make: (p: { projectId: string; folderId: string; planId
   }
 }
 
+/** RPO-15: a repository of A's project that is a fork of another one, compared, with what the agent found. */
+function forkFixture(make: (p: { projectId: string; baseId: string; forkId: string; comparisonId: string; cellId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const other = await aInstallation(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const words = { name: `A secret customer ${p.key}`, title: 'A secret difference', base: 'A secret thing the base does', fork: 'A secret thing the fork does' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const doc = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: `a-secret-forked-${p.key.toLowerCase()}`, title: 'A secret feature of a fork' })
+          const fork = await connectRepository(tx, sctx, actor, p.projectId, { gitRepositoryId: other.repoId })
+          await setForks(tx, sctx, actor, p.projectId, { baseId: p.connectionId!, forks: [{ repositoryId: fork.id, name: words.name }] })
+          const at = new Date(sctx.now())
+          await insertComparison(tx, { projectId: p.projectId, repositoryId: fork.id, createdBy: owner, at })
+          const [comparison] = await readComparisons(tx, p.projectId)
+          const code = { path: 'a-secret-forked.ts', from: 1, to: 2 }
+          const files = { same: 0, changed: 1, missing: 0, only: 0 }
+          await insertCells(tx, comparison!, [{ position: 1, documentId: doc.id, area: null, verdict: 'different', cause: 'fork', reason: null, files, pairs: [{ base: code.path, fork: code.path, cause: 'fork' }], places: [{ kind: 'different', cause: 'fork', base: code, fork: code }], morePlaces: 0, digest: '0'.repeat(64), state: 'waiting', error: null, findings: [] }], at)
+          const [cell] = await readCells(tx, [comparison!.id])
+          await writeCell(tx, { ...cell!, state: 'failed', error: 'no_answer', findings: [{ kind: 'different', cause: 'fork', title: words.title, ref: null, rule: null, ruleText: null, valueName: null, suggestionId: null, base: { says: words.base, code }, fork: { says: words.fork, code } }] }, at)
+          await writeComparison(tx, { ...comparison!, state: 'reading', baseCommit: 'a'.repeat(40), forkCommit: 'b'.repeat(40), history: 'none', files, lookedAt: at }, at)
+          return { baseId: p.connectionId!, forkId: fork.id, comparisonId: comparison!.id, cellId: cell!.id, documentId: doc.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), other.fullName, ...Object.values(words), 'A secret feature of a fork', 'a-secret-forked.ts'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** RPO-16: two features of two of A's projects that are compared with a row of the agent, and a third one that somebody said is not the same. */
 function comparisonFixture(make: (p: { projects: string; projectIds: [string, string]; comparisonId: string; features: [string, string] }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -2919,6 +2956,8 @@ async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ proj
   const externalId = `a-secret-original-${n}`
   const url = `https://a-secret-site-${n}.test/original`
   const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  // the calls before this one left their sources here, and the organisation's own place holds 50 of them
+  if (own) await ctx.world.t.admin`delete from knowledge_sources where org_id = ${A(ctx)} and project_id is null`
   const { source, file } = await ctx.world.t.db.withOrg(
     A(ctx),
     async (tx) => {
@@ -3914,6 +3953,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.oldSpecs.start': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { budgetUsd: 5 } })),
   'specs.oldSpecs.stop': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.oldSpecs.delete': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.forks.get': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.forks.set': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { baseId: p.baseId, forks: [{ repositoryId: p.forkId, name: 'Renamed' }] } })),
+  'specs.forks.compare': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.forks.start': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { comparisonIds: [p.comparisonId] } })),
+  'specs.forks.stop': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, comparisonId: p.comparisonId } })),
+  'specs.forks.cell': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, cellId: p.cellId } })),
+  'specs.forks.suggest': forkFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, cellId: p.cellId }, body: { finding: 0 } })),
   'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),

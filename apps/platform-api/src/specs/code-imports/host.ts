@@ -82,6 +82,12 @@ export function importHost(db: Db, objects: SegmentReader, orgId: string, gitRep
         const files = [...added.map(as('added')), ...changed.map(as('modified')), ...removed.map(as('removed'))].sort((a, b) => (a.path < b.path ? -1 : 1))
         return { status: to.number > from.number ? 'ahead' : to.number < from.number ? 'behind' : 'identical', files: files.slice(0, MAX_CHANGED), truncated: files.length > MAX_CHANGED, totalCommits: Math.max(0, to.number - from.number) }
       }),
+    historyPage: (_repo, sha) =>
+      inImport(async (tx, { id }) => {
+        const all = await versions(tx, id)
+        const from = all.findIndex((v) => v.commitSha === sha)
+        return from < 0 ? null : { commits: all.slice(from).map((v) => ({ sha: v.commitSha, at: v.dated })), next: null }
+      }),
     lastChangeOf: (_repo, ref, path) =>
       inImport(async (tx, { id }) => {
         const all = await versions(tx, id)

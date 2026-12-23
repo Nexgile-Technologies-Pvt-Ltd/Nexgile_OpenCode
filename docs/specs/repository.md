@@ -334,6 +334,11 @@ here as you connect any repository (RPO-11). The Design page's **Code coverage**
 not read and why, and an Admin gets **Connect** there, which leads to this setting. A submodule on another Git host, or one whose
 address is not a repository, cannot be read. How links and figures count: [design documents](design-documents.md#links-into-submodules).
 
+### Forks of a product
+
+Repositories that are copies of another one of the project, each for one customer, are named on **Features**, **Forks**
+([product-forks.md](product-forks.md)). Their code is then compared with the product and does not count as code of its own.
+
 ### Folders that are not counted
 
 Copied libraries and generated files someone committed (`vendor`, `third_party`, `dist`, `*.pb.go` …) are not the

@@ -162,6 +162,7 @@ describe('matchSpecsRoute', () => {
     // RUL-9: old specs, and one comparison of them
     ['NEX/old-specs', { page: 'oldSpecs', key: 'NEX', plan: null }],
     ['NEX/old-specs/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'oldSpecs', key: 'NEX', plan: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
+    ['NEX/forks', { page: 'forks', key: 'NEX' }],
     // RUL-3: the reader's rules to check, and how far those that were sent are
     ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
     ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],

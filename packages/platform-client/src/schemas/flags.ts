@@ -194,6 +194,7 @@ export const FLAG_KEYS = [
   'specs.code_files',
   'specs.recovery_runs',
   'specs.feature_rechecks',
+  'specs.product_forks',
   'specs.second_look',
   'specs.code_owners',
   'specs.compare_systems',

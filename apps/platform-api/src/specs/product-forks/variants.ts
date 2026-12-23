@@ -1,0 +1,152 @@
+/**
+ * RPO-15 and SCP-10: what a fork does differently, said in the feature that all customers share. When the project has a variant
+ * with the name or the code of a fork, a person has a difference suggested in the feature document: the rule is not for that
+ * customer, has another value for it, or is added only for it (`../variants/copies.ts` writes the marks). Nothing is changed
+ * before somebody accepts, and nothing is suggested by itself: whether a difference becomes common is what the comparison is for.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { ForkCellDetail, ForkSuggestRefusal, SuggestionStatus } from '@nexgile/platform-client'
+import { parseFeatureRules, ruleKey, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { isValueName } from '@nexgile/spec-model/variant-copies'
+import { variantKey, type ProjectVariants, type Variant } from '@nexgile/spec-model/variant-marks'
+import { variantUnits } from '@nexgile/spec-model/variant-view'
+import { ApiError } from '../../http/errors.ts'
+import type { Principal } from '../../http/context.ts'
+import { documentActionsOf } from '../authz.ts'
+import { rightWords } from '../rule-checks/correction.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import type { SuggestionsEnv } from '../suggestions.ts'
+import { copyDifferences, suggestDifferences, type CopyOfVariant, type NotSuggested } from '../variants/copies.ts'
+import { chooseVariant, projectVariants } from '../variants/store.ts'
+import { lockForks, readCell, readComparison, readForks, writeCell, type CellRow, type StoredFinding } from './store.ts'
+
+const KIND = 'feature'
+
+/** The variant of the project that a fork is for: the one with its name, else the one whose code it is. */
+export function variantOf(variants: ProjectVariants, fork: string): Variant | null {
+  const all = variants.flatMap((d) => d.variants)
+  const key = variantKey(fork)
+  return all.find((v) => variantKey(v.name) === key) ?? all.find((v) => variantKey(v.code) === key) ?? null
+}
+
+/** Whether marks can say it: a rule of the feature that reads otherwise or is not there, or something that only the fork does. */
+export const canBeSaid = (f: Pick<StoredFinding, 'kind' | 'rule' | 'fork'>): boolean => (f.rule === null ? f.fork.says !== null : f.kind !== 'only')
+
+/** The fork has nothing of the feature: the whole document is not for it. */
+export const isWithout = (cell: Pick<CellRow, 'verdict' | 'findings'>): boolean => cell.verdict === 'missing' && cell.findings.length === 0
+
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?/
+const LINE_START = /^\s*(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?)?/
+
+type Said = Pick<StoredFinding, 'ref' | 'rule' | 'ruleText' | 'fork'>
+
+/**
+ * The feature's text for the fork with this one difference in it, from its text for the fork as it is now. `said`: that says it
+ * already; `gone`: the rule reads otherwise than when the agent read it, or is not there any more.
+ */
+export function forkText(now: string, f: Said): { text: string } | 'said' | 'gone' {
+  const lines = now.split(/\r?\n/)
+  const rules = parseFeatureRules(now)
+  const reads = (words: string, ref: string | null) => rules.find((r) => r.ref === ref && ruleKey(r.text) === ruleKey(words))
+  const units = variantUnits(now, KIND)
+  const words = f.fork.says === null ? null : rightWords((f.rule === null ? null : f.ruleText) ?? f.fork.says, f.ref)
+  if (f.rule === null) {
+    if (words === null || rules.some((r) => ruleKey(r.text) === ruleKey(words))) return 'said'
+    // the last rule that is not inside another one
+    const listed = new Set(rules.flatMap((r) => (r.section === 'requirements' ? [r.line] : [])))
+    const last = units.findLast((u) => u.kind === 'item' && listed.has(u.line) && (u.parent === null || units[u.parent]!.kind !== 'item'))
+    const item = `${last ? LIST_ITEM.exec(lines[last.line]!)![0] : '- '}${words}`
+    if (!last) return { text: `${now.trimEnd()}\n\n## Requirements\n\n${item}\n` }
+    lines.splice(lines.slice(0, last.endLine).findLastIndex((l) => l.trim() !== '') + 1, 0, item)
+    return { text: lines.join('\n') }
+  }
+  const rule = reads(f.rule, f.ref)
+  if (!rule) return words !== null && reads(words, f.ref) ? 'said' : 'gone'
+  if (words === null) lines.splice(rule.line, (units.find((u) => u.line === rule.line)?.endLine ?? rule.endLine) - rule.line)
+  else {
+    const line = lines[rule.line]!
+    const { rest } = splitRuleRef(line.replace(LINE_START, ''))
+    lines.splice(rule.line, rule.endLine - rule.line, `${line.slice(0, line.length - rest.length)}${words}`)
+  }
+  return { text: lines.join('\n') }
+}
+
+const refused = (reason: ForkSuggestRefusal, message: string) => new ApiError('conflict', message, { details: { reason } })
+const WHY: Record<NotSuggested, () => ApiError> = {
+  gone: () => refused('rule_changed', 'The feature has changed since the agent read it: write the difference into it yourself.'),
+  no_mark: () => refused('no_mark', 'This difference cannot be said with marks: write it into the feature yourself.'),
+  blocked: () => refused('blocked', 'Another suggestion waits at this rule: decide on it first.'),
+  waiting: () => refused('suggested', 'This is suggested already.'),
+  rejected: () => refused('rejected', 'Somebody rejected this suggestion before.'),
+}
+
+/** What the feature has to say for the fork, as its text for that variant and the differences of the two; `f` null: the fork does not have it. */
+export function whatToSay(markdown: string, variants: ProjectVariants, code: string, f: StoredFinding | null): { copy: CopyOfVariant; wanted: string[] } {
+  const now = chooseVariant(variants, [code], 'variant').text(markdown, KIND).markdown
+  const said = f === null ? { text: '' } : forkText(now, f)
+  const is = said === 'gone' && f!.fork.says === null && forkText(markdown, f!) !== 'gone' ? 'said' : said
+  if (is === 'gone') throw WHY.gone()
+  const as = (copy: string): CopyOfVariant => ({ variants, code, kind: KIND, copy })
+  // a value that nobody gave for this customer differs too, and is another matter
+  const others = new Set(copyDifferences(markdown, as(now)).differences.map((d) => d.id))
+  const found = is === 'said' ? [] : copyDifferences(markdown, as(is.text)).differences.filter((d) => !others.has(d.id))
+  if (is === 'said' || found.length === 0) throw refused('said', 'The feature says this already.')
+  const name = f?.valueName ?? ''
+  const names = new Map(found.flatMap((d) => (d.kind === 'value' && d.values.length === 1 && isValueName(name) ? [[d.id, [name]] as const] : [])))
+  return { copy: { ...as(is.text), names }, wanted: found.map((d) => d.id) }
+}
+
+/** What a person may do with the differences of a cell, and what became of those that were suggested. */
+export async function suggestedOf(tx: OrgTx, principal: Principal, projectId: string, on: boolean, cell: Pick<CellRow, 'documentId' | 'verdict' | 'findings' | 'suggestionId'>, fork: string): Promise<Pick<ForkCellDetail, 'suggest' | 'variant'> & { status: ReadonlyMap<string, SuggestionStatus> }> {
+  const ids = [cell, ...cell.findings].flatMap((x) => x.suggestionId ?? [])
+  const rows = ids.length === 0 ? [] : await tx.named('specs.product_forks.suggestions')<{ id: string; status: SuggestionStatus }>`select id, status from spec_suggestions where org_id = ${tx.orgId} and id in (select value::uuid from jsonb_array_elements_text((${{ v: ids }}::jsonb) -> 'v'))`
+  const status = new Map(rows.map((r) => [r.id, r.status]))
+  const may = on && cell.documentId !== null && (isWithout(cell) || cell.findings.some(canBeSaid)) && (await documentActionsOf(tx, principal, cell.documentId))?.actions.has('specs.document.suggest') === true
+  if (!may) return { suggest: 'no', variant: null, status }
+  const variant = variantOf((await projectVariants(tx, projectId)).dimensions, fork)
+  return { suggest: variant ? 'yes' : 'no_variant', variant: variant && { code: variant.code, name: variant.name }, status }
+}
+
+/** Suggests one difference of a cell in its feature, for the variant that the fork is; `at` null: that the feature is not for it. */
+export async function suggestFinding(env: SuggestionsEnv, principal: Principal, actor: SpecsChangeActor & { userId: string }, orgId: string, projectId: string, cellId: string, at: number | null): Promise<void> {
+  const run = { userId: actor.userId, name: 'specs.product_forks.suggest' }
+  const { documentId, markdown, finding, fork, variants, variant } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const cell = await readCell(tx, { id: cellId })
+      const comparison = cell && (await readComparison(tx, cell.comparisonId, projectId))
+      const named = comparison && (await readForks(tx, projectId)).find((f) => f.repositoryId === comparison.repositoryId)
+      const found = at === null ? null : cell?.findings[at]
+      if (!cell?.documentId || !named || found === undefined || !(found ? canBeSaid(found) : isWithout(cell))) throw new ApiError('not_found')
+      const access = await documentActionsOf(tx, principal, cell.documentId)
+      if (!access) throw new ApiError('not_found')
+      if (!access.actions.has('specs.document.suggest')) throw new ApiError('forbidden')
+      const [doc] = await tx.named('specs.product_forks.suggest_document')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${cell.documentId} and deleted_at is null`
+      if (!doc) throw new ApiError('not_found')
+      const { dimensions } = await projectVariants(tx, projectId)
+      const mine = variantOf(dimensions, named.name)
+      if (!mine) throw refused('no_variant', `The project has no variant with the name ${named.name}.`)
+      return { documentId: cell.documentId, markdown: doc.markdown, finding: found, fork: named.name, variants: dimensions, variant: mine }
+    },
+    run,
+  )
+  const { copy, wanted } = whatToSay(markdown, variants, variant.code, finding)
+  const { made, not } = await suggestDifferences(env, actor, orgId, documentId, { ...copy, wanted, note: finding ? `${fork}: ${finding.title}` : fork }, (write) => write())
+  const suggestionId = made[0]?.suggestion.id
+  if (!suggestionId) throw WHY[not[0]?.why ?? 'gone']()
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      await lockForks(tx, projectId)
+      const cell = await readCell(tx, { id: cellId })
+      if (!cell) return
+      const when = new Date(env.now())
+      if (at === null || !finding) return void (await writeCell(tx, { ...cell, suggestionId }, when))
+      // read again meanwhile: the suggestion stays in the document, and what was found is something else
+      const now = cell.findings[at]
+      if (now?.title !== finding.title || now.rule !== finding.rule) return
+      await writeCell(tx, { ...cell, findings: cell.findings.map((f, i) => (i === at ? { ...f, suggestionId } : f)) }, when)
+    },
+    run,
+  )
+}

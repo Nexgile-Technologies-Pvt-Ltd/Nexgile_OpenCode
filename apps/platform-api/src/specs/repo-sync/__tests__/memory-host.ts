@@ -4,7 +4,7 @@
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
-import { gitBlobSha } from '../git-host.ts'
+import { gitBlobSha, HISTORY_PAGE } from '../git-host.ts'
 
 interface Commit {
   sha: string
@@ -184,6 +184,18 @@ export class InMemoryGitHostClient implements GitHostClient {
     if (!entry || entry.type !== 'blob' || entry.mode === '120000') return null
     const bytes = this.blobs.get(entry.sha)!
     return { sha: entry.sha, bytes: bytes.byteLength > maxBytes ? null : bytes }
+  }
+
+  async historyPage(_repo: RepoRef, sha: string, cursor: string | null) {
+    this.enter('historyPage')
+    if (!this.commits.has(sha)) return null
+    const seen = new Set([sha])
+    for (const c of seen) for (const p of this.commits.get(c)?.parents ?? []) seen.add(p)
+    // the later one was made later
+    const order = [...this.commits.keys()]
+    const all = [...seen].map((c) => order.indexOf(c)).sort((a, b) => b - a)
+    const from = Number(cursor ?? 0)
+    return { commits: all.slice(from, from + HISTORY_PAGE).map((i) => ({ sha: order[i]!, at: new Date(i * 60_000) })), next: from + HISTORY_PAGE < all.length ? String(from + HISTORY_PAGE) : null }
   }
 
   async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }) {

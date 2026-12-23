@@ -85,7 +85,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
   )
   if (!read) return
   const { run, project } = read
-  const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories
+  const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
   const repositories: RecoveryRepository[] = []
   const areas: NewArea[] = []
   // one after another: the lists of 200 repositories are not in memory together
