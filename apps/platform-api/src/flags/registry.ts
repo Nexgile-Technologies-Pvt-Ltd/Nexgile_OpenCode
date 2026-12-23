@@ -1334,17 +1334,6 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
   },
   {
-    key: 'specs.contract_scope',
-    description:
-      "What a contract says and what is delivered (SCP-2): while off, nobody says who a list of demands is for, what a clause delivers, how it is accepted or that the customer accepted it, nor why something is done that no clause asks for (403 feature_disabled), and no clause is on its owner's home. A list that is for named people alone stays closed to everybody else, and all of it can still be read: how far each clause is, and what stands outside the contract.",
-    owner: OWNER,
-    killSwitch: true,
-    defaultOn: true,
-    created: '2026-12-23',
-    gates: { routes: ['specs.demandLists.setPeople', 'specs.contractScope.mark'] },
-    enforcedIn: 'the route gates above, specs/demands/handlers.ts (requireScopeOn: making a list for named people, the fields of a clause) and specs/project-home.ts',
-  },
-  {
     key: 'specs.demands',
     description:
       "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined, answered or linked to a requirement (403 feature_disabled); the agent is not offered read_demand_section, propose_demands, list_demands and propose_demand_links, and the Demands page is not shown. The lists that are there can still be read and exported over the API (their list answers enabled: false), with every answer, and a demand still opens again when its requirement is deleted.",
@@ -1369,6 +1358,30 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
+  },
+  {
+    key: 'specs.contract_scope',
+    description:
+      "What a contract says and what is delivered (SCP-2): while off, nobody says who a list of demands is for, what a clause delivers, how it is accepted or that the customer accepted it, nor why something is done that no clause asks for (403 feature_disabled), and no clause is on its owner's home. A list that is for named people alone stays closed to everybody else, and all of it can still be read: how far each clause is, and what stands outside the contract.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.demandLists.setPeople', 'specs.contractScope.mark'] },
+    enforcedIn: 'the route gates above, specs/demands/handlers.ts (requireScopeOn: making a list for named people, the fields of a clause) and specs/project-home.ts',
+  },
+  {
+    key: 'specs.controls',
+    description:
+      "Controls of a regulation (SCP-7): the state of each demand of a regulation's list, worked out from its requirements, their tests and its proofs. While off, no proof is added, changed or deleted, no control is said to be checked, and the organisation's lists are not made, deleted, used or left (403 feature_disabled); the state of a regulation's demand is set by a person as before, nobody hears of a control that went back, and a document's side panel does not show the worked-out states. Lists, proofs and their files stay, and can be read over the API with their states (enabled: false). Also off while specs.demands is.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.controls.check', 'specs.controlProofs.create', 'specs.controlProofs.update', 'specs.controlProofs.delete', 'specs.controlLists.use', 'specs.controlLists.leave', 'specs.controlLists.create', 'specs.controlLists.delete'],
+    },
+    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof) and specs/controls/follow.ts (the job, by organisation)',
   },
   {
     key: 'specs.integration_sheets',

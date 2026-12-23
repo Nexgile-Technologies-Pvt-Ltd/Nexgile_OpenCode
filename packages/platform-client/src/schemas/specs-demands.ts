@@ -48,7 +48,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Timestamp } from './common.ts'
 import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
 
 export const DEMAND_LIST_KINDS = ['tender', 'contract', 'regulation', 'other'] as const
@@ -60,6 +60,15 @@ export const DEMAND_KINDS = ['must', 'should', 'information'] as const
 /** A project's answer. `met` needs a requirement or a reason, `partly_met` says what is missing, `refused` why. */
 export const DEMAND_STATES = ['open', 'met', 'partly_met', 'refused', 'not_a_demand'] as const
 export type DemandState = (typeof DEMAND_STATES)[number]
+
+/**
+ * SCP-7: the state of a control (`specs-controls.ts`), which is worked out and never typed. `covered_proved`:
+ * every requirement of it passed its tests, or a proof a person added is good. `covered_no_proof`: something covers it,
+ * and nothing proves that at the moment. `proof_too_old`: its proof ended. `not_covered`: neither a requirement nor a
+ * proof. `not_relevant`: a person said so, and why.
+ */
+export const CONTROL_STATES = ['covered_proved', 'covered_no_proof', 'proof_too_old', 'not_covered', 'not_relevant'] as const
+export type ControlState = (typeof CONTROL_STATES)[number]
 
 /** `found` waits for a person, `listed` counts, `declined` is no demand, `dropped` is gone in a later version of the source. */
 export const DEMAND_STATUSES = ['found', 'listed', 'declined', 'dropped'] as const
@@ -85,6 +94,8 @@ export const DEMAND_SOURCE_PROBLEMS = [
   'file_shared',
   /** The list cannot be opened to everybody: another list for named people is read from the same file. */
   'file_limited',
+  /** The list cannot be kept to named people: a list of the organisation, which every member reads, is made from a file of it (SCP-7). */
+  'organisations_list',
 ] as const
 export type DemandSourceProblem = (typeof DEMAND_SOURCE_PROBLEMS)[number]
 
@@ -99,6 +110,7 @@ export const DEMAND_LIMITS = {
   /** The longest demand and number (`DEMAND_TEXT_MAX_CHARS`, `DEMAND_NUMBER_MAX_CHARS` of `@nexgile/spec-model/demands`; a test keeps them equal). */
   textChars: 4_000,
   numberChars: 60,
+  titleChars: 300,
   answerChars: 4_000,
   reasonChars: 1_000,
   /** Demands of one page, and of one decision. */
@@ -195,7 +207,10 @@ const ListPerson = z.strictObject({ userId: Id, name: PersonName.nullable() })
 
 export const DemandList = z.strictObject({
   id: Id,
+  /** The project that was asked. */
   projectId: Id,
+  /** SCP-7: the list is the organisation's: only its Owners and Admins change it, and each project that uses it has answers of its own. */
+  isOrganisations: z.boolean(),
   name: z.string().max(L.nameChars),
   kind: z.enum(DEMAND_LIST_KINDS),
   /** Which version of the source is read: 1 is the first. */
@@ -222,6 +237,9 @@ export const DemandList = z.strictObject({
     proposed: Count,
   }),
   /** What the last comparison of two versions said; null for a first version. `ready`: every section was read, and it was compared. */
+  /** SCP-7: where the official text of a public law is, and the date of the version that is meant. */
+  sourceUrl: z.string().max(2_048).nullable(),
+  sourceOn: Day.nullable(),
   comparison: z
     .strictObject({ ready: z.boolean(), same: Count, changed: Count, renumbered: Count, added: Count, dropped: Count })
     .nullable(),
@@ -237,24 +255,32 @@ export const DemandList = z.strictObject({
 export const DemandLists = z.strictObject({
   /** False while the switch `specs.demands` is off: the lists can be read, and nothing changed. */
   enabled: z.boolean(),
-  items: z.array(DemandList).max(L.listsPerProject),
+  /** The project's own, and those of the organisation it uses. */
+  items: z.array(DemandList).max(2 * L.listsPerProject),
   /** Lists for named people the caller is not one of, as somebody who manages the project sees them; nobody else is told. */
   limited: z.array(z.strictObject({ id: Id, name: z.string().max(L.nameChars), kind: z.enum(DEMAND_LIST_KINDS), people: z.array(ListPerson).max(L.peoplePerList), revision: Revision })).max(L.listsPerProject),
 })
 
-export const CreateDemandListBody = z.strictObject({
-  name: Name,
-  kind: z.enum(DEMAND_LIST_KINDS).default('tender'),
-  /** Knowledge files of the project or the organisation, in the order they are read. */
-  fileIds: FileIds,
-  /** The people it is for, with the caller; null: everybody who reads the project. */
-  people: z.array(Id).max(L.peoplePerList).nullable().default(null),
-})
+/** The official text of a public law (`sourceUrl`), and the date of the version that is meant. */
+const SourceFields = { sourceUrl: ExternalUrl.nullable().optional(), sourceOn: Day.nullable().optional() }
+
+export const CreateDemandListBody = z
+  .strictObject({
+    name: Name,
+    kind: z.enum(DEMAND_LIST_KINDS).default('tender'),
+    /** Knowledge files of the project or the organisation, in the order they are read. */
+    fileIds: z.array(Id).max(L.filesPerList),
+    /** The people it is for, with the caller; null: everybody who reads the project. A list of the organisation is for everybody. */
+    people: z.array(Id).max(L.peoplePerList).nullable().default(null),
+    ...SourceFields,
+  })
+  // SCP-7: the text of a standard may be one nobody may copy: its controls are then added by hand
+  .refine((b) => b.kind === 'regulation' || b.fileIds.length > 0, { path: ['fileIds'], message: 'must name a file' })
 /** Null opens the list and its files to everybody who reads the project. */
 export const SetDemandListPeopleBody = z.strictObject({ people: z.array(Id).min(1).max(L.peoplePerList).nullable(), revision: Revision })
 /** `list` is null when the caller may not open it (any more). */
 export const SetDemandListPeopleResult = z.strictObject({ list: DemandList.nullable() })
-export const UpdateDemandListBody = z.strictObject({ name: Name.optional(), kind: z.enum(DEMAND_LIST_KINDS).optional(), revision: Revision })
+export const UpdateDemandListBody = z.strictObject({ name: Name.optional(), kind: z.enum(DEMAND_LIST_KINDS).optional(), ...SourceFields, revision: Revision })
 export const NewDemandEditionBody = z.strictObject({ fileIds: FileIds, revision: Revision })
 
 export const DemandSection = z.strictObject({
@@ -339,7 +365,9 @@ export const Demand = z.strictObject({
   listId: Id,
   sectionId: Id.nullable(),
   number: z.string().max(L.numberChars).nullable(),
-  /** The words of the source. */
+  /** SCP-7: what the source calls it, beside its words. */
+  title: z.string().max(L.titleChars).nullable(),
+  /** The words of the source; for a text that must not be copied, only where it stands. */
   text: Source,
   kind: z.enum(DEMAND_KINDS),
   headingPath: HeadingPath,
@@ -372,6 +400,10 @@ export const Demand = z.strictObject({
   note: z.enum(['demand_changed', 'requirement_gone']).nullable(),
   /** The requirement that is gone; for a clause that changed after it was accepted, the day and the proof of that. */
   noteDetail: z.string().max(500).nullable(),
+  /** Who gave it its state, and when; null for a person who is deleted, and for a state from before this was kept. */
+  stateBy: Id.nullable(),
+  stateByName: z.string().max(200).nullable(),
+  stateAt: Timestamp.nullable(),
   /** The requirements that answer it, then the proposed ones. */
   requirements: z.array(DemandRequirement).max(L.linksPerDemand),
   /** Counts the changes of the answer; 0 while there is none. */
@@ -409,6 +441,7 @@ export const DemandQuery = z.strictObject({
 export const CreateDemandBody = z.strictObject({
   text: text(L.textChars).min(1),
   number: line(L.numberChars).min(1).nullable().default(null),
+  title: line(L.titleChars).min(1).nullable().default(null),
   kind: z.enum(DEMAND_KINDS).default('must'),
   sectionId: Id.nullable().default(null),
 })
@@ -416,6 +449,7 @@ export const CreateDemandBody = z.strictObject({
 export const UpdateDemandBody = z.strictObject({
   revision: z.number().int().min(0).max(2_147_483_647),
   kind: z.enum(DEMAND_KINDS).optional(),
+  title: line(L.titleChars).min(1).nullable().optional(),
   state: z.enum(DEMAND_STATES).optional(),
   answer: text(L.answerChars).optional(),
   reason: text(L.reasonChars).optional(),
@@ -429,7 +463,7 @@ export const UpdateDemandBody = z.strictObject({
   accepted: z.strictObject({ on: Day, proof: text(L.proofChars).min(1) }).nullable().optional(),
 })
 /** What is changed of many demands at once. */
-const ManyFields = UpdateDemandBody.omit({ answer: true, deliverable: true, acceptance: true, hasPenalty: true, accepted: true }).extend({ demandId: Id })
+const ManyFields = UpdateDemandBody.omit({ answer: true, title: true, deliverable: true, acceptance: true, hasPenalty: true, accepted: true }).extend({ demandId: Id })
 
 /**
  * Changes of many demands in one step. `isUndo`: it takes back an earlier one, so a demand that is open again shows why it
@@ -476,6 +510,8 @@ export const DocumentDemand = z.strictObject({
   /** How it begins. */
   text: z.string().max(2 * L.shortTextChars + 1),
   state: z.enum(DEMAND_STATES),
+  /** SCP-7: the state of the control, for a list of the kind `regulation`; null for any other demand. */
+  control: z.enum(CONTROL_STATES).nullable(),
 })
 export const DocumentDemandList = z.strictObject({
   items: z.array(DocumentDemand).max(1_000),

@@ -28,6 +28,7 @@ export async function requireProgramme(tx: OrgTx, programmeId: string, opts: { f
   return found
 }
 
+/** What the person is in the organisation; 404 for nobody of it. */
 export async function orgRoleOf(tx: OrgTx, userId: string): Promise<OrgRole> {
   const [me] = await tx.named('specs.programmes.org_role')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
   if (!me) throw new ApiError('not_found')

@@ -76,7 +76,7 @@ const SHORT_LIVED = ['idempotency_keys', 'jobs', 'notifications', 'email_outbox'
 const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
-    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people demand_list_members spec_review_requests
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies`,
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
@@ -86,12 +86,12 @@ const HOLDS_NONE: Record<string, string> = {
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
-    knowledge_never_copied feature_place_changes`,
+    knowledge_never_copied feature_place_changes control_states recovery_runs`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
-    spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
-    recovery_areas recovery_runs`,
+    spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
+  'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
@@ -274,7 +274,8 @@ describe('what the report reads', () => {
     demands: 'number number_key text_key kind heading_path status pending change previous_number source',
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
-    open_points: 'kind state source source_ref',
+    control_proofs: 'kind url',
+    open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     open_point_events: 'event source',
     feedback_items: 'source submitter status',
@@ -311,6 +312,7 @@ describe('what the report reads', () => {
     change_request_decisions: 'step_id step_name decision guest_domain signed_name source',
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
+    recovery_areas: 'repository_name name paths state commit_sha last_error',
   }
 
   /** Tables that a query needs for the project of a row; they hold none of the words. */

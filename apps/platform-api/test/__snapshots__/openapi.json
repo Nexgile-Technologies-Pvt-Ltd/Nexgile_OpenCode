@@ -19842,7 +19842,8 @@
                                   "work_item",
                                   "test_case",
                                   "test_execution",
-                                  "test_bug"
+                                  "test_bug",
+                                  "control_proof"
                                 ]
                               },
                               "targetId": {
@@ -25967,7 +25968,8 @@
                                   "work_item",
                                   "test_case",
                                   "test_execution",
-                                  "test_bug"
+                                  "test_bug",
+                                  "control_proof"
                                 ]
                               },
                               "targetId": {
@@ -26615,7 +26617,8 @@
                                   "work_item",
                                   "test_case",
                                   "test_execution",
-                                  "test_bug"
+                                  "test_bug",
+                                  "control_proof"
                                 ]
                               },
                               "targetId": {
@@ -26946,7 +26949,8 @@
                               "work_item",
                               "test_case",
                               "test_execution",
-                              "test_bug"
+                              "test_bug",
+                              "control_proof"
                             ]
                           },
                           "targetId": {
@@ -28546,7 +28550,8 @@
                                   "work_item",
                                   "test_case",
                                   "test_execution",
-                                  "test_bug"
+                                  "test_bug",
+                                  "control_proof"
                                 ]
                               },
                               "targetId": {
@@ -29229,7 +29234,8 @@
                                   "work_item",
                                   "test_case",
                                   "test_execution",
-                                  "test_bug"
+                                  "test_bug",
+                                  "control_proof"
                                 ]
                               },
                               "targetId": {
@@ -30491,7 +30497,8 @@
                               "work_item",
                               "test_case",
                               "test_execution",
-                              "test_bug"
+                              "test_bug",
+                              "control_proof"
                             ]
                           },
                           "targetId": {
@@ -32273,7 +32280,8 @@
                               "work_item",
                               "test_case",
                               "test_execution",
-                              "test_bug"
+                              "test_bug",
+                              "control_proof"
                             ]
                           },
                           "targetId": {

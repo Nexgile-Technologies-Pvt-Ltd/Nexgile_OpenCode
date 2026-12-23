@@ -24,7 +24,7 @@ const client = { call: () => Promise.reject(new Error('no request here')), downl
 const has = (markup: string, attribute: string) => markup.includes(attribute)
 
 describe('the lists of a project', () => {
-  const lists = (items: ReturnType<typeof list>[], mayEdit = true, hasOthers = false) => render(<AllLists lists={items} hasOthers={hasOthers} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit={mayEdit} />)
+  const lists = (items: ReturnType<typeof list>[], mayEdit = true, hasOthers = false) => render(<AllLists lists={items} hasOthers={hasOthers} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit={mayEdit} controlsOn />)
   test('each with its name, kind, numbers and what is left to do', () => {
     const markup = lists([list(), list({ id: id(30), name: '<b>Contract</b>', kind: 'contract', edition: 2, sections: { total: 9, read: 4 }, counts: { ...list().counts, listed: 1, open: 1, met: 0, refused: 0, waiting: 7 } })])
     const text = textOf(markup)
@@ -35,6 +35,14 @@ describe('the lists of a project', () => {
     expect(text).toContain(en('specs.demands.list.waiting_other', { count: 7 }))
     expect(markup).not.toContain('<b>Contract')
     expect(markup).toContain(`/o/acme-dev/specs/NEX/demands?list=${id(30)}`)
+  })
+  test('a regulation: only what is not relevant is counted, since its other states are worked out; a list of the organisation says so', () => {
+    const regulation = list({ kind: 'regulation', isOrganisations: true, counts: { ...list().counts, listed: 60, open: 58, met: 0, refused: 0, not_a_demand: 2 } })
+    const markup = lists([regulation])
+    expect(textOf(markup)).toContain(`60 demands: 2 ${en('specs.controls.answer.notRelevant')}`)
+    expect(textOf(markup)).not.toContain(en('specs.demands.state.open'))
+    expect(markup).toContain('data-list-organisations')
+    expect(lists([list()])).not.toContain('data-list-organisations')
   })
   test('none yet: a person who may make one is told how', () => {
     expect(textOf(lists([]))).toContain(en('specs.demands.emptyWriter'))
@@ -56,6 +64,12 @@ describe('what is read and what waits', () => {
     expect([...reader.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/w', '/p'])
     expect(head()).not.toContain('<button')
   })
+  test('a list without a file has nothing to read', () => {
+    const empty = list({ kind: 'regulation', files: [], sections: { total: 0, read: 0 }, places: 0, found: 0 })
+    expect(head({ list: empty })).toBe('')
+    // what the agent proposed still waits
+    expect(textOf(head({ list: { ...empty, counts: { ...empty.counts, proposed: 2 } } }))).toBe(`${en('specs.demands.progress.proposed_other', { count: 2 })} ${en('specs.demands.progress.decide')}`)
+  })
   test('while the rules read, both buttons wait and say what is left', () => {
     const markup = head({ list: half, reading: { left: 3 } })
     expect(markup.match(/disabled=""/g)).toHaveLength(2)
@@ -74,7 +88,7 @@ describe('what is read and what waits', () => {
 })
 
 describe('a demand in the list', () => {
-  const row = (over: Parameters<typeof demand>[0], onTick: ((on: boolean) => void) | null = noop) => render(<ul><DemandRow demand={demand(over)} orgSlug="acme-dev" projectKey="NEX" href="/d" ticked={false} onTick={onTick} /></ul>)
+  const row = (over: Parameters<typeof demand>[0], onTick: ((on: boolean) => void) | null = noop, isControl = false) => render(<ul><DemandRow demand={demand(over)} orgSlug="acme-dev" projectKey="NEX" href="/d" isControl={isControl} ticked={false} onTick={onTick} /></ul>)
   test('its number, words, state, requirements, owner and day; the words are text', () => {
     const markup = row({ text: '<img src=x onerror=alert(1)> must work', state: 'met', requirements: [requirement(), requirement({ id: id(21), anchor: '2.1', status: 'proposed' })], ownerUserId: EDDIE.userId, ownerName: EDDIE.name, dueOn: '2027-01-31' })
     expect(markup).not.toContain('<img')
@@ -90,6 +104,13 @@ describe('a demand in the list', () => {
     expect(textOf(markup)).toContain(en('specs.demands.owner.former'))
     expect(markup.match(/data-row-requirement/g)).toHaveLength(3)
     expect(textOf(markup)).toContain(en('specs.demands.requirement.more', { count: 2 }))
+  })
+  test('a control has a title beside its words, and is relevant or not: nobody types another state', () => {
+    const text = textOf(row({ title: 'Access rights' }, noop, true))
+    expect(text).toContain('Access rights')
+    expect(text).toContain(en('specs.controls.answer.relevant'))
+    expect(textOf(row({ state: 'not_a_demand', reason: 'x' }, noop, true))).toContain(en('specs.controls.answer.notRelevant'))
+    expect(textOf(row({ state: 'not_a_demand' }))).toContain(en('specs.demands.state.notADemand'))
   })
   test('why it is open again is said while it is open', () => {
     expect(textOf(row({ note: 'requirement_gone' }))).toContain(en('specs.demands.note.requirementGone'))
@@ -146,8 +167,17 @@ describe('to decide', () => {
 
 describe('filters and a change of many', () => {
   test('the numbers of the list are buttons, and one is pressed', () => {
-    const markup = render(<StateCounts counts={list().counts} state="met" onState={noop} />)
+    const markup = render(<StateCounts counts={list().counts} state="met" isControls={false} onState={noop} />)
     expect([...markup.matchAll(/aria-pressed="(true|false)"[^>]*data-demand-count="([a-z_]+)"/g)].filter((m) => m[1] === 'true').map((m) => m[2])).toEqual(['met'])
+  })
+  test('the controls of a regulation are relevant or not', () => {
+    const markup = render(<StateCounts counts={list().counts} state={null} isControls onState={noop} />)
+    expect([...markup.matchAll(/data-demand-count="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['listed', 'open', 'not_a_demand'])
+    const bar = (isControls: boolean, mayEditList: boolean) => render(<BulkBar count={2} proposed={0} people={[]} busy={false} isControls={isControls} mayEditList={mayEditList} onChange={noop} onLinks={noop} />)
+    expect([...bar(true, true).matchAll(/<option value="(open|met|partly_met|refused|not_a_demand)"/g)].map((m) => m[1])).toEqual(['open', 'not_a_demand'])
+    expect(bar(false, true)).toContain('value="met"')
+    // the kind is the list's: a project that uses a list of the organisation does not change it
+    expect([bar(true, true).includes('data-bulk-field="kind"'), bar(true, false).includes('data-bulk-field="kind"')]).toEqual([true, false])
   })
   test('an owner who left the project stays in the filter; what waits has fewer filters', () => {
     const bar = (owner: string | null, isAnswered = true) => render(<DemandFilterBar filters={{ ...NO_FILTERS, owner, section: id(11) }} people={[EDDIE]} sectionTitle="Invoices" isAnswered={isAnswered} onFilters={noop} />)
@@ -157,7 +187,7 @@ describe('filters and a change of many', () => {
     expect(textOf(bar(null))).toContain(en('specs.demands.filter.section', { section: 'Invoices' }))
   })
   test('nothing to change yet: the button waits; proposed requirements are decided there too', () => {
-    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} onChange={noop} onLinks={noop} />)
+    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} isControls={false} mayEditList onChange={noop} onLinks={noop} />)
     expect(bar(0)).toMatch(/<button[^>]*disabled=""[^>]*data-bulk-apply/)
     expect(textOf(bar(0))).toContain(en('specs.demands.bulk.apply_other', { count: 50 }))
     expect([bar(0), bar(3)].map((m) => (m.match(/data-bulk-links/g) ?? []).length)).toEqual([0, 2])
@@ -208,7 +238,7 @@ describe('a clause of a contract (SCP-2)', () => {
 describe('a list for named people (SCP-2)', () => {
   const people = [EDDIE, { userId: id(8), name: null }]
   test('is marked, and names its people; who manages the project sees that others are there and not what is in them', () => {
-    const open = render(<AllLists lists={[list({ people }), list({ id: id(31), kind: 'contract', delivery: { total: 4, not_started: 1, in_work: 1, done: 1, accepted: 1 } })]} hasOthers={false} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit />)
+    const open = render(<AllLists lists={[list({ people }), list({ id: id(31), kind: 'contract', delivery: { total: 4, not_started: 1, in_work: 1, done: 1, accepted: 1 } })]} hasOthers={false} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit controlsOn={false} />)
     expect(open.match(/data-list-limited/g)).toHaveLength(1)
     expect(textOf(open)).toContain(`Eddie Editor and ${en('specs.demands.owner.former')}`)
     expect(textOf(open)).toContain(en('specs.demands.delivery.summary_other', { count: 4, done: 2, accepted: 1 }))

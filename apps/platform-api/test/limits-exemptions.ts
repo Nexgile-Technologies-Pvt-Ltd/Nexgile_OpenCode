@@ -149,6 +149,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'specs.document.read.',
   },
   {
+    route: 'specs.programmeReleases.export',
+    bound: 'exports',
+    reason:
+      'SGN-4.2\'s CSV of one release of a programme (a row for each of its projects), not OPS-07\'s data export: what ' +
+      'the person already sees on the release\'s page. 10 a minute per person; specs.project.view.',
+  },
+  {
     route: 'specs.places.export',
     bound: 'exports',
     reason:

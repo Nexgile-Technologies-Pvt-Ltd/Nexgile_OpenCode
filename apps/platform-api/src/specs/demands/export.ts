@@ -110,7 +110,7 @@ async function recordExport(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChang
 /** Every listed demand of a list as CSV, in the order of the source. */
 export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, projectId: string, listId: string): Promise<{ csv: string; fileName: string }> {
   const list = await requireList(tx, projectId, listId)
-  const demands = await allDemands(tx, listId)
+  const demands = await allDemands(tx, list)
   const files = await readableKnowledgeFiles(tx, actor.userId, demands.flatMap((d) => d.fileId ?? []))
   await recordExport(tx, ctx, actor, list, 'csv', demands.length)
   return { csv: demandsCsv(demands, files, list.kind === 'contract'), fileName: `${list.name}.csv` }
@@ -136,7 +136,7 @@ const rowIn = (d: Demand, version: number): number | null => (d.fileVersion === 
 async function customerFile(env: WorkbookEnv, orgId: string, userId: string, projectId: string, listId: string, fileId: string): Promise<CustomerFile> {
   const { list, demands, object, version } = await env.withOrg(async (tx) => {
     const list = await requireList(tx, projectId, listId)
-    const demands = (await allDemands(tx, listId)).filter((d) => d.fileId === fileId)
+    const demands = (await allDemands(tx, list)).filter((d) => d.fileId === fileId)
     const version = Math.max(...demands.map((d) => d.fileVersion ?? 0))
     if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
     const object = await versionObject(tx, fileId, version)

@@ -72,6 +72,8 @@ export const ATTACHMENT_LIMITS = {
   perTestExecution: 10,
   /** TST-5: files of one bug (a work item's types). */
   perTestBug: 20,
+  /** SCP-7: a proof of a control has one file. */
+  perControlProof: 1,
   perComment: 5,
   imagesPerDocument: 200,
   /** Uploads one person may start in an hour (429 `rate_limited` beyond). */
@@ -114,7 +116,7 @@ export const ATTACHMENT_STORED_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHME
 /** TST-3.2: what an execution of a test run takes as evidence: a work item's types and videos. */
 export const ATTACHMENT_EVIDENCE_TYPES = [...ATTACHMENT_CONTENT_TYPES, ...ATTACHMENT_VIDEO_TYPES] as const
 
-export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case', 'test_execution', 'test_bug'] as const
+export const ATTACHMENT_TARGET_TYPES = ['document', 'comment', 'work_item', 'test_case', 'test_execution', 'test_bug', 'control_proof'] as const
 export type AttachmentTargetType = (typeof ATTACHMENT_TARGET_TYPES)[number]
 
 /** `uploading` until the inspection has read the bytes; `ready`; `refused` (its file deleted). */

@@ -4,9 +4,12 @@ A tender arrives as a Word file with 300 demands. A **list of demands** (SCP-1, 
 words of the file, with its number, the place it stands in and the project's answer. When a new version of the tender
 arrives, the list says what changed and keeps the answers to everything that did not.
 
+The demands of a **regulation or policy** are its controls: their state is worked out from requirements, tests and proofs, and one
+list can serve several projects ([controls.md](controls.md)).
+
 A project can have up to 50 lists, one for each tender, contract or regulation. A list is made from up to 10
 [knowledge files](knowledge.md) of the project or the organisation: the file must have text that was read, and the person
-who makes the list must be allowed to open it.
+who makes the list must be allowed to open it. Only a regulation or policy can be made without a file: its controls are then added by hand.
 
 The project's page **Demands** (`/o/:orgSlug/specs/:projectKey/demands`) has the lists. An open list has the views
 **Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
@@ -44,7 +47,7 @@ ever called complete: the numbers show where to look.
   section; without one, it stands at the end of the list.
 
 Each demand has a kind: **must** (binding), **should** (a wish) or **information** (something to know, not to do). In a
-table with a priority column, that column decides.
+table with a priority column, that column decides. A demand can have a title beside its words.
 
 ## Answers
 
@@ -60,7 +63,9 @@ Each demand has one answer of the project:
 
 An answer also has a text for the customer, an owner (a member of the organisation) and a day it is due. Two people who answer the
 same demand at the same time do not overwrite each other: the second one sees what the first one stored, and takes it or
-keeps their own words (`stale_revision`).
+keeps their own words (`stale_revision`). Who gave a demand its state, and when, stands with it.
+
+The state of a control is not one of these: a person says only that it is not relevant, and why ([controls.md](controls.md#the-states)).
 
 **Many at once.** Tick demands, choose the state, the kind, the owner, the day or the reason, and change them in one step. A
 demand the change does not fit is left as it was, and the page says how many: one that needs a reason and has none, one that
@@ -213,6 +218,7 @@ The rights are those of the project's documents ([roles.md](roles.md)):
 
 Of a [list for named people](#lists-for-named-people) all of this holds only for them. Admins and Owners who are not among them can
 say who is, and nothing else.
+A list of the organisation is changed by the organisation's Owners and Admins only ([controls.md](controls.md#lists-of-the-organisation)).
 
 The text of a section comes from the file, so it needs the right to open that file. So does a copy of the Excel file. A demand itself is part of the project.
 The agent fills a list and proposes requirements only for a person who may do it.
@@ -225,7 +231,7 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | Route | What |
 | --- | --- |
 | `GET`, `POST …/demand-lists` | The project's lists with their numbers; make one from files |
-| `GET`, `PATCH`, `DELETE …/:listId` | One list; its name and kind; delete it |
+| `GET`, `PATCH`, `DELETE …/:listId` | One list; its name, its kind and where the official text is; delete it |
 | `PUT …/:listId/people` | Say who can open it: up to 50 named people, or everybody |
 | `POST …/:listId/editions` | Read a newer version of the source |
 | `GET …/:listId/sections`, `GET …/sections/:sectionId` | The sections with their places and what was found; one with its text |
@@ -240,6 +246,8 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | `GET …/spec-projects/:projectId/demand-requirements` | Requirements of the project by their words, to link one |
 | `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/demands` | The demands a document answers |
+
+The states of controls, their proofs and the organisation's lists have [routes of their own](controls.md#api).
 
 A source that cannot be taken answers 422 `demands_refused` with `details.problem`: `not_found`, `no_text`, `too_long`,
 `changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel`, `too_large`, `file_shared` or `file_limited`.

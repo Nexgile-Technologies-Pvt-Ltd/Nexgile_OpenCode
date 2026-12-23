@@ -93,6 +93,10 @@ export type SpecsLimitName =
   | 'demand_lists_per_project'
   | 'demands_per_list'
   | 'requirements_per_demand'
+  // SCP-7: the proofs of a control, the organisation's lists a project uses, and the projects that use one (`CONTROL_LIMITS`)
+  | 'proofs_per_control'
+  | 'control_lists_per_project'
+  | 'projects_per_control_list'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SGN-2: guests and open invitations of one document or spec (`GUEST_LIMITS.perTarget`)

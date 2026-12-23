@@ -7,6 +7,7 @@
  * - Who manages the project but is not on the list sees that it is there, its name and its people, and can change them: a
  *   list whose people all left is not lost. The activity and the audit log say who did.
  * - A list that is read from a file of a limited list begins with the same people, or it would tell what the file says.
+ * - A list of the organisation (SCP-7) is for every member, since any project may use it: nothing limits it or its files.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DemandLists, SetDemandListPeopleBody } from '@nexgile/platform-client'
@@ -14,6 +15,7 @@ import { ApiError } from '../../http/errors.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from '../../knowledge/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { projectPeople } from '../approvals.ts'
+import { findOrgKnowledgeProject } from '../org-knowledge-project.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { DemandsRefused } from './source.ts'
 import { listHeads, peopleOf, staleList, uuids, type ListHead, type ListRow } from './store.ts'
@@ -55,6 +57,10 @@ export const holdLists = async (tx: OrgTx): Promise<void> => {
 /** Stores who the lists are for (null: everybody), and records it for those that are not new. */
 async function limit(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, lists: ReadonlyArray<Pick<BesideList, 'id' | 'projectId' | 'isLimited'> & { isNew?: boolean }>, people: readonly string[] | null, at: Date): Promise<void> {
   if (lists.length === 0) return
+  if (people !== null) {
+    const organisations = await findOrgKnowledgeProject(tx)
+    if (lists.some((l) => l.projectId === organisations?.id)) throw new DemandsRefused('organisations_list')
+  }
   const before = await peopleOf(tx, lists.filter((l) => l.isLimited).map((l) => l.id))
   await tx.named('specs.demands.limit')`select limit_demand_lists(${uuids(lists.map((l) => l.id))}::uuid[], ${people === null ? null : uuids(people)}::uuid[], ${actor.userId}::uuid, ${at}::timestamptz)`
   for (const { id, projectId, isNew } of lists) {

@@ -2,6 +2,9 @@
  * The routes of the demand lists (SCP-1): packages/platform-client/src/schemas/specs-demands.ts. Kill switch `specs.demands`;
  * who a list is for, what a clause of a contract says besides its words, and what stands outside the contract (SCP-2) have a
  * switch of their own, `specs.contract_scope`. A list that is for named people alone stays so while either is off.
+ *
+ * They also take the organisation's knowledge project, where its own lists are (SCP-7): every member reads them, and
+ * `specs.document.edit` there is its Owners' and Admins'.
  */
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type SPECS_DEMAND_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -11,7 +14,9 @@ import type { RequestContext } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
-import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { dayOf } from '../controls/chain.ts'
+import { controlsOn } from '../controls/switch.ts'
+import { actorOf, demandProjectResource, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { changeDemands, createDemand, decideDemands, saysMoreOfClause, updateDemand } from './answers.ts'
 import { exportCsv, fillCustomerFile, readWorkbookOf, type WorkbookEnv } from './export.ts'
 import { missedOf } from './finds.ts'
@@ -51,10 +56,12 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     const project = await findLiveProject(tx, projectId)
     return project !== null && (await allowedSpecsActions(tx, actorOf(ctx), project)).allowed.includes('project.manage')
   }
-  const oneDemand = async (ctx: RequestContext, listId: string, demandId: string) => {
+  const oneDemand = async (ctx: RequestContext, { projectId, listId }: { projectId: string; listId: string }, demandId: string) => {
     const { tx } = orgScope(ctx)
-    return (await demandsJson(tx, [await requireDemand(tx, listId, demandId)]))[0]!
+    return (await demandsJson(tx, projectId, [await requireDemand(tx, { id: listId, projectId }, demandId)]))[0]!
   }
+  /** SCP-7: the state of a control is worked out, not said. */
+  const worksOut = (orgId: string, userId: string) => controlsOn(deps.flags, orgId, userId)
   const workbookEnv = (ctx: RequestContext, orgId: string, name: string): WorkbookEnv => ({
     objects: deps.objects,
     withOrg: (fn) => deps.db.withOrg(orgId, fn, { userId: actorOf(ctx).userId, name }),
@@ -65,7 +72,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
   }
   return {
     'specs.demandLists.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -76,7 +83,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.create': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: SOURCE_READS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -91,7 +98,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -102,7 +109,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.update': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -115,7 +122,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.delete': {
-      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -143,7 +150,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.newEdition': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: SOURCE_READS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -157,7 +164,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandSections.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -168,7 +175,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandSections.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: SOURCE_READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -189,7 +196,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandSections.read': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: SOURCE_READS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -200,18 +207,18 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demands.list': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         const list = await requireList(tx, params.projectId, params.listId)
-        return demandPage(tx, list.id, query)
+        return demandPage(tx, list, query)
       },
     },
 
     'specs.demands.create': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -219,12 +226,12 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
         const id = await createDemand(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, body)
-        return oneDemand(ctx, params.listId, id)
+        return oneDemand(ctx, params, id)
       },
     },
 
     'specs.demands.update': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -232,13 +239,13 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const actor = actorOf(ctx)
         if (saysMoreOfClause(body)) requireScopeOn(params.orgId, actor.userId)
         else requireOn(params.orgId, actor.userId)
-        await updateDemand(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, params.demandId, body)
-        return oneDemand(ctx, params.listId, params.demandId)
+        await updateDemand(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, params.demandId, body, worksOut(params.orgId, actor.userId))
+        return oneDemand(ctx, params, params.demandId)
       },
     },
 
     'specs.demands.decide': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -249,42 +256,42 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demands.changeMany': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
-        return changeDemands(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, params.listId, body)
+        return changeDemands(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, params.listId, body, worksOut(params.orgId, actor.userId))
       },
     },
 
     'specs.demandLinks.create': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
         await linkRequirement(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, params.listId, params.demandId, body)
-        return oneDemand(ctx, params.listId, params.demandId)
+        return oneDemand(ctx, params, params.demandId)
       },
     },
 
     'specs.demandLinks.delete': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
         await unlinkRequirement(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, params.listId, params.demandId, params.linkId)
-        return oneDemand(ctx, params.listId, params.demandId)
+        return oneDemand(ctx, params, params.demandId)
       },
     },
 
     'specs.demandLinks.decide': {
-      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: demandProjectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -309,7 +316,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return documentDemands(orgScope(ctx).tx, params.documentId)
+        return documentDemands(orgScope(ctx).tx, params.documentId, worksOut(params.orgId, actorOf(ctx).userId) ? dayOf(new Date(deps.now())) : null)
       },
     },
 
@@ -335,7 +342,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
 
     'specs.demandLists.exportCsv': {
       // a file answer: the decision has its own transaction, and the export reads and records in one of its own
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -348,7 +355,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
 
     'specs.demandLists.workbook': {
       // the file's bytes are read between two transactions
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -357,7 +364,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
     },
 
     'specs.demandLists.fillWorkbook': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: demandProjectResource, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {

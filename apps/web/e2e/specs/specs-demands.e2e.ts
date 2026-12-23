@@ -10,6 +10,8 @@
  * - Two people at one demand: nothing is overwritten without asking.
  * - Who sees what: a Viewer reads and exports; another organisation finds nothing; the switch off leaves the lists
  *   readable.
+ * - SCP-7: the controls of a standard whose text may not be copied are made by hand; one that is not relevant needs a
+ *   reason; a list of the organisation is answered here and changed by its Owners and Admins only.
  * - The keyboard alone, 320 px, and axe.
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -426,6 +428,56 @@ test('a Viewer reads and exports, another project does not have the list, and th
   } finally {
     await setFlag('specs.demands', '--allow-org', team.orgSlug)
   }
+})
+
+test('the controls of a standard: made by hand without its text, not relevant with a reason, and those of the organisation', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Web shop', key: 'SHO' })
+  const client = clientOf(team)
+  await openShown(page, team, demandsPath(team, 'SHO'), page.locator('[data-demand-list-new]'))
+  await page.locator('[data-demand-list-new]').click()
+  const make = dialog(page, 'new-demand-list')
+  await make.locator('[data-demand-list-name]').fill('Security standard')
+  await make.locator('[data-demand-list-kind]').selectOption('regulation')
+  await expect(make.locator('[data-demand-list-by-hand]')).toHaveText(en('specs.controls.list.byHand'))
+  await make.locator('[data-demand-list-make]').click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Security standard' })).toBeFocused()
+  await expect(listPage(page)).toContainText(en('specs.controls.list.noFile'))
+
+  await page.locator('[data-demand-add]').click()
+  const add = dialog(page, 'add-demand')
+  await add.locator('[data-demand-add-text]').fill('Annex A.8.2')
+  await add.locator('[data-demand-add-number]').fill('A.8.2')
+  await add.locator('[data-demand-add-title]').fill('Privileged access rights')
+  await add.locator('[data-demand-add-confirm]').click()
+  await expect(add).toHaveCount(0)
+  await expect(row(page, 'A.8.2')).toContainText('Privileged access rights')
+
+  // its state is worked out: a person says only whether it is relevant, and why not
+  await row(page, 'A.8.2').locator('[data-demand-open]').click()
+  await expect(field(page, 'state').locator('option')).toHaveText([en('specs.controls.answer.relevant'), en('specs.controls.answer.notRelevant')])
+  await field(page, 'state').selectOption('not_a_demand')
+  await dialog(page).locator('[data-demand-save]').click()
+  await expect(field(page, 'reason')).toBeFocused()
+  await field(page, 'reason').fill('Nobody signs in to this product.')
+  await dialog(page).locator('[data-demand-save]').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(row(page, 'A.8.2')).toContainText(en('specs.controls.answer.notRelevant'))
+
+  // the organisation's list: this project answers it, and cannot change it
+  const orgId = team.orgId
+  const shared = await client.call('specs.controlLists.create', { params: { orgId }, body: { name: 'Privacy law', kind: 'regulation', fileIds: [] } }, { idempotencyKey: randomUUID() })
+  const { projectId } = await client.call('specs.controlLists.list', { params: { orgId } })
+  await client.call('specs.demands.create', { params: { orgId, projectId: projectId!, listId: shared.id }, body: { text: 'Personal data is deleted on request.', number: '17', title: null, kind: 'must', sectionId: null } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.controlLists.use', { params: { orgId, projectId: project.id }, body: { listId: shared.id } })
+  await openShown(page, team, demandsPath(team, 'SHO', `?list=${shared.id}`), listPage(page))
+  await expect(listPage(page).locator('[data-list-organisations]')).toHaveText(en('specs.controls.list.organisations'))
+  await expect(page.locator('[data-demand-add]')).toHaveCount(0)
+  await row(page, '17').locator('[data-demand-open]').click()
+  await expect(field(page, 'kind')).toBeDisabled()
+  await expect(field(page, 'state')).toBeEnabled()
+  await expectNoSeriousViolations(page)
 })
 
 test('the page by keyboard alone, at 320 px, and without a serious finding of axe', async ({ page, browser, specsTeam }) => {

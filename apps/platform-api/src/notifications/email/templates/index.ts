@@ -348,6 +348,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
   'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
@@ -518,6 +519,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-7: controls of the recipient that went back, by their number. Never a control's words or the list's name. */
+function controlsWentBackEmail(data: NotificationPayload<'specs.controls.went_back'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.controls.went_back.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.controls.went_back.body`, params }],
+    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}` },
     reason: reason(ctx),
   }
 }

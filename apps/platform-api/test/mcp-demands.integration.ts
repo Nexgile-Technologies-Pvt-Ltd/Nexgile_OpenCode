@@ -112,7 +112,7 @@ const listOf = async (listId: string) => (await f.inA((tx) => listJson(tx, owner
 const waiting = async (listId: string) => {
   const out = []
   for (let cursor: string | undefined; ; ) {
-    const page = await f.inA((tx) => demandPage(tx, listId, { view: 'waiting', limit: DEMAND_LIMITS.page, ...(cursor ? { cursor } : {}) }), owner().userId)
+    const page = await f.inA((tx) => demandPage(tx, { id: listId, projectId: f.project.id }, { view: 'waiting', limit: DEMAND_LIMITS.page, ...(cursor ? { cursor } : {}) }), owner().userId)
     out.push(...page.items)
     if (page.nextCursor === null) return out
     cursor = page.nextCursor
@@ -296,7 +296,7 @@ describe('requirements that answer the demands', () => {
     const spec = await f.inA((tx) => createSpec(tx, f.ctx, owner(), f.project.id, { name: `Orders ${listId.slice(-6)}`, type: 'feature', description: '', markdown: { requirements: REQUIREMENTS } }), owner().userId)
     return { listId, demands: demands.map((d) => d.id), document: spec.documents.find((d) => d.kind === 'requirements')!.id }
   }
-  const listed = async (listId: string) => (await f.inA((tx) => demandPage(tx, listId, { view: 'listed', limit: DEMAND_LIMITS.page }), owner().userId)).items
+  const listed = async (listId: string) => (await f.inA((tx) => demandPage(tx, { id: listId, projectId: f.project.id }, { view: 'listed', limit: DEMAND_LIMITS.page }), owner().userId)).items
 
   test('the agent reads the demands and proposes a place for each; a person decides, and no answer changes', async () => {
     const { listId, demands, document } = await ready()
@@ -397,7 +397,7 @@ describe('a contract', () => {
       }
     })
   }
-  const waitingAs = async (who: { userId: string }, listId: string) => (await f.inA((tx) => demandPage(tx, listId, { view: 'waiting', limit: DEMAND_LIMITS.page }), who.userId)).items
+  const waitingAs = async (who: { userId: string }, listId: string) => (await f.inA((tx) => demandPage(tx, { id: listId, projectId }, { view: 'waiting', limit: DEMAND_LIMITS.page }), who.userId)).items
   async function accepted(listId: string, who: typeof f.people.editor = f.people.owner) {
     const found = await waitingAs(who, listId)
     await f.inA((tx) => decideDemands(tx, f.ctx, who, projectId, listId, 'accept', found.map((d) => d.id)), who.userId)

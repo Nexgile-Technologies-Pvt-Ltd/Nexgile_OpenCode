@@ -153,10 +153,11 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'demand_list',
-    tables: ['demands', 'demand_answers', 'demand_requirements'],
+    tables: ['demands', 'demand_answers', 'demand_requirements', 'control_proofs'],
     rows: 500,
     read: (tx, after, limit) => tx.named('knowledge.places.demands')<ScanRow>`
-      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.body, d.deliverable, d.acceptance,
+      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.title, d.body, d.deliverable, d.acceptance,
+        (select jsonb_agg(p.title) from control_proofs p where p.org_id = d.org_id and p.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail, a.accepted_proof)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
       from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
@@ -167,7 +168,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['open_points', 'open_point_sides', 'open_point_events'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.open_points')<ScanRow>`
-      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong,
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong, p.rule_text,
         (select jsonb_agg(s.quote) from open_point_sides s where s.org_id = p.org_id and s.point_id = p.id)) as text,
         (select jsonb_agg(jsonb_build_array(e.body, e.reason)) from open_point_events e where e.org_id = p.org_id and e.point_id = p.id) as old
       from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
@@ -266,14 +267,15 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
         (select jsonb_agg(jsonb_build_array(c.name, c.starting_text)) from spec_design_categories c where c.org_id = p.org_id and c.project_id = p.id),
         (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
         (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
-        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null)) as text
+        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null),
+        (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {

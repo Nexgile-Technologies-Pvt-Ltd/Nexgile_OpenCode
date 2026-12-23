@@ -965,7 +965,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
-**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0263_rule_why.sql`, `0264_rule_why_index.sql`).** What
+**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0264_rule_why.sql`, `0265_rule_why_index.sql`).** What
 people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-a-rule-is-as-it-is).
 
 | Method and path | Route id | Action |
@@ -3346,6 +3346,22 @@ Nobody's words count unless they stand in the section: a quote that is not there
 `knowledge_chunks` or another table below them that answers a person has to join one of the two. A job without a person sees every
 row: what it tells somebody is checked with `hidden_knowledge_files_of` or `hidden_demand_lists_of`. Names and kinds of all lists
 of a project come from `demand_list_heads`. Tests: `contract-scope.integration.ts` goes through every way in.
+
+### Controls of a regulation
+
+`src/specs/controls/` (SCP-7, #1057; migration `0263_controls.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
+the state of each demand of a list of the kind `regulation`, worked out when it is asked and stored nowhere as the truth.
+Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
+
+- `state.ts` says what follows from the facts of a control (pure); `chain.ts` reads the facts of a whole list for any number of
+  projects in a fixed number of statements: requirements, their Active test cases, the last result of each, proofs.
+- `page.ts` answers a page of controls with the counts of all; `proofs.ts` has what people add and confirm. The file of a proof is an
+  attachment (`../attachments.ts`, target `control_proof`), so it has the rights of the project.
+- `org-lists.ts`: a list of the organisation lives in its knowledge project, so the routes of a list of demands work for it with the
+  organisation's rights (`demandProjectResource`). `demand_list_projects` says who uses it. **What changes a list itself asks
+  `requireOwnList`**, which refuses a project that only uses it.
+- `follow.ts` is the job `specs.controls.follow` (every 15 minutes): what a control was last seen in (`control_states`), and one
+  notice `specs.controls.went_back` for a person and a list.
 
 ### Change requests
 

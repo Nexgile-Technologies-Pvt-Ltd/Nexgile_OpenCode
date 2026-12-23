@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- DBR-3.2 (#1012): the index of the jobs that asked why one rule is as it is, newest first (0263 says what they are for),
+-- DBR-3.2 (#1012): the index of the jobs that asked why one rule is as it is, newest first (0264 says what they are for),
 -- built concurrently so that writes go on during the build. It is dropped concurrently first, because a failed build
 -- leaves an invalid index and the file runs again from the top.
 drop index concurrently if exists agent_jobs_rule_why_idx;

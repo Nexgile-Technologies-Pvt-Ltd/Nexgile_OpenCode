@@ -70,7 +70,9 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
   const shownName = isNamed || files.length === 0 ? name : Array.from(files[0]!.name.replace(/\.[A-Za-z0-9]{1,5}$/, '')).slice(0, L.nameChars).join('')
   const wrongName = nameFault(shownName)
   const nameSaid = tried && wrongName ? t(wrongName.key, { max: wrongName.max }) : null
-  const filesSaid = tried && files.length === 0 ? t('specs.demands.files.missing') : null
+  // SCP-7: the text of a standard may be one nobody may copy: its controls are then added by hand
+  const needsFile = files.length === 0 && kind !== 'regulation'
+  const filesSaid = tried && needsFile ? t('specs.demands.files.missing') : null
   return (
     <SettingsDialog
       name="new-demand-list"
@@ -82,7 +84,7 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (files.length === 0) return void document.querySelector<HTMLElement>('[data-settings-dialog="new-demand-list"] [data-add-field="file"]')?.focus()
+        if (needsFile) return void document.querySelector<HTMLElement>('[data-settings-dialog="new-demand-list"] [data-add-field="file"]')?.focus()
         if (wrongName) return focus(`${id}-name`)
         void run(async () => {
           const outcome = await submitter.submit({ name: shownName.trim(), kind, fileIds: files.map((f) => f.id), people: people === null ? null : [me.userId, ...people.map((p) => p.userId)] })
@@ -109,6 +111,7 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
         }}
       />
       <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />
+      {kind === 'regulation' && <p className="text-label-sm text-foreground/70" data-demand-list-by-hand="">{t('specs.controls.list.byHand')}</p>}
       {mayLimit && <PeopleField client={client} orgId={orgId} value={people} fixed={me} busy={busy} fault={null} onChange={setPeople} />}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -223,6 +226,7 @@ export function AddDemandDialog({ client, orgId, projectId, listId, section, onC
   const id = useId()
   const { busy, problem, run } = useOneAction(demandsProblem)
   const [number, setNumber] = useState('')
+  const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [kind, setKind] = useState<DemandKind>('must')
   const [tried, setTried] = useState(false)
@@ -231,6 +235,7 @@ export function AddDemandDialog({ client, orgId, projectId, listId, section, onC
   const words = text.trim()
   const wrongText = words === '' ? t('specs.demands.add.textMissing') : characters(words) > L.textChars ? t('specs.demands.add.textTooLong', { max: L.textChars }) : null
   const wrongNumber = characters(number.trim()) > L.numberChars ? t('specs.demands.add.numberTooLong', { max: L.numberChars }) : null
+  const wrongTitle = characters(title.trim()) > L.titleChars ? t('specs.demands.add.titleTooLong', { max: L.titleChars }) : null
   const textSaid = tried ? wrongText : null
   const hint = section ? t('specs.demands.add.fromSection') : null
   return (
@@ -245,8 +250,9 @@ export function AddDemandDialog({ client, orgId, projectId, listId, section, onC
         setTried(true)
         if (wrongText) return focus(`${id}-text`)
         if (wrongNumber) return focus(`${id}-number`)
+        if (wrongTitle) return focus(`${id}-title`)
         void run(async () => {
-          const outcome = await submitter.submit({ text: words, number: number.trim() || null, kind, sectionId: section?.id ?? null })
+          const outcome = await submitter.submit({ text: words, number: number.trim() || null, title: title.trim() || null, kind, sectionId: section?.id ?? null })
           if (outcome.kind === 'failed') throw outcome.error
           if (outcome.kind === 'done') onAdded()
         })
@@ -264,6 +270,9 @@ export function AddDemandDialog({ client, orgId, projectId, listId, section, onC
       <div className="flex min-w-0 flex-wrap gap-3">
         <Labelled id={`${id}-number`} label={t('specs.demands.add.number')} fault={wrongNumber} className="flex-1 basis-32">
           <input id={`${id}-number`} dir="auto" autoComplete="off" className={FIELD} value={number} disabled={busy} onChange={(event) => setNumber(event.target.value)} {...describedBy(`${id}-number`, { fault: wrongNumber })} data-demand-add-number="" />
+        </Labelled>
+        <Labelled id={`${id}-title`} label={t('specs.demands.add.ownTitle')} fault={wrongTitle} className="flex-[2] basis-48">
+          <input id={`${id}-title`} dir="auto" autoComplete="off" className={FIELD} value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} {...describedBy(`${id}-title`, { fault: wrongTitle })} data-demand-add-title="" />
         </Labelled>
         <Labelled id={`${id}-kind`} label={t('specs.demands.field.kind')}>
           <select id={`${id}-kind`} className={SELECT} value={kind} disabled={busy} onChange={(event) => setKind(event.target.value as DemandKind)}>

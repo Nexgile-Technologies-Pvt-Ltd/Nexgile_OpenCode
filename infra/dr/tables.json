@@ -83,6 +83,15 @@
   "contract_scope_marks": {
     "optional": true
   },
+  "control_follows": {
+    "optional": true
+  },
+  "control_proofs": {
+    "optional": true
+  },
+  "control_states": {
+    "optional": true
+  },
   "cutover_entries": {
     "optional": true
   },
@@ -105,6 +114,9 @@
     "optional": true
   },
   "demand_list_members": {
+    "optional": true
+  },
+  "demand_list_projects": {
     "optional": true
   },
   "demand_lists": {

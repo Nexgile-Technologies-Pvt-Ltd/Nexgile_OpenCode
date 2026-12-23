@@ -218,8 +218,8 @@ describe('a requirement that answers a demand', () => {
     await propose(at, [{ demandId: ids[1]!, documentId: spec.id, anchor: '1.1', reason: 'It lists them.' }])
     const own = async (who: Person | null, documentId = spec.id) => w.call(who, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/demands`)
     expect(DocumentDemandList.parse((await own(P.viewer)).body).items).toEqual([
-      { anchor: '1.1', anchorText: CRITERIA.list, status: 'accepted', demandId: ids[0]!, listId: at.listId, listName: 'The tender', number: '1.1', text: `${'x'.repeat(DEMAND_LIMITS.shortTextChars)}…`, state: 'met' },
-      { anchor: '1.1', anchorText: CRITERIA.list, status: 'proposed', demandId: ids[1]!, listId: at.listId, listName: 'The tender', number: '1.2', text: TEXTS[0]!, state: 'open' },
+      { anchor: '1.1', anchorText: CRITERIA.list, status: 'accepted', demandId: ids[0]!, listId: at.listId, listName: 'The tender', number: '1.1', text: `${'x'.repeat(DEMAND_LIMITS.shortTextChars)}…`, state: 'met', control: null },
+      { anchor: '1.1', anchorText: CRITERIA.list, status: 'proposed', demandId: ids[1]!, listId: at.listId, listName: 'The tender', number: '1.2', text: TEXTS[0]!, state: 'open', control: null },
     ])
     expect([(await own(P.orgEditor)).status, (await own(P.outsider)).status, (await own(null)).status]).toEqual([404, 404, 401])
   })
@@ -382,7 +382,8 @@ describe('many demands at once', () => {
     await answer(at, ids[7]!, { revision: 1, answer: 'Meanwhile' }, P.admin)
     const undone = ChangeDemandsResult.parse((await change(at, res.changed, { isUndo: true })).body)
     expect(undone.skipped).toEqual([{ demandId: ids[7]!, why: 'stale' }])
-    const bare = (d: Demand) => ({ ...d, revision: 0, updatedAt: '' })
+    // the state is as before; who said it is the person who took the change back
+    const bare = (d: Demand) => ({ ...d, revision: 0, updatedAt: '', stateBy: null, stateByName: null, stateAt: null })
     const after = await demands(at)
     expect(after.filter((d) => d.id !== ids[7]).map(bare)).toEqual(before.filter((d) => d.id !== ids[7]).map(bare))
     expect(after.find((d) => d.id === ids[7])).toMatchObject({ state: 'met', answer: 'Meanwhile' })

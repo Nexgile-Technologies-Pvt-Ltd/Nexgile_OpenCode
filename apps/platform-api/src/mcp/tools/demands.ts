@@ -50,6 +50,8 @@ export const noListOf = (kind: DemandListKind, isHidden: boolean) =>
   isHidden
     ? `This project has a list of the kind "${kind}" that only named people may open, and the person you answer is not one of them. Say that, and that its people are named by whoever manages the project; say nothing about what may be in it.`
     : `This project has no list of the kind "${kind}". A person makes one on the page Demands of the project, from its files. Say that you have no ${kind} to look in; the files of the project may still hold it (search_knowledge).`
+/** SCP-7: a project answers a list of the organisation, and does not change it. */
+export const ORGANISATIONS = "This list is the organisation's: only its Owners and Admins read its source and add demands. Read it with list_demands, and propose requirements for it with propose_demand_links."
 export const FORBIDDEN = 'Only people who may edit the documents of this project fill its list of demands: put what you found in your answer instead.'
 const CHANGED = 'The file this list was made from has another text now. A person starts the new version of the source on the page Demands; what was found stays.'
 
@@ -116,6 +118,7 @@ export const readDemandSectionTool = defineSpecsTool('read_demand_section', asyn
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: place.projectId })
     const list = input.list === undefined ? await newestUnread(tx, place.projectId) : await findList(tx, place.projectId, input.list)
     if (!list) throw new McpToolFailure('not_found', input.list === undefined ? NO_LIST : `The list ${input.list} was not found in this chat's project.`)
+    if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = await oneSection(tx, list, input.section ?? null)
     const progress = await demandProgress(tx, list)
     const about = { id: list.id, name: list.name, kind: list.kind, edition: list.edition }
@@ -227,6 +230,7 @@ export const proposeDemandsTool = defineSpecsTool('propose_demands', async (deps
     await requireEditor(deps, tx, ctx, place.projectId)
     const list = await findList(tx, place.projectId, input.list, true)
     if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
+    if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = (await oneSection(tx, list, input.section))!
     const source = await sectionReader(tx, ctx.principal.userId)(row).catch(refused)
     const named = namedDemands(input.demands, source)
@@ -330,7 +334,7 @@ export const listDemandsTool = defineSpecsTool('list_demands', async (deps, inpu
     }
     const others = kind ? lists.slice(1).map(({ id, name }) => ({ id, name })) : []
     const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
-    const page = await demandPage(tx, list.id, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
+    const page = await demandPage(tx, list, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
     return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others })
   })
 })

@@ -132,6 +132,7 @@ export const FLAG_KEYS = [
   'specs.past_versions',
   'specs.demands',
   'specs.contract_scope',
+  'specs.controls',
   'specs.integration_sheets',
   'specs.architecture_standards',
   'specs.company_standards',
