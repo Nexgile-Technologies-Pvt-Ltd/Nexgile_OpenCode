@@ -61,6 +61,14 @@ of its own lines, so that a later report can tell whether that code changed, and
 The same graph and the same starts give the same answer. On this repository's API (74,000 symbols, 292,000 links), 50 starts
 took 0.5 to 2.3 seconds; the helper stops looking after 25 seconds and names the starts it did not reach.
 
+**Tables that look like settings.** The Configuration tables page (DBR-2) and the agent ask which tables hold limits, rates and
+switches (`codeGraph:settingTables`, `packages/code-graph/host/settings.cjs`): those that code reads and none writes, and those
+whose name (`T_LIMITS`) or columns (a key and a value, a rate with the day from which it holds) say so. What a script writes
+outside of a routine is what the table was filled with, and code in a test does not count. Tables with a column for whose they
+are (`customer_id`), logs and archives are left out. At most 50, the likeliest first, each with where it is made, its columns
+and three pieces of code that read it. Values are not in the repository: a person exports them
+([config-tables.md](../specs/config-tables.md)).
+
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
 lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It

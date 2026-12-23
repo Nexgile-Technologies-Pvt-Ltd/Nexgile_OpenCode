@@ -44,7 +44,7 @@ beforeEach(async () => {
   await clearSources()
   await freshGraph()
   useSourceChangesSwitch(() => true)
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true }))
 })
 
 const extractor = processExtractor({ timeoutMs: 30_000, maxChars: 2_000_000, maxRssMb: 1024 })

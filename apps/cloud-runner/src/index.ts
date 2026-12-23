@@ -1264,12 +1264,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
-    // DBR-4 and IMP-1: codeGraph:uses and codeGraph:reach, from the same repositories' graphs (an image without the engine says so)
+    // DBR-4, IMP-1 and DBR-2: codeGraph:uses, reach and settingTables, from the same repositories' graphs (an image without the engine says so)
     codeUses: codeIndex
       ? {
         repositories: () => codeIndex?.indexes.repositories() ?? [],
         uses: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.uses(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
         reach: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.reach(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
+        settings: async (request, workspaceRootPath) => (codeGraph ? await codeGraph.settings(request, workspaceRootPath) : { state: 'failed', code: 'not_available' }),
       }
       : null,
     // RPO-5.1: codeReading:open and status, the repositories the agent opens on demand

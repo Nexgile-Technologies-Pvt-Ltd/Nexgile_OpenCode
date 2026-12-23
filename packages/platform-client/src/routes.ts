@@ -103,6 +103,7 @@ import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
+import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_CHANGE_REQUEST_ROUTES } from './schemas/specs-change-requests.ts'
@@ -174,6 +175,7 @@ export const ROUTES = {
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
   ...SPECS_RULE_WHY_ROUTES,
+  ...SPECS_CONFIG_TABLE_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,

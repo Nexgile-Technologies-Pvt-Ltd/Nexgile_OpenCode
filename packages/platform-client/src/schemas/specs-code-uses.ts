@@ -133,8 +133,8 @@ export const CodeUsesAnswered = z.strictObject({
 })
 export type CodeUsesAnswered = z.output<typeof CodeUsesAnswered>
 
-export const CodeUsesAnswer = z.discriminatedUnion('state', [
-  CodeUsesAnswered,
+/** Why the code graph cannot be asked now. */
+export const CODE_NOT_ANSWERED = [
   /** The agent's machine is stopped, or was never started: `start` wakes it. */
   z.strictObject({ state: z.literal('asleep') }),
   /** It is starting, or fetches the repository. */
@@ -149,7 +149,9 @@ export const CodeUsesAnswer = z.discriminatedUnion('state', [
    * them); `old_version`: the machine runs a version without this answer until its next start.
    */
   z.strictObject({ state: z.literal('unavailable'), reason: z.enum(['start_failed', 'too_many_repositories', 'old_version', 'timeout', 'no_answer']) }),
-])
+] as const
+
+export const CodeUsesAnswer = z.discriminatedUnion('state', [CodeUsesAnswered, ...CODE_NOT_ANSWERED])
 export type CodeUsesAnswer = z.output<typeof CodeUsesAnswer>
 
 const OrgProject = z.strictObject({ orgId: Id, projectId: Id })

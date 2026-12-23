@@ -35,6 +35,7 @@ const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { reachOf } = require('./reach.cjs')
+const { settingsOf } = require('./settings.cjs')
 const { usesOf } = require('./uses.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
@@ -515,6 +516,10 @@ function serve() {
       }
       if (tool === 'reach') {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(reachOf(entry, view, args ?? {}, { computeRisk, lookupCommunities })) })
+        return
+      }
+      if (tool === 'settings') {
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(settingsOf(entry, view, args ?? {})) })
         return
       }
       const symbol = typeof args?.symbol === 'string' ? args.symbol : null

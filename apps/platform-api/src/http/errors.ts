@@ -142,6 +142,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   deputy_role_missing: 'The deputy has a lower role than approving needs there.',
   not_enough_approvers: 'Fewer people may approve than the approvals required.',
   word_template_refused: 'This file cannot be used as a Word template.',
+  config_table_refused: 'This file cannot become a configuration table.',
   word_file_refused: 'This Word file cannot be read.',
   step_not_open: "It is not the turn of this person's approval step: see details.waitingFor.",
   version_conflict: 'This item changed since you opened it: reload it and apply your change again.',

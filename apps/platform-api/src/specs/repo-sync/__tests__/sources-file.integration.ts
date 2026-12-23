@@ -26,7 +26,7 @@ import { sourceAnchorsOf } from '@nexgile/spec-model'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProjectDoc } from '../../project-docs.ts'
-import { codeSource, conclusionSource, insertSources } from '../../requirement-sources.ts'
+import { changeSource, codeSource, conclusionSource, insertSources } from '../../requirement-sources.ts'
 import { EVIDENCE_CHECK_JOB } from '../../rule-evidence/jobs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { buildArchive } from '../archive.ts'
@@ -296,6 +296,26 @@ describe('RUL-1: the evidence of the features', () => {
     expect(Object.keys(JSON.parse(text).features)).toEqual(['refunds'])
     for (const place of [text, log.lines.join('\n')]) expect(place).not.toContain(CODE)
     // what it exported changes nothing here
+    expect(featurePlan((await preview(m)).files)).toEqual([['unchanged', 0]])
+  })
+
+  test('DBR-3.2: why the code of a rule was changed stays here: the file has nothing of it, and is read back', async () => {
+    const m = await newProject()
+    const id = await aFeature(m, 'refunds')
+    const why = 'The board asked for an approval after the audit.'
+    await w.t.db.withOrg(
+      A,
+      (tx) =>
+        insertSources(tx, as(P.owner), { id, projectId: m.projectId }, [
+          { anchor: sourceAnchorsOf(RULES, 'feature').find((a) => a.id === 'REQ-REF-001')!, suggestionId: null, checked: changeSource({ connectionId: m.repositoryId, name: 'Pull request 12', date: '2026-03-03', url: null, quote: why }) },
+        ], new Date(w.clock.now)),
+      { userId: P.owner.userId },
+    )
+    expect((await list(id)).map((s) => s.kind).sort()).toEqual(['change', 'code', 'statement'])
+    await exported(m, { includeProjectDocuments: true })
+    const text = host.fileAt('main', FEATURES)!
+    expect(JSON.parse(text).features.refunds.map((e: { kind: string } | null) => e?.kind)).toEqual(['code', 'statement'])
+    for (const words of [why, 'Pull request 12']) expect(text).not.toContain(words)
     expect(featurePlan((await preview(m)).files)).toEqual([['unchanged', 0]])
   })
 

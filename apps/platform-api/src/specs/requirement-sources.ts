@@ -31,6 +31,11 @@
  * DSI-5: a source of the kind `frame` names a frame in Figma, by its link, of a file that was chosen for the project. Figma
  * is asked before the transaction (frames/service.ts); what the frame showed is in `requirement_source_frames`
  * (frames/store.ts), read by people with a role on the project. Kill switch `specs.figma_frames`.
+ *
+ * DBR-2: a source of the kind `config_row` names one cell of a configuration table that somebody imported: the row by the
+ * values of its key, and the value it has (`requirement_source_config_rows`, config-tables/store.ts), read by people with a
+ * role on the project. Kill switch `specs.config_tables`.
+ *
  * DBR-3.2: a source of the kind `change` is what somebody wrote about the change of a rule's code, kept from the answer to
  * "Why?" (`rule-why/service.ts`, `changeSource`). It is read with a role on the project; while the organisation limits
  * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
@@ -50,6 +55,7 @@ import {
   type OpenPointState,
   type RequirementSource,
   type RequirementSourceCode,
+  type RequirementSourceConfigRow,
   type RequirementSourceKind,
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
@@ -102,12 +108,14 @@ import { documentCodeFiles } from './rule-evidence/coverage.ts'
 import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
+import { chosenCell, CONFIG_TABLES_FLAG, namedCell, type CellByName } from './config-tables/service.ts'
+import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
-import { frameChangesShown } from './source-changes/switch.ts'
+import { configChangesShown, frameChangesShown } from './source-changes/switch.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -168,6 +176,10 @@ export const PROBLEM_TEXT: Readonly<Record<RequirementSourceProblem, string>> = 
   frame_not_ready: 'This frame is not marked ready for development in Figma, and the project takes only frames that are.',
   frame_not_read: 'Figma cannot be asked for this frame at the moment. Try it again later.',
   frame_too_large: 'The frame holds too much to be read: name a smaller one in it.',
+  config_table_not_found: 'The project has no such configuration table: name one of read_config_tables, with its system when several have this name.',
+  config_row_not_found: 'The table has no row with these values, or several: name the values of the columns that tell its rows apart.',
+  config_column_not_found: 'The table has no such column, or it was left out when the table was imported.',
+  config_value_differs: 'The table has another value there: read the row again and take the value it has.',
 }
 
 /** What a quote that was not found, or that cannot be looked for, is refused as. */
@@ -211,9 +223,18 @@ export interface CheckedSource {
   quote: string | null
   /** RUL-1: the lines of a source of the kind `code`. */
   code: CheckedCode | null
+  /** DBR-2: the cell of a source of the kind `config_row`; null for one whose table is not here (an import). */
+  cell: NamedCell | null
 }
 
-const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null }
+const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null, cell: null }
+
+/** DBR-2: a cell of a configuration table as a source stores it: `refId` is the table. */
+export const cellSource = (cell: NamedCell): CheckedSource => ({ ...EMPTY, kind: 'config_row', refId: cell.tableId, label: cellLabel(cell), quote: cell.value === '' ? null : cutChars(cell.value, L.quoteChars), cell })
+const cellOr = (found: Awaited<ReturnType<typeof chosenCell>>) => {
+  if ('refused' in found) throw new SourceRefused(found.refused)
+  return cellSource(found.cell)
+}
 
 /** DSI-5: a frame in Figma as a source stores it: `refId` is its row here. */
 const frameSource = (frame: CheckedFrame): CheckedSource => ({ ...EMPTY, kind: 'frame', refId: frame.id, url: frame.url, label: frame.label })
@@ -243,8 +264,8 @@ export async function hasSource(tx: OrgTx, documentId: string, anchor: string, s
   return rows.length > 0
 }
 
-/** What a new source can name that the database alone can check: code is read from its host (`checkCodeSources`), a frame from Figma (`checkFrame`). */
-export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' | 'frame' }>
+/** What a new source can name that the database alone can check: code is read from its host (`checkCodeSources`), a frame from Figma (`checkFrame`); a cell has `checkCell`. */
+export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' | 'frame' | 'config_row' }>
 
 export const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
 
@@ -346,6 +367,12 @@ export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, project
   }
 }
 
+/** DBR-2: the cell of a configuration table that a person chose, with their role on the project. */
+async function checkCell(tx: OrgTx, reader: SourceReader, projectId: string, target: Extract<RequirementSourceTarget, { kind: 'config_row' }>): Promise<CheckedSource> {
+  if (!(await hasProjectRole(tx, reader, projectId))) throw new SourceRefused('config_table_not_found')
+  return cellOr(await chosenCell(tx, projectId, target))
+}
+
 async function hasProjectRole(tx: OrgTx, reader: SourceReader, projectId: string): Promise<boolean> {
   const project = await findLiveDocumentProject(tx, projectId)
   return Boolean(project && (await effectiveRole(tx, { userId: reader.userId }, project)))
@@ -360,6 +387,8 @@ export interface NamedSource {
   fileId?: string | undefined
   /** REG-4: in place of a file, the open point (`OP-12`) that the text goes on with: an assumption nobody confirmed. */
   point?: string | undefined
+  /** DBR-2: in place of a file, one cell of a configuration table, with the value that was read there. */
+  cell?: CellByName | undefined
   section?: string | undefined
   quote?: string | undefined
 }
@@ -388,6 +417,11 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
     try {
       if (source.point !== undefined) {
         checked.push(await checkNamedPoint(tx, projectId, source.point))
+        continue
+      }
+      if (source.cell !== undefined) {
+        if (!configChangesShown(tx.orgId) || !(await hasProjectRole(tx, reader, projectId))) throw new SourceRefused('config_table_not_found')
+        checked.push(cellOr(await namedCell(tx, projectId, source.cell)))
         continue
       }
       const id = (source.fileId ?? '').trim().toLowerCase()
@@ -577,7 +611,7 @@ export async function insertSources(
       out.push({ problem: 'not_found' })
       continue
     }
-    const sha = c.code ? codeIdentity(c.code) : c.quote === null ? null : sha256Hex(c.quote)
+    const sha = c.code ? codeIdentity(c.code) : c.cell ? cellIdentity(c.cell) : c.quote === null ? null : sha256Hex(c.quote)
     const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha, wordings[i]!)
     if (keys.has(key)) {
       out.push({ problem: 'already_there' })
@@ -598,6 +632,7 @@ export async function insertSources(
     if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
     if (c.code?.state === 'unchecked') unchecked = true
     if (c.kind === 'frame' && c.refId) await insertSourceFrame(tx, id, doc.projectId, c.refId, now)
+    if (c.cell) await insertSourceCell(tx, id, doc.projectId, c.cell, now)
     if (c.fileId) named.add(c.fileId)
     keys.add(key)
     total++
@@ -663,6 +698,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
   // the stored frames and their pictures too: a role on the project, whatever the reader may do in Figma
   const frames = role ? await framesOf(tx, rows.flatMap((r) => (r.kind === 'frame' ? [r.id] : [])), !at && frameChangesShown(tx.orgId), new Date()) : new Map<string, ShownFrame>()
+  // what somebody imported of the customer's database, as the tables themselves: a role on the project
+  const cells = role ? await cellsOfSources(tx, rows.flatMap((r) => (r.kind === 'config_row' ? [r.id] : [])), !at && configChangesShown(tx.orgId)) : new Map<string, RequirementSourceConfigRow>()
   const points = new Map<string, { title: string; number: number; kind: OpenPointKind; state: OpenPointState }>()
   const pointIds = role ? refs('open_point') : []
   if (pointIds.length > 0) {
@@ -707,6 +744,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       sourceRef: r.sourceRef ?? {},
       code: null,
       frame: null,
+      configRow: null,
       change: null,
       withdrawn: null,
       confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
@@ -759,6 +797,9 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         if (role) return full(shown ? { ...shown, change: null } : {})
         break
       }
+      case 'config_row':
+        if (role) return full({ configRow: cells.get(r.id) ?? null })
+        break
       case 'open_point': {
         // read by everyone with a role on the project, like the point itself
         const point = r.refId ? points.get(r.refId) : undefined
@@ -827,6 +868,7 @@ const HIDDEN = {
   sourceRef: null,
   code: null,
   frame: null,
+  configRow: null,
   confirmed: null,
 } as const
 
@@ -920,6 +962,8 @@ export interface RequirementSourcesEnv {
   /** DSI-5: how a frame in Figma is read, and whether one can be named (`specs.figma_frames`). */
   frames?: FrameDeps
   framesEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  /** DBR-2: whether a cell of a configuration table can be named (`specs.config_tables`). */
+  configTablesEnabled?: (ctx: { orgId: string; userId: string }) => boolean
 }
 
 export function requirementSourcesEnv(deps: AppDeps): RequirementSourcesEnv {
@@ -929,6 +973,7 @@ export function requirementSourcesEnv(deps: AppDeps): RequirementSourcesEnv {
     codeEnabled: (ctx) => deps.flags.isEnabled('specs.rule_evidence', ctx),
     frames: frameDeps(deps),
     framesEnabled: (ctx) => deps.flags.isEnabled(FIGMA_FRAMES_FLAG, ctx),
+    configTablesEnabled: (ctx) => deps.flags.isEnabled(CONFIG_TABLES_FLAG, ctx),
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
     now: deps.now,
     flagEnabled: (ctx) => deps.flags.isEnabled('specs.requirement_sources', ctx),
@@ -1007,9 +1052,14 @@ async function frameOr(env: RequirementSourcesEnv, orgId: string, projectId: str
 /** A person's (or their token's) new source. */
 export async function addSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, body: CreateRequirementSourceBody): Promise<{ projectId: string; source: RequirementSource }> {
   const target = body.target
-  if (target.kind === 'code' && sourcesOn(env, orgId, actor.userId) && !(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
-  if (target.kind === 'frame' && sourcesOn(env, orgId, actor.userId) && !(env.framesEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: FIGMA_FRAMES_FLAG } })
-  const at = { anchor: body.anchor, suggestionId: body.suggestionId ?? null, replaces: body.replaces ?? null, projectRole: target.kind === 'frame' }
+  const who = { orgId, userId: actor.userId }
+  const requireOn = (flag: string, enabled: RequirementSourcesEnv['codeEnabled']) => {
+    if (sourcesOn(env, orgId, actor.userId) && !(enabled?.(who) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag } })
+  }
+  if (target.kind === 'code') requireOn('specs.rule_evidence', env.codeEnabled)
+  if (target.kind === 'frame') requireOn(FIGMA_FRAMES_FLAG, env.framesEnabled)
+  if (target.kind === 'config_row') requireOn(CONFIG_TABLES_FLAG, env.configTablesEnabled)
+  const at = { anchor: body.anchor, suggestionId: body.suggestionId ?? null, replaces: body.replaces ?? null, projectRole: target.kind === 'frame' || target.kind === 'config_row' }
   return attachSource(env, principal, actor, orgId, documentId, at, async (projectId) => {
     // the host is asked outside a transaction: it may take seconds
     const read =
@@ -1018,7 +1068,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
         : target.kind === 'frame'
           ? await frameOr(env, orgId, projectId, target.link)
           : null
-    return async (tx, reader) => read ?? checkSourceTarget(tx, reader, projectId, target as StoredTarget)
+    return async (tx, reader) => read ?? (target.kind === 'config_row' ? checkCell(tx, reader, projectId, target) : checkSourceTarget(tx, reader, projectId, target as StoredTarget))
   })
 }
 
@@ -1042,7 +1092,7 @@ export async function attachSource(
     orgId,
     async (tx) => {
       const doc = await checkWrite(tx, principal, documentId, suggestionId)
-      // a person the document is shared with sees none of the project's frames
+      // a person the document is shared with sees none of the project's frames and tables
       if (at.projectRole && !(await hasProjectRole(tx, readerOf(principal), doc.projectId))) throw new ApiError('forbidden')
       return doc
     },
@@ -1130,11 +1180,12 @@ const CONFIRM_WORDS = {
   file: { again: 'The file changed again. Look at the passage once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   withdrawn: { again: 'The file came back and was withdrawn again. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   frame: { again: 'The frame changed again. Look at it once more.', gone: 'There is nothing new to take over: the frame is no longer in the file.', reason: 'no_frame' },
+  config_row: { again: 'The table was imported again. Look at the value once more.', gone: 'There is nothing new to take over: the table no longer has this row or column.', reason: 'no_row' },
 } as const
 
 /**
- * RUL-1.2, TRC-2, DSI-5: a person looked at lines that a push changed, at the passage of a new version of the file, or at
- * what the frame shows now, and the place rests on them still; or the file was withdrawn, and what the place takes from it
+ * RUL-1.2, TRC-2, DSI-5, DBR-2: a person looked at lines that a push changed, at the passage of a new version of the file,
+ * at what the frame shows now or at the value that a table has now, and the place rests on them still; or the file was withdrawn, and what the place takes from it
  * still holds (TRC-3). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
 export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
@@ -1158,9 +1209,10 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       const at = new Date(env.now())
       const changedAt = new Date(body.changedAt)
       const isWithdrawn = row.kind === 'knowledge' && !before!.change && before!.withdrawn !== null
-      const words = CONFIRM_WORDS[isCode ? 'code' : row.kind === 'frame' ? 'frame' : isWithdrawn ? 'withdrawn' : 'file']
+      const words = CONFIRM_WORDS[isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' ? row.kind : isWithdrawn ? 'withdrawn' : 'file']
       const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
+        : row.kind === 'config_row' ? (configChangesShown(tx.orgId) ? await takeValueOfNow(tx, sourceId, changedAt) : 'as_it_was')
         : row.kind !== 'knowledge' ? 'gone'
         : isWithdrawn ? await stillHolds(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
       if (said === 'again') throw new ApiError('conflict', words.again, { details: { reason: 'changed_again' } })
