@@ -266,6 +266,7 @@ describe('connection strings and the settings of a program (CIX-2)', () => {
     ['a connection made in code', `New SqlConnection("Server=.;Uid=sa;Pwd=${S};")`, 'New SqlConnection("Server=.;Uid=sa;Pwd=[REDACTED];")'],
     ['a storage account', `AccountName=shop;AccountKey=${S}abc==;EndpointSuffix=x`, 'AccountName=shop;AccountKey=[REDACTED];EndpointSuffix=x'],
     ['a message bus', `value="Endpoint=sb://a.test/;SharedAccessKeyName=Root;SharedAccessKey=${S}="`, 'value="Endpoint=sb://a.test/;SharedAccessKeyName=Root;SharedAccessKey=[REDACTED]"'],
+    ['a value that a package of SSIS marks as sensitive', `<DTS:Property DTS:Name="ParameterValue"\n DTS:Sensitive="1">${S}</DTS:Property>`, '<DTS:Property DTS:Name="ParameterValue"\n DTS:Sensitive="1">[REDACTED]</DTS:Property>'],
     ['a signed link', `https://a.test/x.zip?sv=20&amp;sig=${S}%3D&amp;se=1`, 'https://a.test/x.zip?sv=20&amp;sig=[REDACTED]&amp;se=1'],
   ];
 
@@ -287,7 +288,7 @@ describe('connection strings and the settings of a program (CIX-2)', () => {
   });
 
   test('a file keeps its lines, and any text is read in time in proportion to its size', () => {
-    for (const unit of ['password=', 'password="', 'connectionString="', '<a b="', '<add key="x" ', '&quot;', 'password=&quot;', ';password=', '<setting a="b" ', '<password>', "password='", ';pwd= a ', ';pwd=&amp;', ' ', 'a', '\n<add key="Password"\n value="x"']) {
+    for (const unit of ['password=', 'password="', 'connectionString="', '<a Sensitive="1" ', '<a Sensitive="1">', '<a b="', '<add key="x" ', '&quot;', 'password=&quot;', ';password=', '<setting a="b" ', '<password>', "password='", ';pwd= a ', ';pwd=&amp;', ' ', 'a', '\n<add key="Password"\n value="x"']) {
       const text = unit.repeat(Math.ceil(300_000 / unit.length));
       const started = performance.now();
       const out = redactSecretsInMarkup(text);

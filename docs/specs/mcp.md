@@ -1024,15 +1024,19 @@ organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_
 Read (CIX-8, `specs:read`, every client, the Ask the agent chat's included). A file of a connected repository that holds
 rules as such, in words instead of XML: a process (BPMN), a decision table (DMN), the rules of Drools (`.drl`) or its
 decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
-([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Takes the `project`, the `path` from the root
+([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Or a file that computes a figure (CIX-10): a load
+package of SSIS (`.dtsx`), a report of SSRS (`.rdl`, `.rdlc`), a program of SAS (`.sas`) or a notebook (`.ipynb`), which is given
+without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Takes the `project`, the `path` from the root
 of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
 (40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
 
 The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
-`Drools decision table`), `entries` (its processes, decisions and rules, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
+`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`), `entries` (its processes, decisions and rules, or its loads, reports, data
+sets, programs, steps, macros and parts, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
 many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
 40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
-that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools. `next` is the cursor of the next page. The
+that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools, a filter, a join or a computed column (none in a
+notebook). `next` is the cursor of the next page. The
 text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
 [evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
 
@@ -1991,7 +1995,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
-| Processes and decision tables | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions and rules listed |
+| Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
@@ -2108,6 +2112,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (CIX-8):** `read_code_file_as_rules`, a read tool of every client (`specs:read`): a process or a decision table of a
   connected repository in words, with the lines of the file each step and row is from. A quote of `evidence` may be such a
   line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
+- **2026-12 (CIX-10):** `read_code_file_as_rules` also reads loads of SSIS, reports of SSRS, programs of SAS and notebooks of
+  Jupyter: `language` and the `kind` of an entry have new values.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,

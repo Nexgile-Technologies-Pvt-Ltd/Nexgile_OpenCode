@@ -190,6 +190,12 @@ document or approves anything.
   row and for each condition or timer, with the lines of that row as [evidence](rule-evidence.md#a-line-in-words). It never sums
   a table up in one rule, and says how several rows that hold at once work together.
 
+  A figure on a report or a page is often computed somewhere else (CIX-10, #962, skill version 20): in a load package, a view, a
+  program of SAS or a notebook. The agent goes back from where people see the figure, searches the code for the name of each
+  table on the way, and reads the loads and reports [in words](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words).
+  Each filter, join and computed column is a rule with its lines, and the design names the files in the order in which the figure
+  passes them.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -339,7 +345,8 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
   that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
-  writes 12 rules with the lines of each row, and a run that sums it up is told. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes

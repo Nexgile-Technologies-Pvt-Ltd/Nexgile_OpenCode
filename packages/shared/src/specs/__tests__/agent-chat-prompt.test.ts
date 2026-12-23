@@ -644,6 +644,8 @@ describe('buildAgentChatInstructions', () => {
     const repositories = ['acme/shop'];
     for (const on of [input({ ruleFilesAvailable: true, repositories }), input({ writesAvailable: true, ruleFilesAvailable: true, repositories })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_RULE_FILES_LINE);
     expect(AGENT_CHAT_RULE_FILES_LINE).toContain('instead of reading the XML with your file tools');
+    // CIX-10: and what computes a figure
+    for (const kind of ['a load (SSIS)', 'a report (SSRS)', 'a SAS program or a notebook', '.dtsx, .rdl, .sas or .ipynb']) expect(AGENT_CHAT_RULE_FILES_LINE).toContain(kind);
     for (const off of [input({ repositories }), input({ ruleFilesAvailable: false, repositories }), input({ ruleFilesAvailable: true, repositories: [] }), input({ ruleFilesAvailable: true, repositories, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('read_code_file_as_rules');
   });
 

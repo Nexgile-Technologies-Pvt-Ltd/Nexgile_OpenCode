@@ -52,6 +52,18 @@ export type SymbolKind =
   /** A process of BPMN, and a decision of DMN or a decision table (readers/). */
   | 'process'
   | 'decision'
+  /** A load package or one of its data flows, a report, one of its data sets, and a part of a notebook (CIX-10). */
+  | 'load'
+  | 'report'
+  | 'dataset'
+  | 'notebook'
+  /** A program of SAS, a step of it (`data`, `proc`), and a macro. */
+  | 'program'
+  | 'step'
+  | 'macro'
+  /** A table or a file that one of these reads, and one that it writes. */
+  | 'source'
+  | 'target'
 
 export interface CodeSymbol {
   name: string

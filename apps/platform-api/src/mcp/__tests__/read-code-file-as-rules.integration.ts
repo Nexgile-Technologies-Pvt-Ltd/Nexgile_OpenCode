@@ -6,6 +6,8 @@
  * - a decision table of 12 rows is 12 rules, each with the lines of its own row; a process with two gateways and a timer
  *   gives its steps in order with both conditions; two processes of one file are two entries; Drools and its workbook;
  * - by the repository's name in any case, its id and its connection's id, at a commit and at the newest one; pages;
+ * - CIX-10: a load, a report, a program of SAS and a notebook of `figures-demo`, pushed beside it: sources, filter, computed
+ *   column and target; no password and nothing that the notebook printed; a damaged notebook;
  * - who may: every role of the project, nobody without one, no other organisation, nobody signed out; a repository the
  *   person cannot open on GitHub (BRN-4);
  * - what is refused: a document type (nothing is fetched), a damaged file, one that nests too deep, code, a picture, a
@@ -156,7 +158,7 @@ afterAll(async () => {
   const audits = JSON.stringify(await w.t.admin`select details from audit_events`)
   await w?.close()
   await gh?.stop()
-  for (const text of ['discount.dmn', 'order-approval', 'Customer level', 'Ask the manager', 'partner.bpmn', SECRET]) for (const where of [lines, audits]) expect(where).not.toContain(text)
+  for (const text of ['discount.dmn', 'order-approval', 'Customer level', 'Ask the manager', 'partner.bpmn', 'LoadMonthlyFigures', 'monthly_forecast', 'Hanna', SECRET]) for (const where of [lines, audits]) expect(where).not.toContain(text)
 }, 60_000)
 
 beforeEach(() => {
@@ -274,6 +276,55 @@ describe('what a file says', () => {
     expect(codeOf(r)).toBeNull()
     expect(JSON.stringify(r)).not.toContain(SECRET)
     expect(textOf(r)).toContain('[REDACTED]')
+  })
+})
+
+describe('what computes a figure (CIX-10)', () => {
+  const FIGURES = { load: 'etl/LoadMonthlyFigures.dtsx', report: 'reports/MonthlyFigures.rdl', sas: 'sas/monthly_figures.sas', notebook: 'notebooks/monthly_forecast.ipynb' }
+  const HIDDEN = /Sommer.Regen|Winter.Sonne|Herbst.Laub|Hanna|Beispielfrau|Orhan|Mustermann|Kaufhaus|Fruehling/
+  const fixture = (path: string) => Bun.file(`${import.meta.dir}/../../../../../infra/dev/fixtures/figures-demo/${path}`).text()
+  beforeAll(async () => {
+    const texts = Object.fromEntries(await Promise.all(Object.values(FIGURES).map(async (path) => [path, await fixture(path)] as const)))
+    await push({ ...texts, 'notebooks/cut.ipynb': texts[FIGURES.notebook]!.slice(0, -40) })
+  })
+
+  test('a load names both sources, the filter, the computed column and the target, each from its own lines', async () => {
+    const { out, text } = await ok(P.viewer, { path: FIGURES.load })
+    expect(out).toMatchObject({ language: 'SSIS', entries: [{ kind: 'load', name: 'LoadMonthlyFigures', id: null }, { kind: 'load', name: 'Load payments' }], next: null })
+    const lines = out.lines as Line[]
+    const file = (await fixture(FIGURES.load)).split('\n')
+    for (const [said, rule, there] of [
+      ['- "Payments" in "Shop": select p.Region', true, 'select p.Region'],
+      ['- "Rates" in "Rates file": file', false, 'Package.ConnectionManagers[Rates file]'],
+      ['- if [Status] == "B" && [Amount] > 0', true, '[Amount] &gt; 0'],
+      ['- AmountEur = ROUND(Amount * (ISNULL(Rate) ? 1 : Rate), 2)', true, 'ROUND(Amount'],
+      ['- "Monthly figure" in "Warehouse"', false, 'MonthlyFigure'],
+    ] as const) {
+      const line = lines.find((l) => l.text.trim().startsWith(said))!
+      expect([said, line?.rule]).toEqual([said, rule])
+      expect(file.slice(line.lineFrom - 1, line.lineTo).join('\n')).toContain(there)
+    }
+    expect(text).toContain('is a load package of SQL Server Integration Services: 2 loads, ')
+  })
+
+  test('a report, a program of SAS and a notebook; no password and nothing that the notebook printed', async () => {
+    const report = await ok(P.editor, { path: FIGURES.report })
+    expect(report.out).toMatchObject({ language: 'SSRS', entries: [{ kind: 'report', name: 'MonthlyFigures' }, { kind: 'dataset', name: 'Figures' }, { kind: 'dataset', name: 'Months' }] })
+    expect(report.text).toMatch(/^[\d-]+ rule: - NetFigure = Fields!Figure\.Value \/ 1\.19$/m)
+    const sas = await ok(P.editor, { path: FIGURES.sas })
+    expect(sas.out.entries.map((e: { kind: string }) => e.kind)).toEqual(expect.arrayContaining(['program', 'step', 'macro']))
+    expect(sas.text).toMatch(/^13 rule: - amount_eur = round\(amount \* coalesce\(rate, 1\), 0\.01\)$/m)
+    const notebook = await ok(P.editor, { path: FIGURES.notebook })
+    expect(notebook.out).toMatchObject({ language: 'Jupyter', rules: 5 })
+    expect(notebook.text).toContain('The average of the last three months counts twice.')
+    for (const r of [report, sas, notebook, await ok(P.editor, { path: FIGURES.load })]) expect(JSON.stringify(r)).not.toMatch(HIDDEN)
+  })
+
+  test('a damaged notebook: refused, with nothing of it in the answer', async () => {
+    const r = await read(P.editor, { path: 'notebooks/cut.ipynb' })
+    expect(refused(r)).toEqual(['invalid_input', 'damaged'])
+    expect(textOf(r)).toContain('never those of its outputs')
+    expect(JSON.stringify(r)).not.toMatch(HIDDEN)
   })
 })
 

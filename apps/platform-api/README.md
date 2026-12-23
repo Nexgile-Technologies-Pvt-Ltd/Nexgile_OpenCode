@@ -2907,7 +2907,9 @@ Kill switch `specs.open_repository`. Tests: `specs/__tests__/open-repository.int
 runner and agent, every role), `test/workspaces.integration.ts` ("RPO-5.1").
 
 **Processes and decision tables in words** (CIX-8, [docs/cloud/code-index.md](../../docs/cloud/code-index.md#processes-and-decision-tables-in-words)).
-`@nexgile/shared/codebase-index/readers` turns BPMN, DMN and Drools files into lines of words that know their lines of the file.
+`@nexgile/shared/codebase-index/readers` turns BPMN, DMN and Drools files into lines of words that know their lines of the file; and load
+packages of SSIS, reports of SSRS, programs of SAS and notebooks
+([CIX-10](../../docs/cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)).
 
 - `mcp/tools/read-code-file-as-rules.ts`: the tool of every client (`specs:read`, Viewers and above): one file of a connected repository at a
   commit, in pages. Kill switch `specs.rule_files`; with it on, the turn's prompt names the tool (`ruleFiles`, `specs/agent-chat/turn-prompt.ts`).

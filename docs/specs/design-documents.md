@@ -421,7 +421,7 @@ reverse engineering run can leave out what is covered and name what is not.
   reads no file's text: a file that only its first lines or its bytes rule out is left out once a cloud workspace of the
   repository has indexed it and its runner has said so. `manyUnknown` is true when
   more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
-  Files that count but that the search reads as plain text only, because they are damaged (CIX-8), are in `leftOut.asText` by
+  Files that count but that the search reads as plain text only, because they are damaged (CIX-8, CIX-10), are in `leftOut.asText` by
   their type.
   `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
   whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.

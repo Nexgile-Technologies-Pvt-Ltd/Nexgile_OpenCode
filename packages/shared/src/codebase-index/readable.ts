@@ -7,12 +7,16 @@ import { redactSecretsInMarkup, redactSecretsInText } from '../utils/redaction.t
 import { readableResources } from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
 import { metadataPlatform, readableMetadata } from './metadata-symbols.ts'
+import { withoutSasPasswords } from './readers/index.ts'
 import { readableLines } from './sql-symbols.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
 
-/** Languages whose files hold settings among other things (CIX-2); so do pages and templates (CIX-3). */
+/**
+ * Languages whose files hold settings among other things (CIX-2); so do pages and templates (CIX-3), and the loads and
+ * reports that are damaged and so searched as plain text (CIX-10).
+ */
 const WITH_SETTINGS: ReadonlySet<string> = new Set([
-  'Visual Basic', 'ASP.NET Web Forms', 'Razor', 'XAML', '.NET project', '.NET resources', 'Entity Framework model',
+  'Visual Basic', 'ASP.NET Web Forms', 'Razor', 'XAML', '.NET project', '.NET resources', 'Entity Framework model', 'SSIS', 'SSRS',
 ])
 
 /** Whether a template makes a file of settings: `app.properties.j2`, `database.yml.erb`. */
@@ -25,6 +29,7 @@ function makesSettings(relPath: string): boolean {
 export function readableFile(relPath: string, lines: readonly string[]): readonly (string | null)[] {
   if (isDatabaseCode(relPath)) return readableLines(lines)
   const language = fileTypeOf('', fileExtension(relPath))?.language ?? ''
+  if (language === 'SAS') return withoutSasPasswords(redactSecretsInText(lines.join('\n'))).split('\n')
   if (metadataPlatform(relPath, lines)) return readableMetadata(redactSecretsInText(lines.join('\n')).split('\n'))
   const template = templateLanguage(relPath) !== undefined
   const settings = language === '.NET settings' || (template && makesSettings(relPath))

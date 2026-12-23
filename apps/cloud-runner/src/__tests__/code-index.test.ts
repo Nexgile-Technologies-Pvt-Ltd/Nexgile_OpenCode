@@ -689,6 +689,42 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(reads.at(-1)!.report).toEqual({})
   })
 
+  it('a freight company whose monthly figure is computed in a load: found in words, without passwords or what a notebook printed; the damaged ones are reported (CIX-10)', async () => {
+    const demo = join(import.meta.dir, '../../../../infra/dev/fixtures/figures-demo')
+    const cut = (path: string) => readFileSync(join(demo, path), 'utf8').slice(0, -60)
+    const r = repo('acme/figures', work => {
+      cpSync(demo, work, { recursive: true })
+      writeFileSync(join(work, 'etl', 'Cut.dtsx'), cut('etl/LoadMonthlyFigures.dtsx'))
+      writeFileSync(join(work, 'notebooks', 'cut.ipynb'), cut('notebooks/monthly_forecast.ipynb'))
+    })
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 7, leftOut: { files: 1, groups: [{ reason: 'unknown_type', label: '.ipynb', files: 1 }], asText: [{ label: 'SSIS', files: 1 }] } })
+    expect(reads).toEqual([{ commit: status.commit, report: { unknown_type: ['notebooks/cut.ipynb'], damaged: ['etl/Cut.dtsx'] }, cut: false }])
+    const find = async (query: string) => (await index.indexes.search({ repository: 'acme/figures', query, maxHits: 20, maxChars: 60_000 })).hits
+    const hits = await find('dwh.MonthlyFigure')
+    expect(hits.map(h => h.path)).toEqual(expect.arrayContaining(['etl/LoadMonthlyFigures.dtsx', 'reports/MonthlyFigures.rdl', 'sas/monthly_figures.sas', 'sql/monthly_figure.sql']))
+    const computed = (await find('AmountEur ROUND exchange rate')).filter(h => h.path === 'etl/LoadMonthlyFigures.dtsx')
+    expect(computed[0]).toMatchObject({ inWords: 'SSIS' })
+    expect(computed.map(h => h.text).join('\n')).toContain('AmountEur = ROUND(Amount * (ISNULL(Rate) ? 1 : Rate), 2)')
+    for (const query of ['password connection', 'Sommer Regen', 'Beispielfrau', 'Mustermann customer']) {
+      const text = JSON.stringify(await find(query))
+      expect([query, text]).toEqual([query, expect.not.stringMatching(/Sommer.Regen.7|Winter.Sonne.9|Herbst.Laub.3|Fruehling.Bluete.5|Beispielfrau|Mustermann|Kaufhaus/)])
+    }
+
+    // the load is mended and the notebook gone: the next report is empty
+    cpSync(join(demo, 'etl', 'LoadMonthlyFigures.dtsx'), join(r.work, 'etl', 'Cut.dtsx'))
+    rmSync(join(r.work, 'notebooks', 'cut.ipynb'))
+    r.push('mended')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 7, leftOut: { files: 0, groups: [] } })
+    expect(index.indexes.status()[0]!.leftOut?.asText).toBeUndefined()
+    expect(reads.at(-1)!.report).toEqual({})
+  })
+
   it('a shop with its rules in a process and decision tables: found and shown in words, and the damaged ones are reported as plain text (CIX-8)', async () => {
     const r = repo('acme/rules', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/rules-demo'), work, { recursive: true }))
     const reads: Read[] = []

@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 19
+version: 20
 points: 28
 pass: 23
 ---
@@ -86,6 +86,11 @@ in a process, a decision table and rules of Drools), not scored in points: the d
 `decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
 of it, each with the lines of its own row as evidence, and links the file in a design document
 (`reverseEngineeringTableRulesProblem`).
+
+On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures-demo` repository, a freight company whose
+monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report
+in words before it writes the feature, writes a rule with evidence in each of the three files, and names the three in the
+order in which the figure passes them in a design document that links them (`reverseEngineeringFigureProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

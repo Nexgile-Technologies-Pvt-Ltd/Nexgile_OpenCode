@@ -137,7 +137,7 @@ export function redactSensitiveValues<T>(value: T): T {
 }
 
 /** What stands for a masked value: its line breaks stay, so whatever follows it stays on its own line. */
-const maskKeepingLines = (value: string): string => REDACTED_VALUE + (value.match(/\r?\n/g)?.join('') ?? '');
+export const maskKeepingLines = (value: string): string => REDACTED_VALUE + (value.match(/\r?\n/g)?.join('') ?? '');
 
 // ── settings, markup and connection strings (CIX-2) ─────────────────────────
 
@@ -194,6 +194,8 @@ const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0
  * Salesforce's custom metadata, and `<name>…</name><value><stringValue>…` of its flows.
  */
 const NAMED_VALUE_RE = /(<(field|name)>\s{0,20}([\w.]{1,120}?)(?:__c)?\s{0,20}<\/\2>\s{0,200}(?:<dataType>\w{1,40}<\/dataType>\s{0,200})?<value(?:\s[^<>]{0,200})?>\s{0,200}(?:<stringValue>)?)([^<]{1,8000})(?=<)/gi;
+/** What a load package of SSIS marks as sensitive (CIX-10): `<DTS:Property DTS:Name="ParameterValue" DTS:Sensitive="1">…</DTS:Property>`. */
+const SENSITIVE_ELEMENT_RE = /(\bSensitive\s{0,20}=\s{0,20}"(?:1|true)"[^<>]{0,2000}>)([^<]{1,8000})/gi;
 /** `password="…"` with everything between the quotes, also after `As String` of Visual Basic. */
 const CREDENTIAL_ATTRIBUTE_RE = new RegExp(String.raw`((?:${CREDENTIAL_WORD})(?:\w{0,20}\s{1,20}as\s{1,20}string)?\s{0,20}=\s{0,20})("(?=\S)[^"\r\n]{1,4000}"|'(?=\S)[^'\r\n]{1,4000}')`, 'gi');
 const CONNECTION_ATTRIBUTE_RE = /(connectionstring\s{0,20}=\s{0,20})("[^"]{1,4000}"|'[^']{1,4000}')/gi;
@@ -229,6 +231,7 @@ export function redactSecretsInMarkup(text: string): string {
     })
     .replace(NAMED_VALUE_RE, (_, head: string, _element: string, name: string, value: string) => head + maskSetting(name, value))
     .replace(CREDENTIAL_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
+    .replace(SENSITIVE_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
     .replace(CREDENTIAL_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
     .replace(LOOSE_CREDENTIAL_RE, `$1${REDACTED_VALUE}`)
     .replace(SIGNATURE_RE, `$1${REDACTED_VALUE}`);
@@ -245,6 +248,8 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ...
   [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  // SAS and Oracle's loaders: pw=..., orapw="..."
+  [/\b((?:ora)?pw=["']?)[^\s"',;&)]+/gi, `$1${REDACTED_VALUE}`],
   // Well-known token shapes
   [/\b(sk-(?:ant-)?)[A-Za-z0-9_-]{16,}/g, `$1${REDACTED_VALUE}`],
   // GitHub tokens: classic `ghs_` + 36 letters and digits, and the stateless installation token

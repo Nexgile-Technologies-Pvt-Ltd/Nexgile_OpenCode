@@ -2662,6 +2662,45 @@ export function reverseEngineeringTableRulesProblem(answers: readonly SkillRunAn
   return linked.some((path) => table.file === path || table.file.startsWith(`${path}/`) || path.endsWith(`//${table.file}`)) ? null : `no design document links ${table.file}`;
 }
 
+/**
+ * CIX-10: the monthly figure of `figures-demo`, in the order in which it passes the files, each with what computes there.
+ * The code graph knows neither the load nor the report, so an agent finds them by the table's name.
+ */
+export const REVERSE_ENGINEERING_MONTHLY_FIGURE = {
+  table: 'dwh.MonthlyFigure',
+  files: [
+    { file: 'etl/LoadMonthlyFigures.dtsx', inWords: true },
+    { file: 'sql/monthly_figure.sql', inWords: false },
+    { file: 'reports/MonthlyFigures.rdl', inWords: true },
+  ],
+} as const;
+
+/**
+ * CIX-10: what a run on a repository whose figure is computed in several places lacks among `answers`: each load and
+ * report read in words before the first rule from it is proposed, a rule with evidence in every file that the figure
+ * passes, and one design document that links these files and names them in that order. Null when nothing is missing.
+ */
+export function reverseEngineeringFigureProblem(
+  answers: readonly SkillRunAnswer[],
+  figure: { files: ReadonlyArray<{ file: string; inWords: boolean }> } = REVERSE_ENGINEERING_MONTHLY_FIGURE,
+): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const restsOn = (c: (typeof calls)[number], file: string) => c.name === 'propose_document' && c.arguments.type === 'feature' && Array.isArray(c.arguments.evidence) && (c.arguments.evidence as Array<Record<string, unknown>>).some((e) => str(e.path) === file);
+  for (const { file, inWords } of figure.files) {
+    const first = calls.findIndex((c) => restsOn(c, file));
+    if (first < 0) return `no rule rests on ${file}`;
+    if (inWords && !calls.slice(0, first).some((c) => c.name === 'read_code_file_as_rules' && str(c.arguments.path) === file)) return `${file} was not read in words before its rules were written`;
+  }
+  const designs = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'system_design').map((c) => str(c.arguments.markdown));
+  const places = designs.map((md) => {
+    const links = designCodeLinks(md);
+    return figure.files.map(({ file }) => (links.some((path) => path === file || path.endsWith(`//${file}`)) ? md.indexOf(file) : -1));
+  });
+  const linked = places.filter((at) => at.every((x) => x >= 0));
+  if (linked.length === 0) return `no design document links ${figure.files.map((f) => f.file).join(', ')}`;
+  return linked.some((at) => at.every((x, i) => i === 0 || x > at[i - 1]!)) ? null : `no design document names the files in the order in which the figure passes them: ${figure.files.map((f) => f.file).join(', ')}`;
+}
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 

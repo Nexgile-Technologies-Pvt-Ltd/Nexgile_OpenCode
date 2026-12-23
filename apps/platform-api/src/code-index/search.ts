@@ -34,7 +34,7 @@ export interface CodeSnippet {
   related?: string[]
   /** The character set of a file that is not in UTF-8, as `Windows-1252` (CIX-9). */
   charset?: string
-  /** The text says in words what the lines of a process or a decision table hold: `BPMN`, `DMN` (CIX-8). */
+  /** The text says in words what the lines of a process or a decision table (`BPMN`, `DMN`: CIX-8), a load, a report or a notebook (`SSIS`, `SSRS`, `Jupyter`: CIX-10) hold. */
   inWords?: RulesLanguage
 }
 

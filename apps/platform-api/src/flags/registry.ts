@@ -935,7 +935,7 @@ export const FLAGS = [
   {
     key: 'specs.rule_files',
     description:
-      "Processes and decision tables in words (CIX-8): the agent's tool read_code_file_as_rules, which reads a BPMN, DMN or Drools file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words, and evidence that is there stays.",
+      "Processes, decision tables, loads, reports, programs of SAS and notebooks in words (CIX-8, CIX-10): the agent's tool read_code_file_as_rules, which reads such a file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words and leaves out what a notebook printed, and evidence that is there stays.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

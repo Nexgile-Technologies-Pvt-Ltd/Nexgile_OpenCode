@@ -548,10 +548,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.rule_files
 
-- **When**: the agent's tool `read_code_file_as_rules` (CIX-8) misbehaves: it answers with wrong rules, uses up a Git host's
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10) misbehaves: it answers with wrong rules, uses up a Git host's
   rate limit, or a file makes it slow.
 - **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
-  reads the XML of a process or a decision table itself.
+  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs.
   **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
   still checked and followed.
 - **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
