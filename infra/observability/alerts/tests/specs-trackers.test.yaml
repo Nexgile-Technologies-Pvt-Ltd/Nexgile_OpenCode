@@ -48,6 +48,36 @@ tests:
               description: 'Its changes still arrive with the question every five minutes. The trackers.webhook_looked_at lines name the project and the reason.'
               runbook_url: docs/runbooks/specs-trackers.md#webhooks
 
+  # What Jira refuses is said on the work item, and one failure that is over is nothing.
+  - interval: 1m
+    input_series:
+      - series: 'tracker_sends_total{job="nexgile-platform-api",instance="a",result="sent"}'
+        values: '0+5x180'
+      - series: 'tracker_sends_total{job="nexgile-platform-api",instance="a",result="refused"}'
+        values: '0+1x180'
+      - series: 'tracker_sends_total{job="nexgile-platform-api",instance="a",result="failed"}'
+        values: '0x10 1x170'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SpecsTrackerChangesNotSent, exp_alerts: [] }
+      - { eval_time: 3h, alertname: SpecsTrackerChangesNotSent, exp_alerts: [] }
+
+  # It fails every ten minutes: a ticket after an hour.
+  - interval: 10m
+    input_series:
+      - series: 'tracker_sends_total{job="nexgile-platform-api",instance="a",result="failed"}'
+        values: '0+1x18'
+    alert_rule_test:
+      - { eval_time: 40m, alertname: SpecsTrackerChangesNotSent, exp_alerts: [] }
+      - eval_time: 2h
+        alertname: SpecsTrackerChangesNotSent
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
+            exp_annotations:
+              title: Changes of work items do not get to Jira
+              summary: 'For an hour, sending changes to Jira tickets kept failing in this service.'
+              description: 'The changes stay due and are tried again every minute. The trackers.send_error lines name the project and the error.'
+              runbook_url: docs/runbooks/specs-trackers.md#changes-that-are-not-sent
+
   # Dead jobs of another kind are not ours; one dead apply is a ticket.
   - interval: 1m
     input_series:
@@ -66,7 +96,7 @@ tests:
           - exp_labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
             exp_annotations:
               title: Jobs of Jira projects dead
-              summary: 'A trackers.read, trackers.due, trackers.apply, trackers.hear, trackers.webhooks or trackers.remove job failed its last attempt in the last hour.'
-              description: 'A dead read or hear is caught up by the next question, a dead apply by the next change of its project; until then work items are behind their tickets. The job_dead lines of the worker name the job and the error.'
+              summary: 'A trackers.read, trackers.due, trackers.apply, trackers.hear, trackers.webhooks, trackers.send, trackers.send_due or trackers.remove job failed its last attempt in the last hour.'
+              description: 'A dead read or hear is caught up by the next question, a dead apply by the next change of its project, a dead send within a minute; until then the two sides differ. The job_dead lines of the worker name the job and the error.'
               runbook_url: docs/runbooks/specs-trackers.md#dead-jobs
       - { eval_time: 90m, alertname: SpecsTrackerJobsDead, exp_alerts: [] }

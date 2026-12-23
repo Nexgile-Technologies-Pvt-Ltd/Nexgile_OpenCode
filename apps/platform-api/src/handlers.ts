@@ -31,6 +31,7 @@ import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { knowledgeConnectionHandlers } from './knowledge/connections/routes.ts'
 import { trackerHandlers } from './trackers/routes.ts'
+import { trackerSendingHandlers } from './trackers/send/routes.ts'
 import { trackerSyncHandlers } from './trackers/sync/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
@@ -76,6 +77,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...knowledgeConnectionHandlers(deps),
     ...trackerHandlers(deps),
     ...trackerSyncHandlers(deps),
+    ...trackerSendingHandlers(deps),
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
     ...themeCaseHandlers(deps),

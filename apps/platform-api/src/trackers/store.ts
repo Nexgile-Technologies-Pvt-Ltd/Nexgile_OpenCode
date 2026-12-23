@@ -134,6 +134,8 @@ export async function findTracker(tx: OrgTx, trackerId: string): Promise<Tracker
   return isUuid(trackerId) ? ((await trackerRows(tx, { trackerId }))[0] ?? null) : null
 }
 
+export const trackersOf = (tx: OrgTx, projectId: string): Promise<TrackerRow[]> => trackerRows(tx, { projectId })
+
 /** The Specs project a tracker belongs to, for the rights on it. */
 export async function projectOfTracker(tx: OrgTx, trackerId: string): Promise<string | null> {
   return (await findTracker(tx, trackerId))?.projectId ?? null

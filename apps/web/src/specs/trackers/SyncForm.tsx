@@ -1,27 +1,33 @@
 /**
- * Which side sets each field of the work items that follow the tickets of one Jira project, what its priorities mean, and
- * who its people are (JSY-2). Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
+ * Which side sets each field of the work items and tickets of one Jira project that are kept in step, what its priorities
+ * mean, who its people are, which status a ticket gets, and which new tickets become work items (JSY-2). Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
  * same rows with the choice as words. Names come from Jira: they are shown as text.
  */
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TRACKER_FIELD_OWNERS, WORK_ITEM_PRIORITIES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
-import { FIELD_KEYS, PRIORITY_KEYS } from '../items/model'
+import { FIELD_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Row, Section } from './parts'
-import { nobodyYet, sameNames, type Member, type SyncDraft } from './sync-model'
+import { labelsProblem, nobodyYet, sameNames, type Member, type SyncDraft } from './sync-model'
 
 /** People shown at first, and with each press of the button below them. */
 export const PEOPLE_STEP = 25
 
-const OWNER_KEYS: Readonly<Record<TrackerFieldOwner, string>> = { jira: 'specs.trackers.sync.owner.jira', none: 'specs.trackers.sync.owner.none' }
+const OWNER_KEYS: Readonly<Record<TrackerFieldOwner, string>> = { jira: 'specs.trackers.sync.owner.jira', nexgile: 'specs.trackers.sync.owner.nexgile', none: 'specs.trackers.sync.owner.none' }
 /** What a field needs to know of Jira, under its name. */
 const FIELD_HINTS: Partial<Record<(typeof WORK_ITEM_TICKET_FIELDS)[number], string>> = {
   status: 'specs.trackers.sync.hint.status',
   title: 'specs.trackers.sync.hint.title',
   phase: 'specs.trackers.sync.hint.phase',
+}
+/** What a field needs to know where it is set here. */
+const SENT_HINTS: typeof FIELD_HINTS = {
+  title: 'specs.trackers.sync.hint.titleSent',
+  priority: 'specs.trackers.sync.hint.prioritySent',
+  labels: 'specs.trackers.sync.hint.labelsSent',
 }
 
 export interface SyncFormProps {
@@ -64,16 +70,34 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
           {WORK_ITEM_TICKET_FIELDS.map((field) => {
             const name = t(FIELD_KEYS[field] as string)
+            const hint = (draft.owners[field] === 'nexgile' ? SENT_HINTS : FIELD_HINTS)[field]
             return (
-              <Row key={field} id={field} name={name} facts={[FIELD_HINTS[field] ? t(FIELD_HINTS[field]) : null]}>
-                {choice(t('specs.trackers.sync.ownerOf', { field: name }), draft.owners[field], TRACKER_FIELD_OWNERS.map((owner) => [owner, t(OWNER_KEYS[owner])] as const), (owner) => onChange({ owners: { ...draft.owners, [field]: owner as TrackerFieldOwner } }))}
+              <Row key={field} id={field} name={name} facts={[hint ? t(hint) : null]}>
+                {choice(t('specs.trackers.sync.ownerOf', { field: name }), draft.owners[field], trackerOwnersOf(field).map((owner) => [owner, t(OWNER_KEYS[owner])] as const), (owner) => onChange({ owners: { ...draft.owners, [field]: owner as TrackerFieldOwner } }))}
               </Row>
             )
           })}
         </ul>
       </Section>
 
-      {draft.owners.priority === 'jira' && view.priorities.length > 0 && (
+      {draft.owners.status === 'nexgile' && (
+        <Section name="statuses" title={t('specs.trackers.sync.statuses')} help={t('specs.trackers.sync.statusesHelp')}>
+          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
+            {WORK_ITEM_STATUSES.map((status) => {
+              const name = t(STATUS_KEYS[status])
+              const proposed = view.sending.statuses.find((s) => s.from === status)
+              const own = proposed && !proposed.decided && proposed.to ? t('specs.trackers.sync.statusProposed', { name: proposed.to.name }) : t('specs.trackers.sync.statusByNexgile')
+              return (
+                <Row key={status} id={status} name={name} facts={[proposed && proposed.to === null && draft.statuses[status] === null ? t('specs.trackers.sync.statusNone') : null]}>
+                  {choice(t('specs.trackers.sync.statusOf', { name }), draft.statuses[status] ?? '', [['', own] as const, ...view.statuses.map((s) => [s.id, s.name] as const)], (picked) => onChange({ statuses: { ...draft.statuses, [status]: picked || null } }))}
+                </Row>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
+
+      {draft.owners.priority !== 'none' && view.priorities.length > 0 && (
         <Section name="priorities" title={t('specs.trackers.sync.priorities')} help={t('specs.trackers.sync.prioritiesHelp')}>
           <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
             {view.priorities.map(({ name, tickets: count, decided }) => {
@@ -88,7 +112,7 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
         </Section>
       )}
 
-      {draft.owners.assignee === 'jira' && (
+      {draft.owners.assignee !== 'none' && (
         <Section name="people" title={t('specs.trackers.sync.people')} help={t('specs.trackers.sync.peopleHelp')}>
           {view.people.length === 0 ? <p className="text-label-sm" data-sync-people-none="">{t('specs.trackers.sync.peopleNone')}</p> : (
             <>
@@ -106,6 +130,51 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
           )}
         </Section>
       )}
+
+      <NewTickets view={view} rule={draft.newTickets} editable={editable} busy={busy} locale={locale} onChange={(newTickets) => onChange({ newTickets })} />
     </>
+  )
+}
+
+/** The rule by which tickets that are made in Jira become work items. */
+function NewTickets({ view, rule, editable, busy, locale, onChange }: { view: TrackerSync; rule: SyncDraft['newTickets']; editable: boolean; busy: boolean; locale: string; onChange(rule: SyncDraft['newTickets']): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const types = view.types.filter((type) => type.level === 'item' || rule.types.includes(type.id))
+  const problem = labelsProblem(rule.labels)
+  if (!editable) {
+    const named = rule.types.map((x) => types.find((type) => type.id === x)?.name ?? x)
+    return (
+      <Section name="new" title={t('specs.trackers.sync.new.title')} help={t('specs.trackers.sync.new.help')}>
+        <p className="text-label-sm" data-sync-new={rule.on ? 'yes' : 'no'}>{t(rule.on ? 'specs.trackers.sync.new.isOn' : 'specs.trackers.sync.new.isOff')}</p>
+        {rule.on && named.length > 0 && <p className="text-label-sm wrap-anywhere">{t('specs.trackers.sync.new.onlyTypes', { types: formatList(named, { locale }) })}</p>}
+        {rule.on && rule.labels.trim() !== '' && <p className="text-label-sm wrap-anywhere">{t('specs.trackers.sync.new.onlyLabels', { labels: rule.labels })}</p>}
+      </Section>
+    )
+  }
+  const box = (label: string, checked: boolean, change: (checked: boolean) => void, data: Record<string, string>) => (
+    <label className="flex min-h-6 min-w-0 items-start gap-2 text-label-sm">
+      <input type="checkbox" checked={checked} disabled={busy} onChange={(event) => change(event.target.checked)} className="mt-1 size-4 shrink-0" {...data} />
+      <span className="min-w-0 wrap-anywhere">{label}</span>
+    </label>
+  )
+  return (
+    <Section name="new" title={t('specs.trackers.sync.new.title')} help={t('specs.trackers.sync.new.help')}>
+      {box(t('specs.trackers.sync.new.on'), rule.on, (on) => onChange({ ...rule, on }), { 'data-sync-new': '' })}
+      {rule.on && (
+        <div className="flex min-w-0 flex-col gap-4 ps-6">
+          <fieldset className="flex min-w-0 flex-col gap-1.5">
+            <legend className="pb-1 text-label-sm font-medium">{t('specs.trackers.sync.new.types')}</legend>
+            {types.map((type) => <div key={type.id}>{box(type.name, rule.types.includes(type.id), (on) => onChange({ ...rule, types: on ? [...rule.types, type.id] : rule.types.filter((x) => x !== type.id) }), { 'data-sync-new-type': type.name })}</div>)}
+            {types.length === 0 && <p className="text-label-sm">{t('specs.trackers.sync.new.noTypes')}</p>}
+          </fieldset>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={`${id}-labels`} className="text-label-sm font-medium">{t('specs.trackers.sync.new.labels')}</label>
+            <input id={`${id}-labels`} value={rule.labels} disabled={busy} aria-invalid={problem !== null} aria-describedby={`${id}-labels-hint`} onChange={(event) => onChange({ ...rule, labels: event.target.value })} className={`${SPECS_FIELD} h-9 w-full @lg:w-96`} data-sync-new-labels="" />
+            <p id={`${id}-labels-hint`} className={`text-caption ${problem ? 'text-destructive' : 'text-foreground/70'}`}>{problem ? t(problem.key, problem.values) : t('specs.trackers.sync.new.labelsHint')}</p>
+          </div>
+        </div>
+      )}
+    </Section>
   )
 }

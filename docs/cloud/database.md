@@ -1038,6 +1038,12 @@ The base tables:
   left out with a reason. The row goes with the project and with the connection. `spec_project_repositories` gets
   `new_code_commit`, the commit the last look was at; `spec_projects` gets the two notices (`new_code_weekly`,
   `new_code_alert_files`, `new_code_alert_days`) and `new_code_summary_at`. Expand only.
+- `0242_tracker_sending.sql` (JSY-2, [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira)) adds what sends changes to
+  tickets. `tracker_writers`, on the tenant convention: the token of a connection that may write, encrypted with the
+  organisation's key; it goes with the connection. `tracker_sync` gets whether changes are sent, whose turn it is and until
+  when, the statuses that a person chose, the rule for new tickets, and the tickets that are being made; `tracker_links` which
+  version of the item and which state of the ticket were compared last, and what Jira refused; `tracker_items` when the rule
+  made a work item of a ticket. Every new column is null or has a constant default. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

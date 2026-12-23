@@ -34,7 +34,9 @@ longer change.
 
 An item that links a ticket of a copied Jira project can follow it: the fields that Jira sets are read-only then, on the item
 page, in every view, in `tasks.md`, for agents and in the API
-([jira.md](jira.md#work-items-that-follow-their-tickets)).
+([jira.md](jira.md#work-items-that-follow-their-tickets)). Other fields can go [to the ticket](jira.md#changes-that-go-to-jira):
+the top of the item's page then says which, and what Jira refused, with **Try again**. An item without a ticket has
+**Make a ticket** under its links while changes are sent to a Jira project.
 
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
 an API token, `tasks.md`, GitHub, a ticket of Jira or Nexgile itself) and when. Changes to the description are listed without their text.
@@ -164,7 +166,8 @@ another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unl
 Items the agent imports from Jira (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
 [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)) get their ticket linked this way when you
 press **Create work items**, added by you: the proposal shows each item's ticket (its key and the site's host) before
-anything is made. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
+anything is made. Work items that Nexgile makes [of new tickets](jira.md#new-tickets), and tickets that you make of an item, are
+linked in the same way. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
 the item, and the next import proposes the ticket again.
 
 ## Context

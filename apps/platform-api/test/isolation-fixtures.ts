@@ -3467,6 +3467,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.comment': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { body: 'B was here' } })),
   'specs.workItems.generate': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
   // SPC-12: pull requests that follow work items
+  'specs.workItems.ticketTargets': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
+  'specs.workItems.makeTicket': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { trackerId: crypto.randomUUID(), typeId: '10001' } })),
+  'specs.workItems.retryTicket': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   'specs.workItems.pullRequests': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
   // SPC-11. The query routes name A's project (or only A's organisation: "My work" and its views); the others A's
   // item, phase or view.
@@ -3818,6 +3821,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackerSync.update': trackerFixture({ body: { on: true } }),
   'specs.trackerSync.makeWebhook': trackerFixture({ body: { by: 'person' } }),
   'specs.trackerSync.removeWebhook': trackerFixture(),
+  'specs.trackerSending.start': trackerFixture({ body: { credential: { token: 'made-up-token-that-writes' } } }),
+  'specs.trackerSending.stop': trackerFixture(),
+  'specs.trackerSending.changes': trackerFixture(),
+  'specs.trackerSending.retry': trackerFixture(),
   'specs.trackers.removeMappingSet': {
     setup: async (ctx) => {
       const set = await aMappingSet(ctx)

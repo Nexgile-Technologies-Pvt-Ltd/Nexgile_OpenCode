@@ -166,6 +166,11 @@ describe('the registry', () => {
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)
       'specs.trackerSync.makeWebhook': 'specs.tracker_sync',
+      // JSY-2.2: what makes a change in Jira (stopping it is always possible; the jobs check the flag themselves)
+      'specs.trackerSending.start': 'specs.tracker_sending',
+      'specs.trackerSending.retry': 'specs.tracker_sending',
+      'specs.workItems.makeTicket': 'specs.tracker_sending',
+      'specs.workItems.retryTicket': 'specs.tracker_sending',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

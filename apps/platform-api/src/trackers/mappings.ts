@@ -18,7 +18,8 @@ import { groupsOf, linkedTickets, ticketCounts, type GroupQuery } from './groups
 import { keptOf, resolveMapping, type Found, type ResolvedMapping } from './mapping.ts'
 import { copiedFieldsOf, findTracker, isUuid, lockTracker, type TrackerRow } from './store.ts'
 import { applySoon } from './sync/queue.ts'
-import { lookAgain } from './sync/store.ts'
+import { sendSoon } from './send/queue.ts'
+import { lookAgain, syncOf } from './sync/store.ts'
 
 /** One of `typeId`, `statusId` and `resolution` is set: the row counts the tickets that have it. */
 interface UsedName {
@@ -165,9 +166,10 @@ export async function saveMapping(tx: OrgTx, deps: MappingDeps, caller: Connecti
     by_age: body.mapping.notChangedSince !== null,
     group_by: body.mapping.groupBy,
   })
-  // JSY-2.1: what a status means now is applied to the work items that are kept in step
-  await lookAgain(tx, trackerId)
+  // JSY-2.1 and JSY-2.2: what a status means now counts for the pairs of work items and tickets, whoever sets it
+  await lookAgain(tx, trackerId, 'all', (await syncOf(tx, trackerId)).owners.status === 'nexgile' ? ['status'] : [])
   await applySoon(tx, trackerId)
+  await sendSoon(tx, trackerId)
   if (body.saveAs !== undefined) await saveSet(tx, deps, caller, body.saveAs, mapping, now, by)
 }
 

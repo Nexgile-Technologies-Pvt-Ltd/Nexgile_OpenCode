@@ -290,6 +290,7 @@ describe('bun run db:migrate', () => {
       'tracker_runs',
       'tracker_sync',
       'uncovered_code',
+      'tracker_writers',
       'urgent_fixes',
       'usage_daily',
       'usage_events',

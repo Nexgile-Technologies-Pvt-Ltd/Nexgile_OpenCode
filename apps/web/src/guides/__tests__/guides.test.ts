@@ -30,6 +30,13 @@ describe('the rights in the code, the form and the guides', () => {
     expect(GUIDES.map((id) => asked(id).length)).toEqual([2, 6, 4])
   })
 
+  test('the second account of Jira, which may write, is given the rights that the code asks Jira for', () => {
+    const [, list] = /WRITER_PERMISSIONS = \[([^\]]+)\]/.exec(readFileSync(join(REPO, 'apps/platform-api/src/trackers/jira/writer.ts'), 'utf8'))!
+    const asksFor = [...list!.matchAll(/'([A-Z_]+)'/g)].map(([, name]) => name!.replaceAll('_', ' ').toLowerCase())
+    const tables = guide(CONNECTION_GUIDES.jira_cloud).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
+    expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!).toLowerCase())).sort()).toEqual(asksFor.sort())
+  })
+
   test('each permission in the tables has where it is given and why it is needed', () => {
     for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(3)
   })

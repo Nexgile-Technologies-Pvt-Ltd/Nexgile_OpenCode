@@ -11,7 +11,8 @@
  * - `{ kind: 'status', status: 429, retryAfter: 120 }`: that status with the body the product documents for it
  *   (401, 403, 404, 410, 429, 503 and any other); `retryAfter` is a number of seconds or a date;
  * - `{ kind: 'slow', ms }`: the usual answer, later;
- * - `{ kind: 'cut' }`: the connection ends without an answer, or after `afterBytes` bytes of the body.
+ * - `{ kind: 'cut' }`: the connection ends before the product gets the request, or after `afterBytes` bytes of the answer's
+ *   body; `afterBytes: 0`: the product did what was asked, and nothing of its answer arrives.
  *
  * `seen` never holds a credential: how a request signed in is `bearer`, `basic` or `none`.
  */
@@ -160,6 +161,7 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     const out: Record<string, string> = { connection: 'close', ...(json ? { 'content-type': 'application/json; charset=utf-8' } : {}), ...result.headers }
     if (result.status !== 204 && result.status !== 304) out['content-length'] = String(bytes.byteLength)
     if (fault?.kind === 'cut') {
+      if (fault.afterBytes === 0) return void incoming.socket.destroy()
       response.writeHead(result.status, out)
       response.write(bytes.subarray(0, fault.afterBytes), () => response.destroy())
       return

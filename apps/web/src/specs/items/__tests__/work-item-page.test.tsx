@@ -10,7 +10,7 @@ import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkIt
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
 import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
-import { ticketProblemWords } from '../ticket'
+import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
 
 const now = Date.parse('2026-12-01T12:00:00.000Z')
@@ -233,7 +233,7 @@ describe('the item page', () => {
 })
 
 describe('JSY-2: an item that follows a ticket of Jira', () => {
-  const ticket = (over: Partial<WorkItemTicket> = {}): WorkItemTicket => ({ kind: 'jira', key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels'], problems: [], ...over })
+  const ticket = (over: Partial<WorkItemTicket> = {}): WorkItemTicket => ({ kind: 'jira', key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels'], sends: [], sending: false, problems: [], ...over })
   const own = (over: Partial<WorkItemTicket> = {}, item: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31', ...item, ticket: ticket(over) })
   /** The fields with a control that can be used. */
   const usable = (html: string) => [...html.matchAll(/<(?:select|input)[^>]*data-item-field="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
@@ -287,6 +287,55 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     for (const sentence of said) expect(sentence).not.toMatch(/^specs\.|\{\{/)
   })
 
+  test('JSY-2.2: which fields go to the ticket, that nothing is sent at the moment, and Try again where something was refused', () => {
+    const refused = [{ field: 'status' as const, code: 'refused' as const, value: 'Only <b>the lead</b> can start work.' }]
+    const html = page({ item: own({ sets: ['priority'], sends: ['status', 'title'], sending: true, problems: refused }), onRetryTicket: noop })
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.inStep', { key: 'SHOP-12' }))
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.sends', { fields: 'Status and Title' }))
+    expect(textOf(html)).toContain('Status is not in SHOP-12. Jira says: “Only <b>the lead</b> can start work.”')
+    expect(html).not.toContain('<b>the lead')
+    expect(html).toContain('data-item-ticket-retry')
+    // the fields that go there can be changed here
+    expect(usable(html)).toEqual(expect.arrayContaining(['status', 'title']))
+    const without = (over: Partial<WorkItemTicket>, props: Partial<WorkItemViewProps> = {}) => page({ item: own({ sets: [], sends: ['status'], sending: true, problems: refused, ...over }), onRetryTicket: noop, ...props })
+    for (const [why, shown] of [
+      ['stopped', without({ sending: false })],
+      ['the switch', without({}, { ticketsSent: false })],
+      ['gone', without({ there: false })],
+      ['nothing refused', without({ problems: [] })],
+      ['not about what goes there', without({ problems: [{ field: 'priority', code: 'priority_unknown', value: 'P7' }] })],
+      ['who may not change it', without({}, { project: project({ allowed: ['project.view'] }) })],
+    ] as const) expect([why, shown.includes('data-item-ticket-retry')]).toEqual([why, false])
+    for (const html of [without({ sending: false }), without({}, { ticketsSent: false })]) expect(textOf(html)).toContain(en('specs.workItems.ticket.notSending'))
+    expect(textOf(without({}))).not.toContain(en('specs.workItems.ticket.notSending'))
+  })
+
+  test('JSY-2.2: what a status or a text that did not get there says, and a refusal without words', () => {
+    const say = (field: 'status' | 'purpose', code: WorkItemTicket['problems'][number]['code'], value: string | null) => {
+      const words = ticketProblemWords({ key: 'SHOP-12', sends: ['status', 'purpose'] }, { field, code, value }, 'en', k => en(k))
+      return en(words.key, words.values)
+    }
+    expect(say('status', 'no_status', 'in_review')).toContain('did not get the status In review,')
+    expect(say('status', 'refused', null)).toBe(en('specs.workItems.ticket.problem.refusedSilently', { field: 'Status', key: 'SHOP-12' }))
+    expect(say('purpose', 'text_left_out', null)).toContain('is not written over there: Purpose')
+    expect(say('purpose', 'text_left_out', null)).not.toBe(en('specs.workItems.ticket.problem.textLeftOut', { field: 'Purpose', key: 'SHOP-12' }))
+  })
+
+  test('JSY-2.2: a ticket is offered only for an item without one, to who may change it; why none was made is said', () => {
+    const makeTicket = <i data-make-ticket-here="" />
+    expect(page({ makeTicket })).toContain('data-make-ticket-here')
+    expect(page({ makeTicket, item: own() })).not.toContain('data-make-ticket-here')
+    expect(page({ makeTicket, project: project({ allowed: ['project.view'] }) })).not.toContain('data-make-ticket-here')
+    const failed = (details?: object, code = 'conflict') => {
+      const { key, values } = ticketMakeProblem(new PlatformApiError({ status: 409, code, message: 'no', details } as never), 'en')
+      return en(key, values)
+    }
+    expect(failed({ reason: 'refused', words: 'A title starts with a verb.' })).toBe('Jira did not make the ticket. It says: “A title starts with a verb.”')
+    const all = [failed({ reason: 'refused' }), ...['has_ticket', 'not_sending', 'too_many', 'not_answered', 'credential_refused', 'rights_missing'].map(reason => failed({ reason })), failed({ reason: 'being_made', until: '2026-12-01T12:10:00.000Z' }), failed(undefined, 'feature_disabled'), failed(undefined, 'forbidden')]
+    expect(new Set(all).size).toBe(all.length)
+    for (const sentence of all) expect(sentence).not.toMatch(/^(specs|web)\.|\{\{/)
+  })
+
   test('a change of the ticket is in the history with its key; a refusal of the server is the same sentence', () => {
     const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'SHOP-12' })] })
     expect(textOf(html)).toContain(en('specs.workItems.source.ticket', { key: 'SHOP-12' }))
@@ -324,6 +373,10 @@ describe('the model', () => {
   test('a dependency and a pull request in history are named', () => {
     const t = (k: string) => en(k)
     expect(historyWords({ field: 'dependencies', old: null, new: { waitsFor: 'NEX-1', origin: 'tasks' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Dependencies', value: 'NEX-1' } })
+    // JSY-2.2: what was changed in Jira and put right
+    expect(historyWords({ field: 'putRight', old: { field: 'status', value: 'Done' }, new: { field: 'status', value: 'In Progress' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRight', values: { field: 'Status', from: 'Done', to: 'In Progress' } })
+    expect(historyWords({ field: 'putRight', old: { field: 'priority', value: null }, new: { field: 'priority', value: 'high' } }, t, () => null).values).toEqual({ field: 'Priority', from: 'empty', to: 'High' })
+    expect(historyWords({ field: 'putRight', old: { field: 'purpose', value: null }, new: { field: 'purpose', value: null } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRightText', values: { field: 'Purpose' } })
     expect(historyWords({ field: 'links', old: { kind: 'pull_request', repo: 'acme/app', number: 7 }, new: null }, t, () => null).values.value).toBe('acme/app#7')
     expect(historyWords({ field: 'links', old: null, new: { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Links', value: 'https://example.atlassian.net/browse/ABC-1' } })
   })

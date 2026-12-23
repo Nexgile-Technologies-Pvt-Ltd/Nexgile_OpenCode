@@ -1,7 +1,7 @@
 /**
- * The alert rules of tickets that work items follow (JSY-2.1, #1090): infra/observability/alerts/specs-trackers.yaml reads
+ * The alert rules of work items and tickets that are kept in step (JSY-2, #1090, #1091): infra/observability/alerts/specs-trackers.yaml reads
  * metrics platform-api registers, each rule is a ticket of JSY-2, and its runbook names it. That a failed look at a webhook
- * is counted is tested against a database by `webhooks.integration.ts`. OPS-04's checker
+ * is counted is tested against a database by `webhooks.integration.ts`, a failed sending by `../../send/__tests__/sending.integration.ts`. OPS-04's checker
  * (scripts/__tests__/runbook-links.test.ts) checks the labels, annotations and the runbook's sections, and runs
  * `promtool check rules` and the unit tests in alerts/tests/specs-trackers.test.yaml where Docker has the otel image.
  */
@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { createJobMetrics } from '../../../jobs/worker.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../../observability/metrics.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB, TRACKER_REMOVE_JOB } from '../../queue.ts'
+import { TRACKER_SEND_DUE_JOB, TRACKER_SEND_JOB } from '../../send/queue.ts'
 import { TRACKER_APPLY_JOB, TRACKER_HEAR_JOB, TRACKER_WEBHOOKS_JOB } from '../queue.ts'
 
 const ROOT = resolve(import.meta.dir, '../../../../../..')
@@ -28,6 +29,7 @@ describe('alert rules of Jira projects (JSY-2)', () => {
   test('tickets owned by JSY-2', () => {
     expect(rules.map((r) => [r.alert, r.labels.severity, r.labels.owner, r.for ?? null])).toEqual([
       ['SpecsTrackerWebhooksNotRenewed', 'ticket', 'JSY-2', '2h'],
+      ['SpecsTrackerChangesNotSent', 'ticket', 'JSY-2', '1h'],
       ['SpecsTrackerJobsDead', 'ticket', 'JSY-2', null],
     ])
   })
@@ -36,9 +38,13 @@ describe('alert rules of Jira projects (JSY-2)', () => {
     expect(rule('SpecsTrackerWebhooksNotRenewed').expr.trim()).toBe('sum(increase(tracker_webhook_checks_total{job="nexgile-platform-api",result="failed"}[2h])) > 0')
   })
 
+  test('a change that this service could not send counts, one that Jira refused does not', () => {
+    expect(rule('SpecsTrackerChangesNotSent').expr.trim()).toBe('sum(increase(tracker_sends_total{job="nexgile-platform-api",result="failed"}[30m])) > 0')
+  })
+
   test('dead jobs: every kind of job of a Jira project', () => {
     const kinds = new RegExp(`^${/kind=~"([^"]+)"/.exec(rule('SpecsTrackerJobsDead').expr)![1]!.replaceAll('\\\\', '\\')}$`)
-    expect([TRACKER_READ_JOB, TRACKER_DUE_JOB, TRACKER_REMOVE_JOB, TRACKER_APPLY_JOB, TRACKER_HEAR_JOB, TRACKER_WEBHOOKS_JOB].filter((kind) => !kinds.test(kind))).toEqual([])
+    expect([TRACKER_READ_JOB, TRACKER_DUE_JOB, TRACKER_REMOVE_JOB, TRACKER_APPLY_JOB, TRACKER_HEAR_JOB, TRACKER_WEBHOOKS_JOB, TRACKER_SEND_JOB, TRACKER_SEND_DUE_JOB].filter((kind) => !kinds.test(kind))).toEqual([])
     expect(kinds.test('knowledge.ingest')).toBe(false)
   })
 

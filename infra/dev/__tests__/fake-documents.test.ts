@@ -68,6 +68,23 @@ describe('Jira', () => {
     }
   })
 
+  it('an account that may write, with a token of its own; what a project refuses is said in its words, there alone', async () => {
+    const { body } = await own('/_dev')
+    const fields = (project: string) => ({ fields: { project: { key: project }, issuetype: { name: 'Story' }, summary: 'Made by a call' } })
+    for (const product of ['cloud', 'datacenter'] as const) {
+      const token = body[product === 'cloud' ? 'jiraCloud' : 'jiraDataCenter'].writerToken
+      expect((await jira(product, '/issue', fields('SHOP'))).status).toBe(product === 'cloud' ? 401 : 400)
+      const { status, body: made } = await jira(product, '/issue', fields('SHOP'), token)
+      expect(status).toBe(201)
+      expect((await own('/_dev/ticket', { product, key: made.key })).body).toMatchObject({ title: 'Made by a call', type: 'Story', status: 'To Do' })
+      await own('/_dev/jira', { product, project: 'STRICT', refuse: { summary: 'A title starts with a verb.' } })
+      expect((await jira(product, '/issue', fields('STRICT'), token)).body.errors).toEqual({ summary: 'A title starts with a verb.' })
+      expect((await jira(product, '/issue', fields('SHOP'), token)).status).toBe(201)
+      await own('/_dev/jira', { product, project: 'STRICT', refuse: { summary: null } })
+      expect((await jira(product, '/issue', fields('STRICT'), token)).status).toBe(201)
+    }
+  })
+
   it('a project of its own: thousands of tickets, one added, changed, moved and removed; a token that is taken back', async () => {
     for (const product of ['cloud', 'datacenter'] as const) {
       const search = product === 'cloud' ? '/search/jql' : '/search'
@@ -88,7 +105,7 @@ describe('Jira', () => {
     }
   })
 
-  it('a webhook brings each change to an address of this machine, signed, until it is turned off or taken out', async () => {
+  it('a webhook brings each change to an address of this machine, signed, until it is turned off or taken out, and a change that a call made too', async () => {
     const heard: Array<{ signature: string | null; body: any }> = []
     const listener = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (heard.push({ signature: request.headers.get('x-hub-signature'), body: await request.json() }), new Response(null, { status: 202 })) })
     const hook = { product: 'cloud', url: `http://127.0.0.1:${listener.port}/hook` }
@@ -109,6 +126,11 @@ describe('Jira', () => {
       expect(await change({ title: 'Two' })).toEqual([])
       await own('/_dev/webhook', { ...hook, enabled: true })
       expect(await change({ title: 'Three', assignee: null })).toHaveLength(1)
+      const before = heard.length
+      await own('/_dev/token', { product: 'cloud', of: 'jira', token: 'writer', person: 'e2e-writer@fabrikam.test', editor: true, scopes: ['read:jira-work', 'write:jira-work'] })
+      await docs.server.ask(`https://api.atlassian.com/ex/jira/${docs.jira.cloudId}/rest/api/3/issue/${key}`, { method: 'PUT', headers: { authorization: 'Bearer writer', 'content-type': 'application/json' }, body: JSON.stringify({ fields: { summary: 'By a call' } }) })
+      for (let i = 0; i < 100 && heard.length === before; i++) await Bun.sleep(10)
+      expect(heard.slice(before).map(m => m.body.issue.fields.summary)).toEqual(['By a call'])
       await own('/_dev/webhook', { ...hook, remove: true })
       expect(await change({ title: 'Four' })).toEqual([])
     } finally {

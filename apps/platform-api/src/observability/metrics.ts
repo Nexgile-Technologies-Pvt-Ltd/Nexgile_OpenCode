@@ -472,6 +472,7 @@ export interface HttpMetrics {
   trackerRuns: Counter
   /** JSY-2.1: tickets applied to their work items, messages of Jira's webhooks, and looks at the webhooks that Nexgile made. */
   trackerChanges: Counter
+  trackerSends: Counter
   trackerWebhooks: Counter
   trackerWebhookChecks: Counter
   /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
@@ -718,7 +719,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     trackerTickets: registry.counter('tracker_tickets_total', 'Tickets read from connected trackers, by what the copy did with them (added, changed, unchanged, gone, and refused: its text was left out; JSY-1.1).', ['result']),
     trackerWaits: registry.counter('tracker_waits_total', 'Times a reading of tickets had to wait, by why (too_many_requests, unreachable, connection_waits, turned_off; JSY-1.1).', ['reason']),
     trackerRuns: registry.counter('tracker_runs_total', 'Readings of tickets that ended, by state (done, failed, stopped; JSY-1.1).', ['state']),
-    trackerChanges: registry.counter('tracker_changes_total', 'Tickets applied to their work items, by what that did (changed, unchanged, gone, failed; JSY-2.1).', ['result']),
+    trackerChanges: registry.counter('tracker_changes_total', 'Tickets applied to their work items, by what that did (changed, unchanged, gone, made, failed; JSY-2.1).', ['result']),
+    trackerSends: registry.counter('tracker_sends_total', 'Tickets that were told what changed in their work items, by what became of it (sent, refused, failed; JSY-2.2).', ['result']),
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),

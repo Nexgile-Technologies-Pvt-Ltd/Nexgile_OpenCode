@@ -1,5 +1,5 @@
 /**
- * JSY-2.1 (#1090): **Work items follow the tickets**, on the local stack and its made-up Jira
+ * JSY-2.1 (#1090): **Work items and tickets in step**, on the local stack and its made-up Jira
  * (`infra/dev/fake-documents.ts`):
  *
  * - An Owner says who a person of Jira is, turns it on by keyboard, and the work items that link a ticket have its values.
@@ -17,12 +17,11 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { connected, copied, order, ownJira, type Jira } from './support/own-jira.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { order, SITE, shop } from './support/own-jira.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const SITE = 'https://fabrikam.atlassian.net'
 const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.${key}`, values)
 const inJira = (key: string) => en('specs.workItems.ticket.setInJira', { key })
 
@@ -38,22 +37,6 @@ async function expectNoOverflow(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 720 })
 }
 
-/** A project with the copy of a Jira of three tickets, and two work items that link the first two. */
-async function shop(team: SpecsTeam): Promise<{ jira: Jira; projectId: string; trackerId: string; share: string; total: string }> {
-  const { id: projectId } = await createProject(team, { name: 'Shop', key: 'SHP' })
-  const jira = await ownJira(0, ['Bug', 'Anforderung'])
-  const add = async (ticket: Record<string, unknown>) => (await order<{ key: string }>('ticket', { product: 'cloud', project: jira.key, ...ticket })).key
-  const share = await add({ title: 'Share a basket', type: 'Anforderung', status: 'In Progress', priority: 'High', due: '2027-03-31', labels: ['basket'], assignee: { name: 'Eddie Editor', email: 'eddie@fabrikam.test' } })
-  const total = await add({ title: 'The total is wrong', type: 'Bug' })
-  await add({ title: 'Nobody links this one', type: 'Bug' })
-  const trackerId = await copied(team, projectId, await connected(team, jira), jira, 3)
-  const client = clientOf(team)
-  for (const [title, ticket] of [['My words for a basket', share], ['My words for a total', total]] as const) {
-    const { key } = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title, status: 'ready' } }, { idempotencyKey: randomUUID() })
-    await client.call('specs.workItems.addLink', { params: { orgId: team.orgId, key }, body: { kind: 'external', url: `${SITE}/browse/${ticket}`, title: ticket } })
-  }
-  return { jira, projectId, trackerId, share, total }
-}
 const itemOf = (team: SpecsTeam, key: string) => clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key } })
 
 test('an Owner turns it on, a webhook brings the next change to the open page, and what cannot be applied is said', async ({ page, browser, specsTeam }) => {

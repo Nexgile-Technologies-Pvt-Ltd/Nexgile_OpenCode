@@ -15,6 +15,10 @@
  * - **Webhooks** (JSY-2.1) are made by an administrator, in the product (`webhook`) or at `/rest/webhooks/1.0/webhook`. Each change of a
  *   ticket makes a message for each of them, signed with its secret, which waits in `messages()`: the caller brings it to its
  *   address, loses it or brings it twice, as Jira may.
+ * - **Writing** (JSY-2.2): a ticket is made, edited, moved through its workflow and commented on by an account that may. Without
+ *   a `workflow` each status leads to each other one. What a rule of the project refuses is an answer in Jira's words, by field
+ *   (`refuse`), and more than 20 changes of one ticket in 2 seconds are asked to wait, as in Jira Cloud. `writes` has every
+ *   change that came by a call, in order.
  * - **Search** knows `project`, `id`, `key`, `updated` and `issuetype` with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in (…)`,
  *   joined by `and`, and one `order by`. A date is read in the time zone of the token's account, to the minute.
  *
@@ -40,12 +44,16 @@ export interface JiraPerson {
   editor: boolean
   /** Administers Jira, and may make webhooks. */
   admin: boolean
+  /** Permissions that an editor has not. */
+  without: string[]
 }
 
 /** A text as Cloud holds it (Atlassian's document format) and as Data Center shows it. */
 export interface JiraText {
   adf: unknown
   html: string
+  /** Data Center's own markup, for a text that was written so. */
+  wiki?: string
 }
 const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 export const jiraText = (...paragraphs: string[]): JiraText => ({
@@ -96,6 +104,12 @@ export interface ChangeTicket extends Partial<Omit<AddTicket, 'at'>> {
   silent?: boolean
 }
 
+interface Comment {
+  id: string
+  by: JiraPerson
+  at: number
+  text: JiraText
+}
 interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 'labels' | 'components' | 'fixVersions' | 'versions' | 'priority' | 'sprints'>> {
   id: number
   key: string
@@ -111,6 +125,7 @@ interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 
   links: Array<{ id: string; type: string; to: Ticket; outward: boolean }>
   createdAt: number
   changedAt: number
+  comments: Comment[]
   history: Array<{ id: string; at: number; by: JiraPerson; items: Array<{ field: string; fieldId?: string; from: string | null; fromString: string | null; to: string | null; toString: string | null }> }>
 }
 interface ProjectState extends JiraProject {
@@ -163,6 +178,41 @@ export interface JiraMessage {
   body: string
 }
 
+/** A way from one status to another. */
+export interface JiraWay {
+  /** From any status without it. */
+  from?: string
+  to: string
+  /** Fields that its screen wants filled, by their id and name. */
+  needs?: Array<{ id: string; name: string }>
+  /** Its screen has the resolution, to choose or to have to choose. */
+  resolution?: 'may' | 'must'
+  /** What a rule of the workflow says instead of doing it. */
+  refuses?: string
+}
+/** A change that came by a call. */
+export interface JiraWrite {
+  key: string
+  what: 'create' | 'edit' | 'move' | 'comment'
+  /** The fields of an edit, the status of a move. */
+  said: string
+  by: string
+}
+/** A ticket as a person sees it. */
+export interface JiraTicketView {
+  id: string
+  title: string
+  type: string
+  status: string
+  resolution: string | null
+  priority: string
+  assignee: string | null
+  due: string | null
+  labels: string[]
+  text: string | null
+  comments: string[]
+}
+
 export interface FakeJira extends SourceFake {
   readonly product: 'cloud' | 'datacenter'
   /** Where a person opens it: `https://fabrikam.atlassian.net`, `https://jira.fabrikam.test`. */
@@ -171,7 +221,7 @@ export interface FakeJira extends SourceFake {
   readonly cloudId: string
   token(token: string, holder: JiraToken): void
   revoke(token: string): void
-  person(name: string, email: string, options?: { username?: string; editor?: boolean; admin?: boolean; timeZone?: string }): JiraPerson
+  person(name: string, email: string, options?: { username?: string; editor?: boolean; admin?: boolean; timeZone?: string; without?: string[] }): JiraPerson
   type(name: string, level?: -1 | 0 | 1): void
   status(name: string, category: JiraCategory): void
   field(field: JiraFieldDef): void
@@ -189,6 +239,14 @@ export interface FakeJira extends SourceFake {
   /** Makes a webhook, as an administrator does by hand. */
   webhook(of: { url: string; secret?: string; project?: string }): JiraWebhook
   readonly webhooks: JiraWebhook[]
+  see(key: string): JiraTicketView
+  /** The ways between the statuses, instead of every one from each. */
+  workflow(ways: JiraWay[]): void
+  /** The names of the priorities, instead of Jira's five. */
+  priorities(names: string[]): void
+  /** A field, or `status`, that nobody can change from now on, in one project or in all, with what Jira says; null: again. */
+  refuse(field: string, words: string | null, project?: string): void
+  readonly writes: JiraWrite[]
   /** The messages that wait to be sent, which are then gone. */
   messages(): JiraMessage[]
 }
@@ -218,6 +276,28 @@ const b64 = (text: string) => Buffer.from(text).toString('base64url')
 const wordsOf = (adf: unknown): string => {
   const node = adf as { text?: string; content?: unknown[] }
   return (node.text ?? '') + (node.content ?? []).map(wordsOf).join('')
+}
+/** Data Center shows its markup so. As much of it as the tests and the local stack write. */
+function wikiHtml(wiki: string): string {
+  const inline = (text: string) =>
+    escaped(text).replace(/\{\{(.+?)\}\}/g, '<tt>$1</tt>').replace(/\[([^\]|]+)\|([^\]\s]+)\]/g, '<a href="$2">$1</a>').replace(/(^|[\s(])\*(\S(?:.*?\S)?)\*(?=$|[\s).,;:!?])/g, '$1<b>$2</b>').replace(/(^|[\s(])_(\S(?:.*?\S)?)_(?=$|[\s).,;:!?])/g, '$1<em>$2</em>').replace(/\\([^\w\s])/g, '$1')
+  const out: string[] = []
+  let list: 'ul' | 'ol' | null = null
+  const end = (next: typeof list) => {
+    if (list && list !== next) out.push(`</${list}>`)
+    if (next && list !== next) out.push(`<${next}>`)
+    list = next
+  }
+  for (const line of wiki.split('\n')) {
+    const heading = /^h([1-6])\. (.*)$/.exec(line)
+    const entry = /^([*#-])+ (.*)$/.exec(line)
+    end(entry ? (entry[1] === '#' ? 'ol' : 'ul') : null)
+    if (entry) out.push(`<li>${inline(entry[2]!)}</li>`)
+    else if (heading) out.push(`<h${heading[1]}>${inline(heading[2]!)}</h${heading[1]}>`)
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`)
+  }
+  end(null)
+  return out.join('\n')
 }
 const isText = (value: unknown): value is JiraText => typeof value === 'object' && value !== null && 'adf' in value
 
@@ -256,10 +336,21 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const fields = new Map<string, JiraFieldDef>()
   const webhooks: JiraWebhook[] = []
   let waiting: JiraMessage[] = []
+  const people = new Map<string, JiraPerson>()
+  const writes: JiraWrite[] = []
+  let ways: JiraWay[] | null = null
+  let priorities = ['Highest', 'High', 'Medium', 'Low', 'Lowest']
+  const refused = new Map<string, string>()
+  const refusal = (field: string, project: string) => refused.get(`${project}/${field}`) ?? refused.get(`/${field}`)
 
-  const person: FakeJira['person'] = (name, email, o = {}) => ({
+  const person: FakeJira['person'] = (name, email, o = {}) => {
+    const p = personOf(name, email, o)
+    people.set(p.accountId, p)
+    return p
+  }
+  const personOf = (name: string, email: string, o: NonNullable<Parameters<FakeJira['person']>[2]>): JiraPerson => ({
     accountId: `712020:${guidOf(`account:${email.toLowerCase()}`)}`, key: `JIRAUSER${10_000 + [...email].reduce((n, c) => n + c.charCodeAt(0), 0)}`, username: o.username ?? email.split('@')[0]!.toLowerCase(),
-    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false, admin: o.admin ?? false,
+    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false, admin: o.admin ?? false, without: o.without ?? [],
   })
   const author = person('Jira Author', 'jira-author@fabrikam.test')
   const type: FakeJira['type'] = (name, level = 0) => void (types.has(name) || types.set(name, { id: String(++lastSmallId), name, level }))
@@ -308,7 +399,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const textOf = (t: Ticket) => (typeof t.text === 'function' ? t.text() : t.text)
 
   const HISTORIES_SHOWN = 40
-  const wiki = (text: JiraText | null) => (text ? wordsOf(text.adf) : null)
+  const wiki = (text: JiraText | null) => (text ? (text.wiki ?? wordsOf(text.adf)) : null)
   function fieldValue(t: Ticket, id: string): unknown {
     switch (id) {
       case 'summary': return t.title
@@ -459,6 +550,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     BROWSE_PROJECTS: { id: '10', name: 'Browse Projects', writes: false }, CREATE_ISSUES: { id: '11', name: 'Create Issues', writes: true }, EDIT_ISSUES: { id: '12', name: 'Edit Issues', writes: true },
     TRANSITION_ISSUES: { id: '46', name: 'Transition Issues', writes: true }, DELETE_ISSUES: { id: '16', name: 'Delete Issues', writes: true }, ADD_COMMENTS: { id: '15', name: 'Add Comments', writes: true }, ADMINISTER_PROJECTS: { id: '23', name: 'Administer Projects', writes: true },
   }
+  Object.assign(PERMISSIONS, { ASSIGN_ISSUES: { id: '13', name: 'Assign Issues', writes: true }, SCHEDULE_ISSUES: { id: '28', name: 'Schedule Issues', writes: true } })
+  const may = (who: JiraPerson, permission: string) => !PERMISSIONS[permission]!.writes || (who.editor && !who.without.includes(permission))
   function permissionsFor(request: SourceRequest, who: JiraPerson): SourceAnswer {
     const q = request.url.searchParams
     const names = q.get('permissions')?.split(',') ?? (cloud ? [] : Object.keys(PERMISSIONS))
@@ -466,22 +559,153 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     if (names.length === 0 || unknown) return errors(400, names.length === 0 ? "The 'permissions' query parameter is required." : `Unrecognized permission: ${unknown}`)
     const project = q.get('projectKey') ? projects.get(q.get('projectKey')!) : undefined
     if (q.get('projectKey') && !(project && sees(project, who))) return errors(404, `No project could be found with key '${q.get('projectKey')}'.`)
-    return { status: 200, body: { permissions: Object.fromEntries(names.map((n) => [n, { id: PERMISSIONS[n]!.id, key: n, name: PERMISSIONS[n]!.name, type: 'PROJECT', description: '', havePermission: PERMISSIONS[n]!.writes ? who.editor : true }])) } }
+    return { status: 200, body: { permissions: Object.fromEntries(names.map((n) => [n, { id: PERMISSIONS[n]!.id, key: n, name: PERMISSIONS[n]!.name, type: 'PROJECT', description: '', havePermission: may(who, n) }])) } }
   }
 
-  function answer(request: SourceRequest, path: string, who: JiraPerson, may: (scope: string) => boolean): SourceAnswer {
+  // ── writing (JSY-2.2) ────────────────────────────────────────────────────
+
+  const fieldErrors = (said: Record<string, string>, ...errorMessages: string[]): SourceAnswer => ({ status: 400, body: { errorMessages, errors: said } })
+  const noContent: SourceAnswer = { status: 204 }
+  const bodyOf = (request: SourceRequest) => JSON.parse(Buffer.from(request.body).toString() || '{}') as Record<string, unknown>
+  const RESOLUTIONS = ['Done', "Won't Do", 'Duplicate', 'Cannot Reproduce']
+  /** Changes of each ticket in the last 2 seconds, by the clock on the wall. */
+  const lately = new Map<number, number[]>()
+
+  /** A text as it came by a call; a string says what is wrong with it. */
+  function textIn(value: unknown): JiraText | null | string {
+    if (value === null || value === undefined || value === '') return null
+    if (!cloud) return typeof value === 'string' ? { adf: jiraText(...value.split(/\n+/)).adf, html: wikiHtml(value), wiki: value } : 'Operation value must be a string'
+    const doc = value as { type?: string; version?: number; content?: unknown[] }
+    return doc.type === 'doc' && doc.version === 1 && Array.isArray(doc.content) ? { adf: value, html: `<p>${escaped(wordsOf(value))}</p>` } : 'Operation value must be an Atlassian Document (see the Atlassian Document Format)'
+  }
+
+  /** What an edit changes, and what is wrong with it, by field. */
+  function edited(input: Record<string, unknown>, who: JiraPerson, project: string): { change: ChangeTicket; wrong: Record<string, string> } {
+    const change: ChangeTicket = {}
+    const wrong: Record<string, string> = {}
+    for (const [id, value] of Object.entries(input)) {
+      const need = id === 'assignee' ? 'ASSIGN_ISSUES' : id === 'duedate' ? 'SCHEDULE_ISSUES' : 'EDIT_ISSUES'
+      const no = refusal(id, project)
+      if (no !== undefined) wrong[id] = no
+      else if (!may(who, need) || !['summary', 'description', 'priority', 'duedate', 'labels', 'assignee'].includes(id)) wrong[id] = `Field '${id}' cannot be set. It is not on the appropriate screen, or unknown.`
+      else if (id === 'summary') {
+        if (typeof value !== 'string' || !value.trim()) wrong[id] = 'You must specify a summary of the issue.'
+        else if (value.length > 255) wrong[id] = 'Summary must be less than 255 characters.'
+        else if (value.includes('\n')) wrong[id] = 'The summary is invalid because it contains newline characters.'
+        else change.title = value.trim()
+      } else if (id === 'description') {
+        const text = textIn(value)
+        if (typeof text === 'string') wrong[id] = text
+        else change.text = text
+      } else if (id === 'priority') {
+        const name = priorities.find((n) => named('priority', n).id === (value as { id?: string })?.id || n === (value as { name?: string })?.name)
+        if (name) change.priority = name
+        else wrong[id] = 'The priority selected is invalid.'
+      } else if (id === 'duedate') {
+        if (value === null || (typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value))) change.due = value
+        else wrong[id] = "Error parsing date string: expected format 'yyyy-MM-dd'."
+      } else if (id === 'labels') {
+        const labels = Array.isArray(value) ? value.map(String) : null
+        const spaced = labels?.find((l) => /\s/.test(l))
+        if (!labels || spaced !== undefined) wrong[id] = `The label '${spaced}' contains spaces which is invalid.`
+        else change.labels = labels
+      } else {
+        const to = value as { accountId?: string; name?: string } | null
+        const found = to === null ? null : [...people.values()].find((p) => (cloud ? p.accountId === to.accountId : p.username === to.name))
+        if (found === undefined) wrong[id] = `User '${cloud ? to?.accountId : to?.name}' cannot be assigned issues.`
+        else change.assignee = found
+      }
+    }
+    return { change, wrong }
+  }
+
+  const waysFrom = (t: Ticket) => (ways ?? [...statuses.keys()].map((to): JiraWay => ({ to }))).map((way, i) => ({ ...way, id: String(11 + i * 10) })).filter((way) => way.from === undefined || way.from === t.status)
+  const fieldMeta = (id: string, name: string, required: boolean, more: Record<string, unknown> = {}) => ({ required, schema: { type: SYSTEM_FIELDS.find((f) => f.id === id)?.type ?? 'string', ...(SYSTEM_FIELDS.some((f) => f.id === id) ? { system: id } : { custom: fields.get(id)?.custom ?? 'com.atlassian.jira.plugin.system.customfieldtypes:textfield', customId: Number(id.slice(12)) || 0 }) }, name, ...(cloud ? { key: id } : { fieldId: id }), hasDefaultValue: false, operations: ['set'], ...more })
+  const choices = (kind: string, names: readonly string[]) => names.map((n) => ({ ...named(kind, n), ...(kind === 'priority' ? { iconUrl: `${address}/p.svg` } : {}) }))
+
+  /** `/issue`, `/issue/{id}` and what is below it, as far as it is not read with a search. */
+  function answerIssue(request: SourceRequest, id: string | undefined, below: string, who: JiraPerson): SourceAnswer {
+    const { method } = request
+    if (id === undefined) {
+      const input = (bodyOf(request).fields ?? {}) as { project?: { key?: string; id?: string }; summary?: string; issuetype?: { id?: string; name?: string } }
+      const project = [...projects.values()].find((p) => p.key === input.project?.key || p.id === input.project?.id)
+      if (!project || !sees(project, who)) return fieldErrors({ project: 'Specify a valid project ID or key' })
+      if (!may(who, 'CREATE_ISSUES')) return fieldErrors({ project: 'You cannot create issues in this project.' })
+      const type = input.issuetype && project.types.map((n) => types.get(n)!).find((t) => t.id === input.issuetype!.id || t.name === input.issuetype!.name)
+      if (!type) return fieldErrors({ issuetype: input.issuetype ? 'The issue type selected is invalid.' : 'Specify an issue type' })
+      const { project: _project, issuetype: _type, ...rest } = input
+      const { change, wrong } = edited(rest, who, project.key)
+      if (!change.title && !wrong.summary) wrong.summary = 'You must specify a summary of the issue.'
+      if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
+      const key = project.addTicket({ ...(change as AddTicket), type: type.name, by: who })
+      writes.push({ key, what: 'create', said: change.title!, by: who.name })
+      return { status: 201, body: linkedShort(key) }
+    }
+    const t = /^\d+$/.test(id) ? tickets.get(Number(id)) : byKey.get(id)
+    if (!t || !sees(t.project, who)) return errors(404, 'Issue does not exist or you do not have permission to see it.')
+    if (method === 'GET' && below === '/editmeta') {
+      return { status: 200, body: { fields: { summary: fieldMeta('summary', 'Summary', true), priority: fieldMeta('priority', 'Priority', false, { allowedValues: choices('priority', priorities) }), labels: { ...fieldMeta('labels', 'Labels', false), schema: { type: 'array', items: 'string', system: 'labels' }, operations: ['add', 'set', 'remove'] } } } }
+    }
+    if (method === 'GET' && below === '/transitions') {
+      const wanted = listOf(request.url.searchParams.get('expand')).includes('transitions.fields')
+      const asksFor = (way: JiraWay) => ({ ...Object.fromEntries((way.needs ?? []).map((f) => [f.id, fieldMeta(f.id, f.name, true)])), ...(way.resolution ? { resolution: fieldMeta('resolution', 'Resolution', way.resolution === 'must', { allowedValues: choices('resolution', RESOLUTIONS) }) } : {}) })
+      const list = may(who, 'TRANSITION_ISSUES') ? waysFrom(t) : []
+      return { status: 200, body: { expand: 'transitions', transitions: list.map((way) => ({ id: way.id, name: `To ${way.to}`, to: statusOf(way.to), ...(cloud ? { hasScreen: !!way.needs || !!way.resolution, isGlobal: way.from === undefined, isInitial: false, isConditional: false, isAvailable: true, looped: false } : {}), ...(wanted ? { fields: asksFor(way) } : {}) })) } }
+    }
+    if (method === 'GET') return errors(405, 'Not in the fake')
+
+    const at = performance.now()
+    const recent = [...(lately.get(t.id) ?? []).filter((before) => at - before < 2_000), at]
+    if (recent.length > 20) return { status: 429, headers: { 'retry-after': '2', 'ratelimit-reason': 'jira-per-issue-on-write' }, body: { errorMessages: ['Rate limit exceeded.'], errors: {} } }
+    lately.set(t.id, recent)
+    if (method === 'PUT' && below === '') {
+      const input = (bodyOf(request).fields ?? {}) as Record<string, unknown>
+      if (!may(who, 'EDIT_ISSUES')) return errors(403, 'You do not have permission to edit issues in this project.')
+      const { change, wrong } = edited(input, who, t.project.key)
+      if (Object.keys(wrong).length > 0) return fieldErrors(wrong)
+      fake.change(t.key, { ...change, by: who })
+      writes.push({ key: t.key, what: 'edit', said: Object.keys(input).join(' '), by: who.name })
+      return noContent
+    }
+    if (method === 'POST' && below === '/transitions') {
+      const input = bodyOf(request) as { transition?: { id?: string }; fields?: { resolution?: { id?: string; name?: string } } & Record<string, unknown> }
+      const way = may(who, 'TRANSITION_ISSUES') ? waysFrom(t).find((x) => x.id === input.transition?.id) : undefined
+      if (!way) return errors(400, 'It seems that you have tried to perform a workflow operation (transition) that is not valid for the current state of this issue.')
+      const no = way.refuses ?? refusal('status', t.project.key)
+      if (no !== undefined) return errors(400, no)
+      const given = input.fields?.resolution
+      const resolution = given && RESOLUTIONS.find((n) => n === given.name || named('resolution', n).id === given.id)
+      if (given && !way.resolution) return fieldErrors({ resolution: "Field 'resolution' cannot be set. It is not on the appropriate screen, or unknown." })
+      const missing = (way.needs ?? []).filter((f) => input.fields?.[f.id] === undefined)
+      if (missing.length > 0 || (way.resolution === 'must' && !resolution)) return fieldErrors(Object.fromEntries([...missing, ...(way.resolution === 'must' && !resolution ? [{ id: 'resolution', name: 'Resolution' }] : [])].map((f) => [f.id, `${f.name} is required.`])))
+      fake.change(t.key, { status: way.to, ...(resolution ? { resolution } : {}), by: who })
+      writes.push({ key: t.key, what: 'move', said: way.to, by: who.name })
+      return noContent
+    }
+    if (method === 'POST' && below === '/comment') {
+      const text = textIn(bodyOf(request).body)
+      if (!may(who, 'ADD_COMMENTS')) return errors(403, 'You do not have the permission to comment on this issue.')
+      if (text === null || typeof text === 'string') return fieldErrors({ comment: text ?? 'Comment body can not be empty!' })
+      const comment = { id: String(++lastSmallId), by: who, at: now(), text }
+      t.comments.push(comment)
+      t.changedAt = now()
+      writes.push({ key: t.key, what: 'comment', said: wiki(text)!, by: who.name })
+      return { status: 201, body: { self: self(`/issue/${t.id}/comment/${comment.id}`), id: comment.id, author: userOf(who), updateAuthor: userOf(who), body: cloud ? text.adf : text.wiki, created: stamp(comment.at), updated: stamp(comment.at), ...(cloud ? { jsdPublic: true } : {}) } }
+    }
+    return errors(405, 'Not in the fake')
+  }
+
+  function answer(request: SourceRequest, path: string, who: JiraPerson, inScope: (scope: string) => boolean): SourceAnswer {
     const q = request.url.searchParams
     if (path === '/serverInfo') return { status: 200, body: { baseUrl: address, version: cloud ? '1001.0.0-SNAPSHOT' : '11.3.2', versionNumbers: cloud ? [1001, 0, 0] : [11, 3, 2], deploymentType: cloud ? 'Cloud' : 'Data Center', buildNumber: cloud ? 100_284 : 1_103_002, buildDate: stamp(now() - 86_400_000), serverTime: stamp(now()), scmInfo: guidOf('scm').replaceAll('-', ''), serverTitle: 'Fabrikam Jira', ...(cloud ? { defaultLocale: { locale: 'en_US' }, serverTimeZone: 'Etc/UTC' } : {}) } }
-    if (path === '/myself') return may('read:jira-user') ? { status: 200, body: { ...userOf(who), locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } } : outOfScope()
-    const write = /^\/issue(?:\/([^/]+))?$/.exec(path)
-    if (write && request.method !== 'GET') {
-      if (!may('write:jira-work')) return outOfScope()
-      const input = JSON.parse(Buffer.from(request.body).toString() || '{}') as { fields?: { project?: { key?: string }; summary?: string } }
-      const project = projects.get(input.fields?.project?.key ?? '')
-      if (!project || !sees(project, who)) return { status: 400, body: { errorMessages: [], errors: { project: 'Specify a valid project ID or key' } } }
-      return who.editor && input.fields?.summary ? { status: 201, body: linkedShort(project.addTicket({ title: input.fields.summary, by: who })) } : { status: 400, body: { errorMessages: [], errors: { summary: 'You must specify a summary of the issue.' } } }
+    if (path === '/myself') return inScope('read:jira-user') ? { status: 200, body: { ...userOf(who), locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } } : outOfScope()
+    const issue = /^\/issue(?:\/([^/]+)(\/[a-z]+)?)?$/.exec(path)
+    if (issue) return inScope(request.method === 'GET' ? 'read:jira-work' : 'write:jira-work') ? answerIssue(request, issue[1], issue[2] ?? '', who) : outOfScope()
+    if (!inScope('read:jira-work')) return outOfScope()
+    if (path === '/user' && !cloud) {
+      const found = [...people.values()].find((p) => p.key === q.get('key') || p.username === q.get('username'))
+      return found ? { status: 200, body: userOf(found) } : errors(404, `The user with the key '${q.get('key')}' does not exist`)
     }
-    if (!may('read:jira-work')) return outOfScope()
     const seen = () => [...projects.values()].filter((p) => sees(p, who)).sort((a, b) => (a.key < b.key ? -1 : 1))
     if (path === '/project/search' && cloud) {
       const text = q.get('query')?.toLowerCase()
@@ -625,7 +849,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
           const done = need(statuses.get(a.status ?? 'To Do'), `status ${a.status}`).category === 'done'
           const t: Ticket = {
             id: ++lastId, key: `${key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
-            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, history: [],
+            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], history: [],
           }
           project.tickets.set(t.id, t)
           tickets.set(t.id, t)
@@ -723,6 +947,14 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
     webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project, secret }),
     webhooks,
+    writes,
+    see(key) {
+      const t = ticketOf(key)
+      return { id: String(t.id), title: t.title, type: t.type, status: t.status, resolution: t.resolution, priority: t.priority, assignee: t.assignee?.name ?? null, due: t.due, labels: t.labels, text: wiki(textOf(t)), comments: t.comments.map((x) => wiki(x.text)!) }
+    },
+    workflow: (given) => void (ways = given),
+    priorities: (given) => void (priorities = given),
+    refuse: (id, words, project = '') => void (words === null ? refused.delete(`${project}/${id}`) : refused.set(`${project}/${id}`, words)),
     messages() {
       const sent = waiting
       waiting = []

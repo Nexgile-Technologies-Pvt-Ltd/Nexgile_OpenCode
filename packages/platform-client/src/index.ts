@@ -26,7 +26,8 @@
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
  * - the history a document had before Nexgile (`SPECS_PAST_VERSION_ROUTES`, `PAST_VERSION_LIMITS`, JSY-5);
  * - tickets read from the organisation's Jira (`SPECS_TRACKER_ROUTES`, `TRACKER_LIMITS`, JSY-1), and work items kept in step
- *   with them (`SPECS_TRACKER_SYNC_ROUTES`, `TRACKER_SYNC_LIMITS`, JSY-2);
+ *   with them (`SPECS_TRACKER_SYNC_ROUTES`, `TRACKER_SYNC_LIMITS`, `SPECS_TRACKER_SENDING_ROUTES`,
+ *   `TRACKER_SENDING_LIMITS`, JSY-2);
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
@@ -149,6 +150,7 @@ export * from './schemas/specs-approvals.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
 export * from './schemas/specs-past-versions.ts'
+export * from './schemas/specs-tracker-sending.ts'
 export * from './schemas/specs-tracker-sync.ts'
 export * from './schemas/specs-trackers.ts'
 export * from './schemas/specs-repo.ts'

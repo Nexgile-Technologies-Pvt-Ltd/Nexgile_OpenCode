@@ -111,6 +111,7 @@ import {
   OVERLAP_LIMITS,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
+  TRACKER_SENDING_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
@@ -136,6 +137,7 @@ import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/c
 import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
+import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
@@ -305,6 +307,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.workItems.move', 'SPC-11'],
   ['specs.workItems.export', 'WI-6'],
   ['specs.workItems.myWork', 'SPC-11'],
+  ['specs.workItems.ticketTargets', 'JSY-2'],
+  ['specs.workItems.makeTicket', 'JSY-2'],
+  ['specs.workItems.retryTicket', 'JSY-2'],
   ['specs.views.*', 'SPC-11'],
   ['specs.phases.list', 'SPC-11'],
   ['specs.phases.create', 'SPC-11'],
@@ -373,6 +378,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.pastVersions.*', 'JSY-5'],
   ['specs.trackers.*', 'JSY-1'],
   ['specs.trackerSync.*', 'JSY-2'],
+  ['specs.trackerSending.*', 'JSY-2'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.parity.*', 'RPL-1'],
@@ -1324,6 +1330,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'People and priorities of a Jira that the page lists, the most used first', key: 'Jira project', limit: `${num(TRACKER_SYNC_LIMITS.people)} and ${num(TRACKER_SYNC_LIMITS.priorities)}`, window: '—', over: 'the others are not listed', owner: 'JSY-2' },
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
+    { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
+    { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
+    { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
+    { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
     { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]

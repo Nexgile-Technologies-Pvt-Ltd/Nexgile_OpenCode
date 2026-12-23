@@ -161,6 +161,8 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** Fields of a work item that a ticket sets, or gets (JSY-2). */
+const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
 /** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All`. */
 const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+$/)).max(50)
 /** SRC-2: the kinds of connection to a document system. */
@@ -3401,9 +3403,40 @@ export const AUDIT_ACTIONS = {
   // JSY-2.1: keeping work items and tickets in step (fields, ids and counts; never the name of a person or a priority).
   'specs.tracker.sync_changed': {
     targetType: 'tracker_project',
-    details: z.strictObject({ project_id: Uuid, on: z.boolean(), set_by_jira: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length), priorities: Count, people: Count }),
-    description: 'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that Jira sets, how many names of priorities got a meaning, and for how many accounts of Jira it was said who they are.',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['status', 'assignee'], priorities: 1, people: 12 },
+    details: z.strictObject({ project_id: Uuid, on: z.boolean(), set_by_jira: TicketFields, set_here: TicketFields.optional(), priorities: Count, people: Count, statuses: Count.optional(), new_tickets: z.boolean().optional() }),
+    description:
+      'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that Jira sets and those that are set here and sent, how many names of priorities and how many statuses got a meaning, for how many accounts of Jira it was said who they are, and whether new tickets become work items by themselves.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['assignee'], set_here: ['status'], priorities: 1, people: 12, statuses: 2, new_tickets: false },
+  },
+  'specs.tracker.sending_started': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, set_here: TicketFields, new_access: z.boolean(), expires_at: z.iso.datetime().nullable() }),
+    description: 'JSY-2: a person started that changes of work items are sent to their tickets: the fields that are set here, and whether they gave a token that may write (never the token itself) with its end.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', set_here: ['status'], new_access: true, expires_at: null },
+  },
+  'specs.tracker.sending_refused': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, reason: z.string().max(60) }),
+    description: 'JSY-2: the sending was not started because Jira refused the token, or it lacks a right. Nothing was stored.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'rights_missing' },
+  },
+  'specs.tracker.sending_stopped': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, access_deleted: z.boolean(), other_projects: Count }),
+    description: 'JSY-2: a person stopped the sending of a project. `access_deleted`: they deleted the token that may write too, which stopped `other_projects` of the same connection.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', access_deleted: false, other_projects: 0 },
+  },
+  'specs.tracker.sending_retried': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'JSY-2: a person asked that every change is tried again that a ticket did not take.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.tracker.ticket_made': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, item: z.string().max(40) }),
+    description: 'JSY-2: a person made a ticket in Jira of a work item (`item`: its key).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', item: 'NEX-12' },
   },
   'specs.tracker.webhook_made': {
     targetType: 'tracker_project',

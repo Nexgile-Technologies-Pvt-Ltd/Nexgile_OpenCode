@@ -1,9 +1,10 @@
 /**
- * The words and rules of the page **Work items follow the tickets** (JSY-2, docs/specs/jira.md), without React: what a
+ * The words and rules of the page **Work items and tickets in step** (JSY-2, docs/specs/jira.md), without React: what a
  * person changes before they save it, what is sent, how a webhook is doing, and the sentence of a failed call. Who may be
  * chosen, and what a ticket makes of its work item, is decided by the server.
  */
-import { WORK_ITEM_TICKET_FIELDS, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerSending, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, invalidFields } from '../../shell/errors'
 import { projectSettingsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -18,12 +19,25 @@ export interface SyncDraft {
   owners: TrackerSync['owners']
   priorities: Readonly<Record<string, WorkItemPriority | null>>
   people: Readonly<Record<string, string | null>>
+  /** The status there that a person chose for each one here; null: the one that Nexgile proposes. */
+  statuses: Readonly<Record<WorkItemStatus, string | null>>
+  /** `labels` as they are written, one a line or with commas between. */
+  newTickets: { on: boolean; types: readonly string[]; labels: string }
 }
-export const draftOf = ({ owners, priorities, people }: TrackerSync): SyncDraft => ({
+export const draftOf = ({ owners, priorities, people, sending, newTickets }: TrackerSync): SyncDraft => ({
   owners,
   priorities: Object.fromEntries(priorities.map((p) => [p.name, p.to])),
   people: Object.fromEntries(people.map((p) => [p.accountId, p.user?.userId ?? null])),
+  statuses: Object.fromEntries(WORK_ITEM_STATUSES.map((status) => {
+    const mine = sending.statuses.find((s) => s.from === status)
+    return [status, mine?.decided ? (mine.to?.id ?? null) : null]
+  })) as SyncDraft['statuses'],
+  newTickets: { on: newTickets.on, types: newTickets.types, labels: newTickets.labels.join(', ') },
 })
+export const labelsOf = (text: string): string[] => [...new Map(text.split(/[,\n]/).map((l) => l.trim()).filter(Boolean).map((l) => [l.toLowerCase(), l])).values()]
+/** What of the rule for new tickets cannot be saved. */
+export const labelsProblem = (text: string): { key: string; values: Record<string, number> } | null => (labelsOf(text).length > TRACKER_SYNC_LIMITS.newLabels ? { key: 'specs.trackers.sync.new.labelsTooMany', values: { max: TRACKER_SYNC_LIMITS.newLabels } } : labelsOf(text).some((l) => l.length > 255) ? { key: 'specs.trackers.sync.new.labelLong', values: { max: 255 } } : null)
+const sameRule = (a: SyncDraft['newTickets'], b: SyncDraft['newTickets']): boolean => a.on === b.on && a.types.toSorted().join() === b.types.toSorted().join() && labelsOf(a.labels).join() === labelsOf(b.labels).join()
 
 /**
  * What of the draft is sent: the owners that changed, each priority that has a meaning and was not decided with it, and
@@ -39,13 +53,16 @@ export function bodyOf(draft: SyncDraft, view: TrackerSync): TrackerSyncBody {
     const mine = draft.people[accountId] ?? null
     return mine !== (user?.userId ?? null) ? [{ accountId, userId: mine }] : []
   })
-  return { ...(Object.keys(owners).length > 0 ? { owners } : {}), ...(priorities.length > 0 ? { priorities } : {}), ...(people.length > 0 ? { people } : {}) }
+  const saved = draftOf(view)
+  const statuses = WORK_ITEM_STATUSES.filter((s) => draft.statuses[s] !== saved.statuses[s]).map((from) => ({ from, to: draft.statuses[from] }))
+  const rule = sameRule(draft.newTickets, saved.newTickets) ? null : { on: draft.newTickets.on, types: [...draft.newTickets.types], labels: labelsOf(draft.newTickets.labels) }
+  return { ...(Object.keys(owners).length > 0 ? { owners } : {}), ...(priorities.length > 0 ? { priorities } : {}), ...(people.length > 0 ? { people } : {}), ...(statuses.length > 0 ? { statuses } : {}), ...(rule ? { newTickets: rule } : {}) }
 }
 
 /** Whether a person chose something else than what is saved. What Nexgile only suggests is no choice of theirs. */
 export function differs(draft: SyncDraft, view: TrackerSync): boolean {
   const saved = draftOf(view)
-  return WORK_ITEM_TICKET_FIELDS.some((f) => draft.owners[f] !== saved.owners[f]) || view.priorities.some((p) => (draft.priorities[p.name] ?? null) !== p.to) || view.people.some((p) => (draft.people[p.accountId] ?? null) !== saved.people[p.accountId])
+  return WORK_ITEM_TICKET_FIELDS.some((f) => draft.owners[f] !== saved.owners[f]) || view.priorities.some((p) => (draft.priorities[p.name] ?? null) !== p.to) || view.people.some((p) => (draft.people[p.accountId] ?? null) !== saved.people[p.accountId]) || WORK_ITEM_STATUSES.some((s) => draft.statuses[s] !== saved.statuses[s]) || !sameRule(draft.newTickets, saved.newTickets)
 }
 
 /** Accounts that have tickets and are nobody here: the work items of these tickets have no assignee. */
@@ -84,13 +101,36 @@ export const webhookKey = (webhook: Pick<TrackerWebhook, 'problem' | 'heardAt'>)
 /** What a Jira administrator chooses in the form of a webhook. */
 export const WEBHOOK_EVENTS = ['created', 'updated', 'deleted'] as const
 
+// ── what is sent to Jira ─────────────────────────────────────────────────────
+
+/** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. */
+export function sendingProblem({ problem, waitsUntil }: Pick<TrackerSending, 'problem' | 'waitsUntil'>): { key: string; waits: boolean } | null {
+  if (problem === null) return null
+  if (waitsUntil !== null && problem === 'too_many_requests') return { key: 'specs.trackers.sync.sending.asksToWait', waits: true }
+  if (waitsUntil !== null && problem === 'unreachable') return { key: 'specs.trackers.sync.sending.away', waits: true }
+  if (problem === 'rights_missing' || problem === 'credential_refused' || problem === 'credential_expired') return { key: 'specs.trackers.sync.sending.newToken', waits: false }
+  return { key: problemKey(problem), waits: false }
+}
+
+const SENDING_CONFLICTS: Readonly<Record<string, string>> = {
+  sync_off: 'specs.trackers.sync.sending.errors.syncOff',
+  changed: 'specs.trackers.sync.sending.errors.changed',
+}
+
 /** The sentence of a failed read or change of this page. */
 export function syncProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   const reason = code === 'conflict' ? detailString(error, 'reason') : null
   if (reason === 'not_allowed') return { key: 'specs.trackers.sync.errors.notAllowed' }
+  if (reason && Object.hasOwn(SENDING_CONFLICTS, reason)) return { key: SENDING_CONFLICTS[reason]! }
   if (reason === 'by_hand_only') return { key: 'specs.trackers.sync.errors.byHandOnly' }
   if (code === 'feature_disabled') return { key: 'specs.trackers.sync.off' }
+  if (code === 'validation_failed' && reasonsOf(error).includes('token_needed')) return { key: 'specs.trackers.sync.sending.errors.tokenNeeded' }
   if (invalidFields(error).includes('people')) return { key: 'specs.trackers.sync.errors.person' }
   return trackerProblem(error)
+}
+
+const reasonsOf = (error: unknown): unknown[] => {
+  const details = (error as { details?: unknown } | null)?.details
+  return Array.isArray(details) ? details.map((d: { reason?: unknown } | null) => d?.reason) : []
 }

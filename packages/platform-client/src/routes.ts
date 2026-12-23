@@ -79,6 +79,7 @@ import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
+import { SPECS_TRACKER_SENDING_ROUTES } from './schemas/specs-tracker-sending.ts'
 import { SPECS_TRACKER_SYNC_ROUTES } from './schemas/specs-tracker-sync.ts'
 import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
@@ -187,6 +188,7 @@ export const ROUTES = {
   ...SPECS_PAST_VERSION_ROUTES,
   ...SPECS_TRACKER_ROUTES,
   ...SPECS_TRACKER_SYNC_ROUTES,
+  ...SPECS_TRACKER_SENDING_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

@@ -4358,6 +4358,32 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     [specs-trackers.md](../../docs/runbooks/specs-trackers.md).
   - Tests: `sync/__tests__/rules.test.ts` (generated orders of changes), `sync.integration.ts`, `webhooks.integration.ts`,
     `ways.integration.ts` (MCP, proposals, `tasks.md`), `alerts.test.ts`, and `apps/web/e2e/specs/specs-jira-sync.e2e.ts`.
+- **Changes that go to tickets** (JSY-2.2, #1091, `send/`, migration `0242_tracker_sending.sql`), for the fields whose owner is
+  `nexgile`:
+  - *What is due* is found by comparing (`rules.ts` `planFor`, without a database): a pair whose item or whose ticket is another
+    than when the two were compared last (`sent_version`, `sent_seen`). There is no list of events, so nothing is lost in a week
+    without a connection, ten changes are one, and nothing goes twice. `trackers.send` runs after each change of such an item
+    (`sendSoon`, in its transaction) and `trackers.send_due` every minute for the rest.
+  - *One job a project* (`takeTurn`: `send_by`, `send_at`) goes from ticket to ticket, 50 at a time read from Jira first.
+    `deliver.ts` sends the fields in one call, the status in another, and a comment when something was put right that somebody
+    changed in Jira. Before each call `keepTurn` asks whether somebody pressed Stop or a switch is off.
+  - *A value on its way* is noted before it is sent (`noteOnItsWay`), so a process that ends in between blames nobody in Jira.
+  - *Refused* is an answer and no error (`jira/writer.ts`): Jira's words are kept on the pair (`send_problems`) and shown as text.
+    It is tried again when one side or the settings change, once a day, or when a person asks. *Limited or away*: as the reading
+    waits. *A fault of ours* with one ticket keeps no other back and counts as `failed`.
+  - *The token that may write* (`tracker_writers`) is another one than the connection's. `specs.trackerSending.start` asks for it,
+    asks Jira for the rights that the chosen fields need, and stores nothing when one is missing. It signs only the calls of
+    `jira/writer.ts`; reading goes on with the first one.
+  - *A ticket of a work item* (`make.ts`, `making.ts`): only when a person asks. The item is noted before Jira is, so an answer that
+    got lost makes no second ticket, and the item finds the one that was made. *Work items of new tickets* (`sync/arrivals.ts`):
+    by a rule of types and labels, once a ticket.
+  - *Texts* (`jira/texts.ts`): Markdown to Atlassian's document format for the cloud, to wiki notation for Data Center.
+  - Routes (`routes.ts`): `specs.trackerSending.{start,stop,changes,retry}` and
+    `specs.workItems.{ticketTargets,makeTicket,retryTicket}`. Kill switch `specs.tracker_sending`; stopping works while it is off.
+    Audit: `specs.tracker.{sending_started,sending_stopped,sending_refused,sending_retried,ticket_made}`. Metric: `tracker_sends_total{result}`.
+  - Tests: `send/__tests__/{rules,deliver}.test.ts`, `jira/__tests__/{text,writer}.test.ts`, `sending.integration.ts` (Stop between two
+    calls, a refusal, a week away, 1,000 changes within Jira's limits), `making.integration.ts`, and
+    `apps/web/e2e/specs/specs-jira-sending.e2e.ts`. The made-up Jira refuses, limits and writes as Atlassian describes it.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),

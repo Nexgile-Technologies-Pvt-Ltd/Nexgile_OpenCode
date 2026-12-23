@@ -655,6 +655,12 @@
  * their limits, two notices and the kill switch's key), which the Design page and a project's settings read, adds 3,010
  * bytes minified and 638 gzip (685,241 and 159,514 on Linux before them, with TRC-7; 688,251 and 160,152 with them).
  * The budget is now 674 KB minified and 157 KB gzip (671 and 156 before).
+ *
+ * JSY-2.2 (2026-12-23): changes of work items that go to their Jira tickets (the four `specs.trackerSending` routes
+ * with their lists, the ticket that is made of a work item, the state of the sending and the rule for new tickets in
+ * the settings, the owner `nexgile`, the problems of a ticket that was refused, and the kill switch) add 3,793 bytes
+ * minified and 975 gzip (688,251 and 160,151 on Linux before them, with RPO-8; 692,044 and 161,126 with them), past 674
+ * KB by 1,868 bytes and past 157 KB gzip by 358. The budget is now 677 KB minified and 158 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -670,7 +676,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 674 * 1024, gzipBytes: 157 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 677 * 1024, gzipBytes: 158 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

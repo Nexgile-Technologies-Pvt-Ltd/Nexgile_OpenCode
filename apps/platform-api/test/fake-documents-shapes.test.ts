@@ -15,9 +15,10 @@ const GRAPH = 'https://graph.microsoft.com/v1.0'
 
 /** Answers that were compared, so that no documented one is forgotten. */
 const compared = new Set<string>()
-function same(group: string, name: string, documented: Documented, answer: unknown): void {
+function same(group: string, name: string, documented: Documented, answer: any): any {
   compared.add(`${group}.${name}`)
   expect({ answer: documented.name, page: documented.source, problems: shapeProblems(documented, answer) }).toEqual({ answer: documented.name, page: documented.source, problems: [] })
+  return answer
 }
 
 describe('Microsoft', () => {
@@ -183,7 +184,8 @@ for (const product of ['cloud', 'datacenter'] as const) {
 for (const product of ['cloud', 'datacenter'] as const) {
   describe(product === 'cloud' ? 'Jira Cloud' : 'Jira Data Center', () => {
     const jira = createFakeJira({ product })
-    const mia = jira.person('Mia Member', 'mia@fabrikam.test')
+    const mia = jira.person('Mia Member', 'mia@fabrikam.test', { editor: true })
+    jira.workflow([{ to: 'To Do' }, { to: 'In Progress' }, { to: 'Done', resolution: 'must' }])
     const shop = jira.project('SHOP', 'Shop')
     jira.project('TEAM', 'Team')
     const refunds = shop.addTicket({ title: 'Refunds', text: jiraText('Within 14 days.'), labels: ['shop'], components: ['Orders'], fixVersions: ['2.0'], by: mia })
@@ -198,7 +200,7 @@ for (const product of ['cloud', 'datacenter'] as const) {
 
     beforeAll(async () => {
       server = await serveSources([jira])
-      jira.token('made-up-token', { account: mia, ...(product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+      jira.token('made-up-token', { account: mia, ...(product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user', 'write:jira-work'] } : {}) })
     })
     afterAll(() => server.stop())
 
@@ -222,6 +224,16 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('count', await post('/search/approximate-count', { jql: 'project = SHOP' }))
         show('error', await post('/search/jql', { jql: 'project = NONE' }))
       })
+
+      test('what is changed in a ticket', async () => {
+        const story = (await get('/project/SHOP')).issueTypes.find((t: { name: string }) => t.name === 'Story').id
+        const { key } = show('made', await post('/issue', { fields: { project: { key: 'SHOP' }, issuetype: { id: story }, summary: 'Gift cards' } }))
+        const { transitions, ...more } = await get(`/issue/${key}/transitions?expand=transitions.fields`)
+        show('transitions', { ...more, transitions: transitions.filter((t: { to: { name: string } }) => t.to.name === 'Done') })
+        show('comment', await post(`/issue/${key}/comment`, { body: jiraText('Thanks.').adf }))
+        const { fields } = await get(`/issue/${key}/editmeta`)
+        show('editMeta', { fields: { priority: fields.priority } })
+      })
     } else {
       const show = (name: keyof typeof JIRA_DATA_CENTER_ANSWERS, answer: unknown) => same('jira-datacenter', name, JIRA_DATA_CENTER_ANSWERS[name], answer)
 
@@ -237,6 +249,17 @@ for (const product of ['cloud', 'datacenter'] as const) {
       test('the search', async () => {
         show('search', await post('/search', { jql: `key = ${refunds}`, fields: wanted, expand: ['changelog', 'renderedFields'] }))
         show('error', await post('/search', { jql: 'project = NONE' }))
+      })
+
+      test('what is changed in a ticket', async () => {
+        const story = (await get('/project/SHOP/statuses')).find((t: { name: string }) => t.name === 'Story').id
+        const { key } = show('made', await post('/issue', { fields: { project: { key: 'SHOP' }, issuetype: { id: story }, summary: 'Gift cards' } }))
+        const { transitions, ...more } = await get(`/issue/${key}/transitions?expand=transitions.fields`)
+        show('transitions', { ...more, transitions: transitions.filter((t: { to: { name: string } }) => t.to.name === 'Done') })
+        show('comment', await post(`/issue/${key}/comment`, { body: 'Thanks.' }))
+        const { fields } = await get(`/issue/${key}/editmeta`)
+        show('editMeta', { fields: { priority: fields.priority } })
+        show('person', await get(`/user?key=${mia.key}`))
       })
     }
   })

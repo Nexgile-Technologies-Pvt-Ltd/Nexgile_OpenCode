@@ -36,6 +36,8 @@ export const DEV_SHAREPOINT = {
 } as const
 export const DEV_CONFLUENCE = { email: 'nexgile-reader@fabrikam.test', cloudToken: 'made-up-confluence-cloud-token', dataCenterToken: 'made-up-confluence-data-center-token' } as const
 export const DEV_JIRA = { email: 'nexgile-jira-reader@fabrikam.test', cloudToken: 'made-up-jira-cloud-token', dataCenterToken: 'made-up-jira-data-center-token' } as const
+/** The second account, whose token the page asks for before the first change is sent (JSY-2.2). */
+export const DEV_JIRA_WRITER = { email: 'nexgile-jira-writer@fabrikam.test', cloudToken: 'made-up-jira-cloud-writer-token', dataCenterToken: 'made-up-jira-data-center-writer-token' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -98,6 +100,8 @@ function fillJira(jira: FakeJira): void {
   const reader = jira.person('Nexgile reader', DEV_JIRA.email, { username: 'nexgile-jira-reader' })
   const [olivia, eddie] = [jira.person('Olivia Owner', 'owner@acme.test', { editor: true }), jira.person('Eddie Editor', 'editor@acme.test', { editor: true })]
   jira.token(cloud ? DEV_JIRA.cloudToken : DEV_JIRA.dataCenterToken, { account: reader, ...(cloud ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+  const writer = jira.person('Nexgile writer', DEV_JIRA_WRITER.email, { username: 'nexgile-jira-writer', editor: true })
+  jira.token(cloud ? DEV_JIRA_WRITER.cloudToken : DEV_JIRA_WRITER.dataCenterToken, { account: writer, ...(cloud ? { scopes: ['read:jira-work', 'read:jira-user', 'write:jira-work'] } : {}) })
   jira.type('Anforderung')
   jira.status('Erledigt', 'done')
   jira.field({ id: CRITERIA, name: 'Acceptance criteria', type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textarea' })
@@ -246,23 +250,26 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     jira: {
-      takes: '{ product, project, name?, tickets?, perEpic?, types?, readers?: [email] | null, expirePages? }: a project of Jira, and thousands of made-up tickets in it',
+      takes: '{ product, project, name?, tickets?, perEpic?, types?, readers?: [email] | null, refuse?: { <field> or status: words | null }, expirePages? }: a project of Jira, and thousands of made-up tickets in it. What it refuses is answered with these words, until null',
       run(i) {
         const jira = jiraOf(i)
         const project = jira.project(need(i.project, 'project'), i.name ?? i.project, i.types ? { types: i.types } : {})
         if (i.readers !== undefined) jira.projectReaders(i.project, i.readers === null ? null : (i.readers as string[]).map(email => jiraPerson(i, email)))
+        for (const [field, words] of Object.entries((i.refuse ?? {}) as Record<string, string | null>)) jira.refuse(field, words, i.project)
         if (i.expirePages) jira.expirePages()
         return { id: project.id, key: project.key, made: i.tickets ? project.fill({ tickets: i.tickets, perEpic: i.perEpic }).length : 0, tickets: jira.keys(i.project).length }
       },
     },
     ticket: {
-      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components?, priority?, due?, assignee?: { name, email } | null, sprint? } adds a ticket; { product, key, moveTo?, remove?, silent?, ...the same } changes one. Webhooks of this machine are told',
+      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components?, priority?, due?, assignee?: { name, email } | null, sprint? } adds a ticket; { product, key, moveTo?, remove?, silent?, ...the same } changes one. Webhooks of this machine are told. { product, key } alone answers what the ticket says',
       run(i) {
         const jira = jiraOf(i)
         const more = { ...(i.type ? { type: i.type } : {}), ...(i.status ? { status: i.status } : {}), ...(i.text === undefined ? {} : { text: jiraText(...String(i.text).split('\n\n')) }), ...(i.labels ? { labels: i.labels } : {}), ...(i.components ? { components: i.components } : {}), ...(i.priority ? { priority: i.priority } : {}), ...(i.due === undefined ? {} : { due: i.due }), ...(i.assignee === undefined ? {} : { assignee: i.assignee === null ? null : jira.person(need(i.assignee.name, 'assignee.name'), need(i.assignee.email, 'assignee.email')) }), ...(i.sprint ? { sprints: [{ name: i.sprint }] } : {}) }
         if (!i.key) return { key: jira.project(need(i.project, 'project'), i.project).addTicket({ title: need(i.title, 'title'), ...(i.parent ? { parent: i.parent } : {}), ...more }) }
         if (i.remove) return jira.remove(i.key)
-        if (i.title !== undefined || Object.keys(more).length > 0) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
+        const changes = i.title !== undefined || Object.keys(more).length > 0
+        if (!changes && !i.moveTo) return jira.see(i.key)
+        if (changes) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
         return { key: i.moveTo ? jira.move(i.key, i.moveTo) : i.key }
       },
     },
@@ -325,8 +332,8 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           sharepoint: { tenant: graph.tenantName, tenantId: graph.tenantId, site: `https://${graph.host}/sites/handbook`, apps: DEV_SHAREPOINT },
           confluenceCloud: { address: cloud.address, cloudId: cloud.cloudId, email: DEV_CONFLUENCE.email, token: DEV_CONFLUENCE.cloudToken, space: 'SHOP' },
           confluenceDataCenter: { address: dataCenter.address, token: DEV_CONFLUENCE.dataCenterToken, space: 'SHOP' },
-          jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, project: 'SHOP' },
-          jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, project: 'SHOP' },
+          jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, writerToken: DEV_JIRA_WRITER.cloudToken, project: 'SHOP' },
+          jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, writerToken: DEV_JIRA_WRITER.dataCenterToken, project: 'SHOP' },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -359,6 +366,11 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
   const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  // a change that Nexgile sent brings a message too, as a change by hand does
+  const messages = setInterval(() => deliver([jira, jiraDataCenter]), 250)
+  messages.unref()
+  const stop = server.stop.bind(server)
+  server.stop = () => (clearInterval(messages), stop())
   docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter }
   return docs
 }
